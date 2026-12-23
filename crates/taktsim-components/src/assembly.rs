@@ -16,7 +16,7 @@ use crate::message::{FlowMessage, ItemAttrs, MaterialId, VariantId};
 use crate::params::ProductRef;
 use crate::port::Inlet;
 use crate::quality::Quality;
-use crate::run::{BuildError, ComponentType, Creation, TimeRoles, Wiring};
+use crate::run::{BuildError, ComponentType, Creation, TimeRoles, WaitRoles, Wiring};
 use crate::state::MachineState;
 
 /// `type: Assembly`: `produces`, the product it makes, and the keys of a
@@ -117,6 +117,7 @@ impl ComponentType<Flow> for Assembly {
         "setup",
     ];
     const TIME_ROLES: TimeRoles = <Machine as ComponentType<Flow>>::TIME_ROLES;
+    const WAIT_ROLES: WaitRoles = <Machine as ComponentType<Flow>>::WAIT_ROLES;
     /// A new unit takes over the release time of its main part (ADR-0054 §2).
     const CREATION: Creation = Creation::InSystem;
 

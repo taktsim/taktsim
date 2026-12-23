@@ -24,7 +24,7 @@ use crate::params::{
 use crate::port::Outlet;
 use crate::quality::SHARE_TOLERANCE;
 use crate::route::{Part, Route, split_target};
-use crate::run::{BuildError, ClockEnd, ComponentType, Creation, Ports, Wiring};
+use crate::run::{BuildError, ClockEnd, ComponentType, Creation, Ports, WaitRoles, Wiring};
 use crate::sequence::{Cursor, VariantSequence};
 use crate::state::SourceState;
 
@@ -912,6 +912,11 @@ fn releases_alone(fields: &mut Fields<'_, '_>) -> bool {
 impl ComponentType<Flow> for Source {
     const PORTS: Ports = Ports::Outlet;
     const STATES: &'static [&'static str] = &SourceState::NAMES;
+    const WAIT_ROLES: WaitRoles = WaitRoles {
+        items: &[],
+        room: Some(SourceState::Blocked.as_str()),
+        members: None,
+    };
     const FOLLOWS_CALENDAR: bool = true;
     /// A part is released when it leaves: ADR-0022 §7.
     const CREATION: Creation = Creation::HeldUntilFirstMove;

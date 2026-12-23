@@ -217,6 +217,78 @@ pub trait Domain: 'static {
         let _ = (document, component);
         Vec::new()
     }
+
+    /// What `component` must have beside its work places before it begins an item, such as
+    /// the parts of an assembly: what it can be waiting for (ADR-0061 §4). By default
+    /// none: it begins with any item it takes.
+    #[must_use]
+    fn needs(document: &Document, component: &Entry) -> Vec<Need> {
+        let _ = (document, component);
+        Vec::new()
+    }
+
+    /// Where `component` sends items back to outside the flow's edges, by id, such as an
+    /// inspection for rework: a component that nothing else reaches waits for those (ADR-0061
+    /// §4). By default nowhere.
+    #[must_use]
+    fn sends_back_to(component: &Entry) -> Option<String> {
+        let _ = component;
+        None
+    }
+
+    /// How many items `component` can hold, for one that only stores them, such as a
+    /// buffer: when it is full, what gives to it waits (ADR-0061 §4). By default `None`.
+    #[must_use]
+    fn capacity(component: &Entry) -> Option<u64> {
+        let _ = component;
+        None
+    }
+}
+
+/// One line of what a component needs before it begins an item ([`Domain::needs`]).
+///
+/// Why a component waits is worked out with two limits. Those before it that can bring what
+/// is missing are found in the dimension of the first `Need` of the model, so all needs of a
+/// domain are to be in one dimension. And the variant of the main item, on which
+/// [`of`](Self::of) depends, is its class in the dimension named `variant`.
+///
+/// ```
+/// use taktsim_components::Need;
+///
+/// let screws = Need { dimension: "material", class: 1, quantity: 4, by_variant: [(2, 6)].into(), places: 6, main: false };
+/// assert_eq!((screws.of(Some(2)), screws.of(None)), (6, 4));
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Need {
+    /// The dimension of its class.
+    pub dimension: &'static str,
+    /// The class of items it needs.
+    pub class: u16,
+    /// How many, for a variant without a number of its own.
+    pub quantity: u64,
+    /// How many, by the variant of the main item.
+    pub by_variant: BTreeMap<u16, u64>,
+    /// How many of them it keeps beside its work places: the most that any variant needs.
+    pub places: u64,
+    /// Whether this is the main item, whose variant decides.
+    pub main: bool,
+}
+
+impl Need {
+    /// How many it needs for a main item of `variant`.
+    ///
+    /// ```
+    /// use taktsim_components::Need;
+    ///
+    /// let door = Need { dimension: "material", class: 0, quantity: 1, by_variant: [].into(), places: 1, main: true };
+    /// assert_eq!(door.of(Some(0)), 1);
+    /// ```
+    #[must_use]
+    pub fn of(&self, variant: Option<u16>) -> u64 {
+        variant
+            .and_then(|variant| self.by_variant.get(&variant).copied())
+            .unwrap_or(self.quantity)
+    }
 }
 
 /// Which classes of one dimension can be at each component ([`Domain::classes_at`]).
@@ -464,6 +536,13 @@ pub enum MessageFact<'a> {
         /// Whether it begins (`true`) or ceases.
         begins: bool,
     },
+    /// The component that sent this, a member of the resource ([`Domain::members`]), tells
+    /// it whether an item waits to come in there, such as the first station of a line
+    /// whose items move on together (ADR-0057 §7).
+    Entry {
+        /// Whether one waits.
+        waits: bool,
+    },
 }
 
 /// Which of a type's [`STATES`](ComponentType::STATES) count for OEE and setup share
@@ -498,6 +577,41 @@ impl TimeRoles {
         productive: None,
         changeover: None,
         off: None,
+    };
+}
+
+/// In which of a type's [`STATES`](ComponentType::STATES) a component waits, and for what
+/// (ADR-0061 §4). A name that is not among its states counts as none.
+///
+/// ```
+/// use taktsim_components::{Buffer, ComponentType, Flow, Line, Machine, WaitRoles};
+///
+/// let machine = <Machine as ComponentType<Flow>>::WAIT_ROLES;
+/// assert_eq!((machine.items, machine.room), (&["idle", "starved"][..], Some("blocked")));
+/// assert_eq!(<Line as ComponentType<Flow>>::WAIT_ROLES.members, Some("overrun"));
+/// assert_eq!(<Buffer as ComponentType<Flow>>::WAIT_ROLES, WaitRoles::NONE);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WaitRoles {
+    /// Those in which it waits for an item to come.
+    pub items: &'static [&'static str],
+    /// The one in which it holds an item that cannot go on.
+    pub room: Option<&'static str>,
+    /// The one in which it waits for one of its members ([`Domain::members`]) to finish. A
+    /// component that can be in it moves the items of its members on together.
+    pub members: Option<&'static str>,
+}
+
+impl WaitRoles {
+    /// No roles: a type that never waits, or whose states do not say so.
+    ///
+    /// ```
+    /// assert_eq!(taktsim_components::WaitRoles::NONE.room, None);
+    /// ```
+    pub const NONE: Self = Self {
+        items: &[],
+        room: None,
+        members: None,
     };
 }
 
@@ -772,6 +886,9 @@ pub trait ComponentType<D: Domain>: ComponentParams {
     /// none: a type that does no work.
     const TIME_ROLES: TimeRoles = TimeRoles::NONE;
 
+    /// In which of its states it waits, and for what (ADR-0061 §4). By default none.
+    const WAIT_ROLES: WaitRoles = WaitRoles::NONE;
+
     /// The units it can hold in progress: what `utilization` divides by. 1 for a type
     /// that does no work. Required, because a wrong default would state a wrong number
     /// (ADR-0025 §2).
@@ -846,6 +963,7 @@ struct Role<F> {
     summary: &'static [&'static str],
     outcomes: &'static [&'static str],
     time_roles: TimeRoles,
+    wait_roles: WaitRoles,
     example: &'static str,
 }
 
@@ -863,6 +981,7 @@ impl<F> Clone for Role<F> {
             summary: self.summary,
             outcomes: self.outcomes,
             time_roles: self.time_roles,
+            wait_roles: self.wait_roles,
             example: self.example,
         }
     }
@@ -1111,6 +1230,22 @@ impl<F> Roles<F> {
         self.types
             .get(name)
             .map_or(TimeRoles::NONE, |role| role.time_roles)
+    }
+
+    /// In which states a component of type `name` waits, and for what
+    /// ([`ComponentType::WAIT_ROLES`]); none if it is not registered.
+    ///
+    /// ```
+    /// let registry = taktsim_components::standard()?;
+    /// assert_eq!(registry.roles().wait_roles("Source").room, Some("blocked"));
+    /// assert_eq!(registry.roles().wait_roles("Nothing"), taktsim_components::WaitRoles::NONE);
+    /// # Ok::<(), taktsim_model::CatalogError>(())
+    /// ```
+    #[must_use]
+    pub fn wait_roles(&self, name: &str) -> WaitRoles {
+        self.types
+            .get(name)
+            .map_or(WaitRoles::NONE, |role| role.wait_roles)
     }
 
     /// An entry of type `name`, its [`ComponentParams::EXAMPLE`]; none if it is not
@@ -1489,6 +1624,7 @@ impl<D: Domain> Registry<D> {
                 summary: T::SUMMARY,
                 outcomes: T::OUTCOMES,
                 time_roles: T::TIME_ROLES,
+                wait_roles: T::WAIT_ROLES,
                 example: T::EXAMPLE,
             },
         );

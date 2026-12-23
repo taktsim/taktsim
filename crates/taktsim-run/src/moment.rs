@@ -14,6 +14,7 @@ use taktsim_units::{SimDuration, SimTime};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::facts::{BridgeError, Places, Reading, Stated};
 use crate::metrics::bridge_type;
+use crate::waiting::{Links, View, Waiting};
 
 /// The state of a run after the records it has been given, one at a time, in their
 /// order: from a run that goes on, as its trace sink gets them, or from a stored trace.
@@ -64,6 +65,7 @@ pub struct Moment<D> {
     reading: Reading,
     now: Now,
     names: BTreeMap<(u16, u16), String>,
+    links: Links,
     domain: PhantomData<fn() -> D>,
 }
 
@@ -110,6 +112,8 @@ pub struct ComponentNow {
     /// Since when work goes on, while it does.
     works_since: Option<SimTime>,
     takt_started: Option<SimTime>,
+    /// Whether a unit waits to come into its Line here.
+    entry: bool,
 }
 
 /// The state a component is in.
@@ -152,6 +156,8 @@ pub struct UnitNow {
     /// Its class in each dimension in which it has one.
     classes: Vec<(u16, u16)>,
     cycle: Option<Cycle>,
+    /// Whether a cycle of it has ended here.
+    done: bool,
 }
 
 /// A cycle that has begun and not ended.
@@ -193,6 +199,8 @@ pub(crate) enum Changed {
     Shift(u32),
     /// A component began a takt.
     Takt(u32),
+    /// Whether a unit waits to come into a Line at this station: only why it waits.
+    Entry(u32),
     /// A unit was made, or came to another component.
     Place(u64),
     /// The variant, the material or the first order of a unit.
@@ -203,8 +211,8 @@ pub(crate) enum Changed {
     Started(u64),
     /// A unit's cycle ended.
     Finished(u64),
-    /// A unit left the model.
-    Left(u64, Disposal),
+    /// A unit left the model, at this component.
+    Left(u64, Disposal, u32),
 }
 
 impl ComponentNow {
@@ -304,6 +312,12 @@ impl ComponentNow {
     #[must_use]
     pub const fn takt_started(&self) -> Option<SimTime> {
         self.takt_started
+    }
+
+    /// Whether a unit waits to come into its Line here, a station whose Line moves its
+    /// units on together.
+    pub(crate) const fn has_entry_waiting(&self) -> bool {
+        self.entry
     }
 
     /// The time in which work went on at it up to `at`, which is not before the last
@@ -420,6 +434,17 @@ impl UnitNow {
         &self.groups
     }
 
+    /// Its class in the dimension at `position`.
+    pub(crate) fn class_at(&self, position: u16) -> Option<u16> {
+        let (_, class) = self.classes.iter().find(|(d, _)| *d == position)?;
+        Some(*class)
+    }
+
+    /// Whether a cycle of it has ended where it is.
+    pub(crate) const fn is_done(&self) -> bool {
+        self.done
+    }
+
     fn classify(&mut self, dimension: u16, class: u16) {
         match self.classes.iter_mut().find(|(d, _)| *d == dimension) {
             Some((_, known)) => *known = class,
@@ -460,6 +485,7 @@ impl<D: Domain> Moment<D> {
                 worked: SimDuration::ZERO,
                 works_since: None,
                 takt_started: None,
+                entry: false,
             })
             .collect();
         Self {
@@ -473,8 +499,9 @@ impl<D: Domain> Moment<D> {
                 joined: Vec::new(),
             },
             reading: Reading::new(&places),
-            places,
             names: BTreeMap::new(),
+            links: Links::of(registry, document, &places),
+            places,
             domain: PhantomData,
         }
     }
@@ -526,6 +553,7 @@ impl<D: Domain> Moment<D> {
             reading,
             now,
             names,
+            links: _,
             domain: _,
         } = self;
         now.time = match record {
@@ -560,6 +588,7 @@ impl<D: Domain> Moment<D> {
                         let started = now.time;
                         now.component(resource)?.takt_started = Some(started);
                     }
+                    Stated::Entry { station, waits } => now.component(station)?.entry = waits,
                     Stated::Shift { calendar, number } => now.component(calendar)?.shift = number,
                 }
                 if let Some(change) = change {
@@ -711,6 +740,43 @@ impl<D: Domain> Moment<D> {
         })
     }
 
+    /// What the component `id` waits for, and on which others; `None` while it does not
+    /// wait: it works, is down, changes over or is out of working time. It names only what
+    /// holds now, by the state of the model, not how it came to be.
+    ///
+    /// Ask it between two events: in the middle of an instant, units are on their way.
+    ///
+    /// ```
+    /// use taktsim_components::Flow;
+    /// use taktsim_core::ComponentId;
+    /// use taktsim_run::{Moment, WaitReason};
+    ///
+    /// /// Whether what `id` has finished cannot go on.
+    /// fn is_stuck(moment: &Moment<Flow>, id: ComponentId) -> bool {
+    ///     moment.waiting(id).is_some_and(|waiting| waiting.reason == WaitReason::Room)
+    /// }
+    /// ```
+    #[must_use]
+    pub fn waiting(&self, id: ComponentId) -> Option<Waiting> {
+        self.view().waiting(id.index())
+    }
+
+    /// Per component, by position, those whose waiting can change when it does.
+    pub(crate) fn readers(&self) -> Vec<Vec<usize>> {
+        self.links.readers()
+    }
+
+    /// What decides who waits for what.
+    pub(crate) fn view(&self) -> View<'_> {
+        View {
+            links: &self.links,
+            components: &self.now.components,
+            units: &self.now.units,
+            here: &self.now.here,
+            dimensions: &self.reading.dimensions,
+        }
+    }
+
     /// The components of the run, in the model's order.
     pub(crate) fn components(&self) -> &[ComponentNow] {
         &self.now.components
@@ -748,9 +814,7 @@ impl<D: Domain> Moment<D> {
     /// ```
     #[must_use]
     pub fn class(&self, unit: &UnitNow, dimension: &str) -> Option<u16> {
-        let position = self.dimension(dimension)?;
-        let (_, class) = unit.classes.iter().find(|(d, _)| *d == position)?;
-        Some(*class)
+        unit.class_at(self.dimension(dimension)?)
     }
 
     /// The name of `class` in `dimension`.
@@ -784,9 +848,9 @@ impl Now {
         Some(match *stated {
             Stated::Fact(fact) => match fact {
                 Fact::Created { item, .. } | Fact::Moved { item, .. } => Changed::Place(item),
-                Fact::Delivered { item, .. } => Changed::Left(item, Disposal::Delivered),
-                Fact::Removed { item, .. } => Changed::Left(item, Disposal::Scrapped),
-                Fact::Consumed { item, .. } => Changed::Left(item, Disposal::Consumed),
+                Fact::Delivered { item, by, .. } => Changed::Left(item, Disposal::Delivered, by),
+                Fact::Removed { item, by, .. } => Changed::Left(item, Disposal::Scrapped, by),
+                Fact::Consumed { item, by, .. } => Changed::Left(item, Disposal::Consumed, by),
                 Fact::State {
                     resource,
                     state,
@@ -832,6 +896,12 @@ impl Now {
             Stated::ClassName { .. } | Stated::Grouped { .. } => return None,
             Stated::Started { item, .. } => Changed::Started(item),
             Stated::TaktStarted { resource } => Changed::Takt(resource),
+            Stated::Entry { station, waits } => {
+                if self.known(station)?.entry == waits {
+                    return None;
+                }
+                Changed::Entry(station)
+            }
             Stated::Shift { calendar, .. } => Changed::Shift(calendar),
         })
     }
@@ -911,6 +981,7 @@ impl Now {
             work,
             before,
         });
+        unit.done = false;
         Ok(())
     }
 
@@ -937,6 +1008,7 @@ impl Now {
                     groups: Vec::new(),
                     classes: Vec::new(),
                     cycle: None,
+                    done: false,
                 };
                 self.units.insert(item, unit);
             }
@@ -954,6 +1026,7 @@ impl Now {
                 unit.arrived = time;
                 unit.arrival = arrival;
                 unit.cycle = None;
+                unit.done = false;
             }
             Fact::Delivered { item, by, .. } => {
                 self.end(item, by)?;
@@ -995,7 +1068,11 @@ impl Now {
                 unit.classes = classes;
                 unit.classify(dimension, class);
             }
-            Fact::Finished { item, .. } => self.unit(item)?.cycle = None,
+            Fact::Finished { item, .. } => {
+                let unit = self.unit(item)?;
+                unit.cycle = None;
+                unit.done = true;
+            }
             // What they decide shows in the states and the units.
             Fact::Outcome { .. } | Fact::HeldUp { .. } => {}
         }

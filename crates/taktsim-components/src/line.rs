@@ -16,7 +16,9 @@ use crate::clock::{self, Timer};
 use crate::flow::{Flow, FlowShared};
 use crate::machine::{Setup, SetupEntry, SetupTimes};
 use crate::message::{FlowMessage, JointSetup, Rest, StationReport, StationUnit, VariantId};
-use crate::run::{BuildError, ClockEnd, ComponentType, Creation, Ports, TimeRoles, Wiring};
+use crate::run::{
+    BuildError, ClockEnd, ComponentType, Creation, Ports, TimeRoles, WaitRoles, Wiring,
+};
 use crate::state::{LineState, MachineState};
 
 /// The stations of a Line: at least two, in the order of the flow, each once.
@@ -277,6 +279,11 @@ impl ComponentType<Flow> for Line {
         productive: None,
         changeover: Some(LineState::Setup.as_str()),
         off: Some(LineState::Off.as_str()),
+    };
+    const WAIT_ROLES: WaitRoles = WaitRoles {
+        items: &[LineState::Empty.as_str()],
+        room: Some(LineState::Blocked.as_str()),
+        members: Some(LineState::Overrun.as_str()),
     };
 
     fn places(&self) -> u32 {

@@ -13,6 +13,14 @@
 //! the further orders of units made from parts of several, in the same way: a column with
 //! a unit's number and one order for each, and a table.
 //!
+//! After them comes why components wait ([`Moment::waiting`]): a column with three kinds of
+//! numbers per component and a table with the same after event and component. They are what
+//! it waits for (0 if it does not wait, 1 a unit, 2 room, 3 the advance of its Line, 4 a
+//! late station, 5 that its Line runs empty, 6 the changeover of its Line), how many
+//! components it waits on, and in the last column of the table, or here right after, each
+//! of these. A row belongs to the last event of its instant: in the middle of one, units
+//! are on their way.
+//!
 //! What the rows of each table say is at [`Tables`]. A reader applies the changes of one
 //! event in this order: places, classes, further orders, cycles that finished, cycles that
 //! started, states, takts, shifts, and last the units that left.
@@ -38,6 +46,7 @@ use taktsim_units::{SimDuration, SimTime};
 use crate::diagnostic::Failure;
 use crate::moment::{Changed, ComponentNow, Moment, UnitNow};
 use crate::result::ResultDocument;
+use crate::waiting::WaitReason;
 
 /// The fewest changes a block holds, unless the run ends.
 const CHANGES: usize = 16_384;
@@ -115,6 +124,8 @@ pub struct Recorder<'a, D> {
     shifts: Column,
     /// Each further order of a unit at its first moment: the unit and the order.
     orders: Column,
+    /// Why each component waits at its first moment.
+    waiting: Column,
     /// The events of the run so far.
     events: u64,
     /// The events of this block so far, whether or not they changed anything.
@@ -125,6 +136,7 @@ pub struct Recorder<'a, D> {
     /// The changes at which it may end.
     enough: usize,
     changed: Vec<Changed>,
+    waits: Waits,
     failed: Option<Failure>,
 }
 
@@ -170,6 +182,49 @@ struct Tables {
     shifts: Table<3>,
     /// Unit, one more order.
     orders: Table<3>,
+    /// Component, reason, how many it waits on, and that many components.
+    waits: Table<5>,
+}
+
+/// What a component waits for and on which others.
+type Wait = Option<(WaitReason, Vec<usize>)>;
+
+/// Why each component waits, as last written.
+struct Waits {
+    known: Vec<Wait>,
+    /// Per component those whose waiting can change when it does.
+    readers: Vec<Vec<usize>>,
+    /// Those whose waiting can have changed since, each once, and which they are.
+    open: Vec<usize>,
+    is_open: Vec<bool>,
+}
+
+impl Waits {
+    fn new(readers: Vec<Vec<usize>>) -> Self {
+        Self {
+            known: vec![None; readers.len()],
+            is_open: vec![false; readers.len()],
+            readers,
+            open: Vec::new(),
+        }
+    }
+
+    /// Something changed at the component at `index`.
+    fn touch(&mut self, index: usize) {
+        for reader in self.readers.get(index).into_iter().flatten() {
+            if let Some(open) = self.is_open.get_mut(*reader)
+                && !std::mem::replace(open, true)
+            {
+                self.open.push(*reader);
+            }
+        }
+    }
+}
+
+/// The two numbers of a wait before its list.
+fn wait_numbers(wait: &Wait) -> [u64; 2] {
+    let numbers = wait.as_ref();
+    numbers.map_or([0, 0], |(reason, on)| [reason.code(), position(on.len())])
 }
 
 impl Tables {
@@ -184,6 +239,7 @@ impl Tables {
             takts: Table::new(),
             shifts: Table::new(),
             orders: Table::new(),
+            waits: Table::new(),
         }
     }
 }
@@ -241,6 +297,10 @@ impl<const N: usize> Table<N> {
 
     fn row(&mut self, event: u64, values: &[u64]) {
         debug_assert_eq!(values.len() + 1, N);
+        self.add(event, values);
+    }
+
+    fn add(&mut self, event: u64, values: &[u64]) {
         let first = event - self.last_event;
         self.last_event = event;
         let values = std::iter::once(first).chain(values.iter().copied());
@@ -248,6 +308,15 @@ impl<const N: usize> Table<N> {
             column.push(value);
         }
         self.rows += 1;
+    }
+
+    /// A row whose last column has a list, whose length is the last of `values`.
+    fn row_with(&mut self, event: u64, values: &[u64], list: impl Iterator<Item = u64>) {
+        debug_assert_eq!(values.len() + 2, N);
+        self.add(event, values);
+        if let Some(column) = self.columns.last_mut() {
+            list.for_each(|value| column.push(value));
+        }
     }
 
     /// A unit's number as the difference to the one in the row before.
@@ -301,6 +370,7 @@ impl<'a, D: Domain> Recorder<'a, D> {
     ) -> Self {
         let moment = Moment::new(registry, model.document());
         let header = header(registry, model, request, &moment);
+        let waits = Waits::new(moment.readers());
         let mut recorder = Self {
             moment,
             header,
@@ -309,6 +379,7 @@ impl<'a, D: Domain> Recorder<'a, D> {
             start: Vec::new(),
             shifts: Column::default(),
             orders: Column::default(),
+            waiting: Column::default(),
             events: 0,
             events_here: 0,
             listed: Listed::default(),
@@ -316,6 +387,7 @@ impl<'a, D: Domain> Recorder<'a, D> {
             changes: 0,
             enough: CHANGES,
             changed: Vec::new(),
+            waits,
             failed: None,
         };
         recorder.begin();
@@ -361,6 +433,7 @@ impl<'a, D: Domain> Recorder<'a, D> {
             .map_or(self.moment.time(), |run| {
                 SimTime::from_nanos(run.end_time.as_nanos())
             });
+        self.settle();
         self.end_block(end.max(self.moment.time()));
         let mut errors = outcome
             .err()
@@ -426,6 +499,14 @@ impl<'a, D: Domain> Recorder<'a, D> {
                 }
             }
             count.push(here);
+            if let Some(wait) = self.waits.known.get(index) {
+                let numbers = wait_numbers(wait).into_iter();
+                let on = wait.iter().flat_map(|(_, on)| on);
+                let on = on.map(|other| position(*other));
+                numbers
+                    .chain(on)
+                    .for_each(|number| self.waiting.push(number));
+            }
             self.shifts.push(shift_of(Some(component)));
             units += here;
         }
@@ -540,6 +621,7 @@ impl<'a, D: Domain> Recorder<'a, D> {
             takts,
             shifts,
             orders,
+            waits,
         } = &mut self.tables;
         states.put(&mut out);
         places.put(&mut out);
@@ -554,6 +636,9 @@ impl<'a, D: Domain> Recorder<'a, D> {
         self.orders.put_length(&mut out);
         out.append(&mut self.orders.0);
         orders.put(&mut out);
+        self.waiting.put_length(&mut out);
+        out.append(&mut self.waiting.0);
+        waits.put(&mut out);
         (self.block)(out);
         self.index += 1;
     }
@@ -573,6 +658,60 @@ impl<'a, D: Domain> Recorder<'a, D> {
         }
         self.changes += 1;
         listed.count - 1
+    }
+
+    /// Adds a row for each component whose waiting is not what it was after the last instant.
+    fn settle(&mut self) {
+        let mut open = std::mem::take(&mut self.waits.open);
+        open.sort_unstable();
+        for index in open.drain(..) {
+            if let Some(open) = self.waits.is_open.get_mut(index) {
+                *open = false;
+            }
+            let now = self.moment.view().waits(index);
+            let Some(known) = self
+                .waits
+                .known
+                .get_mut(index)
+                .filter(|known| **known != now)
+            else {
+                continue;
+            };
+            known.clone_from(&now);
+            let event = self.event();
+            let [reason, count] = wait_numbers(&now);
+            let on = now.iter().flat_map(|(_, on)| on);
+            let on = on.map(|other| position(*other));
+            let row = [position(index), reason, count];
+            self.tables.waits.row_with(event, &row, on);
+        }
+        // Its memory serves the next instant.
+        self.waits.open = open;
+    }
+
+    /// Notes whose waiting a change can touch: `settle` then looks at them.
+    fn touch(&mut self, change: Changed) {
+        let of_component = |place: u32| usize::try_from(place).ok();
+        let (first, second) = match change {
+            Changed::State(place) | Changed::Entry(place) | Changed::Left(_, _, place) => {
+                (of_component(place), None)
+            }
+            Changed::Place(item)
+            | Changed::Classes(item)
+            | Changed::Started(item)
+            | Changed::Finished(item) => {
+                let unit = self.moment.unit(ItemId::from_raw(item));
+                let before = unit.and_then(UnitNow::before);
+                (
+                    unit.map(|unit| unit.component().index()),
+                    before.map(ComponentId::index),
+                )
+            }
+            Changed::Shift(_) | Changed::Takt(_) | Changed::Order(..) => (None, None),
+        };
+        for index in first.into_iter().chain(second) {
+            self.waits.touch(index);
+        }
     }
 
     /// Adds the row of one change, from the state after its record.
@@ -595,6 +734,7 @@ impl<'a, D: Domain> Recorder<'a, D> {
                 let shift = shift_of(now);
                 self.tables.shifts.row(event, &[place.into(), shift]);
             }
+            Changed::Entry(_) => {}
             Changed::Takt(place) => self.tables.takts.row(event, &[place.into()]),
             Changed::Place(item) => {
                 if let Some(unit) = self.moment.unit(ItemId::from_raw(item)) {
@@ -629,7 +769,7 @@ impl<'a, D: Domain> Recorder<'a, D> {
                 let unit = self.tables.finished.unit(item);
                 self.tables.finished.row(event, &[unit]);
             }
-            Changed::Left(item, how) => {
+            Changed::Left(item, how, _) => {
                 let how = match how {
                     Disposal::Consumed => 0,
                     Disposal::Delivered => 1,
@@ -648,7 +788,10 @@ impl<D: Domain> TraceSink<D::Message> for Recorder<'_, D> {
         if self.failed.is_some() {
             return;
         }
-        if matches!(record, TraceRecord::Event { .. }) {
+        if let TraceRecord::Event { time, .. } = record {
+            if *time > self.moment.time() {
+                self.settle();
+            }
             let full = self.changes >= self.enough
                 || self.events_here >= self.enough.saturating_mul(EVENTS_PER_CHANGE);
             if full {
@@ -664,7 +807,11 @@ impl<D: Domain> TraceSink<D::Message> for Recorder<'_, D> {
         match stepped {
             Ok(()) => {
                 for change in &changed {
-                    self.change(*change);
+                    self.touch(*change);
+                    // Recorded only through what the station then waits for.
+                    if !matches!(change, Changed::Entry(_)) {
+                        self.change(*change);
+                    }
                 }
             }
             // `finish` says so: the recording is not complete, even if the run is.

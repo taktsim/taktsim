@@ -153,7 +153,7 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             unit: StationUnit::Finished,
             down: true,
             rest: Rest::Working,
-            entry: false,
+            entry: true,
         }),
         FlowMessage::TaktOver,
         FlowMessage::ExitOpen { open: true },
@@ -211,9 +211,8 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 | FlowMessage::StopEnds
                 | FlowMessage::PlannedStopEdge { .. }
                 | FlowMessage::PlannedStopName { .. }
-                // What a Line and its stations tell each other states nothing; the
-                // Line's notes do (ADR-0057 §7).
-                | FlowMessage::StationReport(_)
+                // What a Line and its stations tell each other states nothing, but for
+                // whether a unit waits to enter; the Line's notes do (ADR-0057 §7).
                 | FlowMessage::TaktOver
                 | FlowMessage::ExitOpen { .. }
                 | FlowMessage::Advance
@@ -221,6 +220,7 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 | FlowMessage::SetupTogether(_)
                 | FlowMessage::SetupOver
                 | FlowMessage::StartWork => vec![],
+                FlowMessage::StationReport(_) => vec!["Entry { waits: true }".to_owned()],
                 // A cycle begins, and a line's takt (ADR-0061 §7).
                 FlowMessage::CycleStarted { .. } => {
                     vec!["Started { item: 3, work: Some(SimDuration(7)) }".to_owned()]

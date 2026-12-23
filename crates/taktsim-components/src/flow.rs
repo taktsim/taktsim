@@ -23,7 +23,7 @@ use crate::message::{CalendarStateNote, FlowMessage, ItemAttrs, MaterialId, Vari
 use crate::params::MAX_UNITS;
 use crate::quality::{QualityState, SHARE_TOLERANCE};
 use crate::route::{Pick, RouteEdge, RouteTable, StatusRule, TargetPlan};
-use crate::run::{BuildError, ClassesAt, Domain, Kpi, MessageFact, Ports, Registry};
+use crate::run::{BuildError, ClassesAt, Domain, Kpi, MessageFact, Need, Ports, Registry};
 use crate::sink::Sink;
 use crate::source::Source;
 use crate::split::{Split, SplitPlan};
@@ -2292,6 +2292,55 @@ impl Domain for Flow {
         })
     }
 
+    /// What an Assembly keeps beside its work places: the parts list of its product, whose
+    /// first line is the main part (ADR-0054 §3).
+    fn needs(document: &Document, component: &Entry) -> Vec<Need> {
+        let Some(assembly) = component.params::<Assembly>() else {
+            return Vec::new();
+        };
+        let made = assembly.produces().id();
+        let variants = variant_names(document);
+        let materials = Self::classes(document)
+            .into_iter()
+            .find(|(dimension, _)| *dimension == MATERIAL)
+            .map_or_else(Vec::new, |(_, names)| names);
+        let bom = document.products().iter().find(|p| p.id() == made);
+        bom.map_or(&[][..], taktsim_model::Product::bom)
+            .iter()
+            .enumerate()
+            .filter_map(|(position, line)| {
+                let quantity = line.qty().get();
+                let by_variant: BTreeMap<u16, u64> = line
+                    .qty_by_variant()
+                    .iter()
+                    .filter_map(|(variant, count)| {
+                        Some((index_of(&variants, variant.id())?, count.get()))
+                    })
+                    .collect();
+                // The common number counts if a variant has none of its own.
+                let common = (by_variant.len() < variants.len()).then_some(quantity);
+                Some(Need {
+                    dimension: MATERIAL,
+                    class: index_of(&materials, line.material().id())?,
+                    quantity,
+                    places: by_variant.values().copied().chain(common).max()?,
+                    by_variant,
+                    main: position == 0,
+                })
+            })
+            .collect()
+    }
+
+    fn sends_back_to(component: &Entry) -> Option<String> {
+        let to = component.params::<Inspection>()?.reworks_to()?;
+        Some(to.id().to_owned())
+    }
+
+    fn capacity(component: &Entry) -> Option<u64> {
+        let (capacity, _) = component.params::<crate::buffer::Buffer>()?.capacity();
+        Some(capacity.get())
+    }
+
     /// A Line is held up only on a takt, and changes over only with a `setup` (ADR-0058
     /// §5).
     fn needs_key(component: &Entry, kpi: Kpi) -> Option<&'static str> {
@@ -2378,6 +2427,9 @@ impl Domain for Flow {
                 work: *work,
             }),
             FlowMessage::TaktStarted => facts(MessageFact::TaktStarted),
+            FlowMessage::StationReport(report) => facts(MessageFact::Entry {
+                waits: report.entry,
+            }),
             FlowMessage::CycleDone { item } => facts(MessageFact::Finished {
                 item: item.as_u64(),
             }),
@@ -2408,7 +2460,6 @@ impl Domain for Flow {
             | FlowMessage::StopEnds
             | FlowMessage::PlannedStopEdge { .. }
             | FlowMessage::PlannedStopName { .. }
-            | FlowMessage::StationReport(_)
             | FlowMessage::TaktOver
             | FlowMessage::ExitOpen { .. }
             | FlowMessage::Advance
