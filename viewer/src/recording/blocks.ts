@@ -140,16 +140,25 @@ export function decode(bytes: Uint8Array, only?: readonly number[]): Block {
   return { index, origin, start: moments(origin)(0), end, full, orders, waits, eventTimes, tables };
 }
 
+type Change = (table: number, columns: readonly Column[], row: number, time: number) => void;
+
 /** Calls `change` for every change in the order it happened; `time` is in seconds from the start of the run. */
-export function eachChange(
-  block: Block,
-  change: (table: number, columns: readonly Column[], row: number, time: number) => void,
-): void {
+export function eachChange(block: Block, change: Change): void {
+  for (const steps = inPieces(block, change); steps.next().done !== true;);
+}
+
+/** So many events are one piece of work, well below a millisecond. */
+const PIECE = 64;
+
+/** The same, with a pause after each piece. */
+export function* inPieces(block: Block, change: Change): Generator<undefined, void> {
   const next = COLUMNS.map(() => 0);
+  const used = ORDER.filter((table) => block.tables[table]![0]!.length > 0);
   const moment = moments(block.origin);
   for (let event = 0; event < block.eventTimes.length; event++) {
+    if (event % PIECE === PIECE - 1) yield;
     const time = moment(block.eventTimes[event]!);
-    for (const table of ORDER) {
+    for (const table of used) {
       const columns = block.tables[table]!;
       const events = columns[0]!;
       while (next[table]! < events.length && events[next[table]!] === event)

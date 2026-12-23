@@ -54,6 +54,8 @@ export class Strip {
   #complete = false;
   #drawn = -1;
   #stale = true;
+  /** The change came with this picture. */
+  #waits = false;
   #drawnAt = 0;
   /** After an edit: up to where the strip on the page reaches, and until when it may stand. */
   readonly #reach: number;
@@ -84,6 +86,8 @@ export class Strip {
   /** Something else is selected, or the colours or the size changed. */
   change(selected: number): void {
     this.#selected = selected;
+    // The drawing and the panel answer first, and the strip a picture later.
+    this.#waits = !this.#stale;
     this.#stale = true;
   }
 
@@ -93,6 +97,10 @@ export class Strip {
     const done = complete && overview.till >= this.#recording.end;
     // An edit must not empty the strip for the moment it takes to read the new run.
     if (!done && overview.till < this.#reach && now < this.#until) return;
+    if (this.#waits) {
+      this.#waits = false;
+      return;
+    }
     const grown = overview.till !== this.#drawn;
     // While blocks arrive, a few times a second is enough.
     if (!this.#stale && done === this.#complete && (!grown || now - this.#drawnAt < 200)) return;

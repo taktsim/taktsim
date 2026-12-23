@@ -119,10 +119,10 @@ export interface Tracks {
   components: ComponentTrack[];
   units: Units;
   /** When units arrived over a path, by `pathKey`. */
-  passes: Map<string, number[]>;
+  passes: Map<number, number[]>;
 }
 
-export const pathKey = (from: number, to: number): string => `${String(from)}>${String(to)}`;
+export const pathKey = (from: number, to: number): number => from * 2 ** 21 + to;
 
 /** One run that arrives in blocks. */
 export interface Recording {

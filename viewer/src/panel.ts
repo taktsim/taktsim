@@ -35,6 +35,9 @@ export interface PanelActions {
 
 type Child = Node | string;
 
+/** More than a high screen shows. */
+const ROWS_AT_ONCE = 32;
+
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   name: string,
@@ -89,6 +92,7 @@ export class Panel {
   readonly #recording: Recording;
   readonly #words: Words;
   readonly #actions: PanelActions;
+  readonly #line: View;
   #view: View;
 
   constructor(host: HTMLElement, recording: Recording, words: Words, actions: PanelActions) {
@@ -96,14 +100,16 @@ export class Panel {
     this.#recording = recording;
     this.#words = words;
     this.#actions = actions;
-    this.#view = this.#whole();
+    this.#line = this.#whole();
+    this.#view = this.#line;
     host.replaceChildren(this.#view.node);
   }
 
   /** Shows one component, or with -1 the whole line. */
   show(part: number): void {
     const chosen = this.#recording.model.parts[part];
-    this.#view = chosen === undefined ? this.#whole() : this.#one(chosen);
+    // The whole line is made once: it can have hundreds of rows.
+    this.#view = chosen === undefined ? this.#line : this.#one(chosen);
     this.#host.replaceChildren(this.#view.node);
   }
 
@@ -122,7 +128,10 @@ export class Panel {
     const list = element('ul', '');
     const stations = parts.filter((part) => part.type !== 'Buffer' && part.type !== 'Sink' && part.type !== 'Source');
     const sinks = parts.filter((part) => part.type === 'Sink');
-    const entries = stations.map((part) => {
+    let last: { tracks: Tracks; time: number } | null = null;
+    /** What brings a row up to date, by its element. */
+    const rows = new Map<Element, () => void>();
+    const add = (part: Part): void => {
       const sign = makeSign();
       const share = element('span', 'share');
       const state = element('em', '');
@@ -133,9 +142,39 @@ export class Panel {
       button.addEventListener('dblclick', () => {
         this.#actions.goTo(part.index);
       });
-      list.append(element('li', '', button));
-      return { part, sign, share, state, button };
-    });
+      const row = element('li', '', button);
+      rows.set(row, () => {
+        if (last === null) return;
+        const { tracks, time } = last;
+        const track = tracks.components[part.index]!;
+        const now = doingAt(words, part, tracks, time);
+        if (now === null) return;
+        setSign(sign, now.sign);
+        button.classList.toggle('down', now.sign === 'down');
+        put(state, now.quiet ? now.words : words.since(now.words, lasted(words, now, time)));
+        if (track.station !== null) put(share, words.working(percent(sharesSoFar(tracks, track, time).busy)));
+      });
+      list.append(row);
+      observer.observe(row);
+    };
+    // Only the rows in view are kept up to date, and those near it. Others are when they come there.
+    const inView = new Set<Element>();
+    const observer = new IntersectionObserver(
+      (changes) => {
+        for (const { target, isIntersecting } of changes)
+          if (isIntersecting) {
+            inView.add(target);
+            rows.get(target)!();
+          } else inView.delete(target);
+      },
+      { root: this.#host, rootMargin: '400px' },
+    );
+    // A line of hundreds of stations gets its rows bit by bit: the page answers meanwhile.
+    const fill = (): void => {
+      for (const part of stations.slice(rows.size, rows.size + ROWS_AT_ONCE)) add(part);
+      if (rows.size < stations.length) setTimeout(fill);
+    };
+    fill();
     const node = element(
       'div',
       'view',
@@ -160,15 +199,8 @@ export class Panel {
       }
       put(inside, String(units));
       put(down, String(broken));
-      for (const { part, sign, share, state, button } of entries) {
-        const track = tracks.components[part.index]!;
-        const now = doingAt(words, part, tracks, time);
-        if (now === null) continue;
-        setSign(sign, now.sign);
-        button.classList.toggle('down', now.sign === 'down');
-        put(state, now.quiet ? now.words : words.since(now.words, lasted(words, now, time)));
-        if (track.station !== null) put(share, words.working(percent(sharesSoFar(tracks, track, time).busy)));
-      }
+      last = { tracks, time };
+      for (const row of inView) rows.get(row)!();
     };
     return { node, update };
   }

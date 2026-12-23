@@ -15,6 +15,8 @@ import type { Words } from './words.ts';
 const FAR = 11;
 /** From this zoom on every station says its state in words. */
 const CLOSE = 46;
+/** Names made for one picture: hundreds at once would hold up the drawing while somebody zooms. */
+const MADE_AT_ONCE = 24;
 
 interface Label {
   readonly part: Part;
@@ -49,6 +51,7 @@ export class Labels {
     host.replaceChildren();
   }
 
+  /** Moves the names and says what each part does; false while some are still to be made, for the next pictures. */
   update(
     tracks: Tracks | null,
     time: number,
@@ -56,16 +59,17 @@ export class Labels {
     size: Size,
     selected: number,
     risen: (part: number) => boolean,
-  ): void {
+  ): boolean {
     this.#host.classList.toggle('far', camera.zoom < FAR);
     this.#host.classList.toggle('close', camera.zoom > CLOSE);
-    if (camera.zoom < FAR) return;
+    if (camera.zoom < FAR) return true;
+    let made = 0;
     for (const part of this.#parts) {
       const [x, y] = this.#at(part, camera, size, selected === part.index);
       const visible = x > -90 && y > -30 && x < size.width + 90 && y < size.height + 20 && risen(part.index);
       let label = this.#labels[part.index];
       if (label === undefined) {
-        if (!visible) continue;
+        if (!visible || ++made > MADE_AT_ONCE) continue;
         label = this.#labels[part.index] = this.#make(part);
       }
       if (label.shown !== visible) {
@@ -90,6 +94,7 @@ export class Labels {
       }
       label.button.style.transform = `translate(${String(Math.round(left))}px, ${String(Math.round(y + 3))}px) ${this.#anchor(part)}`;
     }
+    return made <= MADE_AT_ONCE;
   }
 
   #make(part: Part): Label {
