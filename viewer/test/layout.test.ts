@@ -170,6 +170,54 @@ for (const [name, model] of referenceModels)
     }
   });
 
+/** Two assemblies in a row, with chains that feed them close to each other but on no station. */
+const CLOSE = `
+model: {name: close}
+components:
+${['s', 'f0', 'f1', 'f2', 'f3'].map((id) => `  - {id: ${id}, type: Source}`).join('\n')}
+  - {id: q, type: Buffer, capacity: 4 parts}
+${['k1', 'k2'].map((id) => `  - {id: ${id}, type: Assembly, cycle_time: 1min}`).join('\n')}
+  - {id: out, type: Sink}
+  - {id: in-b, type: Source}
+  - {id: other, type: Machine, cycle_time: 1min}
+  - {id: out-b, type: Sink}
+flow:
+  - [s, k1, k2, out]
+  - [f0, k1]
+  - [f1, k1]
+  - [f3, q, k2]
+  - [f2, k2]
+  - [in-b, other, out-b]
+`;
+
+test('what has no shape, and is connected with none, stands as if there were no shapes', () => {
+  const model = read(CLOSE);
+  const row = ['s', 'f0', 'f1', 'f2', 'f3', 'q', 'k1', 'k2', 'out'];
+  for (const shapes of [undefined, boxes({ other: [8, 4, 4] })]) {
+    const { places } = layOut(model, undefined, shapes);
+    const at = row.map((id) => places[model.byId.get(id)!.index]!.x.toFixed(2));
+    assert.deepEqual(at, ['0.00', '5.20', '8.60', '13.80', '10.40', '10.40', '5.20', '10.40', '14.70']);
+  }
+  const wide = layOut(model, undefined, boxes({ k1: [8, 4, 4] })).places;
+  assert.ok(wide[model.byId.get('k2')!.index]!.x > 10.41);
+});
+
+test('without shapes, the way between stations that a hand put close together stays a short one', () => {
+  const ids = ['m0', 'm1', 'm2', 'm3', 'm4'];
+  const model = read(`
+model: {name: by-hand}
+components: [${ids.map((id) => `{id: ${id}, type: Machine, cycle_time: 1min}`).join(', ')}]
+flow: [[${ids.join(', ')}]]
+`);
+  const put: Positions = new Map([
+    ['m1', { x: 7, y: 1 }],
+    ['m3', { x: 8, y: 1 }],
+    ['m4', { x: 7, y: 3 }],
+  ]);
+  const ways = layOut(model, put).paths[3]!.points.map((point) => point.map((value) => value.toFixed(1)).join());
+  assert.deepEqual(ways, ['9.4,1.0', '10.1,1.0', '10.1,3.0', '8.4,3.0']);
+});
+
 /** Much that can stand behind something else: chains that feed the same station, stations side by side, and two lines. */
 const TANGLE = read(`
 materials: [{id: a}, {id: b}, {id: c}, {id: d}, {id: e}]

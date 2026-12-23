@@ -169,6 +169,8 @@ export function layOut(model: Model, positions: Positions = new Map(), shapes: S
   const clear = (behind: readonly number[], high: number, usual: number): number =>
     plated(behind) ? Math.max(usual, high) : usual;
 
+  /** What is connected with a shape. All else is laid out as if there were none. */
+  const amongShapes = new Set<number>();
   // Every group of connected components gets rows of its own, one group in front of the other.
   const lanes = new Map<number, number>();
   let front = 0;
@@ -204,7 +206,8 @@ export function layOut(model: Model, positions: Positions = new Map(), shapes: S
 
     // What only feeds a station stands behind it, and flows to the front: one chain beside the other.
     const behind = new Map<number, { left: number; right: number; all: number[] }>();
-    const own = group.some((k) => places[k]!.shape !== null);
+    const own = plated(group);
+    if (own) for (const k of group) amongShapes.add(k);
     const deepest = Math.max(...spine.map((k) => places[k]!.back));
     let rear = 0;
     for (const { chain, to } of feeds) {
@@ -250,7 +253,7 @@ export function layOut(model: Model, positions: Positions = new Map(), shapes: S
         const reach = (place.shape === null ? BENCH : place.shape.depth / 2) - (shape?.depth ?? 0) / 2 - PLATE.gap;
         x += places[before]!.right + clear([before], Math.min(tall(k), reach), usual) + place.left;
       }
-      const chains = behind.get(k);
+      const chains = own ? behind.get(k) : undefined;
       if (chains !== undefined) {
         x = Math.max(x, taken + clear(last, tallest(chains.all), 0.9) + chains.left);
         taken = x + chains.right;
@@ -334,14 +337,16 @@ export function layOut(model: Model, positions: Positions = new Map(), shapes: S
   };
   for (const part of parts) if (part.type !== 'ShiftCalendar') putByHand(part);
   // Only what a hand has changed finds a new way; all other paths stay as they were. The usual ways are made for the room
-  // that symbols take, so with shapes any of them may be blocked.
+  // that symbols take, so with shapes any of them may be blocked, and the way around them can be a long one.
   const obstacles = stands.map((k) => places[k]!);
-  const inTheWay = plated(stands) ? obstacles : [...moved].map((k) => places[k]!);
+  const byHand = [...moved].map((k) => places[k]!);
+  const near = alongX(obstacles);
   const paths = edges.map(([a, b]) => {
     const [from, to] = [places[a]!, places[b]!];
+    const own = amongShapes.has(a);
     const points = route(from, to, lanes.get(key(a, b)));
-    const keeps = !moved.has(a) && !moved.has(b) && crossings(points, inTheWay) === 0;
-    return path(a, b, keeps ? points : wayAround(parts[a]!, from, parts[b]!, to, obstacles));
+    const keeps = !moved.has(a) && !moved.has(b) && crossings(points, own ? near(points) : byHand) === 0;
+    return path(a, b, keeps ? points : wayAround(parts[a]!, from, parts[b]!, to, obstacles, own));
   });
   const pathOf = new Map(paths.map((p) => [key(p.from, p.to), p]));
   for (const part of parts) if (part.type === 'Line') frame(part, places);
@@ -553,6 +558,25 @@ function crossings(points: Points, places: readonly Place[]): number {
   return count;
 }
 
+/** Finds the places at whose x a way runs: with hundreds of them, looking at all for every way takes too long. */
+function alongX(places: readonly Place[]): (points: Points) => readonly Place[] {
+  const inOrder = places.toSorted((a, b) => a.x - b.x);
+  const reach = Math.max(0, ...places.map((place) => Math.max(place.left, place.right)));
+  const first = (x: number): number => {
+    let [low, high] = [0, inOrder.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (inOrder[middle]!.x < x) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  };
+  return (points) => {
+    const xs = points.map(([x]) => x);
+    return inOrder.slice(first(Math.min(...xs) - reach), first(Math.max(...xs) + reach));
+  };
+}
+
 const SIDES = { right: [1, 0], left: [-1, 0], front: [0, 1], back: [0, -1] } as const;
 type SideOf = keyof typeof SIDES;
 /** How far a path goes straight on before its first corner. */
@@ -594,8 +618,11 @@ const CORNER = 1.2;
 const UNUSUAL = 2.5;
 const BLOCKED = 1000;
 
-/** The best way between two places that may stand anywhere: short, with few corners, and through no station. */
-function wayAround(a: Part, from: Place, b: Part, to: Place, obstacles: readonly Place[]): Points {
+/**
+ * The best way between two places that may stand anywhere: short, with few corners, and through no station. If every such
+ * way is blocked, `far` says whether to look for a longer one.
+ */
+function wayAround(a: Part, from: Place, b: Part, to: Place, obstacles: readonly Place[], far: boolean): Points {
   const leaves: SideOf = from.turned ? 'front' : 'right';
   const behind = from.turned && to.trays.some((tray) => tray.side === 'back');
   const enters: SideOf = to.turned || behind ? 'back' : 'left';
@@ -605,7 +632,6 @@ function wayAround(a: Part, from: Place, b: Part, to: Place, obstacles: readonly
   const ins = isBuffer(b) ? [enters] : sides;
   let best: Points = [];
   let least = Infinity;
-  const usual = [port(from, leaves), port(to, enters)] as const;
   for (const out of outs)
     for (const into of ins) {
       const [start, first] = port(from, out);
@@ -647,7 +673,8 @@ function wayAround(a: Part, from: Place, b: Part, to: Place, obstacles: readonly
         best = points;
       }
     }
-  return least < BLOCKED ? best : (detour(...usual, obstacles) ?? best);
+  if (least < BLOCKED || !far) return best;
+  return detour(port(from, leaves), port(to, enters), obstacles) ?? best;
 }
 
 /** How far from a station a way passes that has to find one between many. */
