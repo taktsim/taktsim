@@ -47,7 +47,7 @@ taktsim run factory-test-1.yaml --seed 1..100
 taktsim compare <experiment id> observed-test-1.csv --checks factory.checks.yaml
 ```
 
-The log times each job, and `completion()` in the run's `--format json` is the model's
+The log times each job, and `order_completion()` in the run's `--format json` is the model's
 time for the same order. `compare` does not check order metrics yet, so the report
 compares those by hand.
 

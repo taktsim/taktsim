@@ -128,7 +128,7 @@ fn part_of_a_result(full: &Json) -> Json {
     part
 }
 
-/// Of the rows about one order, keeps those of `on_time()` and `lateness()` for the 20
+/// Of the rows about one order, keeps those of `order_on_time()` and `order_lateness()` for the 20
 /// worst orders not on time in every run, and counts the others (ADR-0056 §5).
 #[allow(clippy::unwrap_used)] // Test helper.
 fn only_the_late_orders(part: &mut Json) {
@@ -140,9 +140,9 @@ fn only_the_late_orders(part: &mut Json) {
             .filter_map(|value| Some((order(value)?, value["value"].as_f64().unwrap())))
             .collect()
     };
-    let lateness = rows("lateness()");
+    let lateness = rows("order_lateness()");
     let by = |name: &str| lateness.iter().find(|(o, _)| o == name).unwrap().1;
-    let mut late = rows("on_time()");
+    let mut late = rows("order_on_time()");
     late.retain(|(_, share)| *share < 1.0);
     // Stable, so orders as bad as each other stay in the order of the list.
     late.sort_by(|a, b| {
@@ -160,7 +160,7 @@ fn only_the_late_orders(part: &mut Json) {
         return;
     };
     for metric in &mut *metrics {
-        let told = metric["name"] == "on_time()" || metric["name"] == "lateness()";
+        let told = metric["name"] == "order_on_time()" || metric["name"] == "order_lateness()";
         if let Json::Array(values) = at(metric, "values") {
             values.retain(|value| order(value).is_none_or(|o| told && late.contains(&o)));
         }
@@ -321,7 +321,7 @@ fn a_summary_names_the_twenty_worst_orders_and_counts_the_others() {
     let metrics = json["metrics"].as_array().unwrap();
     let named: Vec<&str> = metrics
         .iter()
-        .filter(|metric| metric["name"] == "lateness()")
+        .filter(|metric| metric["name"] == "order_lateness()")
         .flat_map(|metric| metric["values"].as_array().unwrap())
         .filter_map(|value| value["labels"]["order"].as_str())
         .collect();
@@ -364,16 +364,16 @@ fn a_summary_ranks_orders_by_the_runs_they_are_late_in() {
     let summary = short.json();
     assert_eq!(summary, part_of_a_result(&full));
 
-    let late: Vec<String> = rows_of_orders(&full, "on_time()")
+    let late: Vec<String> = rows_of_orders(&full, "order_on_time()")
         .into_iter()
         .filter(|(_, share)| *share < 1.0)
         .map(|(order, _)| order)
         .collect();
-    let mut latest = rows_of_orders(&full, "lateness()");
+    let mut latest = rows_of_orders(&full, "order_lateness()");
     latest.retain(|(order, _)| late.contains(order));
     latest.sort_by(|a, b| b.1.total_cmp(&a.1));
     let mut latest: Vec<String> = latest.into_iter().take(20).map(|(o, _)| o).collect();
-    let mut named: Vec<String> = rows_of_orders(&summary, "on_time()")
+    let mut named: Vec<String> = rows_of_orders(&summary, "order_on_time()")
         .into_iter()
         .map(|(order, _)| order)
         .collect();
@@ -395,7 +395,7 @@ fn a_summary_names_equal_orders_in_the_order_of_the_list() {
         // Order i is done after 2 (i + 1) minutes, one minute late.
         dir.write("m.yaml", &orders_due(count, |i| 2 * i + 1));
         let summary = both(&dir, &["run", "m.yaml"], 0).1.json();
-        let named: Vec<String> = rows_of_orders(&summary, "lateness()")
+        let named: Vec<String> = rows_of_orders(&summary, "order_lateness()")
             .into_iter()
             .map(|(order, _)| order)
             .collect();

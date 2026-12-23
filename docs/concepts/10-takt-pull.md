@@ -126,7 +126,8 @@ hours late. Put the small order first in the list, and it is finished at 7:15 an
 one at 11:00: both on time, with the same welder and the same work.
 
 > **In taktsim.** A Source with `releases: orders` gives out the orders by release date, and
-> those of the same date as they stand in the list. The result names the orders that are
+> those of the same date as they stand in the list. With `release_rule: priority` the one with
+> the highest `priority` goes first, of those whose release date has come. The result names the orders that are
 > late and by how much, the share on time ([on-time delivery](glossary.md#on-time-delivery)),
 > and, over many runs, in how many of them each order was late. A scrapped part is not made
 > again: its order is finished short, and the result says so.

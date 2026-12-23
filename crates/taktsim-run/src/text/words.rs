@@ -110,9 +110,9 @@ pub fn metric(kind: &str, row: Option<&str>) -> Option<String> {
 /// ```
 /// use taktsim_run::text::words::orders;
 ///
-/// assert_eq!(orders("on_time", None, None).as_deref(), Some("orders on time"));
-/// assert_eq!(orders("on_time", Some("W10-2"), None).as_deref(), Some("order W10-2 on time"));
-/// assert_eq!(orders("lateness", None, Some("mean")).as_deref(), Some("average lateness of an order"));
+/// assert_eq!(orders("order_on_time", None, None).as_deref(), Some("orders on time"));
+/// assert_eq!(orders("order_on_time", Some("W10-2"), None).as_deref(), Some("order W10-2 on time"));
+/// assert_eq!(orders("order_lateness", None, Some("mean")).as_deref(), Some("average lateness of an order"));
 /// assert_eq!(orders("throughput", None, None), None);
 /// ```
 #[must_use]
@@ -124,9 +124,12 @@ pub fn orders(kind: &str, order: Option<&str>, row: Option<&str>) -> Option<Stri
         Some(other) => format!("{what} of an order, {other}"),
     };
     Some(match kind {
-        "on_time" => of_one("on time").unwrap_or_else(|| "orders on time".to_owned()),
-        "lateness" => of_one("lateness").unwrap_or_else(|| statistic("lateness")),
-        "completion" => {
+        "order_on_time" => of_one("on time").unwrap_or_else(|| "orders on time".to_owned()),
+        "order_on_time_in_full" => {
+            of_one("on time and in full").unwrap_or_else(|| "orders on time and in full".to_owned())
+        }
+        "order_lateness" => of_one("lateness").unwrap_or_else(|| statistic("lateness")),
+        "order_completion" => {
             of_one("finished after").unwrap_or_else(|| "last order finished after".to_owned())
         }
         "order_lead_time" => of_one("from release to finish")

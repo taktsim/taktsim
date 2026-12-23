@@ -115,6 +115,9 @@ impl<'a> Orders<'a> {
         if let Some(text) = self.on_time(style) {
             lines.push(("Orders on time".to_owned(), text));
         }
+        if let Some(text) = self.in_full(style) {
+            lines.push(("On time and in full".to_owned(), text));
+        }
         let mean = |kpi| self.row(kpi, "statistic", "mean");
         if style == Style::Technical
             && let Some((metric, value)) = mean(Kpi::GroupLateness)
@@ -200,6 +203,37 @@ impl<'a> Orders<'a> {
         Some(text)
     }
 
+    /// The share on time and in full, where scrap makes it another than the share on time.
+    fn in_full(&self, style: Style) -> Option<String> {
+        if !self.fell_short() {
+            return None;
+        }
+        let metric = self.metric(Kpi::GroupsOnTimeInFull)?;
+        let style = match style {
+            Style::Plain | Style::Answer => Style::Answer,
+            Style::Technical => Style::Technical,
+        };
+        let share = value_text(metric, whole(metric)?, style);
+        let of_one = metric.values.iter().filter(|v| label(v, ORDER).is_some());
+        if self.runs > 1 {
+            return Some(format!("{share} of the {} due", of_one.count()));
+        }
+        let kept = of_one.clone().filter(|v| v.value.as_f64() == Some(1.0));
+        Some(format!(
+            "{} of the {} due ({share})",
+            kept.count(),
+            of_one.count()
+        ))
+    }
+
+    /// Whether an order was on time and lost a part to scrap, in any run.
+    fn fell_short(&self) -> bool {
+        let share = |kpi| self.metric(kpi).and_then(whole)?.value.as_f64();
+        share(Kpi::GroupsOnTimeInFull)
+            .zip(share(Kpi::GroupsOnTime))
+            .is_some_and(|(full, on_time)| full < on_time)
+    }
+
     /// The orders that were late, the worst first (the plain view).
     pub(super) fn late(&self) -> String {
         let mut late: Vec<Due<'_>> = self.due();
@@ -262,11 +296,14 @@ impl<'a> Orders<'a> {
         if names.is_empty() {
             return String::new();
         }
-        let mut table: Vec<Vec<String>> = vec![
-            ["Order", "on time", "late by (- early)", "release to finish"]
-                .map(str::to_owned)
-                .to_vec(),
-        ];
+        let mut head = vec!["Order", "on time", "late by (- early)", "release to finish"];
+        let in_full = self
+            .fell_short()
+            .then(|| self.each(Kpi::GroupsOnTimeInFull));
+        if in_full.is_some() {
+            head.insert(2, "and in full");
+        }
+        let mut table: Vec<Vec<String>> = vec![head.into_iter().map(str::to_owned).collect()];
         let dash = || "–".to_owned();
         for name in names {
             let cell = |kpi: Kpi, rows: &BTreeMap<&str, &MetricValue>, signs: bool| {
@@ -280,14 +317,15 @@ impl<'a> Orders<'a> {
                         }
                     })
             };
-            table.push(vec![
-                name.to_owned(),
-                on_time
-                    .get(name)
-                    .map_or_else(|| "not due".to_owned(), |value| self.kept(value)),
-                cell(Kpi::GroupLateness, &lateness, true),
-                cell(Kpi::GroupLeadTime, &lead_time, false),
-            ]);
+            let kept = |rows: &BTreeMap<&str, &MetricValue>| {
+                rows.get(name)
+                    .map_or_else(|| "not due".to_owned(), |value| self.kept(value))
+            };
+            let mut row = vec![name.to_owned(), kept(&on_time)];
+            row.extend(in_full.as_ref().map(kept));
+            row.push(cell(Kpi::GroupLateness, &lateness, true));
+            row.push(cell(Kpi::GroupLeadTime, &lead_time, false));
+            table.push(row);
         }
         let shown = table.len() - 1;
         let mut text = columns(&table, 1);

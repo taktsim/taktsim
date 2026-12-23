@@ -1060,17 +1060,17 @@ due date the day by whose end it has to be finished; both can also have a time, 
 `2026-03-02T14:00`.
 
 ```csv
-id,variant,quantity,release,due
-W10-01,small,200,2026-03-02,2026-03-02
-W10-02,large,160,2026-03-02,2026-03-02
-W10-03,small,140,2026-03-02,2026-03-03
-W10-04,small,170,2026-03-03,2026-03-03
-W10-05,large,150,2026-03-03,2026-03-04
-W10-06,small,220,2026-03-03,2026-03-04
-W10-07,large,170,2026-03-04,2026-03-05
-W10-08,small,160,2026-03-04,2026-03-05
-W10-09,small,130,2026-03-05,2026-03-06
-W10-10,large,110,2026-03-05,2026-03-06
+id,variant,quantity,release,due,priority
+W10-01,small,200,2026-03-02,2026-03-02,
+W10-02,large,160,2026-03-02,2026-03-02,1
+W10-03,small,140,2026-03-02,2026-03-03,
+W10-04,small,170,2026-03-03,2026-03-03,
+W10-05,large,150,2026-03-03,2026-03-04,
+W10-06,small,220,2026-03-03,2026-03-04,
+W10-07,large,170,2026-03-04,2026-03-05,
+W10-08,small,160,2026-03-04,2026-03-05,
+W10-09,small,130,2026-03-05,2026-03-06,
+W10-10,large,110,2026-03-05,2026-03-06,
 ```
 
 Save the line beside it as `line.yaml` (or copy `benchmarks/try-it/orders/line.yaml`). It
@@ -1130,7 +1130,7 @@ is bad luck. Now the same week with a second welder beside the first:
 
 ```sh
 taktsim run line.yaml --seed 1..20 --set "components.weld.capacity=2 parts"
-taktsim what-if <first-id> <second-id> --metric "on_time()"
+taktsim what-if <first-id> <second-id> --metric "order_on_time()"
 ```
 
 ```text
@@ -1138,7 +1138,27 @@ Higher with the change: orders on time, 78 % → 100 %, by 22 ± 10 percentage p
 …
 ```
 
-To ask about one order, name it: `--metric "lateness()[order=W10-02]"`. A run with
+Or no second welder, and only the urgent order first. `W10-02` has priority 1 in the list,
+which changes nothing until you say that the source goes by it:
+
+```sh
+taktsim run line.yaml --seed 1..20 --set "components.source.release_rule=priority"
+```
+
+```text
+Orders on time                82 ± 9 % of the 10 due
+…
+Late order  late in        then late by
+W10-01      14 of 20 runs  6 h 56 min
+…
+```
+
+`W10-02` starts first on Monday and is on time in every run; now `W10-01` waits and is late
+instead. A priority moves the wait to another order, a second welder takes it away. An order
+that has started is finished first, however urgent the next one is. If a station scraps
+parts, the run also says how many orders were on time and in full.
+
+To ask about one order, name it: `--metric "order_lateness()[order=W10-02]"`. A run with
 `--details` lists every order.
 
 **Look for:** Could you plan with this list of late orders, and what is missing in it that

@@ -59,7 +59,8 @@ pub(crate) fn order_rows(kpi: Kpi, facts: &KpiFacts) -> Vec<OrderRow> {
     let due: Vec<&OrderEnd<'_>> = orders.iter().filter(|order| order.due <= end).collect();
     match kpi {
         Kpi::GroupStatuses => statuses(&due, orders.len()),
-        Kpi::GroupsOnTime => on_time(&due),
+        Kpi::GroupsOnTime => share_of(&due, OrderEnd::on_time),
+        Kpi::GroupsOnTimeInFull => share_of(&due, |order| order.on_time() && order.scrapped == 0),
         Kpi::GroupLateness => lateness(&due, end),
         Kpi::GroupCompletion => completion(&orders),
         Kpi::GroupLeadTime => lead_time(&orders, end),
@@ -91,14 +92,15 @@ fn statuses(due: &[&OrderEnd<'_>], all: usize) -> Vec<OrderRow> {
         .collect()
 }
 
-fn on_time(due: &[&OrderEnd<'_>]) -> Vec<OrderRow> {
+/// The share of the orders `due` of which `holds` is true, then each, 1 or 0.
+fn share_of<'a>(due: &[&OrderEnd<'a>], holds: impl Fn(&OrderEnd<'a>) -> bool) -> Vec<OrderRow> {
     if due.is_empty() {
         return Vec::new();
     }
-    let punctual = due.iter().filter(|order| order.on_time()).count();
-    std::iter::once((None, number(punctual) / number(due.len()), None))
+    let count = due.iter().filter(|order| holds(order)).count();
+    std::iter::once((None, number(count) / number(due.len()), None))
         .chain(due.iter().map(|order| {
-            let value = if order.on_time() { 1.0 } else { 0.0 };
+            let value = if holds(order) { 1.0 } else { 0.0 };
             (Some(order.labels()), value, None)
         }))
         .collect()

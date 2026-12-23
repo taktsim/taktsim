@@ -1,6 +1,7 @@
 //! Which Source releases which order, and how many of its parts (ADR-0056 §2): the
 //! loader's rules, and the plan a Source, the run's audit and the results share.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use taktsim_model::{
@@ -13,7 +14,7 @@ use super::{DEFAULT_VARIANT, not_allowed};
 use crate::assembly::Assembly;
 use crate::params::{VARIANT_NAME_RULE, is_variant_name};
 use crate::run::ItemGroup;
-use crate::source::Source;
+use crate::source::{ReleaseRule, Source};
 
 /// The most units one order may release.
 const MAX_UNITS: u64 = u32::MAX as u64;
@@ -33,6 +34,31 @@ pub(crate) struct Release {
     /// When it is due, as the rules of stations read it: the start of the run for an
     /// earlier date.
     pub(crate) due: SimTime,
+}
+
+/// What one Source releases: its orders by release date, then by place in the model's
+/// list, and which of those whose date has come it starts first.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Plan {
+    pub(crate) rule: ReleaseRule,
+    pub(crate) orders: Vec<Release>,
+}
+
+impl Plan {
+    /// The variants of its orders.
+    pub(crate) fn variants(&self) -> BTreeSet<&str> {
+        let orders = self.orders.iter();
+        orders.map(|order| order.variant.as_str()).collect()
+    }
+
+    /// Where the order at `at` stands among those whose date has come: the least first.
+    pub(crate) fn rank(&self, at: usize) -> (Reverse<u8>, usize) {
+        let priority = match self.rule {
+            ReleaseRule::ReleaseDate => 0,
+            ReleaseRule::Priority => self.orders.get(at).map_or(0, |order| order.priority),
+        };
+        (Reverse(priority), at)
+    }
 }
 
 /// An instant in nanoseconds from the start of the run, as a time on its clock.
@@ -172,9 +198,9 @@ impl<'a> Releases<'a> {
     }
 }
 
-/// What each Source with orders releases, in the order it does: by release date, then by
-/// place in the list.
-pub(crate) fn plans(document: &Document) -> BTreeMap<String, Vec<Release>> {
+/// What each Source with orders releases, by release date, then by place in the list, and
+/// its rule.
+pub(crate) fn plans(document: &Document) -> BTreeMap<String, Plan> {
     let releases = Releases::of(document);
     let mut plans: BTreeMap<String, Vec<(i128, Release)>> = BTreeMap::new();
     for (number, order) in document.orders().iter().enumerate() {
@@ -204,18 +230,26 @@ pub(crate) fn plans(document: &Document) -> BTreeMap<String, Vec<Release>> {
         plan.sort_by_key(|(release, _)| *release);
         plan.into_iter().map(|(_, order)| order).collect()
     };
+    let rules: BTreeMap<&str, ReleaseRule> = releasing(document)
+        .map(|(c, source)| (c.id(), source.release_rule()))
+        .collect();
     plans
         .into_iter()
-        .map(|(source, plan)| (source, in_turn(plan)))
+        .map(|(source, plan)| {
+            let rule = rules.get(source.as_str()).copied().unwrap_or_default();
+            let orders = in_turn(plan);
+            (source, Plan { rule, orders })
+        })
         .collect()
 }
 
 /// The observables of orders.
-const OBSERVABLES: [&str; 6] = [
-    "completion",
-    "lateness",
-    "on_time",
+const OBSERVABLES: [&str; 7] = [
+    "order_completion",
+    "order_lateness",
     "order_lead_time",
+    "order_on_time",
+    "order_on_time_in_full",
     "order_scrapped",
     "order_status",
 ];

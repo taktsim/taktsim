@@ -941,8 +941,10 @@ impl Checker<'_> {
         let name = || function.as_str().to_owned();
         let Some(signature) = env.function(function) else {
             let known = env.function_names();
-            let suggestion =
-                suggest(function.as_str(), known.iter().map(String::as_str)).map(str::to_owned);
+            let suggestion = env
+                .renamed(function)
+                .or_else(|| suggest(function.as_str(), known.iter().map(String::as_str)))
+                .map(str::to_owned);
             return Err(ExprError::new(
                 ErrorKind::UnknownFunction {
                     name: name(),

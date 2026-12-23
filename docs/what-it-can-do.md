@@ -124,7 +124,8 @@ each with a small line of its own:
 
 - **"Will this week's orders be on time?"** You give a list of orders with their dates.
   taktsim names the ones that finish late, in how many of the runs and by how much. In the
-  example, 78 % are on time, and with a second welder all of them (step 15).
+  example, 78 % are on time, and with a second welder all of them. You can also say which
+  order goes first (step 15).
 - **"Are there enough bolts?"** A station joins parts by a parts list, such as a frame and
   six bolts, and waits when one of them is missing (step 13).
 - **"The saw is fast, so why does it wait?"** One part becomes many, such as a panel cut

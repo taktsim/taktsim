@@ -392,12 +392,9 @@ fn the_standard_kpis_of_adr_0025() {
     assert_eq!(
         kpis,
         [
-            // ADR-0056 §5: of the orders, so of no component.
-            ("completion", Kpi::GroupCompletion, words(&[])),
             ("held", Kpi::AwaitingRelease, words(&["Source"])),
             // ADR-0035 §8.
             ("inspected", Kpi::Outcomes, words(&["Inspection"])),
-            ("lateness", Kpi::GroupLateness, words(&[])),
             ("lead_time", Kpi::Transit, words(&["Sink"])),
             // ADR-0039 §4, §5.
             (
@@ -405,8 +402,12 @@ fn the_standard_kpis_of_adr_0025() {
                 Kpi::Oee,
                 words(&["Assembly", "Inspection", "Machine", "Split"])
             ),
-            ("on_time", Kpi::GroupsOnTime, words(&[])),
+            // ADR-0056 §5: of the orders, so of no component.
+            ("order_completion", Kpi::GroupCompletion, words(&[])),
+            ("order_lateness", Kpi::GroupLateness, words(&[])),
             ("order_lead_time", Kpi::GroupLeadTime, words(&[])),
+            ("order_on_time", Kpi::GroupsOnTime, words(&[])),
+            ("order_on_time_in_full", Kpi::GroupsOnTimeInFull, words(&[])),
             ("order_scrapped", Kpi::GroupLosses, words(&[])),
             ("order_status", Kpi::GroupStatuses, words(&[])),
             ("outcome_shares", Kpi::OutcomeShares, words(&["Inspection"])),

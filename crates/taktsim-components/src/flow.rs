@@ -28,7 +28,7 @@ use crate::sink::Sink;
 use crate::source::Source;
 use crate::split::{Split, SplitPlan};
 
-pub(crate) use self::orders::{Release, plans};
+pub(crate) use self::orders::{Plan, plans};
 
 mod fixes;
 mod lines;
@@ -315,7 +315,7 @@ pub struct FlowShared {
     /// What each Split takes and gives (ADR-0055 §2).
     splits: BTreeMap<String, SplitPlan>,
     /// What each Source with `releases: orders` releases (ADR-0056 §2).
-    releases: BTreeMap<String, Vec<Release>>,
+    releases: BTreeMap<String, Plan>,
     /// Where each station of a Line stands in it (ADR-0057).
     members: BTreeMap<String, LinePlace>,
 }
@@ -384,9 +384,9 @@ impl FlowShared {
         self.assemblies.get(id)
     }
 
-    /// The orders the Source `id` releases, in the order it does.
-    pub(crate) fn releases(&self, id: &str) -> &[Release] {
-        self.releases.get(id).map_or(&[], Vec::as_slice)
+    /// The orders the Source `id` releases, and its rule; `None` if it releases none.
+    pub(crate) fn releases(&self, id: &str) -> Option<&Plan> {
+        self.releases.get(id)
     }
 
     /// Where the station `id` stands in its Line, if it is in one.
@@ -2780,6 +2780,24 @@ fn read_classes(attrs: &ItemAttrs, facts: &mut dyn FnMut(MessageFact<'_>)) {
     }
 }
 
+/// The KPIs that have another name since taktsim 0.4: the old one, then the new. A model
+/// with an old name does not load, and the error names the new one; a stored result with
+/// an old name is read under the new one (ADR-0056 §5).
+///
+/// ```
+/// let registry = taktsim_components::standard()?;
+/// for (old, new) in taktsim_components::RENAMED_KPIS {
+///     assert!(registry.kpis().all(|(name, _, _)| name != old));
+///     assert!(registry.kpis().any(|(name, _, _)| name == new));
+/// }
+/// # Ok::<(), taktsim_model::CatalogError>(())
+/// ```
+pub const RENAMED_KPIS: [(&str, &str); 3] = [
+    ("completion", "order_completion"),
+    ("lateness", "order_lateness"),
+    ("on_time", "order_on_time"),
+];
+
 /// The standard catalog of production components: Source, Machine, Assembly, Buffer, Sink,
 /// Inspection, `ShiftCalendar` and Line, and the KPIs of spec §4 as ADR-0025 §2 and ADR-0035 §8 settle them. The schema generator calls it, so it picks up every
 /// registered type with no list of its own.
@@ -2801,10 +2819,10 @@ fn read_classes(attrs: &ItemAttrs, facts: &mut dyn FnMut(MessageFact<'_>)) {
 /// assert_eq!(
 ///     registry.catalog().observables().collect::<Vec<_>>(),
 ///     [
-///         "completion", "held", "inspected", "lateness", "lead_time", "oee", "on_time",
-///         "order_lead_time", "order_scrapped", "order_status", "outcome_shares",
-///         "setup_share", "setups", "state_shares", "stop_share", "throughput", "utilization",
-///         "wip",
+///         "held", "inspected", "lead_time", "oee", "order_completion", "order_lateness",
+///         "order_lead_time", "order_on_time", "order_on_time_in_full", "order_scrapped",
+///         "order_status", "outcome_shares", "setup_share", "setups", "state_shares",
+///         "stop_share", "throughput", "utilization", "wip",
 ///     ]
 /// );
 /// # Ok::<(), taktsim_model::CatalogError>(())
@@ -2848,7 +2866,7 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
     let outcome_shares = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Inspection"]);
     let of_orders = |unit: Type| Signature::new(Arity::Exactly(0), unit);
     let seconds = || of_orders(Type::Quantity(Dimension::Time));
-    Registry::new()
+    let registry = Registry::new()
         .with::<Source>()?
         .with::<Machine>()?
         .with::<Assembly>()?
@@ -2871,11 +2889,21 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         .with_kpi("setups", change_over(), Kpi::Changeovers)?
         .with_kpi("stop_share", stop_share, Kpi::HeldUpShare)?
         .with_kpi("order_status", of_orders(Type::Number), Kpi::GroupStatuses)?
-        .with_kpi("on_time", of_orders(Type::Number), Kpi::GroupsOnTime)?
-        .with_kpi("lateness", seconds(), Kpi::GroupLateness)?
-        .with_kpi("completion", seconds(), Kpi::GroupCompletion)?
+        .with_kpi("order_on_time", of_orders(Type::Number), Kpi::GroupsOnTime)?
+        .with_kpi(
+            "order_on_time_in_full",
+            of_orders(Type::Number),
+            Kpi::GroupsOnTimeInFull,
+        )?
+        .with_kpi("order_lateness", seconds(), Kpi::GroupLateness)?
+        .with_kpi("order_completion", seconds(), Kpi::GroupCompletion)?
         .with_kpi("order_lead_time", seconds(), Kpi::GroupLeadTime)?
-        .with_kpi("order_scrapped", of_orders(Type::Number), Kpi::GroupLosses)
+        .with_kpi("order_scrapped", of_orders(Type::Number), Kpi::GroupLosses)?;
+    Ok(RENAMED_KPIS
+        .into_iter()
+        .fold(registry, |registry, (old, new)| {
+            registry.with_renamed_kpi(old, new)
+        }))
 }
 
 /// The JSON Schema of a model of the standard catalog: the bytes of

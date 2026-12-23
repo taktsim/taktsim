@@ -349,6 +349,8 @@ pub struct TypeEnv {
     enums: BTreeMap<String, Arc<Enumeration>>,
     paths: BTreeMap<Path, Type>,
     functions: BTreeMap<Ident, Signature>,
+    /// Names that functions had before, and have no more: the old one, then the new.
+    renamed: BTreeMap<String, String>,
     components: BTreeMap<ComponentId, String>,
 }
 
@@ -517,6 +519,18 @@ impl TypeEnv {
 
     pub(crate) fn function(&self, name: &Ident) -> Option<&Signature> {
         self.functions.get(name)
+    }
+
+    /// Notes that the function `new` was once called `old`.
+    pub(crate) fn rename_function(&mut self, old: &str, new: &str) {
+        self.renamed.insert(old.to_owned(), new.to_owned());
+    }
+
+    /// What the function once called `name` is called now, if it is defined.
+    pub(crate) fn renamed(&self, name: &Ident) -> Option<&str> {
+        let new = self.renamed.get(name.as_str())?;
+        let defined = Ident::new(new).is_some_and(|new| self.functions.contains_key(&new));
+        defined.then_some(new.as_str())
     }
 
     pub(crate) fn function_names(&self) -> Vec<String> {

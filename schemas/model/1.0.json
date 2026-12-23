@@ -849,6 +849,18 @@
                   "interarrival"
                 ]
               }
+            },
+            {
+              "if": {
+                "required": [
+                  "release_rule"
+                ]
+              },
+              "then": {
+                "required": [
+                  "releases"
+                ]
+              }
             }
           ],
           "properties": {
@@ -901,8 +913,15 @@
               "minItems": 2,
               "type": "array"
             },
+            "release_rule": {
+              "description": "Which order starts next, of those whose release date has come: the earliest release date, or the highest `priority`, then the earliest release date; then the order of the list. An order that has started is given out in full first. Needs `releases: orders`. Default release_date.",
+              "enum": [
+                "release_date",
+                "priority"
+              ]
+            },
             "releases": {
-              "description": "Take its parts from the section `orders`: exactly as many as are ordered, by release date, then in the order of the list, each order in full before the next and none before its release date. They carry their order's variant, priority and due date, so `interarrival`, `batch`, `sequence`, `priority`, `priority_mix` and `due_in` do not go with it.",
+              "description": "Take its parts from the section `orders`: exactly as many as are ordered, by release date, then in the order of the list (or by `release_rule`), each order in full before the next and none before its release date. They carry their order's variant, priority and due date, so `interarrival`, `batch`, `sequence`, `priority`, `priority_mix` and `due_in` do not go with it.",
               "enum": [
                 "orders"
               ]
@@ -1748,8 +1767,8 @@
       "type": "object"
     },
     "Observable": {
-      "description": "An observable: a call of completion, held, inspected, lateness, lead_time, oee, on_time, order_lead_time, order_scrapped, order_status, outcome_shares, setup_share, setups, state_shares, stop_share, throughput, utilization, wip on component ids, e.g. `completion(<id>)`. The loader checks its arguments and type.",
-      "pattern": "^[ \\t]*(completion|held|inspected|lateness|lead_time|oee|on_time|order_lead_time|order_scrapped|order_status|outcome_shares|setup_share|setups|state_shares|stop_share|throughput|utilization|wip)[ \\t]*\\(",
+      "description": "An observable: a call of held, inspected, lead_time, oee, order_completion, order_lateness, order_lead_time, order_on_time, order_on_time_in_full, order_scrapped, order_status, outcome_shares, setup_share, setups, state_shares, stop_share, throughput, utilization, wip on component ids, e.g. `held(<id>)`. The loader checks its arguments and type.",
+      "pattern": "^[ \\t]*(held|inspected|lead_time|oee|order_completion|order_lateness|order_lead_time|order_on_time|order_on_time_in_full|order_scrapped|order_status|outcome_shares|setup_share|setups|state_shares|stop_share|throughput|utilization|wip)[ \\t]*\\(",
       "type": "string"
     },
     "ObservableRef": {

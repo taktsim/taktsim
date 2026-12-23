@@ -235,7 +235,8 @@ approach.
 - Parts joined into a product by a parts list, one part cut into many, and
   pieces grouped into loads and taken apart again; results per material.
 - A list of orders with release and due dates: which finish late, by how much
-  and in how many of the runs, and the share on time.
+  and in how many of the runs, and the share on time, and on time and in full;
+  they start by release date or by priority.
 - Lines whose stations act together: a paced line that moves on as one and
   says which station stopped it, and a line that changes over as one.
 - Shift calendars: shifts and breaks by weekday, holidays, clock changes, and
