@@ -28,6 +28,16 @@ interface Picture {
 const LINE = 'three_level_assembly';
 const press = (selector: string) => (page: Page) => page.click(selector);
 
+const example = (file: string): string =>
+  readFileSync(new URL(`../../benchmarks/try-it/toasters/${file}`, import.meta.url), 'utf8');
+/** A line whose stations and units have shapes of their own (ADR-0066). */
+const TOASTERS = { text: example('toaster-line.yaml'), shapes: example('toaster-line.shapes.yaml') };
+/** Goes near to a point of the drawing. */
+const near = (x: number, y: number) => async (page: Page) => {
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -900);
+};
+
 const ALL: readonly Picture[] = [
   ...referenceModels().map((model) => ({ name: model, model, at: 0.4 })),
   { name: 'reference_load', model: { text: load() }, at: 0.9 },
@@ -36,6 +46,8 @@ const ALL: readonly Picture[] = [
   { name: 'presentation', model: 'paced_line', at: 0.4, does: press('#present') },
   { name: 'phone', model: 'paced_line', at: 0.4, width: 390, height: 780 },
   { name: 'keys', model: 'mm1', at: 0.4, does: press('#help') },
+  { name: 'shapes', model: TOASTERS, at: 0.092 },
+  { name: 'shapes_near', model: TOASTERS, at: 0.243, settings: { theme: 'light' }, does: near(330, 240) },
   {
     name: 'broken',
     model: { text: 'format: "1.0"\nmodel: {name: broken, seed: 1}\ncomponents:\n  - {id: a, type: Machin}\n' },
