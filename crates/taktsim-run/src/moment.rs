@@ -742,7 +742,8 @@ impl<D: Domain> Moment<D> {
 
     /// What the component `id` waits for, and on which others; `None` while it does not
     /// wait: it works, is down, changes over or is out of working time. It names only what
-    /// holds now, by the state of the model, not how it came to be.
+    /// holds now, by the state of the model, not how it came to be. That a Line is down has
+    /// no reason either: the state of one of its stations says it.
     ///
     /// Ask it between two events: in the middle of an instant, units are on their way.
     ///
