@@ -513,9 +513,9 @@ impl Store {
     pub(crate) fn keep_experiment(
         &self,
         id: &ExperimentId,
-        document: &ResultDocument,
+        document: ResultDocument,
         compare: bool,
-        filed_under: impl Fn(&ResultDocument) -> Result<(), Failure>,
+        filed_under: impl Fn(&ResultDocument, &ResultDocument) -> Result<(), Failure>,
     ) -> Result<StoredResult, Failure> {
         let target = self.experiment_dir(id);
         let path = target.join(RESULT_FILE);
@@ -530,22 +530,19 @@ impl Store {
             fs::create_dir_all(&parent).map_err(|e| io_failure("store.write", &parent, &e))?;
             match fs::rename(&temp.dir, &target) {
                 Ok(()) => {
-                    return Ok(StoredResult {
-                        document: document.clone(),
-                        text,
-                    });
+                    return Ok(StoredResult { document, text });
                 }
                 // Another process kept it just now.
                 Err(_) if path.is_file() => {}
                 Err(e) => return Err(io_failure("store.write", &target, &e)),
             }
-            read_document(&path)?.unwrap_or(StoredResult {
-                document: document.clone(),
-                text,
-            })
+            let Some(stored) = read_document(&path)? else {
+                return Ok(StoredResult { document, text });
+            };
+            stored
         };
-        filed_under(&kept.document)?;
-        if lacks_per_replication(&kept.document) && !lacks_per_replication(document) {
+        filed_under(&kept.document, &document)?;
+        if lacks_per_replication(&kept.document) && !lacks_per_replication(&document) {
             return self.replace_older(id, &kept, document);
         }
         if compare {
@@ -579,7 +576,7 @@ impl Store {
         &self,
         id: &ExperimentId,
         stored: &StoredResult,
-        document: &ResultDocument,
+        document: ResultDocument,
     ) -> Result<StoredResult, Failure> {
         let mut older = document.clone();
         for value in older.metrics.iter_mut().flat_map(|m| m.values.iter_mut()) {
@@ -616,10 +613,7 @@ impl Store {
             let _ = fs::rename(&moved, &path);
             return Err(io_failure("store.write", &path, &e));
         }
-        Ok(StoredResult {
-            document: document.clone(),
-            text,
-        })
+        Ok(StoredResult { document, text })
     }
 
     /// A new directory for a run in progress.

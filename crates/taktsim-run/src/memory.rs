@@ -12,8 +12,8 @@ const BASE: u64 = 16 * MIB;
 const PER_DELIVERED: u64 = 8;
 /// What a run holds per item alive at once, in bytes.
 const PER_ALIVE: u64 = 128;
-/// What a run's results hold per order of the model, in bytes: a row in each of the
-/// order metrics (issue #219).
+/// What a run's result holds per order of the model, in bytes, until the run is counted: a
+/// row in each of the order metrics. A counted run keeps little of it (`counted.rs`).
 const PER_ORDER: u64 = 16 * 1024;
 /// Bytes in a MiB.
 const MIB: u64 = 1024 * 1024;

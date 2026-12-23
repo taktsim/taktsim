@@ -218,10 +218,95 @@ impl ResultDocument {
     /// ```
     #[must_use]
     pub fn to_text(&self) -> String {
-        let mut text = self.encode().to_pretty();
+        let outline = Self {
+            complete: self.complete,
+            experiment_id: self.experiment_id.clone(),
+            stop_reason: self.stop_reason.clone(),
+            provenance: self.provenance.clone(),
+            runs: self.runs.clone(),
+            metrics: Vec::new(),
+            unreported: self.unreported.clone(),
+            warm_up: self.warm_up.clone(),
+            shifts: self.shifts.as_ref().map(|_| Vec::new()),
+        };
+        let mut text = String::new();
+        write_object(&mut text, 0, &outline.encode(), |text, key| match key {
+            "metrics" => {
+                write_list(text, 1, &self.metrics, Metric::write);
+                true
+            }
+            "shifts" => {
+                let shifts = self.shifts.as_deref().unwrap_or_default();
+                write_list(text, 1, shifts, ShiftEntry::write);
+                true
+            }
+            _ => false,
+        });
         text.push('\n');
         text
     }
+}
+
+/// Writes `outline`, an object at `depth`, as [`Json::to_pretty`] does; `list` writes the
+/// value of a key itself, or returns `false`.
+///
+/// A result is written so, one row at a time: with a row per order, the JSON value of the
+/// whole document takes many times the memory of its text (issue #219).
+fn write_object(
+    out: &mut String,
+    depth: usize,
+    outline: &Json,
+    list: impl Fn(&mut String, &str) -> bool,
+) {
+    out.push('{');
+    for (i, (key, value)) in outline.as_object().into_iter().flatten().enumerate() {
+        out.push_str(if i > 0 { "," } else { "" });
+        new_line(out, depth + 1);
+        out.push_str(&Json::from(key.as_str()).to_pretty());
+        out.push_str(": ");
+        if !list(out, key) {
+            write_value(out, depth + 1, value);
+        }
+    }
+    new_line(out, depth);
+    out.push('}');
+}
+
+/// Writes `items` as a list at `depth`, each with `write` one level deeper.
+fn write_list<T>(
+    out: &mut String,
+    depth: usize,
+    items: &[T],
+    write: impl Fn(&T, &mut String, usize),
+) {
+    if items.is_empty() {
+        out.push_str("[]");
+        return;
+    }
+    out.push('[');
+    for (i, item) in items.iter().enumerate() {
+        out.push_str(if i > 0 { "," } else { "" });
+        new_line(out, depth + 1);
+        write(item, out, depth + 1);
+    }
+    new_line(out, depth);
+    out.push(']');
+}
+
+/// Writes `value` at `depth`. A line end in its text is never part of a string, where it
+/// is escaped.
+fn write_value(out: &mut String, depth: usize, value: &Json) {
+    for (i, line) in value.to_pretty().split('\n').enumerate() {
+        if i > 0 {
+            new_line(out, depth);
+        }
+        out.push_str(line);
+    }
+}
+
+fn new_line(out: &mut String, depth: usize) {
+    out.push('\n');
+    out.extend(std::iter::repeat_n("  ", depth));
 }
 
 impl Encode for ResultDocument {
@@ -322,6 +407,31 @@ pub struct ShiftEntry {
     pub metrics: Vec<Metric>,
     /// What the model declares that has no value in this shift.
     pub unreported: Vec<Unreported>,
+}
+
+impl ShiftEntry {
+    /// Writes it at `depth`, one row at a time.
+    fn write(&self, out: &mut String, depth: usize) {
+        let outline = Self {
+            calendar: self.calendar.clone(),
+            shift: self.shift.clone(),
+            number: self.number,
+            date: self.date.clone(),
+            from: self.from.clone(),
+            to: self.to.clone(),
+            over: self.over,
+            whole: self.whole,
+            metrics: Vec::new(),
+            unreported: self.unreported.clone(),
+        };
+        write_object(out, depth, &outline.encode(), |out, key| {
+            let listed = key == "metrics";
+            if listed {
+                write_list(out, depth + 1, &self.metrics, Metric::write);
+            }
+            listed
+        });
+    }
 }
 
 impl Encode for ShiftEntry {
@@ -790,6 +900,28 @@ pub struct Metric {
     pub observables: Vec<String>,
     /// Its values, each with its own accuracy.
     pub values: Vec<MetricValue>,
+}
+
+impl Metric {
+    /// Writes it at `depth`, one row at a time.
+    fn write(&self, out: &mut String, depth: usize) {
+        let outline = Self {
+            name: self.name.clone(),
+            unit: self.unit.clone(),
+            over: self.over,
+            observables: self.observables.clone(),
+            values: Vec::new(),
+        };
+        write_object(out, depth, &outline.encode(), |out, key| {
+            let listed = key == "values";
+            if listed {
+                write_list(out, depth + 1, &self.values, |value, out, depth| {
+                    write_value(out, depth, &value.encode());
+                });
+            }
+            listed
+        });
+    }
 }
 
 impl Encode for Metric {

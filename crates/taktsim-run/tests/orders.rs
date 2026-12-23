@@ -15,7 +15,7 @@ use support::{TempDir, run_text};
 use taktsim_components::{FlowMessage, standard};
 use taktsim_core::Disposal;
 use taktsim_core::random::{Stream, StreamKey};
-use taktsim_model::Format;
+use taktsim_model::{Encode, Format};
 use taktsim_run::text::{self, Detail};
 use taktsim_run::{
     AccuracyKind, Metric, MetricValue, ResultDocument, RunRequest, RunResponse, Store, StoredId,
@@ -1056,4 +1056,96 @@ fn no_two_columns_of_a_shift_table_have_the_same_heading() {
     }
     let plain = text::run(&response, &standard().unwrap(), Detail::Plain);
     assert!(plain.contains("dispatch parts per hour, still"), "{plain}");
+}
+
+/// Issue #219: an experiment keeps only the numbers of a counted run, and each of its rows
+/// has the values and the units left of its runs' own results, in the shifts too.
+#[test]
+fn an_experiment_has_every_row_of_its_runs() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let yaml = include_str!("../../../benchmarks/models/order_week.yaml");
+    let experiment = response(yaml, &seeds(4), &store).result;
+    let runs: Vec<ResultDocument> = seeds(4)
+        .iter()
+        .map(|seed| response(yaml, &[*seed], &store).result)
+        .collect();
+    let metrics: Vec<&[Metric]> = runs.iter().map(|run| run.metrics.as_slice()).collect();
+    let mut compared = rows_of_runs(&experiment.metrics, &metrics);
+    for (position, shift) in experiment.shifts.unwrap().iter().enumerate() {
+        let metrics: Vec<&[Metric]> = runs
+            .iter()
+            .map(|run| run.shifts.as_ref().unwrap()[position].metrics.as_slice())
+            .collect();
+        compared += rows_of_runs(&shift.metrics, &metrics);
+    }
+    assert!(compared > 500, "{compared} values");
+}
+
+/// Checks each row of `experiment` against the same row of `runs`, and that it lacks none
+/// of theirs; how many values it compared.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn rows_of_runs(experiment: &[Metric], runs: &[&[Metric]]) -> usize {
+    fn find<'a>(metrics: &'a [Metric], name: &str, like: &MetricValue) -> Option<&'a MetricValue> {
+        let metric = metrics.iter().find(|m| m.name == name)?;
+        metric.values.iter().find(|v| v.labels == like.labels)
+    }
+    let mut compared = 0;
+    for metric in experiment {
+        for value in &metric.values {
+            let each = value.per_replication.as_ref().unwrap();
+            assert_eq!(each.values.len(), runs.len());
+            let mut units = Vec::new();
+            for (run, got) in runs.iter().zip(&each.values) {
+                let got = got.and_then(taktsim_run::Scalar::as_f64);
+                let Some(own) = find(run, &metric.name, value) else {
+                    assert!(got.is_none_or(|v| v.to_bits() == 0), "{}", metric.name);
+                    continue;
+                };
+                assert_eq!(got, own.value.as_f64(), "{} {:?}", metric.name, own.labels);
+                units.push(left(own));
+                compared += 1;
+            }
+            if metric.name.starts_with("order_") {
+                let sum: f64 = units.iter().flatten().sum();
+                let mean = sum / f64::from(u32::try_from(units.len()).unwrap());
+                let mean = units.iter().any(Option::is_some).then_some(mean);
+                assert_eq!(left(value), mean, "{} {:?}", metric.name, value.labels);
+            }
+        }
+    }
+    for run in runs {
+        for metric in *run {
+            for value in &metric.values {
+                assert!(find(experiment, &metric.name, value).is_some());
+            }
+        }
+    }
+    compared
+}
+
+/// Issue #219: a result is written one row at a time, and its text is that of the whole
+/// document's JSON value.
+#[test]
+fn a_result_written_row_by_row_is_the_text_of_its_json() {
+    let same = |result: &ResultDocument| {
+        let whole = result.encode().to_pretty() + "\n";
+        assert!(result.to_text() == whole, "{whole}");
+    };
+    let yaml = include_str!("../../../benchmarks/models/order_week.yaml");
+    same(&result(yaml, &[]));
+    let mut experiment = result(yaml, &seeds(3));
+    assert!(experiment.shifts.as_ref().is_some_and(|s| !s.is_empty()));
+    same(&experiment);
+    // Text that has to be escaped, and lists that are empty.
+    experiment.stop_reason = "a \"word\",\n  \"metrics\": [] and \u{1}é".to_owned();
+    experiment.metrics[0].name = "line\nend \\".to_owned();
+    experiment.metrics[1].values.clear();
+    experiment.shifts.as_mut().unwrap()[0].metrics.clear();
+    same(&experiment);
+    experiment.shifts = Some(Vec::new());
+    experiment.metrics.clear();
+    same(&experiment);
+    experiment.shifts = None;
+    same(&experiment);
 }

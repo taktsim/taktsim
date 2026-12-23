@@ -16,14 +16,15 @@ use taktsim_model::{Document, Model};
 use taktsim_stats::{ReplicationControl, ReplicationPlan, ReplicationStatus, StatsError};
 use taktsim_units::{Ratio, SimDuration, SimTime};
 
+use crate::counted::{Counted, CountedRun, LabelIds, Row, RunRows, stated_units_inside};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::facts::Places;
 use crate::id::ExperimentId;
 use crate::memory;
 use crate::metrics::{self, KpiSpec, Labels, Targets, Window};
 use crate::result::{
-    Accuracy, AccuracyKind, AccuracyPlan, Metric, MetricValue, Over, PerReplication, Provenance,
-    ResultDocument, Scalar, ShiftEntry, WarmUpReport,
+    Accuracy, AccuracyPlan, Metric, MetricValue, Over, PerReplication, Provenance, ResultDocument,
+    Scalar, ShiftEntry, WarmUpReport,
 };
 use crate::store::{Store, StoredResult, TRACE_FILE};
 use crate::trace_space::{Asked, TraceSpace};
@@ -412,13 +413,10 @@ struct PlanMetric {
     spec: Option<KpiSpec>,
 }
 
-/// A run's rows of one metric by their labels.
-type RowsByLabel<'a> = BTreeMap<Option<&'a Labels>, &'a MetricValue>;
-
 impl PlanMetric {
-    /// A run's value on a row, given what the run has there.
-    fn value(&self, found: Option<&MetricValue>) -> Option<f64> {
-        match (found.and_then(|v| v.value.as_f64()), self.kind) {
+    /// A run's value on a row, given the number the run has there.
+    fn value(&self, found: Option<f64>) -> Option<f64> {
+        match (found, self.kind) {
             (Some(value), RowKind::Zero | RowKind::Undefined) => Some(value),
             (None, RowKind::Zero) => Some(0.0),
             (None, RowKind::Undefined) => None,
@@ -523,6 +521,11 @@ impl RowPlan {
         rows
     }
 
+    /// The names of the metrics, in plan order.
+    fn names(&self) -> Vec<&str> {
+        self.metrics.iter().map(|m| m.name.as_str()).collect()
+    }
+
     /// The names of the lead time KPIs.
     fn transit(&self) -> Vec<&str> {
         self.metrics
@@ -548,7 +551,8 @@ impl RowPlan {
             metrics
                 .iter()
                 .find(|m| m.name == metric.name)
-                .and_then(|m| m.values.iter().find(|v| v.labels.as_ref() == labels)),
+                .and_then(|m| m.values.iter().find(|v| v.labels.as_ref() == labels))
+                .and_then(|v| v.value.as_f64()),
         )
     }
 
@@ -579,13 +583,12 @@ impl RowPlan {
     /// counters over the whole run (ADR-0026 §4).
     pub(crate) fn metrics(
         &self,
-        runs: &[&ResultDocument],
+        runs: (&LabelIds, &[&RunRows]),
         inside: &[f64],
         sequential: bool,
         window: (SimDuration, SimDuration),
     ) -> Result<Vec<Metric>, StatsError> {
-        let runs: Vec<&[Metric]> = runs.iter().map(|run| run.metrics.as_slice()).collect();
-        self.metrics_over(&runs, inside, sequential, window, true)
+        self.metrics_over(runs, inside, sequential, window, true)
     }
 
     /// The same shift of every counted run (ADR-0037 §8): each row across them, its
@@ -593,7 +596,7 @@ impl RowPlan {
     /// KPIs are over the shift's window, `(from, end)`.
     pub(crate) fn shift_metrics(
         &self,
-        runs: &[&[Metric]],
+        runs: (&LabelIds, &[&RunRows]),
         inside: &[f64],
         sequential: bool,
         window: (SimDuration, SimDuration),
@@ -609,27 +612,24 @@ impl RowPlan {
 
     fn metrics_over(
         &self,
-        runs: &[&[Metric]],
+        (ids, runs): (&LabelIds, &[&RunRows]),
         inside: &[f64],
         sequential: bool,
         (from, end): (SimDuration, SimDuration),
         with_targets: bool,
     ) -> Result<Vec<Metric>, StatsError> {
         let mut out = Vec::new();
-        for metric in &self.metrics {
-            let seen: Vec<&Metric> = runs
-                .iter()
-                .filter_map(|run| run.iter().find(|m| m.name == metric.name))
-                .collect();
-            if !metric.required && seen.is_empty() {
+        for (index, metric) in self.metrics.iter().enumerate() {
+            if !metric.required && runs.iter().all(|run| run.metric(index).is_none()) {
                 continue;
             }
-            let (labels, by_label) = rows_by_label(metric, &seen, runs);
             let mut values = Vec::new();
-            for label in labels {
-                let column: Vec<Option<f64>> = by_label
+            for label in labels_of(metric, index, ids, runs) {
+                let id = ids.id(label.as_ref());
+                let rows: Vec<Option<Row>> = runs.iter().map(|run| run.row(index, id)).collect();
+                let column: Vec<Option<f64>> = rows
                     .iter()
-                    .map(|run| metric.value(run.get(&label.as_ref()).copied()))
+                    .map(|row| metric.value(row.and_then(|row| row.value)))
                     .collect();
                 let mut plan = if sequential {
                     AccuracyPlan::sequential()
@@ -657,14 +657,11 @@ impl RowPlan {
                 if let Some(spec) = &metric.spec
                     && metrics::is_of_orders(spec.kpi)
                 {
-                    let rows = by_label.iter().filter_map(|run| run.get(&label.as_ref()));
                     accuracy.extend(
-                        unfinished_mean(rows.copied())
-                            .map(|units| Accuracy::unfinished(units, spec.kpi)),
+                        unfinished_mean(&rows).map(|units| Accuracy::unfinished(units, spec.kpi)),
                     );
                 } else if let Some(spec) = &metric.spec {
-                    let unjudged = unjudged_mean(&metric.name, label.as_ref(), runs);
-                    accuracy.extend(spec.oee_entries(label.as_ref(), unjudged));
+                    accuracy.extend(spec.oee_entries(label.as_ref(), unjudged_mean(&rows)));
                 }
                 // The column itself, and what each entry is: one run's value, then the
                 // value's own statements after its first (ADR-0033 §4).
@@ -711,33 +708,27 @@ impl RowPlan {
     }
 }
 
-/// The labels of the rows of `metric` over the runs, those every run has first, and each
-/// run's rows by their labels: a list of orders has a row per order, too many to search
-/// one by one.
-fn rows_by_label<'a>(
+/// The labels of the rows over the runs of `metric`, at `index` of the plan: those every
+/// run has, then the others in the order of their labels.
+fn labels_of(
     metric: &PlanMetric,
-    seen: &[&'a Metric],
-    runs: &[&'a [Metric]],
-) -> (Vec<Option<Labels>>, Vec<RowsByLabel<'a>>) {
-    let fixed: BTreeSet<&Option<Labels>> = metric.fixed.iter().collect();
-    let extra: BTreeSet<&Option<Labels>> = seen
-        .iter()
-        .flat_map(|m| m.values.iter().map(|v| &v.labels))
-        .filter(|l| !fixed.contains(l))
-        .collect();
-    let labels = metric.fixed.iter().chain(extra).cloned().collect();
-    let by_label = runs
-        .iter()
-        .map(|run| {
-            run.iter()
-                .find(|m| m.name == metric.name)
-                .into_iter()
-                .flat_map(|m| m.values.iter().rev())
-                .map(|v| (v.labels.as_ref(), v))
-                .collect()
-        })
-        .collect();
-    (labels, by_label)
+    index: usize,
+    ids: &LabelIds,
+    runs: &[&RunRows],
+) -> Vec<Option<Labels>> {
+    let rows = runs.iter().filter_map(|run| run.metric(index)).flatten();
+    let mut others: BTreeSet<u32> = rows.map(Row::id).collect();
+    for fixed in &metric.fixed {
+        if let Some(id) = ids.id(fixed.as_ref()) {
+            others.remove(&id);
+        }
+    }
+    let mut others: Vec<Option<&Labels>> = others.into_iter().map(|id| ids.labels(id)).collect();
+    others.sort_unstable();
+    let fixed = metric.fixed.iter().cloned();
+    fixed
+        .chain(others.into_iter().map(Option::<&Labels>::cloned))
+        .collect()
 }
 
 /// The share of runs in which one order was on time, and what can be said of it: a yes or
@@ -767,8 +758,8 @@ fn share_of_runs(
 
 /// The mean, over the runs that have a row, of the units each says are left of orders
 /// not complete, 0 for a run without; `None` if no run says so.
-fn unfinished_mean<'a>(rows: impl Iterator<Item = &'a MetricValue>) -> Option<f64> {
-    let units: Vec<Option<f64>> = rows.map(censored_units).collect();
+fn unfinished_mean(rows: &[Option<Row>]) -> Option<f64> {
+    let units: Vec<Option<f64>> = rows.iter().flatten().map(|row| row.censored).collect();
     let sum: f64 = units.iter().flatten().sum();
     #[allow(clippy::cast_precision_loss)] // At most 100,000 runs.
     let n = units.len() as f64;
@@ -790,39 +781,16 @@ fn censored_mean(metric: &PlanMetric, inside: &[f64]) -> Option<f64> {
 
 /// The mean over the runs that define an OEE row of the units each run's `censored`
 /// entry on it states, 0 for a run without one; `None` if it is 0 (ADR-0039 §6).
-fn unjudged_mean(name: &str, labels: Option<&Labels>, runs: &[&[Metric]]) -> Option<Accuracy> {
-    let units: Vec<f64> = runs
+fn unjudged_mean(rows: &[Option<Row>]) -> Option<Accuracy> {
+    let units: Vec<f64> = rows
         .iter()
-        .filter_map(|run| {
-            run.iter()
-                .find(|m| m.name == name)
-                .and_then(|m| m.values.iter().find(|v| v.labels.as_ref() == labels))
-                .map(censored_entry)
-        })
+        .flatten()
+        .map(|row| row.censored.unwrap_or(0.0))
         .collect();
     let sum: f64 = units.iter().sum();
     #[allow(clippy::cast_precision_loss)] // At most 100,000 runs.
     let n = units.len() as f64;
     (sum > 0.0).then(|| Accuracy::unjudged(sum / n, None))
-}
-
-/// What a run's `censored` entry states on a lead time row: its units inside at the
-/// end, or 0 without one.
-fn censored_entry(value: &MetricValue) -> f64 {
-    censored_units(value).unwrap_or(0.0)
-}
-
-/// The units a `censored` entry states, if there is one.
-fn censored_units(value: &MetricValue) -> Option<f64> {
-    value.accuracy.iter().find_map(|a| match &a.kind {
-        AccuracyKind::Censored { units_inside, .. } => Some(*units_inside),
-        AccuracyKind::Sampling(_)
-        | AccuracyKind::None { .. }
-        | AccuracyKind::Binomial { .. }
-        | AccuracyKind::PartlyUndefined { .. }
-        | AccuracyKind::IdealTimeNotStated { .. }
-        | AccuracyKind::Unknown { .. } => None,
-    })
 }
 
 /// The units inside at the end of each counted run, for the `censored` entry of the
@@ -836,25 +804,19 @@ fn units_inside<D: Domain>(
     model: &Model,
     store: &Store,
     plan: &RowPlan,
-    counted: &[One],
+    counted: &[CountedRun],
 ) -> Result<Vec<f64>, Failure> {
-    let transit = plan.transit();
-    if transit.is_empty() {
+    if plan.transit().is_empty() {
         return Ok(vec![0.0; counted.len()]);
     }
     let places = Places::of(registry, model.document());
     counted
         .iter()
         .map(|one| {
-            let result = &one.result;
-            if let Some(inside) = stated_units_inside(&transit, result) {
+            if let Some(inside) = one.rows.inside {
                 return Ok(inside);
             }
-            let Some(id) = result.runs.first().and_then(|run| run.run_id.as_ref()) else {
-                return Err(internal_line("a counted run has no run id"));
-            };
-            let fold =
-                crate::fold_trace::<D>(&store.run_file(id, TRACE_FILE), &places, Window::WHOLE)?;
+            let fold = crate::fold_trace::<D>(&trace_of(store, one)?, &places, Window::WHOLE)?;
             #[allow(clippy::cast_precision_loss)] // A count of units in a line.
             Ok(fold.wip_end() as f64)
         })
@@ -863,41 +825,15 @@ fn units_inside<D: Domain>(
 
 /// With `--no-traces`, how many of the counted runs this call computed kept their
 /// trace anyway, since their result cannot state the units inside (ADR-0033 §7).
-fn traces_kept_anyway<D: Domain>(
-    registry: &Registry<D>,
-    document: &Document,
-    request: &RunRequest<'_>,
-    counted: &[One],
-) -> u32 {
-    if !request.no_traces {
+fn traces_kept_anyway(request: &RunRequest<'_>, plan: &RowPlan, counted: &[CountedRun]) -> u32 {
+    if !request.no_traces || plan.transit().is_empty() {
         return 0;
     }
     let kept = counted
         .iter()
-        .filter(|one| !one.reused && units_inside_unstated(registry, document, &one.result))
+        .filter(|one| !one.reused && one.rows.inside.is_none())
         .count();
     u32::try_from(kept).unwrap_or(u32::MAX)
-}
-
-/// The units inside at the end of the run of `result`, if its result states them:
-/// on a lead time row, or as 0 when nothing was alive (ADR-0025 §3). `None` is the
-/// one case [`units_inside`] reads from the trace.
-fn stated_units_inside(transit: &[&str], result: &ResultDocument) -> Option<f64> {
-    let row = result
-        .metrics
-        .iter()
-        .filter(|metric| transit.contains(&metric.name.as_str()))
-        .find_map(|metric| metric.values.first());
-    if let Some(value) = row {
-        return Some(censored_entry(value));
-    }
-    let alive = result
-        .metrics
-        .iter()
-        .find(|metric| metric.name == "items_alive")
-        .and_then(|metric| metric.values.first())
-        .and_then(|value| value.value.as_f64());
-    (alive == Some(0.0)).then_some(0.0)
 }
 
 /// Whether an experiment over `document` would read the units inside at the end of
@@ -911,7 +847,7 @@ pub(crate) fn units_inside_unstated<D: Domain>(
 ) -> bool {
     let plan = RowPlan::of(registry, document);
     let transit = plan.transit();
-    !transit.is_empty() && stated_units_inside(&transit, result).is_none()
+    !transit.is_empty() && stated_units_inside(&transit, &result.metrics).is_none()
 }
 
 fn internal(error: &StatsError) -> Failure {
@@ -978,7 +914,7 @@ pub struct Progress {
 /// What the replications of an experiment gave, in seed order.
 struct Replications {
     stop: Stop,
-    counted: Vec<One>,
+    counted: Counted,
     lowest_partial: Option<One>,
     failure: Option<Failure>,
     at_once: AtOnce,
@@ -1033,7 +969,7 @@ struct Coordinator<'r> {
     /// Nothing at or above this index is started, and what runs there is cut.
     limit: u32,
     waiting: BTreeMap<u32, Waiting>,
-    counted: Vec<One>,
+    counted: Counted,
     lowest_partial: Option<One>,
     failures: BTreeMap<u32, Failure>,
     /// The KPIs of a run after the experiment's warm-up, when it is not the run's own.
@@ -1047,7 +983,7 @@ struct Coordinator<'r> {
 pub(crate) type Rewindow<'a> =
     dyn Fn(&ResultDocument, &Path) -> Result<Option<Vec<Metric>>, Failure> + 'a;
 
-fn internal_line(message: &str) -> Failure {
+pub(crate) fn internal_line(message: &str) -> Failure {
     Failure::one(
         FailureClass::Internal,
         Diagnostic::error("internal.experiment", message.to_owned()),
@@ -1147,8 +1083,8 @@ impl Coordinator<'_> {
             .on_finished(index, outcome)
             .map_err(|e| internal(&e))?;
         for committed in step.committed {
-            let mut one = match self.waiting.remove(&committed) {
-                Some(Waiting::Stored(one)) => *one,
+            let (mut result, reused) = match self.waiting.remove(&committed) {
+                Some(Waiting::Stored(one)) => (one.result, true),
                 Some(Waiting::Fresh(ready)) => {
                     let id = ready.id.clone();
                     crate::commit(self.store, self.model, *ready)?;
@@ -1157,19 +1093,15 @@ impl Coordinator<'_> {
                     // against the id they are filed under (ADR-0024 §8).
                     let stored = crate::read_filed(self.store, &id, self.model)?
                         .ok_or_else(|| internal_line("a committed run is not in the store"))?;
-                    One {
-                        result: stored.document,
-                        text: stored.text,
-                        reused: false,
-                        partial: None,
-                    }
+                    (stored.document, false)
                 }
                 None => return Err(internal_line("a committed seed has no result")),
             };
             if let Some(metrics) = self.windowed.remove(&committed) {
-                one.result.metrics = metrics;
+                result.metrics = metrics;
             }
-            self.counted.push(one);
+            let (names, transit) = (self.plan.names(), self.plan.transit());
+            self.counted.push(&names, &transit, result, reused)?;
         }
         if let Some(from) = step.cancel_from {
             self.cut(from);
@@ -1441,7 +1373,7 @@ fn replicate<'r, D: Domain>(
         flags: &flags,
         limit: seeds.len(),
         waiting: BTreeMap::new(),
-        counted: Vec::new(),
+        counted: Counted::default(),
         lowest_partial: None,
         failures: BTreeMap::new(),
         rewindow: phase.rewindow,
@@ -1495,7 +1427,7 @@ fn replicate<'r, D: Domain>(
     let Some(stop) = sequencer.stop() else {
         return Err(internal_line("an experiment ended without a decision"));
     };
-    if counted.len() != sequencer.committed() as usize {
+    if counted.runs.len() != sequencer.committed() as usize {
         return Err(internal_line(
             "the counted runs differ from the committed seeds",
         ));
@@ -1578,12 +1510,12 @@ pub(crate) fn run_experiment<D: Domain>(
     let more_seeds =
         crate::compare_advice::some_more_seeds(document, registry.draws_random(document));
     let progress = Some(Progress {
-        counted: u32::try_from(counted.len()).unwrap_or(u32::MAX),
+        counted: u32::try_from(counted.runs.len()).unwrap_or(u32::MAX),
         planned: seeds.len(),
         at_once: at_once.most,
         spent: spent(stop),
     });
-    if counted.is_empty() {
+    if counted.runs.is_empty() {
         // No finished replication: the lowest seed's partial document (ADR-0025 §5).
         let Some(partial) = lowest_partial else {
             return Err(ruled_out("no replication ran"));
@@ -1607,20 +1539,22 @@ pub(crate) fn run_experiment<D: Domain>(
             more_seeds,
         });
     }
-    let traces_kept_anyway = traces_kept_anyway(registry, document, request, &counted);
-    let inside = units_inside(registry, model, store, &plan, &counted)?;
+    let traces_kept_anyway = traces_kept_anyway(request, &plan, &counted.runs);
+    let inside = units_inside(registry, model, store, &plan, &counted.runs)?;
+    let runs_kept = u32::try_from(counted.runs.len()).unwrap_or(u32::MAX);
+    let runs_reused = counted.runs.iter().filter(|one| one.reused).count();
+    let all_reused = runs_reused == counted.runs.len();
     let result = experiment_document(
         document,
         &plan,
-        (&counted, &inside),
+        (counted, &inside),
         sequential,
         (ended, stop_reason),
         warm_up,
     )?;
     // Not if another run was begun and cut short: that one was not.
     let cut_short = matches!(stop, Stop::EventLimit(_) | Stop::Clock | Stop::Cancelled);
-    let reused = !cut_short && counted.iter().all(|one| one.reused);
-    let runs_reused = counted.iter().filter(|one| one.reused).count();
+    let reused = !cut_short && all_reused;
     let determined = !in_pilot
         && match stop {
             Stop::SeedsFinished | Stop::PrecisionReached | Stop::BudgetExhausted => true,
@@ -1628,9 +1562,11 @@ pub(crate) fn run_experiment<D: Domain>(
             Stop::EventLimit(_) | Stop::Failed(_) | Stop::Cancelled => false,
         };
     let kept = match (result.experiment_id.clone(), determined) {
-        (Some(id), true) => store.keep_experiment(&id, &result, !request.reuse, |stored| {
-            crate::check_experiment_filed_under(stored, &id, &result)
-        })?,
+        (Some(id), true) => {
+            store.keep_experiment(&id, result, !request.reuse, |stored, made| {
+                crate::check_experiment_filed_under(stored, &id, made)
+            })?
+        }
         (Some(_) | None, true | false) => StoredResult {
             text: result.to_text(),
             document: result,
@@ -1643,7 +1579,7 @@ pub(crate) fn run_experiment<D: Domain>(
         text: kept.text,
         reused,
         runs_reused: u32::try_from(runs_reused).unwrap_or(u32::MAX),
-        runs_kept: u32::try_from(counted.len()).unwrap_or(u32::MAX),
+        runs_kept,
         warnings: Vec::new(),
         ended,
         progress,
@@ -1678,8 +1614,9 @@ fn steady_state<D: Domain>(
             // Equal windows, so every run states the same warm-up as the first.
             let warm_up = replications
                 .counted
+                .runs
                 .first()
-                .and_then(|one| one.result.warm_up.clone());
+                .and_then(|one| one.warm_up.clone());
             return Ok((replications, warm_up));
         }
         Some(Rule::Mser5 { interval }) => interval,
@@ -1711,9 +1648,10 @@ fn steady_state<D: Domain>(
             in_pilot: true,
             ..pilot
         };
-        return detected(registry, model, store, pilot, interval);
+        return detected((registry, model, store), plan, pilot, interval);
     }
-    let Some(mut warm_up) = pilot_warm_up(registry, model, store, &pilot.counted, interval)? else {
+    let Some(mut warm_up) = pilot_warm_up(registry, model, store, &pilot.counted.runs, interval)?
+    else {
         return Err(internal_line("a finished pilot found no warm-up"));
     };
     if let Some(mser5) = warm_up.mser5.as_mut() {
@@ -1749,12 +1687,11 @@ fn steady_state<D: Domain>(
 }
 
 /// The stored trace of a counted run.
-fn trace_of(store: &Store, one: &One) -> Result<PathBuf, Failure> {
+fn trace_of(store: &Store, one: &CountedRun) -> Result<PathBuf, Failure> {
     let id = one
-        .result
-        .runs
-        .first()
-        .and_then(|run| run.run_id.as_ref())
+        .run
+        .run_id
+        .as_ref()
         .ok_or_else(|| internal_line("a counted run has no run id"))?;
     Ok(store.run_file(id, TRACE_FILE))
 }
@@ -1765,13 +1702,12 @@ fn pilot_warm_up<D: Domain>(
     registry: &Registry<D>,
     model: &Model,
     store: &Store,
-    runs: &[One],
+    runs: &[CountedRun],
     interval: SimDuration,
 ) -> Result<Option<WarmUpReport>, Failure> {
     let Some(end) = runs
         .first()
-        .and_then(|one| one.result.runs.first())
-        .map(|run| SimTime::from_nanos(run.end_time.as_nanos()))
+        .map(|one| SimTime::from_nanos(one.run.end_time.as_nanos()))
     else {
         return Ok(None);
     };
@@ -1794,23 +1730,26 @@ fn pilot_warm_up<D: Domain>(
 /// For a pilot that ended early: MSER-5 on the mean WIP of the runs it counted (ADR-0026
 /// §3, P3), and each of them moved to the warm-up found.
 fn detected<D: Domain>(
-    registry: &Registry<D>,
-    model: &Model,
-    store: &Store,
+    (registry, model, store): (&Registry<D>, &Model, &Store),
+    plan: &RowPlan,
     mut replications: Replications,
     interval: SimDuration,
 ) -> Result<(Replications, Option<WarmUpReport>), Failure> {
-    let Some(warm_up) = pilot_warm_up(registry, model, store, &replications.counted, interval)?
+    let Some(warm_up) =
+        pilot_warm_up(registry, model, store, &replications.counted.runs, interval)?
     else {
         return Ok((replications, None));
     };
     let document = model.document();
     let start = SimTime::from_nanos(warm_up.length.as_nanos());
-    for one in &mut replications.counted {
-        if one.result.warm_up.as_ref().map(|w| w.length) != Some(warm_up.length) {
-            let seed = one.result.runs.first().and_then(|run| run.seed);
-            one.result.metrics =
-                crate::metrics_from(registry, document, &trace_of(store, one)?, seed, start)?;
+    let (names, transit) = (plan.names(), plan.transit());
+    let counted = &mut replications.counted;
+    for index in 0..counted.runs.len() {
+        let one = &counted.runs[index];
+        if one.warm_up.as_ref().map(|w| w.length) != Some(warm_up.length) {
+            let trace = trace_of(store, one)?;
+            let metrics = crate::metrics_from(registry, document, &trace, one.run.seed, start)?;
+            counted.replace(index, &names, &transit, &metrics)?;
         }
     }
     Ok((replications, Some(warm_up)))
@@ -1820,36 +1759,34 @@ fn detected<D: Domain>(
 fn experiment_document(
     document: &Document,
     plan: &RowPlan,
-    (counted, inside): (&[One], &[f64]),
+    (counted, inside): (Counted, &[f64]),
     sequential: bool,
     (ended, stop_reason): (Ended, &str),
     warm_up: Option<WarmUpReport>,
 ) -> Result<ResultDocument, Failure> {
-    let end = counted[0].result.runs[0].end_time;
-    if let Some(other) = counted
-        .iter()
-        .find(|one| one.result.runs[0].end_time != end)
-    {
+    let Counted {
+        labels,
+        runs: counted,
+    } = counted;
+    let end = counted[0].run.end_time;
+    if let Some(other) = counted.iter().find(|one| one.run.end_time != end) {
         return Err(Failure::one(
             FailureClass::RunFailed,
             Diagnostic::error(
                 "run.windows_differ",
                 format!(
                     "replications ended at {end} and at {}; an experiment averages over one window",
-                    other.result.runs[0].end_time
+                    other.run.end_time
                 ),
             ),
         ));
     }
-    let documents: Vec<&ResultDocument> = counted.iter().map(|one| &one.result).collect();
+    let rows: Vec<&RunRows> = counted.iter().map(|one| &one.rows).collect();
     let from = warm_up.as_ref().map_or(SimDuration::ZERO, |w| w.length);
     let metrics = plan
-        .metrics(&documents, inside, sequential, (from, end))
+        .metrics((&labels, &rows), inside, sequential, (from, end))
         .map_err(|e| internal(&e))?;
-    let runs: Vec<_> = counted
-        .iter()
-        .map(|one| one.result.runs[0].clone())
-        .collect();
+    let runs: Vec<_> = counted.iter().map(|one| one.run.clone()).collect();
     let ids: Option<Vec<_>> = runs.iter().map(|run| run.run_id.clone()).collect();
     let experiment_id = ids.map(ExperimentId::over).transpose().map_err(|e| {
         Failure::one(
@@ -1857,8 +1794,8 @@ fn experiment_document(
             Diagnostic::error("internal.experiment_id", e.to_string()),
         )
     })?;
-    let shifts = experiment_shifts(document, plan, &documents, sequential)?;
-    let first = &counted[0].result.provenance;
+    let shifts = experiment_shifts(document, plan, (&labels, &counted), sequential)?;
+    let first = &counted[0].provenance;
     Ok(ResultDocument {
         complete: ended == Ended::Complete,
         experiment_id,
@@ -1882,42 +1819,33 @@ fn experiment_document(
 fn experiment_shifts(
     document: &Document,
     plan: &RowPlan,
-    documents: &[&ResultDocument],
+    (labels, counted): (&LabelIds, &[CountedRun]),
     sequential: bool,
 ) -> Result<Option<Vec<ShiftEntry>>, Failure> {
-    let Some(listed) = documents.first().and_then(|first| first.shifts.as_ref()) else {
+    let Some(listed) = counted.first().and_then(|first| first.shifts.as_ref()) else {
         return Ok(None);
     };
-    let transit = plan.transit();
     let mut shifts = Vec::with_capacity(listed.len());
-    for (position, shift) in listed.iter().enumerate() {
-        let each: Vec<&ShiftEntry> = documents
+    for (position, (shift, _)) in listed.iter().enumerate() {
+        let each: Vec<&(ShiftEntry, RunRows)> = counted
             .iter()
-            .filter_map(|result| result.shifts.as_ref()?.get(position))
+            .filter_map(|one| one.shifts.as_ref()?.get(position))
             .collect();
-        if each.len() != documents.len()
-            || each
-                .iter()
-                .any(|other| (&other.calendar, other.number) != (&shift.calendar, shift.number))
+        if each.len() != counted.len()
+            || each.iter().any(|(other, _)| {
+                (&other.calendar, other.number) != (&shift.calendar, shift.number)
+            })
         {
             return Err(internal_line("replications list different shifts"));
         }
-        let runs: Vec<&[Metric]> = each.iter().map(|one| one.metrics.as_slice()).collect();
-        let inside: Vec<f64> = runs
-            .iter()
-            .map(|metrics| {
-                metrics
-                    .iter()
-                    .filter(|metric| transit.contains(&metric.name.as_str()))
-                    .find_map(|metric| metric.values.first())
-                    .map_or(0.0, censored_entry)
-            })
-            .collect();
+        let runs: Vec<&RunRows> = each.iter().map(|(_, rows)| rows).collect();
+        // A shift without a lead time row has none to state them on.
+        let inside: Vec<f64> = runs.iter().map(|run| run.inside.unwrap_or(0.0)).collect();
         let Over::Window { from, to } = shift.over else {
             return Err(internal_line("a shift is over a window"));
         };
         let metrics = plan
-            .shift_metrics(&runs, &inside, sequential, (from, to))
+            .shift_metrics((labels, &runs), &inside, sequential, (from, to))
             .map_err(|e| internal(&e))?;
         shifts.push(ShiftEntry {
             unreported: crate::metrics::unreported(document, &metrics),
@@ -2179,7 +2107,7 @@ mod tests {
             flags: &flags,
             limit: 3,
             waiting: BTreeMap::new(),
-            counted: Vec::new(),
+            counted: Counted::default(),
             lowest_partial: None,
             failures: BTreeMap::new(),
             rewindow: None,
@@ -2190,7 +2118,7 @@ mod tests {
         coordinator
             .finished(0, Ok(Arrived::Worked(worked)))
             .unwrap();
-        let counted = coordinator.counted.len();
+        let counted = coordinator.counted.runs.len();
         let stop = coordinator.sequencer.stop();
         let cut = flags.iter().all(|flag| flag.load(Ordering::Relaxed));
         std::fs::remove_dir_all(&dir).unwrap();
