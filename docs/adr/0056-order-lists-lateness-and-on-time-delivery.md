@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-22, PR #217), by review; §5 amended when it was built (PR #221);
   §2, §5 and §6 amended (`release_rule`, on time and in full, three metrics renamed; 2026-12-23,
-  PR #PRNUM)
+  PR #250)
 - Blocks: M24, M27
 - Amends: spec §4, §11; ADR-0020 §8, §9, §10; ADR-0022 §7; ADR-0023 §4; ADR-0024 §3; ADR-0025 §2, §5;
   ADR-0036 §3; ADR-0037 §8; ADR-0038 §5
@@ -39,7 +39,7 @@ or `orders: {from: orders/week-10.csv}`, whose first line is
 - **From a file:** `from` follows the path rules of `include:` but ends in `.csv`, with an optional
   `sha256`. The file is CSV (RFC 4180, UTF-8, commas). Its header has the keys, in any order; an
   optional column may be missing, and an empty cell is an absent key. A whole number in `quantity`
-  counts parts.
+  counts parts. An unknown column is an error; errors name the line.
 - The normalized form holds the list, in its order, not the file name. It is in the model hash and
   **not in the system hash**: the same line works another list next week.
 - The experiment is `terminating`. `--set` does not reach `orders`.
@@ -55,8 +55,8 @@ section, and the section needs one.
   gives another material, and each product passed has an Assembly. An order may also name that
   material, and must where a Split comes between: 100 panels, not 800 boards.
 - **Which variants:** those its orders name, or those of `variants: [light, heavy]`, here a plain
-  list. With it, an order may name no other, and the stations' times by
-  variant still load in a week without a heavy one.
+  list. With it, an order may name no other, nor go without one unless `default` is in it, and the
+  stations' times by variant still load in a week without a heavy one.
 - **How many:** the quantity times the main part's quantity of each list passed, for the order's
   variant. 40 cartons of 12 are 480 bottles. At most 4,294,967,295 per order.
 - **When:** no unit before its order's release date. From then the Source offers one unit at a time,
