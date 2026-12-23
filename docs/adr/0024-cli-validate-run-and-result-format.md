@@ -4,7 +4,8 @@
 - Changed since by ADR-0025 (§3, `observables`), ADR-0028 (§3, §9), ADR-0033 (§3, §8, §10),
   ADR-0034 (§5), ADR-0036 (§3), ADR-0037 (§3), ADR-0038 (§3, §9, §10), ADR-0045 (§10),
   ADR-0047 (§1, §9), ADR-0049 (§8), issue #181 (§8) and, from v0.3, ADR-0052 (§9, §10) and
-  ADR-0056 (§3); the text below is what holds now
+  ADR-0056 (§3), and the removal of `python/` (§1; owner, 2026-12-23); the text
+  below is what holds now
 - Full text, with the options, questions, disagreements and tests:
   `git show 33f4d47:docs/adr/0024-cli-validate-run-and-result-format.md`
 
@@ -22,9 +23,9 @@ fits.
 
 ### 1. Where the logic lives
 
-In the library crate `taktsim-run`, generic over `Domain`, so that the Python bindings call
+In the library crate `taktsim-run`, generic over `Domain`, so that every client calls
 the same code. Only parsing arguments and rendering stay in the binary. The crates depend in
-the order units, core, model and trace, components, run, then cli and python; `taktsim-run`
+the order units, core, model and trace, components, run, then cli; `taktsim-run`
 also uses `taktsim-stats` and, with only its `csv` feature, `taktsim-adapters` (ADR-0036 §2).
 
 A failure has a class: `Invalid` (exit 1), `RunFailed` (2), `Io` (7) or `Internal` (101,

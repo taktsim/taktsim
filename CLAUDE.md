@@ -1,7 +1,7 @@
 # CLAUDE.md
 
-Simulation-as-code: a Rust library (with Python bindings and a
-self-describing CLI that people and agents share, ADR-0019) for
+Simulation-as-code: a Rust library (with a self-describing CLI that
+people and agents share, ADR-0019) for
 discrete-event simulation of production systems. Licensed MIT OR
 Apache-2.0 (ADR-0006).
 
@@ -160,8 +160,8 @@ before it merges ("Roles"): the principles are the owner's.
   owner, 2026-11-05, ADR-0021); a dependency that grows the software
   bill of materials substantially is not. Every other crate depends on
   core, never the reverse.
-- The Python bindings and the CLI are thin layers over the same public
-  Rust API. No logic lives only in one client. The CLI is also the agent
+- The CLI, like any later client, is a thin layer over the public Rust
+  API. No logic lives only in one client. The CLI is also the agent
   interface (ADR-0019): there is no MCP server.
 - No network code in engine crates. Adapters are opt-in Cargo features and
   read-only toward production systems: no code path writes to a controller.
@@ -211,13 +211,12 @@ It must run well on ordinary PCs, not only on the developer's machine.
 - `#![deny(missing_docs)]` in every crate; every public item has a doc
   comment with a doc test.
 - The Rust model types are the single source of truth. JSON Schema
-  (`schemas/`) and Python stubs (`.pyi`) are generated from them and
-  committed. Never hand-edit generated files; regenerate and commit them in
-  the same change as the types.
+  (`schemas/`) is generated from them and committed. Never hand-edit
+  generated files; regenerate and commit them in the same change as the
+  types.
 
-## Python and TypeScript
+## TypeScript
 
-- Python: `ruff`, `pyright --strict` against the generated stubs, `pytest`.
 - Viewer (from v0.4): TypeScript `strict`, ESLint; types generated from the
   JSON Schema.
 
@@ -231,7 +230,7 @@ Every change comes with tests. Required kinds, by default tool:
 | Property | `proptest` | invariants: conservation, bounds, ordering, determinism under replay |
 | Analytical reference | `rstest` | M/M/1, M/M/c, tandem and serial lines vs closed form |
 | Golden traces | `insta` | reference models, byte for byte per engine version |
-| Schema contract | `cargo test`, `pytest` | every documented example accepted; every malformed one rejected with a path |
+| Schema contract | `cargo test` | every documented example accepted; every malformed one rejected with a path |
 | Mutation | `cargo-mutants` | core (gate level per ADR-0007) |
 | Performance | `criterion` locally, instruction counts in CI | > 10 % regression fails |
 | Fuzz | `cargo-fuzz` | nightly: loader and engine never crash |
@@ -253,17 +252,15 @@ Order, each a required check on `main` (steps for crates that do not exist
 yet are added with the crate):
 
 rustfmt → clippy → cargo-deny → unit and property tests → analytical and
-golden tests → schema and stub freshness → coverage gate → Python binding
-tests → WebAssembly build → viewer type check and tests → mutation (core) →
-benchmarks → docs build.
+golden tests → schema freshness → coverage gate → WebAssembly build →
+viewer type check and tests → mutation (core) → benchmarks → docs build.
 
 CI runs on every tier-1 target (ADR-0010) on `main`; a pull request runs the
 tests on the two Linux targets, and on all three with the label `all-targets`
 (set before auto-merge; on a finished run, re-run all jobs).
 Use the label when a change could behave differently on Windows
 (paths, files, processes, terminals, numerics). A failure on `main` opens an
-issue, "CI failed on main"; fixing it comes first. Prebuilt wheels for
-the three latest Python versions, so `pip install` never needs a compiler.
+issue, "CI failed on main"; fixing it comes first.
 Nightly: fuzzing, `cargo deny`; from v0.5 the full calibration benchmark.
 
 Before calling work done, run locally what CI runs:
@@ -273,11 +270,11 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo deny check
 ci/check-crates.sh
-cargo nextest run --workspace --exclude taktsim-python --all-features
-cargo test --workspace --exclude taktsim-python --all-features --doc
+cargo nextest run --workspace --all-features
+cargo test --workspace --all-features --doc
 ```
 
-Coverage, docs and Python commands are in `CONTRIBUTING.md`;
+Coverage and docs commands are in `CONTRIBUTING.md`;
 `.github/workflows/ci.yml` is the authority on exact commands.
 
 Every gate change (lints, toolchain, MSRV, `deny.toml`, workflows, `ci/`)
@@ -329,7 +326,6 @@ is an engineering decision for the review, named in the milestone summary.
 crates/   taktsim-units, -core, -trace, -model, -components, -stats,
           -calibrate, -adapters, -share, -wasm, -run, -cli (added per tier),
           -bench (benchmarks for the regression gate, ADR-0016)
-python/   PyO3 bindings, generated .pyi, pytest
 viewer/   TypeScript app (v0.4)
 benchmarks/  reference models, analytical cases, datasets
 docs/     spec, roadmap, ADRs, tutorial

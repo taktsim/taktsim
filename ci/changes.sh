@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Decides whether a change can affect the Rust and Python gates (ci.yml) and
+# Decides whether a change can affect the Rust gates (ci.yml) and
 # the instruction-count gate (bench.yml). Prints `rust=true` or `rust=false`
 # for $GITHUB_OUTPUT on stdout, and the reason on stderr.
 #
@@ -42,7 +42,7 @@ skippable() {
 }
 
 run_all() {
-  echo "$1: the Rust and Python gates run" >&2
+  echo "$1: the Rust gates run" >&2
   echo "rust=true"
   exit 0
 }
@@ -61,5 +61,5 @@ while IFS= read -r f; do
   fi
 done <<<"$files"
 
-echo "only documentation, site or repository files changed: the Rust and Python gates are skipped" >&2
+echo "only documentation, site or repository files changed: the Rust gates are skipped" >&2
 echo "rust=false"

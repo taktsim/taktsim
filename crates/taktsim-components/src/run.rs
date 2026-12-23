@@ -2689,7 +2689,7 @@ pub struct RunReport {
 
 /// Why a document cannot become an engine. Each variant names the field path,
 /// what was found, what is allowed and one valid example, as fields for the
-/// CLI and the bindings (spec §5, §7 Layer 1).
+/// CLI and any other client (spec §5, §7 Layer 1).
 ///
 /// ```
 /// use taktsim_components::BuildError;

@@ -1,7 +1,8 @@
 # ADR-0005: Python API shape
 
 - Status: accepted (2026-10-25); MCP mentions amended by ADR-0019
-  (2026-10-26)
+  (2026-10-26); the unfinished package `python/` removed (owner,
+  2026-12-23): this is the shape the bindings get when users ask for them
 - Date: 2026-10-25
 - Blocks: M12 (Python bindings)
 - Spec: §15 "Python API shape", §3, §7 Layer 1 (stubs, pyright strict)
@@ -49,12 +50,14 @@ Spec default recommendation: thin binding, generated where possible.
   Rust API; I/O or budget errors raise `taktsim.TaktsimError` carrying the
   same typed error as Rust.
 - `run` releases the GIL; replications run on the Rust thread pool.
+- The binding crate needs no `unsafe` exception: PyO3 0.30 compiles under
+  `#![forbid(unsafe_code)]` (found in M0).
 - Stubs generated with `pyo3-stub-gen` (default to confirm in M12);
   freshness check in CI; `pyright --strict` on the stubs and the test
   suite.
 - abi3 wheels with the minimum set to the oldest of the three latest
   Python versions (3.13 if 3.15 has shipped on its October 2026 schedule;
-  checked at M12). Free-threaded builds are not covered by abi3 and are
+  checked at M12), tested on all three. Free-threaded builds are not covered by abi3 and are
   out of scope for v0.1.
 - Results tables exposed through the Arrow C data interface from v0.2 on,
   so pandas and Polars can read them without a hard dependency.

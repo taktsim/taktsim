@@ -14,8 +14,7 @@ readme = "README.md"
 [[bin]]
 name = "taktsim"
 path = "src/main.rs"
-# The CLI is documented by --help; its rustdoc page would collide with the
-# Python module's, which is also named `taktsim`.
+# The CLI is documented by --help.
 doc = false
 
 [lints]

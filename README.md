@@ -219,8 +219,8 @@ approach.
 - **Production and industrial engineers** who want answers about a line
   without buying and learning a large graphical tool.
 - **Developers** who want to embed a simulation engine in their own
-  software, through the Rust crates (Python bindings come later). Their
-  API may change in any release before 1.0.
+  software, through the Rust crates. Their API may change in any release
+  before 1.0.
 - **AI agents** that build and test models on a person's behalf.
 
 ## Where it stands
@@ -274,7 +274,7 @@ The acceptance checklists of [v0.1](docs/v0.1-acceptance.md),
 latest result.
 
 **Not yet:** seeing the line in a viewer (v0.4), fitting a model to data (v0.5),
-operators and shared resources (v0.6), Python bindings.
+operators and shared resources (v0.6).
 
 **Planned releases** ([spec §11](docs/spec.md#11-release-tiers-and-acceptance-criteria))
 
@@ -290,14 +290,14 @@ operators and shared resources (v0.6), Python bindings.
 
 Also planned before v1.0, not yet in a release:
 batch processes, conveyors, stores with replenishment, pull control (Kanban,
-CONWIP), live machine data and Python bindings.
+CONWIP) and live machine data.
 
 To build everything and run the test suite:
 
 ```sh
 git clone https://github.com/taktsim/taktsim.git
 cd taktsim
-cargo test --workspace --exclude taktsim-python
+cargo test --workspace
 ```
 
 ## Get involved
@@ -320,10 +320,9 @@ conduct](CODE_OF_CONDUCT.md) and the [security policy](SECURITY.md).
 
 ## Under the hood
 
-taktsim is a CLI built as a thin layer over a set of Rust library crates;
-Python bindings will be one more. The engine knows nothing about machines:
-machines are components built on engine primitives. Every change is checked
-against seven [design principles](docs/spec.md#2-design-principles).
+taktsim is a CLI built as a thin layer over a set of Rust library crates.
+The engine knows nothing about machines: machines are components built on
+engine primitives. Every change is checked against seven [design principles](docs/spec.md#2-design-principles).
 
 `taktsim-cli` is the crate to install. The other published crates are its
 internal parts, public because cargo needs them to build it, not a stable API:
@@ -342,8 +341,7 @@ they may change in any release before 1.0.
 | [`taktsim-cli`](crates/taktsim-cli) | The `taktsim` command: `describe`, `schema`, `validate`, `run`, `render`, `compare`, `what-if`, `trace query` and `store` |
 | [`taktsim-bench`](crates/taktsim-bench) | Benchmarks for the regression gate, and the release measurements |
 
-The Python bindings will live in [`python/`](python), once users ask for them. Supported
-platforms are Windows x86-64, and Linux x86-64 and ARM64
+Supported platforms are Windows x86-64, and Linux x86-64 and ARM64
 ([ADR-0010](docs/adr/0010-platforms-and-reference-hardware.md)). On macOS you can
 build it from source, untested.
 

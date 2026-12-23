@@ -19,7 +19,7 @@ expect() {
 
 windows="test (x86_64-pc-windows-msvc)"
 hashes="trace hashes (identical on every target)"
-passed() { job success 1000009820 9 "lint"; job skipped none 0 "python"; }
+passed() { job success 1000009820 9 "lint"; job skipped none 0 "docs"; }
 starved() { job cancelled 0 0 "$windows"; }
 
 { passed; starved; } | expect starved "a Windows job without a machine"

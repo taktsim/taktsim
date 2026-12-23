@@ -3,7 +3,7 @@
 //! change in any release before 1.0.
 //!
 //! Validate a model, run it into a run store and report a typed result: the logic
-//! behind the `taktsim` CLI, which the Python bindings call too (ADR-0024 §1). It
+//! behind the `taktsim` CLI, which any other client calls too (ADR-0024 §1). It
 //! is generic over a [`Domain`], so it names no factory word.
 //!
 //! ```
