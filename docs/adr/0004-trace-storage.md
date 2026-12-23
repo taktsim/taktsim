@@ -1,7 +1,7 @@
 # ADR-0004: Trace storage
 
 - Status: accepted (2026-10-25); MCP mentions amended by ADR-0019
-  (2026-10-26);
+  (2026-10-26); the viewer no longer reads the trace itself (ADR-0061, 2026-12-23);
   version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.5, Optimize v0.6,
   Plant v0.7; each was two lower when this was written)
 - Date: 2026-10-25
@@ -13,16 +13,16 @@
 
 The trace is the record of every event and control decision in a run. It
 backs golden-trace tests (byte for byte), replay mode, `trace.query`
-(v0.2), `explain` (v0.6), and viewer scrubbing (snapshots plus events,
-v0.4). Constraints:
+(v0.2), `explain` (v0.6), and viewer scrubbing (v0.4, through a
+recording made from it: ADR-0061). Constraints:
 
 - `taktsim-core` has no I/O and depends only on `taktsim-units`. Core
   emits trace records; another crate writes them.
 - 1,000 components and 10 M events in a run within 2 GB (initial target);
   traces stream to disk and are never fully in memory.
 - Spec §8 lists Parquet and CSV as v0.1 output formats for traces.
-- The engine runs in WebAssembly from v0.4; the trace format must be
-  readable there without a large dependency.
+- A WebAssembly build must be able to read the trace format without a large
+  dependency. v0.4 needs none (ADR-0061); a later version may.
 
 ## Options
 
@@ -50,7 +50,7 @@ v0.4). Constraints:
 - Core defines the trace record types and a `TraceSink` trait; a writer
   outside core (new small crate `taktsim-trace`, or a module in
   `taktsim-adapters`; I recommend the crate, so the CLI, MCP server
-  (dropped by ADR-0019) and WASM build share it without pulling in
+  (dropped by ADR-0019) and a later WASM build share it without pulling in
   adapters) implements it.
 - Records in event order, fixed-width little-endian encoding, chunks of
   e.g. 64 KiB with CRC32; the header carries format version, engine
@@ -70,7 +70,8 @@ v0.4). Constraints:
 - One more format to specify and version. It is internal; the published
   interfaces are the Arrow reader and the exports.
 - Golden traces are independent of third-party file-format releases.
-- The WASM viewer can read traces and snapshots without `arrow-rs`.
+- A WebAssembly build can read traces without `arrow-rs`, if one comes
+  (ADR-0061).
 
 ## Resolved questions
 

@@ -4,7 +4,8 @@
   condensed 2026-12-21
 - Changed since by the owner on 2026-12-21 (PR #187: the order in Decision 3, and the agent
   interface first) and on 2026-12-22 (PR #233: v0.4 Viewer, before Calibrate, with
-  playback); the text below is what holds now
+  playback) and on 2026-12-23 (ADR-0061: no engine in the browser in v0.4); the text below is what
+  holds now
 - Full text, with every place that was amended:
   `git show 33f4d47:docs/adr/0050-a-version-for-lines.md`
 
@@ -35,8 +36,9 @@ wrong thing. The price: `calibrate` comes one version later, and what v0.3 adds 
 only with `compare`, hand-computed reference cases and public data.
 
 The viewer comes before Calibrate because the owner wants to see the line first (2026-12-22).
-Until then it was due "no later than" Optimize. It has the WebAssembly engine build, line and
-station levels, state glow and live reload, and **playback with scrubbing, which moves here from
+Until then it was due "no later than" Optimize. It has a recording of the
+run that the browser plays (ADR-0061, in place of an engine in the browser), line and station
+levels, state glow and live reload, and **playback with scrubbing, which moves here from
 Optimize**: a station glows by its state, and a state belongs to a moment of the run, so without
 a clock to move the viewer could show one moment only. The comparison views and parameter
 editing stay with Optimize; the detail level, which shows a fit, comes with Calibrate. v0.4 also
