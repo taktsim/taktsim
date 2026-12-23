@@ -21,8 +21,8 @@ interface Picture {
   readonly height?: number;
   /** What the person chose before. */
   readonly settings?: Readonly<Record<string, string>>;
-  /** What the person does then. */
-  readonly does?: (page: Page) => Promise<void>;
+  /** What the person does then, on the page or in the file of the model. */
+  readonly does?: (page: Page, file: string) => Promise<void>;
 }
 
 const LINE = 'three_level_assembly';
@@ -32,6 +32,23 @@ const example = (file: string): string =>
   readFileSync(new URL(`../../benchmarks/try-it/toasters/${file}`, import.meta.url), 'utf8');
 /** A line whose stations and units have shapes of their own (ADR-0066). */
 const TOASTERS = { text: example('toaster-line.yaml'), shapes: example('toaster-line.shapes.yaml') };
+/** The file as it was before: other shapes, of another size, for fewer stations. */
+const BEFORE = `format: "0.1"
+shapes:
+  box: {size: {width: 1, depth: 3, height: 1}, work: {up: 1}, parts: {box: {box: {width: 1, depth: 3, height: 1}}}}
+stations: {press: box, coat: box}
+`;
+/** The file gets its new words while the page is open, which then looks as if it had been opened after. */
+const newShapes = async (page: Page, file: string): Promise<void> => {
+  const work = async (): Promise<string | null> => page.locator('#measured').getAttribute('data-work');
+  const before = await work();
+  writeFileSync(file.replace(/\.yaml$/, '.shapes.yaml'), TOASTERS.shapes);
+  for (let turn = 0; (await work()) === before; turn++) {
+    if (turn > 1000) throw new Error('the new shapes do not arrive');
+    await page.clock.runFor(17);
+    await sleep(10);
+  }
+};
 /** Goes near to a point of the drawing. */
 const near = (x: number, y: number) => async (page: Page) => {
   await page.mouse.move(x, y);
@@ -47,7 +64,16 @@ const ALL: readonly Picture[] = [
   { name: 'phone', model: 'paced_line', at: 0.4, width: 390, height: 780 },
   { name: 'keys', model: 'mm1', at: 0.4, does: press('#help') },
   { name: 'shapes', model: TOASTERS, at: 0.092 },
-  { name: 'shapes_near', model: TOASTERS, at: 0.243, settings: { theme: 'light' }, does: near(330, 240) },
+  {
+    name: 'shapes_near',
+    model: { ...TOASTERS, shapes: BEFORE },
+    at: 0.243,
+    settings: { theme: 'light' },
+    does: async (page, file) => {
+      await newShapes(page, file);
+      await near(330, 240)(page);
+    },
+  },
   {
     name: 'broken',
     model: { text: 'format: "1.0"\nmodel: {name: broken, seed: 1}\ncomponents:\n  - {id: a, type: Machin}\n' },
@@ -85,7 +111,7 @@ const sleep = async (milliseconds: number): Promise<void> => {
 async function take(browser: Browser, picture: Picture): Promise<Taken> {
   const { width = 960, height = 600, settings = {} } = picture;
   const { at } = picture;
-  const use = async (url: string): Promise<Taken> => {
+  const use = async (url: string, file: string): Promise<Taken> => {
     const context = await browser.newContext({
       viewport: { width, height },
       locale: 'en',
@@ -119,7 +145,7 @@ async function take(browser: Browser, picture: Picture): Promise<Taken> {
       work = await drawn();
       await sleep(10);
     }
-    await picture.does?.(page);
+    await picture.does?.(page, file);
     // Until it stands still, at its size: the browser tells the page of a new one when it has drawn it, however long that
     // takes, and the view glides there.
     const stage = page.locator('#stage');
