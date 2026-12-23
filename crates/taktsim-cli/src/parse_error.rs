@@ -276,6 +276,27 @@ pub(crate) fn stands_apart(name: &str, example: &str) -> Diagnostic {
     .example(example)
 }
 
+/// Two arguments that do not go together, or one given twice.
+fn conflict(error: &clap::Error, repeated: &str, example: String) -> Diagnostic {
+    let other = context(error, ContextKind::PriorArg);
+    if let Some(other) = other.first().filter(|other| *other != repeated) {
+        let (one, other) = (path_of(repeated), path_of(other));
+        return Diagnostic::error("args.conflict", format!("{one} does not go with {other}"))
+            .at(one)
+            .found("both")
+            .allowed("one of the two")
+            .example(example);
+    }
+    Diagnostic::error(
+        "args.repeated",
+        format!("{} can be given once", path_of(repeated)),
+    )
+    .at(path_of(repeated))
+    .found("more than one value")
+    .allowed("one value")
+    .example(example)
+}
+
 /// The typed line of a parse error.
 fn diagnostic(error: &clap::Error, args: &[OsString]) -> Diagnostic {
     let kind = error.kind();
@@ -320,15 +341,7 @@ fn diagnostic(error: &clap::Error, args: &[OsString]) -> Diagnostic {
         .example(example);
     }
     if kind == ErrorKind::ArgumentConflict {
-        let repeated = argument.unwrap_or("an argument");
-        return Diagnostic::error(
-            "args.repeated",
-            format!("{} can be given once", path_of(repeated)),
-        )
-        .at(path_of(repeated))
-        .found("more than one value")
-        .allowed("one value")
-        .example(example);
+        return conflict(error, argument.unwrap_or("an argument"), example);
     }
     if kind == ErrorKind::InvalidValue || kind == ErrorKind::ValueValidation {
         let named = argument.unwrap_or("<argument>");

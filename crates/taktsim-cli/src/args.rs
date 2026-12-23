@@ -203,8 +203,19 @@ pub(crate) struct ViewArgs {
     pub(crate) command: Option<ViewCommand>,
     /// The model file, `.yaml`, `.yml` or `.json`. The files it includes and the file of its
     /// orders are followed too.
-    #[arg(value_name = "MODEL", required = true)]
+    #[arg(value_name = "MODEL", required_unless_present = "run")]
     pub(crate) model: Option<PathBuf>,
+    /// Show a run of the store as it was, and follow no file: a result's `runs[].run_id`. It
+    /// must have been kept with its trace.
+    #[arg(long, value_name = "RUN_ID", conflicts_with_all = ["model", "set"])]
+    pub(crate) run: Option<RunId>,
+    /// The moment at which the page opens, as the time since the start of the run; without
+    /// it, the start.
+    #[arg(long, value_name = "DURATION")]
+    pub(crate) at: Option<SimDuration>,
+    /// The run store of `--run`; otherwise the nearest `.taktsim/` upward, else one here.
+    #[arg(long, value_name = "PATH", conflicts_with_all = ["model", "set"])]
+    pub(crate) store: Option<PathBuf>,
     /// A value changed each time before the model is checked, `<PATH>=<VALUE>`, such as
     /// `components.buffer.capacity=40 parts`; the file stays as it is. Repeat it for more.
     /// `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`,
@@ -227,11 +238,15 @@ impl ViewArgs {
         let Self {
             command: _,
             model,
+            run,
+            at,
+            store,
             set,
             port,
             no_open,
         } = self;
-        model.is_none() && set.is_empty() && port.is_none() && !no_open
+        let shows = model.is_some() || run.is_some() || at.is_some() || store.is_some();
+        !shows && set.is_empty() && port.is_none() && !no_open
     }
 }
 

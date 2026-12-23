@@ -39,7 +39,7 @@ pub(super) fn frame(kind: Kind, payload: &[u8]) -> Arc<[u8]> {
 /// What `view focus` may name of the recording shown.
 #[derive(Debug, Default)]
 pub(super) struct Contents {
-    /// The name of the model's file; `None` if what is shown is no file.
+    /// The name of the model's file; `None` for a stored run.
     pub(super) file: Option<String>,
     /// The ids of the components.
     pub(super) components: Vec<String>,
@@ -52,15 +52,15 @@ impl Contents {
         self.components.iter().any(|known| known == component)
     }
 
-    fn holds(&self, component: &str, time: Option<f64>) -> bool {
-        self.has(component) && time.is_none_or(|time| time <= self.lasts)
+    fn holds(&self, component: Option<&str>, time: Option<f64>) -> bool {
+        component.is_none_or(|id| self.has(id)) && time.is_none_or(|time| time <= self.lasts)
     }
 }
 
 /// Where the pages were sent.
 #[derive(Debug)]
 struct Goal {
-    component: String,
+    component: Option<String>,
     time: Option<f64>,
     frame: Arc<[u8]>,
 }
@@ -113,7 +113,7 @@ impl State {
     /// The next page is not sent to what is gone.
     fn drop_what_is_gone(&mut self) {
         let contents = &self.contents;
-        let fits = |goal: &Goal| contents.holds(&goal.component, goal.time);
+        let fits = |goal: &Goal| contents.holds(goal.component.as_deref(), goal.time);
         self.focus = self.focus.take().filter(fits);
         self.waits &= self.focus.is_some();
     }
@@ -302,6 +302,18 @@ impl Shown {
         self.add(recording, Kind::End, payload);
     }
 
+    /// Sends the first page that opens to `time`.
+    pub(super) fn open_at(&self, time: f64, payload: &[u8]) {
+        let mut state = self.lock();
+        state.focuses += 1;
+        state.focus = Some(Goal {
+            component: None,
+            time: Some(time),
+            frame: frame(Kind::Focus, payload),
+        });
+        state.waits = true;
+    }
+
     /// A page opens. It gets everything from its start, and goes where one was sent when
     /// none was open.
     pub(super) fn open(&self) -> Page<'_> {
@@ -338,8 +350,9 @@ impl Shown {
         payload: &[u8],
         patience: Duration,
     ) -> Moved {
-        let not_there =
-            |state: &mut State| state.recording == 0 || !state.contents.holds(component, time);
+        let not_there = |state: &mut State| {
+            state.recording == 0 || !state.contents.holds(Some(component), time)
+        };
         let (mut state, _) = self
             .changed
             .wait_timeout_while(self.lock(), patience, not_there)
@@ -350,12 +363,12 @@ impl Shown {
         if !state.contents.has(component) {
             return Moved::Unknown(state.contents.components.clone());
         }
-        if !state.contents.holds(component, time) {
+        if !state.contents.holds(Some(component), time) {
             return Moved::Beyond(state.contents.lasts);
         }
         state.focuses += 1;
         state.focus = Some(Goal {
-            component: component.to_owned(),
+            component: Some(component.to_owned()),
             time,
             frame: frame(Kind::Focus, payload),
         });

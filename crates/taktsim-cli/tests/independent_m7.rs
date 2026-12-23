@@ -2100,10 +2100,20 @@ const COMMAND_TABLE: &[CommandRow] = &[
         long_running: false,
     },
     // M30b (ADR-0063 §6): it goes on until it is ended, so it has no budget.
+    // Stored runs: ADR-0064 §4.
     CommandRow {
         name: "view",
-        flags: &["<model>", "--set", "--port", "--no-open", "--format"],
-        codes: &[0, 1, 7, 101],
+        flags: &[
+            "<model>",
+            "--set",
+            "--run",
+            "--at",
+            "--store",
+            "--port",
+            "--no-open",
+            "--format",
+        ],
+        codes: &[0, 1, 2, 7, 101],
         writes: false,
         long_running: true,
     },

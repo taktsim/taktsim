@@ -66,9 +66,15 @@ impl View {
 
     /// Reads what it says only after `late`.
     fn start_late(dir: &Dir, sets: &[&str], late: Duration) -> (Self, Vec<String>) {
+        let sets = sets.iter().flat_map(|set| ["--set", set]);
+        let args = std::iter::once("line.yaml").chain(sets).collect::<Vec<_>>();
+        Self::showing(dir, &args, late)
+    }
+
+    fn showing(dir: &Dir, args: &[&str], late: Duration) -> (Self, Vec<String>) {
         let mut process = Command::new(env!("CARGO_BIN_EXE_taktsim"))
-            .args(["view", "line.yaml", "--no-open", "--format", "json"])
-            .args(sets.iter().flat_map(|set| ["--set", set]))
+            .args(["view", "--no-open", "--format", "json"])
+            .args(args)
             .current_dir(dir.path())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -708,4 +714,80 @@ fn view_and_its_command_are_told_apart() {
     let said = dir.taktsim(&["view", "--format", "json", "focus", "cut", "--port", "1"]);
     let error = json(said.stderr.as_bytes());
     assert_eq!(error["type"], "view.not_running");
+}
+
+/// A stored run is shown as it was, whatever became of its file, and the page opens at the
+/// moment that was named.
+#[test]
+fn a_stored_run_opens_at_a_moment() {
+    let dir = dir();
+    let ran = dir.taktsim(&["run", "line.yaml", "--store", "runs", "--format", "json"]);
+    let id = json(ran.stdout.as_bytes())["runs"][0]["run_id"].clone();
+    let id = id.as_str().unwrap();
+    std::fs::remove_file(dir.path().join("line.yaml")).unwrap();
+
+    let args = ["--run", id, "--store", "runs", "--at", "30min"];
+    let (view, before) = View::showing(&dir, &args, Duration::ZERO);
+    assert_eq!(before, [""; 0]);
+    let mut page = view.page();
+    let (kind, header) = page.next();
+    assert_eq!((kind, &json(&header)["file"]), (0, &Json::Null));
+    let mut kinds = Vec::new();
+    while kinds.last() != Some(&2) {
+        let (kind, payload) = page.next();
+        if kind == 6 {
+            let there = json(&payload);
+            assert_eq!(there["component"], Json::Null);
+            assert_eq!(there["time"], Json::from(1800.0));
+        }
+        kinds.push(kind);
+    }
+    assert_eq!(kinds, [3, 6, 1, 2]);
+    // A second page opens at the start.
+    let mut second = view.page();
+    assert_eq!([(); 4].map(|()| second.next().0), [0, 3, 1, 2]);
+
+    let refused = |args: &[&str]| {
+        let said = dir.taktsim(&[&["view", "--format", "json"], args].concat());
+        let error = json(said.stderr.as_bytes());
+        let part = |name: &str| error[name].as_str().unwrap().to_owned();
+        (said.code, part("type"), part("path"))
+    };
+    let is = |code, kind: &str, path: &str| (code, kind.to_owned(), path.to_owned());
+    let stored = ["--run", id, "--store", "runs"];
+    assert_eq!(
+        refused(&[&stored[..], &["--at", "2h"]].concat()),
+        is(1, "view.past_the_end", "--at")
+    );
+    assert_eq!(
+        refused(&["--run", id, "--store", "none"]),
+        is(1, "store.unknown_id", "--run")
+    );
+    assert_eq!(
+        refused(&[&stored[..], &["--set", "a=1"]].concat()).1,
+        "args.conflict"
+    );
+    assert_eq!(
+        refused(&[&["line.yaml"], &stored[..]].concat()).1,
+        "args.conflict"
+    );
+    assert_eq!(
+        refused(&["line.yaml", "--store", "runs"]).1,
+        "args.conflict"
+    );
+}
+
+/// A file that is shown can open at a moment too, if its run has it.
+#[test]
+fn a_model_opens_at_a_moment() {
+    let dir = dir();
+    let (view, _) = View::showing(&dir, &["line.yaml", "--at", "1h"], Duration::ZERO);
+    let mut page = view.page();
+    assert_eq!([(); 3].map(|()| page.next().0), [0, 3, 6]);
+    let said = dir.taktsim(&["view", "line.yaml", "--at", "2h", "--format", "json"]);
+    let error = json(said.stderr.as_bytes());
+    assert_eq!(
+        (said.code, &error["type"]),
+        (1, &Json::from("view.past_the_end"))
+    );
 }

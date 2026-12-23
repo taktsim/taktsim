@@ -62,6 +62,7 @@ mod result;
 mod schemas;
 mod seeds;
 mod store;
+mod stored;
 mod summary;
 pub mod text;
 mod trace_space;
@@ -122,6 +123,7 @@ pub use result::{
 pub use schemas::{SCHEMA_NAMES, schema_named, schema_names};
 pub use seeds::{MAX_SEEDS, MAX_SHORT_LIST, ParseSeedError, SeedSpec, expand_seeds};
 pub use store::Store;
+pub use stored::{StoredRun, open_stored_run};
 pub use summary::{
     COMPARISON_SUMMARY_FORMAT, ComparisonSummary, RESULT_SUMMARY_FORMAT, ResultSummary,
     SummaryAccuracy, SummaryAgainst, SummaryCheck, SummaryCompareRate, SummaryCompared,
@@ -1718,7 +1720,16 @@ fn check_trace_header<D: Domain>(
     let file = File::open(path).map_err(|e| io_failure("store.read", path, &e))?;
     let reader = TraceReader::<_, D::Message>::new(BufReader::new(file))
         .map_err(|e| unreadable_trace(path, &e))?;
-    let header = reader.header();
+    header_of_the_run(reader.header(), model, seed, id)
+}
+
+/// What [`check_trace_header`] checks, of a header that was read.
+fn header_of_the_run(
+    header: &taktsim_trace::Header,
+    model: &Model,
+    seed: Option<u64>,
+    id: &RunId,
+) -> Result<(), Failure> {
     let seed_text =
         |seed: Option<u64>| seed.map_or_else(|| "no seed".to_owned(), |s| s.to_string());
     let differs = if header.model_hash.as_bytes() != model.hash().as_bytes() {

@@ -9,7 +9,7 @@ pub(crate) const VIEW_FOCUS_FORMAT: &str = "taktsim-view-focus/1";
 /// Where the pages of a running `taktsim view` were sent.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Focused {
-    /// The model's file that program shows; `None` if what it shows is no file.
+    /// The model's file that program shows; `None` for a stored run.
     pub(super) file: Option<String>,
     pub(super) component: String,
     pub(super) at: Option<SimDuration>,
@@ -89,7 +89,7 @@ impl Record for Focused {
         let file = fields.optional("file");
         fields.describe_key(
             "file",
-            "The name of the model's file that is shown; absent if what is shown is no file.",
+            "The name of the model's file that is shown; absent if a stored run is shown.",
         );
         let component = fields.required("component");
         fields.describe_key("component", "The `id` of the component they go to.");

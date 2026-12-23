@@ -386,9 +386,39 @@ const WHAT_IF_EXITS: &[(u32, &[&str])] = &[
 /// comes; a model that does not load, or a run that fails, is said on stderr and does not
 /// end it.
 const VIEW_EXITS: &[(u32, &[&str])] = &[
-    (0, &["model.*", "run.*", "set.*", "view.recording_too_long"]),
-    (1, &["args.*", "model.*", "set.*"]),
-    (7, &["io.stdout", "model.io", "view.port"]),
+    (
+        0,
+        &[
+            "model.*",
+            "run.*",
+            "set.*",
+            "trace.read",
+            "view.recording_too_long",
+        ],
+    ),
+    (
+        1,
+        &[
+            "args.*",
+            "model.*",
+            "set.*",
+            "store.unknown_id",
+            "trace.not_kept",
+            "view.past_the_end",
+        ],
+    ),
+    (2, &["run.stored_run_differs"]),
+    (
+        7,
+        &[
+            "io.stdout",
+            "model.io",
+            "store.*",
+            "trace.format",
+            "trace.read",
+            "view.port",
+        ],
+    ),
     INTERNAL,
 ];
 
@@ -799,6 +829,9 @@ pub(crate) fn every_command() -> Vec<Command> {
         commands.push(Command::View(ViewArgs {
             command,
             model: None,
+            run: None,
+            at: None,
+            store: None,
             set: Vec::new(),
             port: None,
             no_open: false,
