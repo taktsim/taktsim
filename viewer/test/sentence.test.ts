@@ -106,23 +106,21 @@ test('a station that waits for the line to move names what holds the Line up', (
   assert.equal(held({ line: 'running' }, 'busy'), '...');
 });
 
-test('an empty Line with a part in front of it waits only for its takt', () => {
-  const empty = (words: Words, feed: Given, first = 'Machine'): string =>
-    say(words, { id: 'final', line: 'empty', wait: { reason: 'unit', on: [1] } }, feed, {
-      id: 'body',
-      type: first,
-      station: 'starved',
-      on: 0,
-    });
+test('an empty Line whose first station waits for the advance waits only for its takt', () => {
+  const FOR_A_PART: Wait = { reason: 'unit', on: [1] };
+  const empty = (words: Words, feed: Given, wait: Wait): string =>
+    say(words, { id: 'final', line: 'empty', wait: FOR_A_PART }, feed, { id: 'body', station: 'starved', on: 0, wait });
+  const next: Wait = { reason: 'advance', on: [0] };
   const stuck: Given = { id: 'panels', station: 'blocked', wait: { reason: 'room', on: [2] } };
-  assert.equal(empty(english, stuck), 'Empty, for 1 min 0 s. The next part enters with the next takt.');
-  assert.equal(empty(german, stuck), 'Leer, seit 1 min 0 s. Das nächste Teil kommt mit dem nächsten Takt.');
-  // So does one that lies in a Buffer; but an Assembly may need more of it.
-  const buffer = { id: 'rack', type: 'Buffer', units: 1, capacity: 3 };
-  assert.match(empty(english, buffer), /The next part enters with the next takt\.$/);
-  assert.match(empty(english, buffer, 'Assembly'), /rack holds 1 of 3\.$/);
-  assert.match(empty(english, { ...buffer, units: 0 }), /rack is empty\.$/);
-  assert.match(empty(english, { id: 'panels', station: 'busy' }), /panels is still working\.$/);
+  assert.equal(empty(english, stuck, next), 'Empty, for 1 min 0 s. The next part enters with the next takt.');
+  assert.equal(empty(german, stuck, next), 'Leer, seit 1 min 0 s. Das nächste Teil kommt mit dem nächsten Takt.');
+  const buffer = { id: 'rack', units: 1, capacity: 3 };
+  assert.match(empty(english, buffer, next), /The next part enters with the next takt\.$/);
+  // What lies in the Buffer goes another way, by a condition, or is too little for an Assembly.
+  assert.equal(empty(english, buffer, FOR_A_PART), 'Empty, for 1 min 0 s. rack holds 1 of 3.');
+  assert.equal(empty(german, buffer, FOR_A_PART), 'Leer, seit 1 min 0 s. rack hat 1 von 3.');
+  assert.match(empty(english, { ...buffer, units: 0 }, FOR_A_PART), /rack is empty\.$/);
+  assert.match(empty(english, { id: 'panels', station: 'busy' }, FOR_A_PART), /panels is still working\.$/);
 });
 
 test('a Line that is down names the station that stops it', () => {
