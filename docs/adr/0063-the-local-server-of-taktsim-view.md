@@ -36,6 +36,7 @@ endian, of what follows), a kind (one byte), and the payload.
 | 3 | `{file, errors}`: why the last edit does not load or cannot be run, or why the run stopped, after its end; an empty list if none holds |
 | 5 | where a person put the components (ADR-0065) |
 | 6 | where the page is to go (ADR-0064) |
+| 7 | the shapes a person gave to stations and units (ADR-0066) |
 | 4 | nothing; sent after 5 s of silence, so that both sides notice a lost connection |
 
 The payloads of 0 to 2 are ADR-0061's; the messages in 3 are the loader's, in English, under a
