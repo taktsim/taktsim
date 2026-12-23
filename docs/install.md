@@ -99,7 +99,7 @@ Add this to `~/.zshrc` (on Linux, `~/.bashrc`) and open a new terminal:
 ```sh
 taktsim() {
   docker run --rm --init --user "$(id -u):$(id -g)" -v "$PWD":/work \
-    ghcr.io/taktsim/taktsim:0.3.0 "$@"
+    ghcr.io/taktsim/taktsim:0.3.1 "$@"
 }
 ```
 
@@ -124,7 +124,7 @@ itself:
   ends.
 - **It does not look for a `.taktsim/` in the folders above,** as the program does. Call it
   from the same folder each time to find your earlier runs.
-- **The version is the one you wrote.** For a newer release, change `0.3.0` in the
+- **The version is the one you wrote.** For a newer release, change `0.3.1` in the
   function.
 
 ## With cargo instead

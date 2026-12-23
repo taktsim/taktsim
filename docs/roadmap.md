@@ -13,22 +13,19 @@ milestone last. The full plans of the finished ones are in Git:
 
 ## Next steps (2026-12-23)
 
-Released: v0.1.0 (2026-12-06), v0.2.0 (2026-12-20), v0.2.1 (2026-12-21) and
-v0.3.0 (2026-12-22, without a macOS build: owner, PR #234); how each went is in
+Released: v0.1.0 (2026-12-06), v0.2.0 (2026-12-20), v0.2.1 (2026-12-21),
+v0.3.0 (2026-12-22, without a macOS build: owner, PR #234) and v0.3.1
+(2026-12-23, fixes only); how each went is in
 [`docs/releasing.md`](releasing.md). Every milestone of v0.1, v0.2 and v0.3 is
 done.
 
-**Next**, in this order:
-
-1. **the release of 0.3.1**, fixes only: its pull request #242 is merged, and
-   what is left are the owner's steps ([`docs/releasing.md`](releasing.md));
-2. **v0.4 Viewer** (owner, 2026-12-22), milestones M27 to M33.
+**Next: v0.4 Viewer** (owner, 2026-12-22), milestones M27 to M33.
 
 The review of the architecture is done: no rebuild is needed before v0.4, and
-what it found is under "Before v0.4". Beside them, as a parallel track:
+what it found is under "Before v0.4". Beside it, as a parallel track:
 the first half of the Claude Code plugin ("v0.4 Viewer"). The container image
-is merged (PR #235, ADR-0059); its setup and each publishing are the owner's
-steps ([`docs/releasing.md`](releasing.md)).
+is published for 0.3.0 and 0.3.1 (PR #235, ADR-0059); each publishing is the
+owner's step ([`docs/releasing.md`](releasing.md)).
 
 Waiting for the owner (do not do without a go-ahead): making
 `benchmarks (instruction counts, > 10 % regression fails)` a required
@@ -575,7 +572,7 @@ write-back.
 In this order:
 
 1. **The owner's verdict on 0.3.0**, from its Try it page.
-2. **0.3.1, fixes only** (a patch only fixes, ADR-0031 §7):
+2. **0.3.1, fixes only** (a patch only fixes, ADR-0031 §7), released 2026-12-23:
    - **a run no longer fills the disk** (issue #137, first): it warns before a
      large trace, and the temporary files of parallel replications stay within
      a stated limit;
