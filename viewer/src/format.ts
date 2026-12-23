@@ -14,14 +14,14 @@ export function clock(seconds: number): string {
 /** A length of time, such as `45 s`, `3 min 20 s` or `2 h 5 min`. */
 export function duration(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
-  if (s < 60) return `${String(s)} s`;
+  if (s < 60) return `${String(s)}\u00a0s`;
   const minutes = Math.floor(s / 60);
-  if (minutes < 10) return `${String(minutes)} min ${String(s % 60)} s`;
-  if (minutes < 60) return `${String(minutes)} min`;
+  if (minutes < 10) return `${String(minutes)}\u00a0min ${String(s % 60)}\u00a0s`;
+  if (minutes < 60) return `${String(minutes)}\u00a0min`;
   const hours = Math.floor(minutes / 60);
-  const and = (rest: number, unit: string): string => (rest === 0 ? '' : ` ${String(rest)} ${unit}`);
-  if (hours < 48) return `${String(hours)} h${and(minutes % 60, 'min')}`;
-  return `${String(Math.floor(hours / 24))} d${and(hours % 24, 'h')}`;
+  const and = (rest: number, unit: string): string => (rest === 0 ? '' : ` ${String(rest)}\u00a0${unit}`);
+  if (hours < 48) return `${String(hours)}\u00a0h${and(minutes % 60, 'min')}`;
+  return `${String(Math.floor(hours / 24))}\u00a0d${and(hours % 24, 'h')}`;
 }
 
 const TICKS = [1, 5, 10, 30, 60, 300, 600, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400, 172800, 604800];

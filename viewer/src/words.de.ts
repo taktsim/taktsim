@@ -15,6 +15,9 @@ export const german: Words = {
     off: 'planmäßig aus',
     waiting: 'gibt Teile frei',
     held: 'wartet, bis die Linie weiterrückt',
+    advance: 'wartet, bis die Linie weiterrückt',
+    lineEmpty: 'wartet, bis die Linie vor dem Umrüsten leer ist',
+    lineChangeover: 'wartet, bis die Linie umgerüstet ist',
   },
   line: {
     empty: 'leer',
@@ -32,6 +35,40 @@ export const german: Words = {
     off: 'planmäßig aus',
     planned_stop: 'geplanter Halt',
   },
+  short: { lineEmpty: 'wartet auf das Umrüsten', lineChangeover: 'wartet auf das Umrüsten' },
+  onLine: { blocked: 'steht oder wartet auf die Linie', starved: 'wartet auf Teile oder die Linie' },
+  stationDoes: {
+    idle: (name) => `${name} hat noch nichts zu tun.`,
+    busy: (name) => `${name} arbeitet noch.`,
+    blocked: (name) => `${name} kann sein Teil nicht weitergeben.`,
+    starved: (name) => `${name} wartet auf Teile.`,
+    down: (name) => `${name} ist gestört.`,
+    setup: (name) => `${name} rüstet um.`,
+    stopped: (name) => `${name} ist in einem geplanten Halt.`,
+    off: (name) => `${name} ist planmäßig aus.`,
+    waiting: (name) => `${name} hat das nächste Teil noch nicht freigegeben.`,
+    held: (name) => `${name} wartet, bis die Linie weiterrückt.`,
+    advance: (name) => `${name} wartet, bis die Linie weiterrückt.`,
+    lineEmpty: (name) => `${name} wartet, bis die Linie vor dem Umrüsten leer ist.`,
+    lineChangeover: (name) => `${name} wartet, bis die Linie umgerüstet ist.`,
+  },
+  lineDoes: {
+    empty: (name) => `${name} ist leer.`,
+    running: (name) => `${name} läuft.`,
+    overrun: (name) => `${name} wartet auf eine späte Station.`,
+    blocked: (name) => `${name} kann ihre Teile nicht weitergeben.`,
+    down: (name) => `${name} ist gestört.`,
+    setup: (name) => `${name} rüstet um.`,
+    stopped: (name) => `${name} ist in einem geplanten Halt.`,
+    off: (name) => `${name} ist planmäßig aus.`,
+  },
+  holds: (name, count, capacity) =>
+    count === 0
+      ? `${name} ist leer.`
+      : count >= capacity
+        ? `${name} ist voll.`
+        : `${name} hat ${String(count)} von ${String(capacity)}.`,
+  andMore: (others) => (others === 1 ? 'Und 1 weitere.' : `Und ${String(others)} weitere.`),
   oneRun: (seed) => (seed === null ? 'ein Lauf' : `ein Lauf, Seed ${String(seed)}`),
   delivered: 'bisher geliefert',
   perHour: (rate) => `${rate} pro Stunde bisher, in einem Lauf`,

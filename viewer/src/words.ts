@@ -1,13 +1,23 @@
 // The texts the page shows (units and numbers are in format.ts), in one place, so that another language is another object of this type.
-import type { CalendarState, LineState, StationState } from './run.ts';
+import type { CalendarState, LineState } from './run.ts';
+import type { Does } from './sentence.ts';
 
 export interface Words {
   readonly language: 'en' | 'de';
   /** A number with so many digits after the point. */
   readonly number: (value: number, digits: number) => string;
-  readonly station: Readonly<Record<StationState, string>>;
+  readonly station: Readonly<Record<Does, string>>;
   readonly line: Readonly<Record<LineState, string>>;
   readonly calendar: Readonly<Record<CalendarState, string>>;
+  /** On the drawing and in the list of stops, where `station` is too long. */
+  readonly short: Readonly<Record<'lineEmpty' | 'lineChangeover', string>>;
+  /** What a state of a station of a Line adds up to over a run: also what it waited for because of the Line. */
+  readonly onLine: Readonly<Record<'blocked' | 'starved', string>>;
+  /** What another does that a station waits on, as a sentence with its name. */
+  readonly stationDoes: Readonly<Record<Does, (name: string) => string>>;
+  readonly lineDoes: Readonly<Record<LineState, (name: string) => string>>;
+  readonly holds: (name: string, count: number, capacity: number) => string;
+  readonly andMore: (others: number) => string;
   readonly oneRun: (seed: number | null) => string;
   readonly delivered: string;
   readonly perHour: (rate: string) => string;
@@ -104,6 +114,9 @@ export const english: Words = {
     off: 'planned time off',
     waiting: 'releasing parts',
     held: 'waiting for the line to move',
+    advance: 'waiting for the line to move',
+    lineEmpty: 'waiting for the line to run empty before the changeover',
+    lineChangeover: 'waiting for the line to change over',
   },
   line: {
     empty: 'empty',
@@ -121,6 +134,40 @@ export const english: Words = {
     off: 'planned time off',
     planned_stop: 'in a planned stop',
   },
+  short: { lineEmpty: 'waiting for the changeover', lineChangeover: 'waiting for the changeover' },
+  onLine: { blocked: 'stuck or waiting for its line', starved: 'waiting for parts or its line' },
+  stationDoes: {
+    idle: (name) => `${name} has nothing to do yet.`,
+    busy: (name) => `${name} is still working.`,
+    blocked: (name) => `${name} cannot pass its part on.`,
+    starved: (name) => `${name} is waiting for parts.`,
+    down: (name) => `${name} is broken down.`,
+    setup: (name) => `${name} is changing over.`,
+    stopped: (name) => `${name} is in a planned stop.`,
+    off: (name) => `${name} is off, as planned.`,
+    waiting: (name) => `${name} has not released the next part yet.`,
+    held: (name) => `${name} is waiting for the line to move.`,
+    advance: (name) => `${name} is waiting for the line to move.`,
+    lineEmpty: (name) => `${name} is waiting for the line to run empty before the changeover.`,
+    lineChangeover: (name) => `${name} is waiting for the line to change over.`,
+  },
+  lineDoes: {
+    empty: (name) => `${name} is empty.`,
+    running: (name) => `${name} is running.`,
+    overrun: (name) => `${name} is waiting for a late station.`,
+    blocked: (name) => `${name} cannot pass its parts on.`,
+    down: (name) => `${name} is broken down.`,
+    setup: (name) => `${name} is changing over.`,
+    stopped: (name) => `${name} is in a planned stop.`,
+    off: (name) => `${name} is off, as planned.`,
+  },
+  holds: (name, count, capacity) =>
+    count === 0
+      ? `${name} is empty.`
+      : count >= capacity
+        ? `${name} is full.`
+        : `${name} holds ${String(count)} of ${String(capacity)}.`,
+  andMore: (others) => `And ${String(others)} more.`,
   oneRun: (seed) => (seed === null ? 'one run' : `one run, seed ${String(seed)}`),
   delivered: 'delivered so far',
   perHour: (rate) => `${rate} per hour so far, in one run`,

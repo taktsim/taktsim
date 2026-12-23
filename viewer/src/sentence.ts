@@ -1,0 +1,116 @@
+// What a component does, and why it waits, in words: "Waiting for parts, for 2 min. queue is empty. weld is broken down."
+// (spec §14). The reason comes from the recording; here it only gets its words.
+import { duration } from './format.ts';
+import type { Sign } from './icons.ts';
+import type { Part } from './model.ts';
+import type { StationState, Tracks } from './run.ts';
+import { countInside, stateIndex } from './tracks.ts';
+import { waitAt } from './waits.ts';
+import type { Words } from './words.ts';
+
+/** So many of the others are named: with more, the sentence is a list. */
+const NAMED = 4;
+
+export interface Doing {
+  readonly sign: Sign;
+  readonly words: string;
+  /** The same in a few words, where there is little room. */
+  readonly brief: string;
+  readonly since: number;
+  /** Whether it is the usual state, whose time says little. */
+  readonly quiet: boolean;
+}
+
+/** The state of a station; or what it waits for where that is something its Line does as one. */
+export type Does = StationState | (typeof FOR_ITS_LINE)[number];
+export const FOR_ITS_LINE = ['advance', 'lineEmpty', 'lineChangeover'] as const;
+
+/**
+ * What a station does. One of a Line can have room or parts beside it and still wait, so that its state alone would say
+ * what is not so.
+ */
+export function doesAt(part: Part, tracks: Tracks, time: number): Does {
+  const track = tracks.components[part.index]!;
+  const station = track.station!;
+  const state = station.state[stateIndex(station, time)]!;
+  const reason = waitAt(track, time)?.reason;
+  // The last station of a Line that cannot hand on is the one that is stuck; the others wait for the Line.
+  if (reason === 'room') return 'blocked';
+  return FOR_ITS_LINE.find((one) => one === reason) ?? state;
+}
+
+/** What the component does; `null` for one without states. */
+export function doingAt(words: Words, part: Part, tracks: Tracks, time: number): Doing | null {
+  const { station, line, calendar } = tracks.components[part.index]!;
+  if (station !== null) {
+    const i = stateIndex(station, time);
+    const state = station.state[i]!;
+    const does = doesAt(part, tracks, time);
+    const said = words.station[does];
+    const brief = does === 'lineEmpty' || does === 'lineChangeover' ? words.short[does] : said;
+    return { sign: state, words: said, brief, since: station.since[i]!, quiet: state === 'busy' };
+  }
+  if (line !== null) {
+    const i = stateIndex(line, time);
+    const state = line.state[i]!;
+    return {
+      sign: state,
+      words: words.line[state],
+      brief: words.line[state],
+      since: line.since[i]!,
+      quiet: state === 'running',
+    };
+  }
+  if (calendar !== null) {
+    const i = stateIndex(calendar, time);
+    const state = calendar.state[i]!;
+    return {
+      sign: state,
+      words: words.calendar[state],
+      brief: words.calendar[state],
+      since: calendar.since[i]!,
+      quiet: false,
+    };
+  }
+  return null;
+}
+
+/** What one that others wait on does, as a sentence. */
+function other(words: Words, part: Part, tracks: Tracks, time: number): string {
+  const track = tracks.components[part.index]!;
+  if (track.station !== null) return words.stationDoes[doesAt(part, tracks, time)](part.id);
+  if (track.line !== null) return words.lineDoes[track.line.state[stateIndex(track.line, time)]!](part.id);
+  return words.holds(part.id, countInside(track, time), part.capacity);
+}
+
+/** The components that one waits on. Its own Line is said with its state already; what holds the Line up stands there. */
+function waitsOn(parts: readonly Part[], part: Part, tracks: Tracks, time: number): readonly number[] {
+  const wait = waitAt(tracks.components[part.index]!, time);
+  if (wait === null) return [];
+  if (wait.reason !== 'advance') return wait.on.filter((on) => on !== part.line);
+  const track = tracks.components[part.line]!;
+  const line = track.line!;
+  const does = line.state[stateIndex(line, time)]!;
+  // In a planned stop all of it stands: there is no station to name.
+  if (does === 'stopped' || does === 'off') return [part.line];
+  const held = waitAt(track, time)?.on ?? parts[part.line]!.stations.filter((station) => isDown(tracks, station, time));
+  return held.filter((on) => on !== part.index);
+}
+
+function isDown(tracks: Tracks, index: number, time: number): boolean {
+  const { station } = tracks.components[index]!;
+  return station !== null && station.state[stateIndex(station, time)] === 'down';
+}
+
+/** The state with its time, and then what those do that it waits on, the nearest first. */
+export function sentence(words: Words, parts: readonly Part[], part: Part, tracks: Tracks, time: number): string {
+  const doing = doingAt(words, part, tracks, time);
+  if (doing === null) return '';
+  const text = words.since(doing.words, duration(time - doing.since));
+  const others = waitsOn(parts, part, tracks, time);
+  return [
+    `${text.charAt(0).toUpperCase()}${text.slice(1)}.`,
+    ...others.slice(0, NAMED).map((on) => other(words, parts[on]!, tracks, time)),
+    ...(others.length > NAMED ? [words.andMore(others.length - NAMED)] : []),
+  ].join(' ');
+}

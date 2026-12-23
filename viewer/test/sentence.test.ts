@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict';
+import { test } from 'vitest';
+import type { Part } from '../src/model.ts';
+import type { ComponentTrack, LineState, StationState, Tracks, Wait } from '../src/run.ts';
+import { sentence } from '../src/sentence.ts';
+import { german } from '../src/words.de.ts';
+import type { Words } from '../src/words.ts';
+import { english } from '../src/words.ts';
+
+interface Given {
+  id: string;
+  station?: StationState;
+  line?: LineState;
+  /** Of how many places are taken. */
+  units?: number;
+  capacity?: number;
+  /** The Line it stands on. */
+  on?: number;
+  wait?: Wait;
+}
+
+/** What is said of the first component at 90 s, when all have been as they are since 30 s. */
+function say(words: Words, ...given: Given[]): string {
+  const states = <T>(state: T | undefined) =>
+    state === undefined ? null : { at: [30], state: [state], since: [30], working: [true] };
+  const parts = given.map(
+    ({ id, on = -1, capacity = 1 }, index) =>
+      ({
+        id,
+        index,
+        line: on,
+        capacity,
+        stations: given.flatMap((one, i) => (one.on === index ? [i] : [])),
+      }) as unknown as Part,
+  );
+  const components = given.map(({ station, line, wait, units = 0 }) => {
+    const inside = Array.from({ length: units }, () => 0);
+    const left = inside.map(() => Infinity);
+    return {
+      station: states(station),
+      line: states(line),
+      calendar: null,
+      waits: wait === undefined ? { at: [], wait: [] } : { at: [30], wait: [wait] },
+      visits: { arrived: inside, left, leftMax: left, unit: inside, from: inside, end: [] },
+    } as unknown as ComponentTrack;
+  });
+  return sentence(words, parts, parts[0]!, { components } as Tracks, 90).replaceAll('\u00a0', ' ');
+}
+
+test('a station says what it waits for, and what those do that it waits on', () => {
+  const starved: Given[] = [
+    { id: 'pack', station: 'starved', wait: { reason: 'unit', on: [1, 2] } },
+    { id: 'queue', capacity: 5 },
+    { id: 'weld', station: 'down' },
+  ];
+  assert.equal(say(english, ...starved), 'Waiting for parts, for 1 min 0 s. queue is empty. weld is broken down.');
+  assert.equal(say(german, ...starved), 'Wartet auf Teile, seit 1 min 0 s. queue ist leer. weld ist gestört.');
+  const stuck = (units: number): string =>
+    say(
+      english,
+      { id: 'cut', station: 'blocked', wait: { reason: 'room', on: [1] } },
+      { id: 'queue', units, capacity: 3 },
+    );
+  assert.equal(stuck(3), 'Stuck: next station full, for 1 min 0 s. queue is full.');
+  assert.equal(stuck(2), 'Stuck: next station full, for 1 min 0 s. queue holds 2 of 3.');
+  assert.equal(say(english, { id: 'cut', station: 'down' }), 'Broken down, for 1 min 0 s.');
+  assert.equal(say(english, { id: 'queue' }), '');
+});
+
+test('what a station waits for because of its Line is not called a full station or missing parts', () => {
+  const first = (station: StationState, reason: Wait['reason'], ...on: number[]): string =>
+    say(
+      english,
+      { id: 'body', station, on: 1, wait: { reason, on: [1, ...on] } },
+      { id: 'final', line: 'running' },
+      { id: 'glass', station: 'busy', on: 1 },
+    );
+  assert.equal(first('starved', 'advance'), 'Waiting for the line to move, for 1 min 0 s.');
+  assert.match(first('blocked', 'lineEmpty', 2), /^Waiting for the line to run empty .* glass is still working\.$/);
+  assert.match(first('blocked', 'lineChangeover'), /^Waiting for the line to change over, for 1 min 0 s\.$/);
+  // One beside the Line names it.
+  const beside: Given = { id: 'feed', station: 'blocked', wait: { reason: 'room', on: [1] } };
+  assert.match(say(english, beside, { id: 'final', line: 'down' }), /final is broken down\.$/);
+});
+
+test('a station that waits for the line to move names what holds the Line up', () => {
+  const held = (line: Omit<Given, 'id'>, glass: StationState): string =>
+    say(
+      english,
+      { id: 'body', station: 'held', on: 1, wait: { reason: 'advance', on: [1] } },
+      { id: 'final', ...line },
+      { id: 'glass', station: glass, on: 1 },
+      { id: 'yard', units: 2, capacity: 2 },
+      { id: 'seats', station: 'held', on: 1 },
+    ).replace('Waiting for the line to move, for 1 min 0 s.', '...');
+  assert.equal(
+    held({ line: 'overrun', wait: { reason: 'lateStation', on: [2] } }, 'busy'),
+    '... glass is still working.',
+  );
+  assert.equal(held({ line: 'blocked', wait: { reason: 'room', on: [3] } }, 'held'), '... yard is full.');
+  assert.equal(held({ line: 'down' }, 'down'), '... glass is broken down.');
+  assert.equal(held({ line: 'off' }, 'off'), '... final is off, as planned.');
+  assert.equal(held({ line: 'running' }, 'busy'), '...');
+});
+
+test('an empty Line whose first station is down names it, and calls nothing late', () => {
+  const line: Given = { id: 'final', line: 'empty', wait: { reason: 'lateStation', on: [1] } };
+  assert.equal(
+    say(english, line, { id: 'body', station: 'down', on: 0 }),
+    'Empty, for 1 min 0 s. body is broken down.',
+  );
+});
+
+test('of many others the nearest are named', () => {
+  const others = ['a', 'b', 'c', 'd', 'e'].map((id): Given => ({ id, station: 'busy' }));
+  const text = say(english, { id: 'x', station: 'starved', wait: { reason: 'unit', on: [1, 2, 3, 4, 5] } }, ...others);
+  assert.match(text, /a is still .* d is still working\. And 1 more\.$/);
+});
+
+test('of the others, too, the reason is said, not only the state', () => {
+  // The joint changeover: the printer has not begun its unit, though its state is `blocked`.
+  const said = (words: Words): string =>
+    say(
+      words,
+      { id: 'placer', station: 'starved', on: 3, wait: { reason: 'unit', on: [1, 2] } },
+      { id: 'gap', capacity: 1 },
+      { id: 'printer', station: 'blocked', on: 3, wait: { reason: 'lineEmpty', on: [3, 0] } },
+      { id: 'smt', line: 'running' },
+    );
+  assert.match(said(english), /gap is empty\. printer is waiting for the line to run empty before the changeover\.$/);
+  assert.match(said(german), /gap ist leer\. printer wartet, bis die Linie vor dem Umrüsten leer ist\.$/);
+  const paced = say(
+    english,
+    { id: 'cockpit', station: 'starved', on: 2, wait: { reason: 'unit', on: [1] } },
+    { id: 'wiring', station: 'starved', on: 2, wait: { reason: 'advance', on: [2] } },
+    { id: 'final', line: 'running' },
+  );
+  assert.match(paced, /wiring is waiting for the line to move\.$/);
+});
+
+test('only the last station of a stopped Line says what is full behind it by itself', () => {
+  const yard = { id: 'yard', units: 2, capacity: 2 } as const;
+  const line = { id: 'line', line: 'blocked', wait: { reason: 'room', on: [1] } } as const;
+  const last = say(english, { id: 'final', station: 'held', on: 2, wait: { reason: 'room', on: [1] } }, yard, line);
+  assert.equal(last, 'Stuck: next station full, for 1 min 0 s. yard is full.');
+  const before = say(english, { id: 'trim', station: 'held', on: 2, wait: { reason: 'advance', on: [2] } }, yard, line);
+  assert.equal(before, 'Waiting for the line to move, for 1 min 0 s. yard is full.');
+});

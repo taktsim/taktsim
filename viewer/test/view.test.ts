@@ -36,12 +36,12 @@ test('zooming keeps the point under the pointer', () => {
 test('times and parameters are written for people', () => {
   assert.deepEqual([0, 3725, 90000].map(clock), ['00:00:00', '01:02:05', '1d 01:00:00']);
   assert.deepEqual([45, 200, 1800, 28800, 7500, 700000].map(duration), [
-    '45 s',
-    '3 min 20 s',
-    '30 min',
-    '8 h',
-    '2 h 5 min',
-    '8 d 2 h',
+    '45\u00a0s',
+    '3\u00a0min 20\u00a0s',
+    '30\u00a0min',
+    '8\u00a0h',
+    '2\u00a0h 5\u00a0min',
+    '8\u00a0d 2\u00a0h',
   ]);
   assert.deepEqual([0, 0.001, 0.256].map(percent), ['0 %', '<1 %', '26 %']);
   assert.equal(parameter({ dist: 'exponential', mean: '5h' }, english), '5h on average');
