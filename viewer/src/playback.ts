@@ -6,7 +6,7 @@ import type { LoadError } from './connection.ts';
  * How long an edited line waits for the moment that was watched, in milliseconds, before it is shown without it. The
  * server needs up to 0.3 s to see the edit and to begin the run, and an edit is to be seen within 1 s (spec §14).
  */
-export const PATIENCE = 600;
+export const PATIENCE = 400;
 
 /** What playback needs of a recording. */
 export interface Playable {

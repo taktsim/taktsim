@@ -1,4 +1,4 @@
-// What pictures.ts and pace.ts share: the real program with a model, and a browser on its page.
+// What the scripts beside this share: the real program with a model, and a browser on its page.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -70,6 +70,7 @@ export interface Words {
   readonly beforeMeasuring: string;
   readonly startMeasuring: string;
   readonly measuring: (done: number, of: number) => string;
+  readonly notMeasured: (why: string) => string;
   readonly copy: string;
   readonly copied: string;
   /** What to press or do, and what it does. */
@@ -251,6 +252,7 @@ export const english: Words = {
     'Measures for a minute how smooth this page is here.\nMake the window as large as the screen, then keep your hands off.',
   startMeasuring: 'Measure',
   measuring: (done, of) => `Measuring: ${String(done)} of ${String(of)} done. Please leave the page alone.`,
+  notMeasured: (why) => `The measurement has failed. Please try again.\n${why}`,
   copy: 'Copy',
   copied: 'Copied',
   movedBy: (to) => `taktsim view focus has brought you to ${to}.`,
