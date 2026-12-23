@@ -1,12 +1,12 @@
 // What stations and units with a shape of their own put into the arrays that are drawn. All else is checked by pictures.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { Batch } from '../src/batch.ts';
+import type { Batch, Batches } from '../src/batch.ts';
 import { layOut } from '../src/layout.ts';
 import { batchesFor, SceneBuilder } from '../src/scene.ts';
 import type { Frame } from '../src/scene.ts';
 import { TOP } from '../src/shaders.ts';
-import { Shapes } from '../src/shapes.ts';
+import { NO_SHAPES, Shapes } from '../src/shapes.ts';
 import { THEMES } from '../src/theme.ts';
 import { box } from './models.ts';
 import { run } from './run.ts';
@@ -28,12 +28,12 @@ const SHAPES = new Shapes({
   other_units: { parts: [{ solids: [box(0.4, 0.3, 0.2)], tone: 0 }] },
 });
 
-/** What is drawn at a moment of the run: the copies of the saw, its plate, and the units. */
-function drawn(time: number, given: Partial<Frame> = {}): { saw: Batch; plates: Batch; units: Batch } {
-  const layout = layOut(model, new Map(), SHAPES);
-  const batches = batchesFor(model, SHAPES);
+/** What is drawn at a moment of the run. */
+function build(time: number, given: Partial<Frame> = {}, shapes = SHAPES): Batches {
+  const layout = layOut(model, new Map(), shapes);
+  const batches = batchesFor(model, shapes);
   const { x, z } = layout.places[1]!;
-  new SceneBuilder(model, layout, batches, SHAPES).build(recording.at(time), {
+  new SceneBuilder(model, layout, batches, shapes).build(recording.at(time), {
     time,
     now: 1e6,
     speed: 1,
@@ -45,8 +45,14 @@ function drawn(time: number, given: Partial<Frame> = {}): { saw: Batch; plates: 
     born: model.parts.map(() => 0),
     ...given,
   });
-  const [saw, units] = batches.copies.map(({ batch }) => batch) as [Batch, Batch];
-  return { saw, plates: batches.plates, units };
+  return batches;
+}
+
+/** Of that, the copies of the saw, its plate, and the units. */
+function drawn(time: number, given: Partial<Frame> = {}): { saw: Batch; plates: Batch; units: Batch } {
+  const { copies, plates } = build(time, given);
+  const [saw, units] = copies.map(({ batch }) => batch) as [Batch, Batch];
+  return { saw, plates, units };
 }
 
 const strength = (colour: number): number => colour >>> 24;
@@ -62,6 +68,14 @@ test('a shape is drawn once, with its plate and the eight steps on that', () => 
   assert.equal(lit.length, 2);
 });
 
+test('what else stands on the floor is drawn before the plates, and the ways and the units after them', () => {
+  // The Source has 5 boxes and the Sink 2, with or without the saw between them.
+  assert.equal(build(6).standing.count, 7);
+  const plain = build(6, {}, NO_SHAPES);
+  assert.deepEqual([plain.standing.count, plain.standing.most, plain.plates.count], [0, 0, 0]);
+  assert.ok(plain.boxes.count > build(6).boxes.count + 7);
+});
+
 test('its parts move with the cycle, and stand still while that is interrupted', () => {
   assert.deepEqual(courses(drawn(7).saw), ['0.500', '1.000', '0.250']);
   // Down from 10 s to 15 s, after 8 of 20 s.
@@ -75,9 +89,9 @@ test('its parts move with the cycle, and stand still while that is interrupted',
 test('nothing moves for who wants less motion, nor when nobody could follow it', () => {
   const rest = ['0.000', '0.000', '0.000'];
   assert.deepEqual(courses(drawn(7, { calm: true }).saw), rest);
-  // The cycle is over in a tenth of a second and less.
-  assert.deepEqual(courses(drawn(7, { speed: 200 }).saw), rest);
-  assert.deepEqual(courses(drawn(7, { speed: 100 }).saw), ['0.500', '1.000', '0.250']);
+  // The cycle of 20 s is over in less than a tenth of a second.
+  assert.deepEqual(courses(drawn(7, { speed: 210 }).saw), rest);
+  assert.deepEqual(courses(drawn(7, { speed: 190 }).saw), ['0.500', '1.000', '0.250']);
   assert.deepEqual(courses(drawn(7, { speed: 3600, paused: true }).saw), ['0.500', '1.000', '0.250']);
 });
 

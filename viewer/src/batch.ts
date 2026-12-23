@@ -22,7 +22,9 @@ export interface Copies {
 
 export interface Batches {
   readonly copies: readonly Copies[];
-  /** The plates that show the state of stations with a shape: nothing of a shape hides them. */
+  /** Where there are plates: all else that stands on the floor. It is drawn before them, so that it hides none. */
+  readonly standing: Batch;
+  /** The plates that show the state of stations with a shape. */
   readonly plates: Batch;
   readonly boxes: Batch;
   readonly beams: Batch;
@@ -50,13 +52,17 @@ const PLATE = 10;
  * Room for a model of so many components, `plated` of them with a plate. What does not fit is left out of the picture, not
  * out of the run.
  */
-export const makeBatches = (components: number, plated = 0, copies: readonly Copies[] = []): Batches => ({
-  copies,
-  plates: batch(plated * PLATE, false),
-  boxes: batch(Math.max(9_000, Math.min(120_000, components * 60)), false),
-  beams: batch(Math.max(64, components), false),
-  lamps: batch(Math.max(64, components), true),
-});
+export const makeBatches = (components: number, plated = 0, copies: readonly Copies[] = []): Batches => {
+  const boxes = Math.max(9_000, Math.min(120_000, components * 60));
+  return {
+    copies,
+    standing: batch(plated > 0 ? boxes : 0, false),
+    plates: batch(plated * PLATE, false),
+    boxes: batch(boxes, false),
+    beams: batch(Math.max(64, components), false),
+    lamps: batch(Math.max(64, components), true),
+  };
+};
 
 export function addBox(
   to: Batch,

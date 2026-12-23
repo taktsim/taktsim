@@ -249,11 +249,12 @@ export class Drawing {
         if (object instanceof Mesh) (object.material as Material).dispose();
       });
     const copies = batches.copies.map(({ mesh: triangles, batch }) => new Instances(batch, triangles));
+    const standing = new Instances(batches.standing);
     const plates = new Instances(batches.plates);
     const boxes = new Instances(batches.boxes);
     const beams = new Instances(batches.beams);
     const lamps = new Instances(batches.lamps);
-    this.#instances = [...copies, plates, boxes, beams, lamps];
+    this.#instances = [...copies, standing, plates, boxes, beams, lamps];
     const range = `#define depthRange ${((map.width + map.depth) * 4).toFixed(1)}\n`;
     const depth = { ...shaders.box, vertex: range + shaders.box.vertex };
     const shape = this.#material(
@@ -262,17 +263,19 @@ export class Drawing {
       true,
       false,
     );
+    const box = this.#material(depth, this.#uniforms, true, false);
     // What nobody sees of a shape is not drawn.
     shape.side = FrontSide;
-    // A plate is drawn over the shapes, wherever it lies, and stands where it lies for all that comes after.
+    // A plate is drawn over all that stands, wherever it lies, and is where it lies for the units that come after.
     const plate = this.#material(depth, this.#uniforms, true, false);
     plate.depthFunc = AlwaysDepth;
     this.#floor = mesh(this.#quad, this.#material(shaders.floor, this.#uniforms, false, false), 0);
     this.#main = still(
       this.#floor,
       ...copies.map(({ geometry }) => mesh(geometry, shape, 1)),
+      mesh(standing.geometry, box, 1),
       mesh(plates.geometry, plate, 2),
-      mesh(boxes.geometry, this.#material(depth, this.#uniforms, true, false), 3),
+      mesh(boxes.geometry, box, 3),
       mesh(
         beams.geometry,
         this.#material({ ...depth, fragment: shaders.beam.fragment }, this.#uniforms, true, true),

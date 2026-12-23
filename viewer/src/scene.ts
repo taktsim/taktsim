@@ -161,7 +161,7 @@ const PLATE = { height: 0.2, rim: 0.13, lamp: 0.03, low: 0.03, step: 0.14 };
 const NEAR = 7;
 /** So many units of one shape are drawn as such, and more as boxes. */
 const UNITS = 4000;
-/** A motion that is over in so many seconds of watching is too fast to follow, and rests; from twice as long on it is whole. */
+/** A motion that is over in less than so many seconds of watching is too fast to follow, and rests. */
 const TOO_FAST = 0.1;
 
 /** How units lie on a tray: how many along it and across it, how far apart, how high a layer is, and how many at most. */
@@ -231,12 +231,15 @@ export class SceneBuilder {
   #dark = 0;
   #ink = 0;
   #outline = 0;
+  /** What boxes are put into: other than the units, what stands on the floor may not hide a plate. */
+  #to: Batch;
 
   /** `batches` are those of `batchesFor` with the same shapes, and `layout` was laid out with them. */
   constructor(model: Model, layout: Layout, batches: Batches, shapes: Shapes = NO_SHAPES) {
     this.#model = model;
     this.#layout = layout;
     this.#batches = batches;
+    this.#to = batches.boxes;
     this.#waiting = new Float64Array(model.materials.length);
     this.#copies = new Map(batches.copies.map(({ mesh, batch }) => [mesh, batch]));
     this.#ofUnits = model.materials.map((material) => shapes.unit(material));
@@ -246,8 +249,8 @@ export class SceneBuilder {
 
   /** Fills the batches with the picture at a moment; without tracks, the line as it stands before the run. */
   build(tracks: Tracks | null, frame: Frame): void {
-    const { copies, plates, boxes, beams, lamps } = this.#batches;
-    plates.count = boxes.count = beams.count = lamps.count = 0;
+    const { copies, standing, plates, boxes, beams, lamps } = this.#batches;
+    standing.count = plates.count = boxes.count = beams.count = lamps.count = 0;
     for (const { batch } of copies) batch.count = 0;
     const { theme, camera, size, now, calm, paused, speed } = frame;
     this.#frame = frame;
@@ -268,10 +271,12 @@ export class SceneBuilder {
       const reach = Math.max(place.left, place.right, place.back, place.front) + 3.5;
       if (rise <= 0 || !this.#seen(place.x, place.z, reach)) continue;
       const track = tracks?.components[part.index] ?? null;
+      this.#to = standing.most > 0 ? standing : boxes;
       if (part.type === 'Line') this.#line(part, place, track, rise);
       else if (isBuffer(part)) this.#buffer(part, place, track, rise);
       else if (part.type === 'ShiftCalendar') this.#calendar(place, track, rise);
       else this.#station(part, place, track, rise, age);
+      this.#to = boxes;
       if (track !== null && (calm || age > 900) && part.type !== 'Line' && part.type !== 'ShiftCalendar')
         this.#units(part, place, track);
     }
@@ -314,7 +319,7 @@ export class SceneBuilder {
     edge: number,
     light: number,
     kind: number,
-    to: Batch = this.#batches.boxes,
+    to: Batch = this.#to,
   ): void {
     addBox(to, x, y, z, w, h, d, edge, light, kind);
   }
@@ -470,11 +475,10 @@ export class SceneBuilder {
   /** How far each course of a motion is, at a part of a cycle that lasts so many seconds; `null` at rest. */
   #motion(progress: number, lasts: number): Float64Array | null {
     const { calm, paused, speed } = this.#frame;
-    const whole = paused ? 1 : ease(lasts / speed / TOO_FAST - 1);
-    if (progress < 0 || calm || whole === 0) return null;
-    this.#courses[0] = (whole * (1 - Math.cos(progress * 2 * Math.PI))) / 2;
-    this.#courses[1] = whole * ease(Math.min(progress, 1 - progress) * 5);
-    this.#courses[2] = whole * progress;
+    if (progress < 0 || calm || (!paused && lasts / speed < TOO_FAST)) return null;
+    this.#courses[0] = (1 - Math.cos(progress * 2 * Math.PI)) / 2;
+    this.#courses[1] = ease(Math.min(progress, 1 - progress) * 5);
+    this.#courses[2] = progress;
     return this.#courses;
   }
 
