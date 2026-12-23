@@ -1,7 +1,8 @@
 # ADR-0066: Stations and units can have shapes of their own, from a file beside the model
 
 - Status: accepted (2026-12-23, PR #290); §4 amended in PR #300 (what may cover a plate, and when
-  a motion rests)
+  a motion rests); §1, §3 and §4 in PR #NNN (steps, joints, growth, light by a motion, signal
+  lamps, glass and mesh; several units; how often a part may flash)
 - Changes: ADR-0019 §7, which gains `shapes`; ADR-0063 §2 (kind 7); spec §11 (v0.4, and what comes
   after v1.0) and §14; the roadmap (M34, D9)
 
@@ -9,11 +10,12 @@
 
 Every Machine looks the same in the viewer, so its first question, "Is this my line?" (spec §14),
 is answered by names alone. The owner wants shapes that fit the line, in a format an agent can
-write, in 0.4.0, and no other way to configure the look (2026-12-23).
+write, in 0.4.0, and no other way to configure the look; and then machines that are recognized by
+how they work, not only by their outline (2026-12-23).
 
-In a trial, agents described eleven machines from one to three sentences each, without seeing a
-picture. Other agents, shown five of them, named all five; no people were asked. What failed was the
-state: with light only on parts of the machine, one that was broken down was read as working.
+In a trial, agents described eleven machines from a few sentences, without seeing a picture; other
+agents named all five that they were shown. No people were asked. What failed was the state: with
+light only on parts of the machine, one that was broken down was read as working.
 
 ## Decision
 
@@ -29,14 +31,14 @@ shapes:
     size: {width: 2.4, depth: 1.6, height: 2.2}
     work: {up: 0.7}
     motions:
-      dip: {slide: {up: -0.3}, course: hold}
+      dip: {slide: {up: -0.3}, steps: [[0, 0], [0.1, 1], [0.8, 1], [0.84, 0]]}
     parts:
       table: {box: {width: 2.4, depth: 1.2, height: 0.7}, tone: soft}
       bread:
         box: {width: 0.4, depth: 0.06, height: 0.35}
         at: {front: -0.09, up: 1.2}
         row: {count: 2, step: {front: 0.18}}
-        lit: true
+        lit: dip
         moves: dip
 stations: {test: toast-test}
 units:
@@ -52,22 +54,24 @@ units:
 
 - **`shapes`** are named, so that three equal ovens are described once. **`stations`** says which
   component has which. **`units`** describes a unit of a material or product, by `id`;
-  **`other_units`** one of all the rest, such as every unit of a model without materials.
-- **A place** says how far to the `right`, to the `front` and `up` it is, a number below 0 the other
-  way; what is left out is 0. A station's 0 is its middle, on the floor; a unit's is the middle of its
-  underside. The measure is the viewer's: a station without a shape is about 2.4 wide and deep.
-- **`size`** is the room of the station. **`work`** is where the middle of the unit's underside lies,
-  inside `size`; both have to be there.
-- **A part** is one solid. `box`, `cylinder` and `wedge` (a box whose top falls to one side) say how
-  wide, deep and high they are, and `at` is the middle of their underside. A cylinder stands, or lies
-  to the `right` or to the `front`. A `bar` goes straight from one place to another and has no `at`.
-- **`row`** repeats a part at equal steps; **`ring`** around an axis through a named place: `at` is
-  the first copy, and each next one is turned with the ring.
-- **`tone`** says how far a part stands out: `plain`, `soft` or `strong`. There are no colours.
-- **`motions`** are named, so that all parts that say `moves: dip` move together; a part has at most
-  one. A motion is a `slide`, or a `turn` around an axis through a named place, with one of three
-  courses over a cycle: `swing` (out and back), `hold` (out, stays, back) and `round` (steadily on,
-  then from the start).
+  **`other_units`** one of all the rest.
+- **A place** says how far to the `right`, to the `front` and `up` it is; what is left out is 0. A
+  station's 0 is its middle, on the floor; a unit's is the middle of its underside. The measure is
+  the viewer's: a station without a shape is about 2.4 wide and deep.
+- **`size`** is the room of the station. **`work`** is where a unit lies in it.
+- **A part** is one solid. `box`, `cylinder` and `wedge` say how wide, deep and high they are, and
+  `at` is the middle of their underside. A `bar` goes straight from one place to another.
+- **`row`** repeats a part at equal steps; **`ring`** around an axis through a place.
+- **`tone`** says how far a part stands out: `plain`, `soft` or `strong`; or it is `glass` or `mesh`,
+  to look through. There are no colours.
+- **`motions`** are named, so that all parts that say `moves: dip` move together. A motion is a
+  `slide`, a `turn` around an axis through a place, or `grow`, from a share of the size, around a
+  place. Over a cycle it takes a course, `swing` (out and back), `hold` (out, stays, back) or `round`
+  (steadily on, then from the start), or goes by `steps`, which say when it is how far.
+- **`moves`** names up to three motions, from the nearest joint to the farthest: the hand of a robot
+  follows its elbow, its shoulder and its base.
+- **`lit`** lets a part shine while the station works, or, with the name of a motion, as far as that
+  is out. **`signal`** makes it a signal lamp.
 - **An axis** is `right`, `front` or `up`. Angles are degrees, clockwise as seen from there, looking
   back at the station.
 - A unit's parts neither shine nor move. The mark of its variant stays on it.
@@ -79,15 +83,15 @@ it only in an error, as text. The schema says each key in full.
 
 Until the format is `1.0`, any release may change it and all about it: `taktsim shapes` and what it
 prints, the errors, the schema, the functions in `taktsim-run`. The file says so with its `0`, the
-help and `describe` with the word trial. The program reads only its own version. The format line is
-judged first: with another version, that is the only error, and it names both. An ADR makes it `1.0`,
-once people have drawn two real lines with it.
+help and `describe` with the word trial. The program reads only its own version; with another, that
+is the only error. An ADR makes it `1.0`, once people have drawn two real lines with it.
 
 ### 3. What is checked
 
 An unknown key is an error. So is a name that is used and nowhere described, and a part that leaves
 `size` by more than 0.001, at rest or in motion, as it would stand in its neighbour. Round solids
-count as they are drawn, with 24 corners. Limits, which only rise within a version:
+count as they are drawn, with 24 corners; through several joints, the cycle is gone through in more
+than 500 moments. Limits, which only rise within a version:
 
 | | At most |
 | --- | --- |
@@ -95,47 +99,50 @@ count as they are drawn, with 24 corners. Limits, which only rise within a versi
 | shapes; units | 64; 64 |
 | solids in a shape, copies counted | 64 |
 | solids in a unit | 8 |
-| motions in a shape | 8 |
+| motions in a shape; that a part follows; steps of one | 8; 3; 16 |
 | `size` of a station | 8 wide, 4 deep, 4 high |
 | a unit | 0.7 wide, 0.6 deep, 0.6 high |
 
-Machine, Assembly, Split and Inspection can have a shape. The others keep their symbols: a Source has
-no work to show, a rack shows by its places how full it is, a Sink by its pile what was delivered. An
-id of one of these, or one not in the model, is no error, as an edit may bring it back; `taktsim
-shapes` says so.
+Machine, Assembly, Split and Inspection can have a shape. The others keep their symbols, which show
+how much they hold or delivered. An id of one of these, or one not in the model, is no error, as an
+edit may bring it back; `taktsim shapes` says so.
 
 ### 4. The state belongs to the viewer
 
 In front of every station with its own shape the viewer draws a plate, outside `size` and the same
 for all: the light and the pattern of the state, and the steps of the cycle on its edge. The layout
-keeps `size` and the plate free and the rows apart; where something still stands in front of a
-plate, such as scrap or what a person put there, the plate is drawn over it. Only a name or a unit
-can cover part of it.
+keeps `size` and the plate free; the plate is drawn over what still stands in front of it, and only
+a name or a unit can cover part of it.
 
-A **`lit`** part shines only while the plate shows working, and as strongly; else it is dark. A
-motion follows the cycle of the oldest unit in work: it stands still while that is interrupted, and
-rests without one and as spec §14 says. The outlines take the light of the state. Name, sign, units,
-trays and scrap stay the viewer's, trays and scrap outside `size`.
+A **`lit`** part shines only while the plate shows working, and never more strongly; else it is
+dark. A signal lamp has the light of the plate in every state. The outlines take the light of the
+state. Name, sign, units, trays and scrap stay the viewer's, trays and scrap outside `size`.
+
+A motion follows the cycle: it stands still while that is interrupted, and rests without one and as
+spec §14 says. With several units in work it goes its whole way from one that is ready to the next:
+following one of them, parts would jump whenever that one leaves.
+
+**No part flashes more than three times in a second of watching**, the limit of WCAG 2.2 (2.3.1).
+The page works out from the steps how long a cycle has to last for that. Where cycles pass faster,
+what shines with the motion shines evenly, as strongly as on average.
 
 A shape is never turned: its front faces the viewer, also where the units flow to the front; the
 plate is then at its right side.
 
 ### 5. How it gets to the page
 
-The file is read and watched as the layout file is (ADR-0065): only a regular file, and one that is
-not there is no error. The page gets what it says as kind 7 of the stream (ADR-0063 §2), after each
-header and before the first drawing, and whenever it changes, without a new run. While it does not
-load, the last shapes that did stay, or the symbols, and the page says why. A stored run has no
-shapes, as it has no layout.
+The file is read and watched as the layout file is (ADR-0065). The page gets what it says as kind 7
+of the stream (ADR-0063 §2), after each header and whenever it changes, without a new run. While it
+does not load, the last shapes that did stay, or the symbols, and the page says why. A stored run has
+no shapes, as it has no layout.
 
-The page turns each shape into triangles once and keeps them on the graphics chip. So the script's
-work for a picture does not grow with the parts.
+The page turns each shape into triangles once and keeps them on the graphics chip, which also moves
+them. So the script's work for a picture does not grow with the parts.
 
 ### 6. The command
 
 `taktsim shapes <model>` reads the file beside the model without a browser. It prints what is wrong,
-each with its path and the fix, or which stations and units have a shape and which do not. Without
-the file it names the one it looked for; a model that does not load gives its own errors. It is a
+each with its path and the fix, or which stations and units have a shape and which do not. It is a
 command of its own because the document `validate` prints is no trial. `taktsim schema shapes` prints
 the format.
 
@@ -143,15 +150,17 @@ the format.
 
 | Instead of | Rejected | Because |
 | --- | --- | --- |
-| §1 a file of its own | a key in the model | it would be in format 1.0 for good and change every run id |
+| §1 a file of its own | a key in the model | in format 1.0 for good, and in every run id |
 | §1 a file of its own | a key in the layout file | that is no trial, and the page writes it whole |
-| §1 solids with coordinates | a dozen built-in symbols | fail on the unusual machine, the one people want to see |
-| §1 `right`, `front`, `up` | `x`, `y`, `z` as in the layout file | some YAML parsers read `y` as yes, so taktsim refuses it unquoted (ADR-0020); and `y` to the front with `z` up is easily mixed up |
-| §1 solids with coordinates | imported 3D models | heavy, often confidential, and another look than the viewer's |
+| §1 solids with coordinates | a dozen built-in symbols | fail on the unusual machine |
+| §1 `right`, `front`, `up` | `x`, `y`, `z` as in the layout file | taktsim refuses an unquoted `y` (ADR-0020), and `y` and `z` are easily mixed up |
+| §1 solids with coordinates | imported 3D models | heavy, often confidential, and of another look |
 | §1 `row` and `ring` | parameters and expressions | the file would become a program |
 | §1 `motions` | conditions on the state | a file could contradict the state |
+| §1 up to three joints | parts inside parts | drawn and checked at any depth; a robot needs three |
+| §4 an even light | leaving it to who writes the file | how fast it flashes depends on the speed of the view |
 | §4 a plate | the pattern on the lit parts | misread in the trial |
-| §6 a check | a command that also draws a picture | a second renderer; in the trial agents did without |
+| §6 a check | a command that also draws a picture | a second renderer; agents did without |
 
 ## Hard to reverse
 
