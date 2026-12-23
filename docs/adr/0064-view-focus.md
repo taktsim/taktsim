@@ -1,6 +1,6 @@
 # ADR-0064: `taktsim view focus` moves the page of a running `taktsim view`
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-23, PR #273)
 - Changes: ADR-0063 §2 and §3; ADR-0019 §7; spec §5 (`view focus`, without a zoom level); the roadmap (M32)
 
 ## Context
