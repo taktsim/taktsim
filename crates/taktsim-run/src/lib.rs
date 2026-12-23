@@ -73,6 +73,7 @@ mod trace_space;
 mod unstored;
 mod waiting;
 mod warm_up;
+mod way;
 mod what_if;
 mod what_if_document;
 

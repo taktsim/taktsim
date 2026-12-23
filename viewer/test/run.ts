@@ -37,6 +37,7 @@ export const BLOCKS: readonly Uint8Array[] = [
         since: 10,
         times: [0, 8, 0, 2, 2, 0],
         units: [{ id: 7, arrived: 2, from: 0, variant: 1, cycle: [2, 20, 8] }],
+        way: [0.4, 20],
       },
       {},
     ],

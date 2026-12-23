@@ -2,7 +2,7 @@
 // solids as numbers; here each shape becomes triangles, once.
 import type { LoadError } from './connection.ts';
 import type { ComponentType, Part } from './model.ts';
-import { calmFrom, meanOut } from './motion.ts';
+import { meanOut, risesOf } from './motion.ts';
 import type { Motion, Three } from './motion.ts';
 
 /** Eight corners, four in a round and the four that they lead to; or two round ends (`from`, `to`, `across`, `up`). */
@@ -60,8 +60,10 @@ export interface Moving {
   readonly motion: Motion;
   /** How far out it is over a whole cycle. */
   readonly mean: number;
-  /** How many seconds of watching a cycle lasts at least, for a light that follows it. */
-  readonly calm: number;
+  /** How often in a cycle a light that follows it goes up. */
+  readonly rises: number;
+  /** Whether lit parts grow with it, which flash like a light if it goes fast. */
+  readonly shines: boolean;
 }
 
 export interface StationShape {
@@ -103,7 +105,12 @@ export class Shapes {
         const [width, depth, height] = size;
         const shines = ({ lit, signal }: Piece): number => (signal === true || (lit ?? false) !== false ? 1 : 0);
         const mesh = triangles(parts, motions, (part) => [STATION_TONES[part.tone] ?? 0, shines(part)]);
-        const moving = motions.map((motion) => ({ motion, mean: meanOut(motion), calm: calmFrom(motion) }));
+        const moving = motions.map((motion, i) => ({
+          motion,
+          mean: meanOut(motion),
+          rises: risesOf(motion),
+          shines: 'grow' in motion && parts.some((part) => shines(part) > 0 && part.moves?.includes(i) === true),
+        }));
         return [name, { width, depth, height, work, motions: moving, mesh }];
       }),
     );

@@ -116,7 +116,7 @@ void main() {
     }
   }
   int follows = int(look.z);
-  if (follows >= 0) tone.y *= follows < 4 ? glow1[follows] : glow2[follows - 4];
+  if (follows >= 0) lightColour.a = follows < 4 ? glow1[follows] : glow2[follows - 4];
   else if (follows == -2) lightColour = state;
 #endif
   vec3 w = vec3(p.x, p.y * origin.w, p.z) + origin.xyz;

@@ -22,7 +22,7 @@ const ORDER = [MOVE, ATTRIBUTES, FURTHER_ORDER, CYCLE_END, CYCLE_START, STATE, A
 const COLUMNS = [5, 3, 5, 3, 2, 3, 2, 3, 3, 5] as const;
 /** The tables whose second column is a unit, as a difference; the others name a component there. */
 const OF_UNITS: readonly number[] = [MOVE, ATTRIBUTES, CYCLE_START, CYCLE_END, UNIT_END, FURTHER_ORDER];
-const STATE_COLUMNS = 17;
+const STATE_COLUMNS = 19;
 
 type Column = Float64Array;
 
@@ -54,14 +54,16 @@ export const FULL = {
   advance: 6,
   times: 7,
   units: 8,
-  unit: 9,
-  arrived: 10,
-  from: 11,
-  variant: 12,
-  material: 13,
-  order: 14,
-  hasCycle: 15,
-  cycle: 16,
+  far: 9,
+  lasts: 10,
+  unit: 11,
+  arrived: 12,
+  from: 13,
+  variant: 14,
+  material: 15,
+  order: 16,
+  hasCycle: 17,
+  cycle: 18,
 } as const;
 
 const PLACES: readonly number[] = [FULL.state, FULL.units, FULL.unit];

@@ -1,5 +1,5 @@
-// What moves in a shape of a person's own (ADR-0066): how far out each of its motions is in the course of a cycle, and
-// whether what shines with it may flash. The program works out the same to check that nothing leaves its station
+// What moves in a shape of a person's own (ADR-0066): how far out each of its motions is in the course of a cycle, and how
+// often what shines with it does so. The program works out the same to check that nothing leaves its station
 // (`taktsim-run/src/shapes/motion.rs`).
 
 /** To the right, to the front and up: from the middle of the station on the floor, or of a unit's underside. */
@@ -46,30 +46,12 @@ export function meanOut(motion: Motion): number {
   return mean;
 }
 
-/** More flashes than so many in a second can harm people (WCAG 2.2, 2.3.1). */
-const FLASHES = 3;
-
-/**
- * How many seconds of watching a cycle has to last, so that a light which follows the motion does not flash more often
- * than people can bear.
- */
-export function calmFrom(motion: Motion): number {
-  const rises = 'course' in motion ? [0] : risesOf(motion.steps);
-  if (rises.length === 0) return 0;
-  // From each rise to the third one after it, across the end of the cycle.
-  const spans = rises.map((from, i) => {
-    const to = i + FLASHES;
-    return rises[to % rises.length]! + Math.floor(to / rises.length) - from;
-  });
-  return 1 / Math.min(...spans);
-}
-
-/** The shares of the cycle at which the light begins to rise again after it fell. */
-function risesOf(steps: readonly number[]): number[] {
-  const changes: [when: number, by: number][] = [];
-  for (let i = 0; i + 2 < steps.length; i += 2) changes.push([steps[i]!, steps[i + 3]! - steps[i + 1]!]);
+/** How often in a cycle it begins to go out again after it went back. */
+export function risesOf(motion: Motion): number {
+  if ('course' in motion) return 1;
+  const { steps } = motion;
   // At the end of the cycle it is at once where the next one begins.
-  changes.push([1, steps[1]! - steps.at(-1)!]);
-  const all = changes.filter(([, by]) => by !== 0);
-  return all.flatMap(([when, by], i) => (by > 0 && all.at(i - 1)![1] < 0 ? [when] : []));
+  const outs = steps.filter((_, i) => i % 2 === 1);
+  const changes = outs.map((out, i) => outs[(i + 1) % outs.length]! - out).filter((by) => by !== 0);
+  return changes.filter((by, i) => by > 0 && changes.at(i - 1)! < 0).length;
 }

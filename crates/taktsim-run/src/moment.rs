@@ -322,7 +322,7 @@ impl ComponentNow {
 
     /// The time in which work went on at it up to `at`, which is not before the last
     /// record. All its cycles run while it does, and pause while it does not.
-    fn worked(&self, at: SimTime) -> SimDuration {
+    pub(crate) fn worked(&self, at: SimTime) -> SimDuration {
         let open = self
             .works_since
             .map_or(0, |since| at.as_nanos().saturating_sub(since.as_nanos()));

@@ -109,17 +109,22 @@ test('nothing moves for who wants less motion, nor when nobody could follow it',
   assert.deepEqual(outs(drawn(7, { speed: 3600, paused: true })), ['0.500', '1.000', '0.250', '0.800']);
 });
 
-test('what shines with a motion does not flash more often than three times a second', () => {
+test('what shines with a motion follows it, and shines evenly for who wants less motion', () => {
+  // What works has 0.95 of the light.
   const [exact, even] = [
-    ['0.50', '1.00', '0.25', '0.80'],
-    ['0.50', '0.80', '0.50', '0.35'],
+    ['0.47', '0.95', '0.24', '0.76'],
+    ['0.47', '0.76', '0.47', '0.33'],
   ];
-  // One flash in each cycle of 20 s: at 60 times that is one in a third of a second.
-  assert.deepEqual(glows(drawn(7, { speed: 60 })), exact);
-  assert.deepEqual(glows(drawn(7, { speed: 61 })), even);
-  assert.deepEqual(outs(drawn(7, { speed: 61 }))[2], '0.250');
+  assert.deepEqual(glows(drawn(7, { paused: true })), exact);
   assert.deepEqual(glows(drawn(7, { speed: 3600, paused: true })), exact);
   assert.deepEqual(glows(drawn(7, { calm: true })), even);
+  assert.deepEqual(glows(drawn(7, { calm: true, paused: true })), even);
+  // In play it goes straight on between four values a second (`glow.test.ts`).
+  glows(drawn(7)).forEach((light, i) => {
+    assert.ok(Math.abs(Number(light) - Number(exact[i])) < 0.03, `${light} is not ${exact[i]!}`);
+  });
+  // A signal lamp and the plate show the state, whatever the light of the work does.
+  assert.deepEqual(glows(drawn(12, { paused: true })), ['0.00', '0.00', '0.00', '0.00']);
 });
 
 test('its parts shine only while it works, and the plate shows every state', () => {

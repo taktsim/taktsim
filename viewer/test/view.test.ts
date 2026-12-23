@@ -78,6 +78,7 @@ const component = (visits: Partial<Visits>): ComponentTrack => ({
   waits: { at: [0], wait: [null] },
   visits: { arrived: [], left: [], leftMax: [], unit: [], from: [], end: [], ...visits },
   cycles: { start: [], work: [], done: [], end: [], unit: [] },
+  beats: null,
   deliveredBefore: 0,
   scrappedBefore: 0,
   advances: [],

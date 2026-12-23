@@ -294,6 +294,7 @@ export class App implements Listener {
   /** What fills the arrays that are drawn, and the arrays: a set for each version, and for each change of the shapes. */
   #scene(shown: Pick<Shown, 'recording' | 'layout'> & Partial<Pick<Shown, 'scene'>>): SceneBuilder {
     const { model } = shown.recording;
+    shown.recording.beatsOf(new Set(shown.layout.places.flatMap(({ shape }, i) => (shape === null ? [] : [i]))));
     const batches = batchesFor(model, this.#shapes);
     this.#drawing.use(batches, lightMap(shown.layout));
     shown.scene = new SceneBuilder(model, shown.layout, batches, this.#shapes);

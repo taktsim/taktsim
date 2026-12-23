@@ -65,6 +65,21 @@ export interface Cycles {
 }
 
 /**
+ * How far a station is on its way from one unit that is ready to the next, oldest first: with one unit at a time, how far
+ * its cycle is. When a unit begins that is ready sooner than those before it, the rest of the way goes faster, but none of
+ * it is gone back. Between two entries all goes on evenly.
+ */
+export interface Beats {
+  at: number[];
+  /** From 0 to 1; -1 with nothing in work. */
+  far: number[];
+  /** How much of the way is gone in a second: 0 while a breakdown or a break interrupts it. */
+  rate: number[];
+  /** Seconds of work that all of it was to take when it began. */
+  lasts: number[];
+}
+
+/**
  * What a component waits for: a unit or a part, room behind it, the next advance of its Line, a station of the Line (a
  * Line only: one that is late, or the first, if it does not work and the Line is empty), its Line to run empty, or the
  * changeover of its Line. In the order of their numbers in the recording, from 1.
@@ -97,6 +112,8 @@ export interface ComponentTrack {
   waits: WaitTrack;
   visits: Visits;
   cycles: Cycles;
+  /** `null` where there is no `station`. */
+  beats: Beats | null;
   /** Units that ended here before the window. */
   deliveredBefore: number;
   scrappedBefore: number;
