@@ -11,7 +11,7 @@ export type Look = (typeof LOOKS)[number];
 export const LIT = LOOKS.indexOf('lit');
 const DOWN = LOOKS.indexOf('down');
 
-const LOOK_OF: Readonly<Record<StationState | LineState | CalendarState, Look>> = {
+export const LOOK_OF: Readonly<Record<StationState | LineState | CalendarState, Look>> = {
   idle: 'dark',
   starved: 'dark',
   waiting: 'dark',

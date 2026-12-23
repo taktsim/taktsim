@@ -13,7 +13,7 @@ const DOTS = 'M2 7h2M6 7h2M10 7h2';
 const CUP = 'M2 4h7v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM9 5h2v3H9';
 
 /** The outline of each sign on a square of 14; none for what simply works. */
-const PATHS: Readonly<Record<Sign, string>> = {
+export const PATHS: Readonly<Record<Sign, string>> = {
   idle: DASH,
   busy: '',
   blocked: FULL,
