@@ -1,6 +1,7 @@
 # ADR-0066: Stations and units can have shapes of their own, from a file beside the model
 
-- Status: accepted (2026-12-23, PR #290); §4 amended when it was built (when a motion rests)
+- Status: accepted (2026-12-23, PR #290); §4 amended when it was built (what may cover a plate, and
+  when a motion rests)
 - Changes: ADR-0019 §7, which gains `shapes`; ADR-0063 §2 (kind 7); spec §11 (v0.4, and what comes
   after v1.0) and §14; the roadmap (M34, D9)
 
@@ -58,9 +59,8 @@ units:
 - **`size`** is the room of the station. **`work`** is where the middle of the unit's underside lies,
   inside `size`; both have to be there.
 - **A part** is one solid. `box`, `cylinder` and `wedge` (a box whose top falls to one side) say how
-  wide, deep and high they are, and `at` is the middle of their underside. A cylinder fills the box of
-  that size, and stands, or lies to the `right` or to the `front`. A `bar` goes straight from one
-  place in the station to another and has no `at`.
+  wide, deep and high they are, and `at` is the middle of their underside. A cylinder stands, or lies
+  to the `right` or to the `front`. A `bar` goes straight from one place to another and has no `at`.
 - **`row`** repeats a part at equal steps; **`ring`** around an axis through a named place: `at` is
   the first copy, and each next one is turned with the ring.
 - **`tone`** says how far a part stands out: `plain`, `soft` or `strong`. There are no colours.
@@ -99,22 +99,22 @@ count as they are drawn, with 24 corners. Limits, which only rise within a versi
 | `size` of a station | 8 wide, 4 deep, 4 high |
 | a unit | 0.7 wide, 0.6 deep, 0.6 high |
 
-Machine, Assembly, Split and Inspection can have a shape. The others keep their symbols: a rack shows
-by its places how full it is, a Sink by its pile what was delivered. An id of one of these is no
-error, nor one that is not in the model, as an edit may bring it back; `taktsim shapes` says so.
+Machine, Assembly, Split and Inspection can have a shape. The others keep their symbols: a Source has
+no work to show, a rack shows by its places how full it is, a Sink by its pile what was delivered. An
+id of one of these, or one not in the model, is no error; `taktsim shapes` says so.
 
 ### 4. The state belongs to the viewer
 
 In front of every station with its own shape the viewer draws a plate, outside `size` and the same
-for all: the light and the pattern of the state, and the steps of the cycle on its edge. Nothing
-hides it: the automatic layout keeps `size` and the plate free and the rows far enough apart; where a
-shape still stands in front of a plate, as when a person put it there, the plate is drawn over it.
+for all: the light and the pattern of the state, and the steps of the cycle on its edge. The layout
+keeps `size` and the plate free and the rows apart; where something still stands in front of a
+plate, such as scrap or what a person put there, the plate is drawn over it. Only a name or a unit
+can cover part of it.
 
 A **`lit`** part shines only while the plate shows working, and as strongly; else it is dark. A
 motion follows the cycle of the oldest unit in work: it stands still while that is interrupted, and
-is at rest without one or where nobody could follow it (spec §14). The outlines take the light of
-the state. Name, sign, units, trays and scrap stay the viewer's; trays and scrap stand outside
-`size`.
+rests without one and as spec §14 says. The outlines take the light of the state. Name, sign, units,
+trays and scrap stay the viewer's, trays and scrap outside `size`.
 
 A shape is never turned: its front faces the viewer, also where the units flow to the front; the
 plate is then at its right side.
@@ -132,11 +132,11 @@ work for a picture does not grow with the parts.
 
 ### 6. The command
 
-`taktsim shapes <model>` reads the file beside the model without a browser. It prints what is wrong
-with it, each with its path and the fix, or which stations and units have a shape and which do not.
-Without the file it names the one it looked for; a model that does not load gives its own errors. It
-is a command of its own because the document `validate` prints is no trial. `taktsim schema shapes`
-prints the format.
+`taktsim shapes <model>` reads the file beside the model without a browser. It prints what is wrong,
+each with its path and the fix, or which stations and units have a shape and which do not. Without
+the file it names the one it looked for; a model that does not load gives its own errors. It is a
+command of its own because the document `validate` prints is no trial. `taktsim schema shapes` prints
+the format.
 
 ## Rejected
 
@@ -150,7 +150,6 @@ prints the format.
 | §1 `row` and `ring` | parameters and expressions | the file would become a program |
 | §1 `motions` | conditions on the state | a file could contradict the state |
 | §4 a plate | the pattern on the lit parts | misread in the trial |
-| §3 four types | a shape for a Source or a Sink too | the first has no work to show, the second would hide its pile |
 | §6 a check | a command that also draws a picture | a second renderer; in the trial agents did without |
 
 ## Hard to reverse
