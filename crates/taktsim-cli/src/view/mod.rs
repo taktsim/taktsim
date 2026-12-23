@@ -24,15 +24,17 @@ use std::time::{Duration, SystemTime};
 use taktsim_components::{Flow, Registry};
 use taktsim_model::{Encode, Json, Model, ModelHash};
 use taktsim_run::{
-    Diagnostic, Failure, FailureClass, OpenedModel, Recorder, RecordingRequest, UnstoredRequest,
-    read_model, run_unstored,
+    Diagnostic, Failure, FailureClass, OpenedModel, Recorder, RecordingRequest, ResultDocument,
+    RunId, StoredRun, UnstoredRequest, open_stored_run, read_model, run_unstored,
 };
+use taktsim_units::SimDuration;
 
+use self::focus::past_the_end;
 use self::say::Voice;
 use self::shown::{Contents, Kind, Shown};
 use self::watch::Watch;
 use crate::args::{Format, ViewArgs};
-use crate::{INTERNAL, fail, print, registry, signal};
+use crate::{INTERNAL, fail, open_store, print, registry, signal};
 
 pub(crate) use self::focus::focus;
 pub(crate) use self::focused::{VIEW_FOCUS_FORMAT, view_focus_schema};
@@ -64,30 +66,21 @@ pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
     {
         return fail(failure, format);
     }
-    let (listener, port) = match server::listen(args.port) {
-        Ok(listening) => listening,
-        Err(error) => return fail(&no_port(args.port, &error), format),
+    if let Ok(loaded) = &opened.model
+        && let Err(failure) = within(args.at, loaded.document().experiment().horizon())
+    {
+        return fail(&failure, format);
+    }
+    let file = file_name(model);
+    let serving = match Serving::start(&file, args, format) {
+        Ok(serving) => serving,
+        Err(code) => return code,
     };
-    let voice = Voice::new(std::io::stderr(), format);
-    let stop = match signal::install() {
-        Ok(flag) => Some(flag),
-        Err(error) => {
-            let line = Diagnostic::warning(
-                "run.no_signal_handler",
-                format!("a signal will stop the process at once: {error}"),
-            );
-            voice.say(&[line]);
-            None
-        }
-    };
-    let shown = Arc::new(Shown::new(&errors(&file_name(model), &[])));
-    let pages = Arc::clone(&shown);
-    std::thread::spawn(move || server::serve(&listener, port, &pages));
     let mut follower = Follower {
         registry,
-        file: file_name(model),
-        shown,
-        voice,
+        file,
+        shown: Arc::clone(&serving.shown),
+        voice: serving.voice.clone(),
         limit: MAX_RECORDING,
         newest: None,
         threads: Vec::new(),
@@ -96,29 +89,161 @@ pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
         said: Vec::new(),
     };
     follower.take(&mut watch, opened, began);
-    let url = format!("http://127.0.0.1:{port}/");
-    let said = say_where(&follower.file, &url, &follower.voice, format);
-    if said != 0 {
-        follower.voice.finish();
-        return said;
-    }
-    if !args.no_open {
-        open_browser(&url);
-    }
-    while !stop.is_some_and(|stop| stop.load(Ordering::Relaxed)) {
-        std::thread::sleep(LOOK);
+    serving.go_on(args, format, || {
         if watch.changed() {
             let began = watch.before_reading();
             let opened = read_model(&follower.registry, model, &overrides);
             follower.take(&mut watch, opened, began);
         }
-        if follower.has_panicked() {
-            follower.voice.finish();
-            return INTERNAL;
+        !have_panicked(&mut follower.threads)
+    })
+}
+
+/// Shows the stored run `id` until a signal comes.
+pub(crate) fn view_stored(id: &RunId, args: &ViewArgs, format: Format) -> u8 {
+    let registry = match registry(format) {
+        Ok(registry) => Arc::new(registry),
+        Err(code) => return code,
+    };
+    let opened = open_store(args.store.as_deref())
+        .and_then(|store| open_stored_run(&registry, &store, id))
+        .map_err(at_run)
+        .and_then(|run| within(args.at, run.lasted()).map(|()| run));
+    let run = match opened {
+        Ok(run) => run,
+        Err(failure) => return fail(&failure, format),
+    };
+    let name = id.to_string();
+    let serving = match Serving::start(&name, args, format) {
+        Ok(serving) => serving,
+        Err(code) => return code,
+    };
+    let cancel = Arc::new(AtomicBool::new(false));
+    serving.shown.loaded(1, Arc::clone(&cancel));
+    let recording = Recording {
+        registry,
+        number: 1,
+        name,
+        shown: Arc::clone(&serving.shown),
+        cancel,
+        refused: Arc::new(AtomicBool::new(false)),
+        voice: serving.voice.clone(),
+        limit: MAX_RECORDING,
+    };
+    let mut threads = vec![std::thread::spawn(move || recording.play(run))];
+    serving.go_on(args, format, || !have_panicked(&mut threads))
+}
+
+/// The errors of a stored run, at the argument that named it here.
+fn at_run(mut failure: Failure) -> Failure {
+    for line in &mut failure.diagnostics {
+        if line.path.as_deref() == Some("<run-id>") {
+            line.path = Some("--run".to_owned());
         }
     }
-    follower.voice.finish();
-    0
+    failure
+}
+
+/// The page can open only at a moment that the run has.
+fn within(at: Option<SimDuration>, lasts: SimDuration) -> Result<(), Failure> {
+    match at {
+        Some(at) if at > lasts => Err(past_the_end(at, lasts)),
+        Some(_) | None => Ok(()),
+    }
+}
+
+/// The server of one `taktsim view`, which goes on until the process ends.
+struct Serving {
+    /// What is shown, for a person.
+    name: String,
+    url: String,
+    shown: Arc<Shown>,
+    voice: Voice,
+    stop: Option<&'static AtomicBool>,
+}
+
+impl Serving {
+    /// Starts it, or says why it cannot and gives the exit code. The first page opens at
+    /// the moment that `args` name.
+    fn start(name: &str, args: &ViewArgs, format: Format) -> Result<Self, u8> {
+        let (listener, port) =
+            server::listen(args.port).map_err(|error| fail(&no_port(args.port, &error), format))?;
+        let voice = Voice::new(std::io::stderr(), format);
+        let stop = match signal::install() {
+            Ok(flag) => Some(flag),
+            Err(error) => {
+                let line = Diagnostic::warning(
+                    "run.no_signal_handler",
+                    format!("a signal will stop the process at once: {error}"),
+                );
+                voice.say(&[line]);
+                None
+            }
+        };
+        let shown = Arc::new(Shown::new(&errors(name, &[])));
+        if let Some(at) = args.at {
+            shown.open_at(at.as_secs_f64(), focus::wish(None, Some(at)).as_bytes());
+        }
+        let pages = Arc::clone(&shown);
+        std::thread::spawn(move || server::serve(&listener, port, &pages));
+        Ok(Self {
+            name: name.to_owned(),
+            url: format!("http://127.0.0.1:{port}/"),
+            shown,
+            voice,
+            stop,
+        })
+    }
+
+    /// Says where the page is and opens it; then `look`s again and again, until a signal
+    /// comes or that finds a bug and says `false`. The exit code.
+    fn go_on(&self, args: &ViewArgs, format: Format, mut look: impl FnMut() -> bool) -> u8 {
+        let said = self.say_where(args.run.is_none(), format);
+        if said != 0 {
+            self.voice.finish();
+            return said;
+        }
+        if !args.no_open {
+            open_browser(&self.url);
+        }
+        let mut code = 0;
+        while code == 0 && !self.stop.is_some_and(|stop| stop.load(Ordering::Relaxed)) {
+            std::thread::sleep(LOOK);
+            if !look() {
+                code = INTERNAL;
+            }
+        }
+        self.voice.finish();
+        code
+    }
+
+    /// Says where the page is: on stdout for a person, as a progress line for a program.
+    fn say_where(&self, follows: bool, format: Format) -> u8 {
+        let what = if follows { "" } else { "Run " };
+        let where_it_is = format!("{what}{} is shown at {}", self.name, self.url);
+        if format.is_json() {
+            let mut line = Diagnostic::progress("view.ready", where_it_is);
+            line.url = Some(self.url.clone());
+            self.voice.say_surely(&line);
+            return 0;
+        }
+        let follows = if follows {
+            "The page follows the file. "
+        } else {
+            ""
+        };
+        print(
+            &format!("{where_it_is}\n{follows}Ctrl+C ends it.\n"),
+            format,
+        )
+    }
+}
+
+/// Whether a thread that is over hit a bug: it ended by the invariant-violation path
+/// (ADR-0007).
+fn have_panicked(threads: &mut Vec<JoinHandle<()>>) -> bool {
+    let over = threads.extract_if(.., |thread| thread.is_finished());
+    over.map(JoinHandle::join).any(|end| end.is_err())
 }
 
 /// Whether an edit can make the file at `path` load: it is there, and named as a model.
@@ -144,20 +269,6 @@ fn no_port(port: Option<u16>, error: &std::io::Error) -> Failure {
         line = line.example(if port == 8301 { "8302" } else { "8301" });
     }
     Failure::new(FailureClass::Io, vec![line])
-}
-
-/// Says where the page is: on stdout for a person, as a progress line for a program.
-fn say_where(file: &str, url: &str, voice: &Voice, format: Format) -> u8 {
-    if format.is_json() {
-        let mut line = Diagnostic::progress("view.ready", format!("{file} is shown at {url}"));
-        line.url = Some(url.to_owned());
-        voice.say_surely(&line);
-        return 0;
-    }
-    print(
-        &format!("{file} is shown at {url}\nThe page follows the file. Ctrl+C ends it.\n"),
-        format,
-    )
 }
 
 /// Asks the system to open `url` in the person's browser. If it cannot, the address is on
@@ -254,7 +365,7 @@ impl Follower {
         let recording = Recording {
             registry: Arc::clone(&self.registry),
             number: self.number,
-            file: self.file.clone(),
+            name: self.file.clone(),
             shown: Arc::clone(&self.shown),
             cancel: Arc::clone(&cancel),
             refused: Arc::clone(&refused),
@@ -268,13 +379,6 @@ impl Follower {
         });
         self.threads
             .push(std::thread::spawn(move || recording.make(&model)));
-    }
-
-    /// Whether a run hit a bug: its thread ended by the invariant-violation path
-    /// (ADR-0007).
-    fn has_panicked(&mut self) -> bool {
-        let over = self.threads.extract_if(.., |thread| thread.is_finished());
-        over.map(JoinHandle::join).any(|end| end.is_err())
     }
 }
 
@@ -301,7 +405,8 @@ impl Encode for Encoded {
 struct Recording {
     registry: Arc<Registry<Flow>>,
     number: u32,
-    file: String,
+    /// What is shown, for a person: the file's name, or the run's id.
+    name: String,
     shown: Arc<Shown>,
     cancel: Arc<AtomicBool>,
     refused: Arc<AtomicBool>,
@@ -310,10 +415,37 @@ struct Recording {
 }
 
 impl Recording {
-    /// Runs `model` and hands each part of its recording to the pages as it is done. The
-    /// recording begins with its first block, so that a model that cannot be run at all
-    /// leaves the last one in place.
+    /// Runs `model` and records it.
     fn make(&self, model: &Model) {
+        let (file, horizon) = (Some(&*self.name), model.document().experiment().horizon());
+        self.record(model, (file, None, horizon), |recorder| {
+            let request = UnstoredRequest {
+                cancel: Some(&self.cancel),
+                ..UnstoredRequest::default()
+            };
+            run_unstored(&self.registry, model, &request, recorder)
+        });
+    }
+
+    /// Records a run of the store.
+    fn play(&self, run: StoredRun<Flow>) {
+        let (model, about) = (run.model().clone(), (None, run.seed(), run.lasted()));
+        self.record(&model, about, |recorder| {
+            run.play(recorder, Some(&self.cancel))
+        });
+    }
+
+    /// Hands each part of the recording of a run to the pages as it is done. It begins with
+    /// its first block, so that a model that cannot be run at all leaves the last one in
+    /// place. `about` is the file it follows, the seed if not the model's, and how long the
+    /// run lasts.
+    fn record(
+        &self,
+        model: &Model,
+        about: (Option<&str>, Option<u64>, SimDuration),
+        run: impl FnOnce(&mut Recorder<'_, Flow>) -> Result<ResultDocument, Failure>,
+    ) {
+        let (file, seed, lasts) = about;
         let too_long = AtomicBool::new(false);
         let header = OnceLock::<Vec<u8>>::new();
         let begin = || {
@@ -322,8 +454,8 @@ impl Recording {
                 let ids = document.components().iter().map(|c| c.id().to_owned());
                 let contents = Contents {
                     components: ids.collect(),
-                    lasts: document.experiment().horizon().as_secs_f64(),
-                    file: Some(self.file.clone()),
+                    lasts: lasts.as_secs_f64(),
+                    file: file.map(str::to_owned),
                 };
                 self.shown.begin(self.number, header, contents);
             }
@@ -339,16 +471,12 @@ impl Recording {
         });
         let request = RecordingRequest {
             number: self.number,
-            file: Some(&self.file),
-            seed: None,
+            file,
+            seed,
         };
         let mut recorder = Recorder::new(&self.registry, model, &request, give);
         let _ = header.set(recorder.header().to_vec());
-        let request = UnstoredRequest {
-            cancel: Some(&self.cancel),
-            ..UnstoredRequest::default()
-        };
-        let mut outcome = run_unstored(&self.registry, model, &request, &mut recorder);
+        let mut outcome = run(&mut recorder);
         if too_long.load(Ordering::Relaxed) {
             outcome = Err(recording_too_long());
         } else if self.cancel.load(Ordering::Relaxed) {
@@ -361,7 +489,7 @@ impl Recording {
             self.refused.store(true, Ordering::Relaxed);
             self.voice.say(&failure.diagnostics);
             self.shown
-                .refused(self.number, &errors(&self.file, &failure.diagnostics));
+                .refused(self.number, &errors(&self.name, &failure.diagnostics));
             return;
         }
         let end = recorder.finish(outcome.as_ref());
@@ -372,7 +500,7 @@ impl Recording {
         if let Err(failure) = &outcome {
             self.voice.say(&failure.diagnostics);
             self.shown
-                .failed(self.number, &errors(&self.file, &failure.diagnostics));
+                .failed(self.number, &errors(&self.name, &failure.diagnostics));
         }
     }
 }
@@ -407,7 +535,7 @@ mod tests {
         let recording = Recording {
             registry,
             number: 1,
-            file: "line.yaml".to_owned(),
+            name: "line.yaml".to_owned(),
             shown: Arc::clone(&shown),
             cancel: Arc::new(AtomicBool::new(false)),
             refused: Arc::new(AtomicBool::new(false)),

@@ -24,10 +24,7 @@ const MAX_ANSWER: u64 = 16 * 1024 * 1024;
 
 /// Takes the open pages to a component, and says how many there are.
 pub(crate) fn focus(args: &ViewFocusArgs, format: Format) -> u8 {
-    let at = args.at.map(SimDuration::as_secs_f64);
-    let wish = Json::object([("component", Json::from(args.component.as_str()))])
-        .with("time", &at.map_or(Json::Null, Json::from));
-    let moved = match ask(args.port, &wish.to_string()) {
+    let moved = match ask(args.port, &wish(Some(&args.component), args.at)) {
         Ok(Some(moved)) => moved,
         Ok(None) => {
             return fail(
@@ -63,8 +60,19 @@ pub(crate) fn focus(args: &ViewFocusArgs, format: Format) -> u8 {
         }
         Moved::Nothing => fail(&nothing_shown(), format),
         Moved::Unknown(ids) => fail(&unknown(&args.component, &ids), format),
-        Moved::Beyond(lasts) => fail(&past_the_end(args.at, lasts), format),
+        Moved::Beyond(lasts) => {
+            let lasts = SimDuration::from_secs_f64(lasts).unwrap_or(SimDuration::ZERO);
+            fail(&past_the_end(args.at.unwrap_or(lasts), lasts), format)
+        }
     }
+}
+
+/// Where a page is to go, as the payload of its frame: a component, a moment, or both.
+pub(super) fn wish(component: Option<&str>, at: Option<SimDuration>) -> String {
+    let time = at.map(SimDuration::as_secs_f64);
+    Json::object([("component", component.map_or(Json::Null, Json::from))])
+        .with("time", &time.map_or(Json::Null, Json::from))
+        .to_string()
 }
 
 fn not_running(port: u16, found: &str) -> Failure {
@@ -104,14 +112,13 @@ fn unknown(component: &str, ids: &[String]) -> Failure {
     Failure::new(FailureClass::Invalid, vec![line])
 }
 
-fn past_the_end(at: Option<SimDuration>, lasts: f64) -> Failure {
-    let lasts = SimDuration::from_secs_f64(lasts).unwrap_or(SimDuration::ZERO);
+pub(super) fn past_the_end(at: SimDuration, lasts: SimDuration) -> Failure {
     let line = Diagnostic::error(
         "view.past_the_end",
         format!("the run that is shown lasts {lasts}"),
     )
     .at("--at")
-    .found(at.unwrap_or(lasts).to_string())
+    .found(at.to_string())
     .allowed(format!("a time from 0s to {lasts}"))
     .example(lasts.to_string());
     Failure::new(FailureClass::Invalid, vec![line])

@@ -704,7 +704,7 @@ fn fields_of<'a, D: Domain>(
 
 /// The failure of a stored trace that does not read: `trace.format` for another
 /// build's trace format, records or messages, `trace.read` for damage (exit 7).
-fn read_failure(path: &std::path::Path, error: &ReadError) -> Failure {
+pub(crate) fn read_failure(path: &std::path::Path, error: &ReadError) -> Failure {
     let other_build = matches!(
         error,
         ReadError::UnsupportedVersion { .. }
@@ -730,7 +730,10 @@ fn read_failure(path: &std::path::Path, error: &ReadError) -> Failure {
 
 /// The stored result of the run `run`; an id that names no run, or names an
 /// experiment, is `store.unknown_id`.
-fn stored_run(store: &Store, run: &RunId) -> Result<crate::result::ResultDocument, Failure> {
+pub(crate) fn stored_run(
+    store: &Store,
+    run: &RunId,
+) -> Result<crate::result::ResultDocument, Failure> {
     if let Some(stored) = store.read_result(run)? {
         return Ok(stored.document);
     }
@@ -995,6 +998,16 @@ fn scan<D: Domain>(
         }
     }
     let to = reader.next_index();
+    all_read(path, to, trace_records)?;
+    Ok(Scan {
+        records,
+        to: to.max(start),
+        next: None,
+    })
+}
+
+/// The trace at `path` ended after `to` records: as many as its result states.
+pub(crate) fn all_read(path: &std::path::Path, to: u64, trace_records: u64) -> Result<(), Failure> {
     if to != trace_records {
         let mut line = Diagnostic::error(
             "trace.read",
@@ -1009,9 +1022,5 @@ fn scan<D: Domain>(
         line.file = Some(path.display().to_string());
         return Err(Failure::one(FailureClass::Io, line));
     }
-    Ok(Scan {
-        records,
-        to: to.max(start),
-        next: None,
-    })
+    Ok(())
 }

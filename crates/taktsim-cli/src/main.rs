@@ -119,18 +119,19 @@ fn run_command(cli: &Cli) -> u8 {
         Command::Validate { model, set } => validate(model, set, cli.format),
         Command::Run(args) => run(args, cli.format),
         Command::Render { model, set } => render(model, set, cli.format),
-        Command::View(args) => match (&args.command, &args.model) {
-            (Some(ViewCommand::Focus(focus)), None) if args.is_bare() => {
+        Command::View(args) => match (&args.command, &args.model, &args.run) {
+            (Some(ViewCommand::Focus(focus)), _, _) if args.is_bare() => {
                 view::focus(focus, cli.format)
             }
-            (Some(ViewCommand::Focus(_)), _) => {
+            (Some(ViewCommand::Focus(_)), _, _) => {
                 let line = parse_error::stands_apart("focus", "taktsim view focus weld --at 2h");
                 write_stderr(&render::line(&line, cli.format));
                 1
             }
-            (None, Some(model)) => view::view(model, args, cli.format),
-            // The parser asks for one of the two.
-            (None, None) => INTERNAL,
+            (None, Some(model), _) => view::view(model, args, cli.format),
+            (None, None, Some(run)) => view::view_stored(run, args, cli.format),
+            // The parser asks for one of the three.
+            (None, None, None) => INTERNAL,
         },
         Command::Compare(args) => compare(args, cli.format),
         Command::WhatIf(args) => what_if(args, cli.format),

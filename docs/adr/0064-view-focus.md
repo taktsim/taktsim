@@ -1,7 +1,7 @@
-# ADR-0064: `taktsim view focus` moves the page of a running `taktsim view`
+# ADR-0064: `taktsim view focus` moves the page of a running `taktsim view`, and `view` shows stored runs
 
 - Status: accepted (2026-12-23, PR #273)
-- Changes: ADR-0063 §2 and §3; ADR-0019 §7; spec §5 (`view focus`, without a zoom level); the roadmap (M32)
+- Changes: ADR-0063 §2, §3 and §6; ADR-0019 §7; spec §5 (`view focus`, without a zoom level); the roadmap (M32)
 
 ## Context
 
@@ -26,7 +26,7 @@ shows one.
 
 With `--format json` it prints `taktsim-view-focus/1`: the name of the model's file (`file`), the
 component, the moment (`at`), and how many open pages go there (`pages`). `at` is absent if no time
-was given, and `file` if what is shown is no file. As text that is a sentence. It names the file, as
+was given, and `file` for a stored run. As text that is a sentence. It names the file, as
 another `taktsim view` than the one that was meant may hold the port.
 
 | What came of it | How it is said | Exit |
@@ -58,6 +58,19 @@ address without asking first, and that question is refused too.
 Another program on this machine can ask, as it can ask for the recording. It can show the person
 another place in their own model, and nothing else: no file, no run and no setting changes.
 
+### 4. A stored run, and the moment to open at
+
+`taktsim view --run <run-id> [--at <time>] [--store <dir>]` shows a run of the store. Its trace goes
+through the same recorder as a run that goes on, so the page gets the same blocks; nothing is run
+again. It follows no file: the `file` of the header is null. A run kept without its trace is refused
+(`trace.not_kept`, ADR-0033 §7), and so is one whose files are not of the same run. A trace of an
+older format (ADR-0060) is refused before a page opens (`trace.format`), and the error gives the
+command that runs its stored model again.
+
+With `--at`, also beside a model, the first page opens at that moment (§1); one past the end of the
+run is refused. `--run` does not go with a model or `--set`, nor `--store` with a model:
+`args.conflict`.
+
 ## Rejected
 
 | Instead of | Rejected | Because |
@@ -66,11 +79,12 @@ another place in their own model, and nothing else: no file, no run and no setti
 | §1 a request | opening the address with the place in it | a new tab each time, and the person's own moment is lost |
 | §2 the error of the running program | reading the model again in the command | it could name another version than the one shown |
 | §2 a document | a progress line on stderr | the answer is the result, and an agent reads it (ADR-0019 §2) |
+| §4 `--run` | the id in the place of the model | one argument with two meanings; its errors could not say which was meant |
 | §3 no secret | a secret that `taktsim view` prints | the agent would have to be handed it; what it protects is the place a page shows |
 
 ## Hard to reverse
 
 | Decision | Reversing costs |
 | --- | --- |
-| The command, its flags, the document and the names in §2 | a breaking change for scripts and agents |
+| The command, its flags, the document and the names in §2; `--run`, `--at`, `--store` and `args.conflict` | a breaking change for scripts and agents |
 | The request and the frame | nothing: both ends ship together |

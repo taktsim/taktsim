@@ -745,7 +745,7 @@ ADR-0061 gives it, and in `trace query` what a record says (its order, unit,
 variant), as optional fields.
 
 **Depends on:** M30.
-**ADR:** none of its own expected; what it changes in ADR-0061 goes there.
+**ADR:** stored runs in 0064 §4; what it changes in ADR-0061 goes there.
 **Proves:** D4, D3 in full, D5's measurements. **Size:** large.
 **Try it:** play a shift of the Try it's line, find the station that holds it
 up, and jump to its longest stop.

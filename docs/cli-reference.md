@@ -237,7 +237,10 @@ Show a model in the browser, moving, and follow its files while they are edited;
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<model>` | path | yes |  |  | The model file, `.yaml`, `.yml` or `.json`. The files it includes and the file of its orders are followed too |
+| `<model>` | path | no |  |  | The model file, `.yaml`, `.yml` or `.json`. The files it includes and the file of its orders are followed too |
+| `--run` | run_id | no |  |  | Show a run of the store as it was, and follow no file: a result's `runs[].run_id`. It must have been kept with its trace |
+| `--at` | duration | no |  |  | The moment at which the page opens, as the time since the start of the run; without it, the start |
+| `--store` | path | no |  |  | The run store of `--run`; otherwise the nearest `.taktsim/` upward, else one here |
 | `--set …` | override | no |  |  | A value changed each time before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`; the file stays as it is. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file |
 | `--port` | integer | no |  |  | The port of this machine that the page is on; without it 8300, or any free one if that is taken |
 | `--no-open` | boolean | no |  |  | Only say the page's address, and open no browser |
@@ -249,9 +252,10 @@ Input schemas:
 
 Exit codes:
 
-- **0**: success. Errors: `model.*`, `run.*`, `set.*`, `view.recording_too_long`.
-- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `set.*`.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `view.port`.
+- **0**: success. Errors: `model.*`, `run.*`, `set.*`, `trace.read`, `view.recording_too_long`.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `set.*`, `store.unknown_id`, `trace.not_kept`, `view.past_the_end`.
+- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.*`, `trace.format`, `trace.read`, `view.port`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
 Warnings: `run.no_signal_handler`, `view.lines_left_out`.

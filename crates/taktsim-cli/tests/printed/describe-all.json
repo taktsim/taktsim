@@ -625,7 +625,37 @@
           "name": "<model>",
           "positional": true,
           "repeatable": false,
-          "required": true,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "Show a run of the store as it was, and follow no file: a result's `runs[].run_id`. It must have been kept with its trace",
+          "name": "--run",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "run_id"
+        },
+        {
+          "allowed": [],
+          "help": "The moment at which the page opens, as the time since the start of the run; without it, the start",
+          "name": "--at",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "duration"
+        },
+        {
+          "allowed": [],
+          "help": "The run store of `--run`; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
           "takes_value": true,
           "type": "path"
         },
@@ -683,6 +713,7 @@
             "model.*",
             "run.*",
             "set.*",
+            "trace.read",
             "view.recording_too_long"
           ]
         },
@@ -691,7 +722,16 @@
           "error_types": [
             "args.*",
             "model.*",
-            "set.*"
+            "set.*",
+            "store.unknown_id",
+            "trace.not_kept",
+            "view.past_the_end"
+          ]
+        },
+        {
+          "code": 2,
+          "error_types": [
+            "run.stored_run_differs"
           ]
         },
         {
@@ -699,6 +739,9 @@
           "error_types": [
             "io.stdout",
             "model.io",
+            "store.*",
+            "trace.format",
+            "trace.read",
             "view.port"
           ]
         },
