@@ -1,6 +1,6 @@
 # ADR-0045: The metrics in `describe`, and a type schema's `$defs`
 
-- Status: accepted (2026-12-08, PR #147), by review
+- Status: accepted (2026-12-08, PR #147), by review; §4 amended and §5 new (2026-12-23, #181)
 - Date: 2026-12-08
 - Amends: ADR-0024 §10 (what `describe` carries; what `schema <type>` prints)
 - Spec: §2 principles 1 (anything a person can do, an agent can do through the same
@@ -31,7 +31,7 @@ and the errors alone. Two things cost it:
 1. **`describe` carries `metrics`**: a list with one entry per kind of metric a run may
    report, built from the registry by `taktsim_run::metric_kinds`, so no client holds it
    alone. First come the engine's counts (`created`, `delivered`, `scrapped`, `consumed`,
-   then `items_alive`), then the catalog's KPIs in name order. Each entry has five keys:
+   then `items_alive`), then the catalog's KPIs in name order. Each entry has these keys:
    - `name`: the kind's name, e.g. `throughput`;
    - `forms`: how a run names a metric of the kind, with `<id>` standing for a
      component's id: `throughput(<id>)`; also `wip()` for the whole system where the KPI
@@ -57,7 +57,10 @@ and the errors alone. Two things cost it:
 4. **`schema <type>` keeps only the `$defs` it reaches**: the entries its `$ref`s name,
    directly or through each other. Each kept entry is the model schema's own, byte for
    byte, so a document valid against the old output is valid against the new one. Machine
-   goes from 41 KB to 10 KB.
+   goes from 41 KB to 10 KB. A section of a model file, by its top-level key
+   (`taktsim schema orders`), prints the same way; `format` and `model` have none.
+5. **`meaning`** says of a metric what its name does not, where agents took a value for a
+   mistake in their model: from when it counts, or over which time.
 
 ## Amendments
 
@@ -69,8 +72,9 @@ and the errors alone. Two things cost it:
 
 | Decision | Reversing costs |
 | --- | --- |
-| `metrics` and its keys `name`, `forms`, `takes`, `unit`, `comparable` | Renaming or removing one is a `taktsim-describe` version; agents read them |
+| `metrics` and its keys `name`, `forms`, `takes`, `unit`, `meaning`, `comparable` | Renaming or removing one is a `taktsim-describe` version; agents read them |
 | The `<id>` placeholder in `forms` | Changing it breaks readers that substitute it |
+| The sections' names in `schema`, which are the model's own keys | A deprecation: agents and scripts call them |
 | `schema <type>` prints only the `$defs` it reaches | Cheap: printed on demand, not committed |
 
 ## Tests

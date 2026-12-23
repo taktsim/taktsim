@@ -174,16 +174,19 @@ fn render(description: &Json) -> String {
     let _ = writeln!(
         out,
         "What a run reports, by kind: its forms, the component types it takes, its unit, \
-         and whether `compare` can check it. A check names one form, such as \
+         whether `compare` can check it, and what its name does not say. A check names one form, such as \
          `throughput(sink)`.\n"
     );
-    let _ = writeln!(out, "| Metric | Forms | Takes | Unit | Comparable |");
-    let _ = writeln!(out, "| --- | --- | --- | --- | --- |");
+    let _ = writeln!(
+        out,
+        "| Metric | Forms | Takes | Unit | Comparable | Meaning |"
+    );
+    let _ = writeln!(out, "| --- | --- | --- | --- | --- | --- |");
     for metric in description["metrics"].as_array().unwrap() {
         let takes = metric["takes"].as_array().unwrap();
         let _ = writeln!(
             out,
-            "| `{}` | {} | {} | {} | {} |",
+            "| `{}` | {} | {} | {} | {} | {} |",
             metric["name"].as_str().unwrap(),
             listed(metric["forms"].as_array().unwrap()),
             if takes.is_empty() {
@@ -197,6 +200,7 @@ fn render(description: &Json) -> String {
             } else {
                 "no"
             },
+            metric["meaning"].as_str().unwrap_or_default(),
         );
     }
     out.push('\n');

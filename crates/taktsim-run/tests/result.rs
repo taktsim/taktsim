@@ -646,7 +646,17 @@ fn every_listed_schema_name_gives_a_schema() {
             "ShiftCalendar",
             "Sink",
             "Source",
-            "Split"
+            "Split",
+            "components",
+            "control",
+            "experiment",
+            "flow",
+            "include",
+            "materials",
+            "observe",
+            "orders",
+            "products",
+            "shifts"
         ]
     );
     for name in names {
