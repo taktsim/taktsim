@@ -2,6 +2,7 @@
 import { makeBatches } from './batch.ts';
 import { drag, project, toPixels, unproject, zoomAt } from './camera.ts';
 import type { Camera, Size } from './camera.ts';
+import { aboutRun } from './connection.ts';
 import type { Listener, LoadError } from './connection.ts';
 import { Drawing } from './draw.ts';
 import type { View } from './draw.ts';
@@ -120,7 +121,8 @@ export class App implements Listener {
   }
 
   errors(file: string, errors: readonly LoadError[]): void {
-    this.#stage.classList.toggle('stale', errors.length > 0 && this.#shown !== null);
+    const run = aboutRun(errors);
+    this.#stage.classList.toggle('stale', errors.length > 0 && !run && this.#shown !== null);
     if (errors.length === 0) {
       this.#notice([]);
       return;
@@ -129,10 +131,8 @@ export class App implements Listener {
       const where = error.line === undefined ? '' : `line ${String(error.line)}, `;
       return error.path === undefined ? error.message : `${where}${error.path}: ${error.message}`;
     });
-    this.#notice([
-      `${this.#words.doesNotLoad(file)} ${this.#shown === null ? '' : this.#words.lastDrawing}`.trim(),
-      ...lines,
-    ]);
+    const last = this.#shown === null ? '' : ` ${this.#words.lastDrawing}`;
+    this.#notice([run ? this.#words.runStopped(file) : `${this.#words.doesNotLoad(file)}${last}`, ...lines]);
     if (this.#shown === null) byId('waiting').textContent = '';
   }
 
