@@ -16,7 +16,7 @@
     "three": "0.188.0"
   },
   "devDependencies": {
-    "@types/node": "22.20.8",
+    "@types/node": "26.6.12",
     "@types/three": "0.188.0",
     "oxfmt": "0.84.0",
     "oxlint": "1.99.0",
