@@ -19,7 +19,7 @@ v0.3.0 (2026-12-22, without a macOS build: owner, PR #234) and v0.3.1
 [`docs/releasing.md`](releasing.md). Every milestone of v0.1, v0.2 and v0.3 is
 done.
 
-**Next: v0.4 Viewer** (owner, 2026-12-22), milestones M27 to M33.
+**Next: v0.4 Viewer** (owner, 2026-12-22), milestones M27 to M33; M27 is done.
 
 The review of the architecture is done: no rebuild is needed before v0.4, and
 what it found is under "Before v0.4". Beside it, as a parallel track:
@@ -541,7 +541,7 @@ to that look on 2026-12-22, for one small line, and judges it again on two
 larger models (M28) before most of the viewer is built. The acceptance criteria are spec §11's row
 "v0.4 Viewer".
 
-Status: M27 is done; the others are planned. The milestones
+Status: M27 is done and M28 decided; the others are planned. The milestones
 continue v0.3's numbers and come one at a time, but for M29, which can run
 beside M28. Each ends with a step on the Try it page; M29
 is tried with M30. Each ADR is written when its milestone starts, from the
@@ -627,7 +627,7 @@ means, fit beside any milestone.
 
 ### M27 — Which order goes first, and what counts as delivered
 
-Status: done (2026-12-23, PR #PRNUM), designed in ADR-0056 §2 and §5. It has nothing to do with the viewer, and is here
+Status: done (2026-12-23, PR #250), designed in ADR-0056 §2 and §5. It has nothing to do with the viewer, and is here
 because it adds a key and a result, which a patch may not (ADR-0031 §7).
 
 **Goal:** an order list does what a planner expects of it. The review of what

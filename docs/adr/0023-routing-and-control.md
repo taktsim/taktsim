@@ -2,8 +2,8 @@
 
 - Status: accepted (2026-11-30, by the owner, explicitly); condensed 2026-12-21
 - Changed since by ADR-0035 (Inspection: §2, §3, §8, §13), ADR-0037 (calendars: §5),
-  ADR-0053 (the loop rule and the lane's bound: §8, §12), ADR-0054 (`material`: §2) and
-  ADR-0055 (a Split in a loop: §8); the text below is what holds now
+  ADR-0053 (the loop rule and the lane's bound: §8, §12), ADR-0054 (`material`: §2),
+  ADR-0055 (a Split in a loop: §8) and ADR-0056 (a draw handed on: §4); the text below is what holds now
 - Full text, with the questions and disagreements:
   `git show c6c70f4:docs/adr/0023-routing-and-control.md`
 
