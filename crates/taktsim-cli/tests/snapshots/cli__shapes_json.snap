@@ -1,0 +1,78 @@
+---
+source: crates/taktsim-cli/tests/cli.rs
+expression: dir.masked(&outcome)
+---
+exit: 0
+--- stdout ---
+{
+  "errors": [],
+  "file": "shaped.shapes.yaml",
+  "format": "taktsim-shapes-check/0",
+  "other_units": false,
+  "stations": [
+    {
+      "id": "cut",
+      "shape": "saw",
+      "type": "Machine"
+    },
+    {
+      "id": "join",
+      "type": "Assembly"
+    },
+    {
+      "id": "check",
+      "shape": "check",
+      "type": "Machine"
+    }
+  ],
+  "units": [
+    {
+      "has_shape": true,
+      "id": "plate"
+    },
+    {
+      "has_shape": false,
+      "id": "screw"
+    },
+    {
+      "has_shape": false,
+      "id": "frame"
+    }
+  ],
+  "valid": true,
+  "warnings": [
+    {
+      "file": "shaped.shapes.yaml",
+      "kind": "warning",
+      "message": "the model has no component `joim`; did you mean `join`?",
+      "path": "stations.joim",
+      "type": "shapes.unknown_station"
+    },
+    {
+      "file": "shaped.shapes.yaml",
+      "kind": "warning",
+      "message": "`rack` is a Buffer, which keeps its symbol; only a Machine, an Assembly, a Split and an Inspection can have a shape",
+      "path": "stations.rack",
+      "type": "shapes.keeps_symbol"
+    },
+    {
+      "file": "shaped.shapes.yaml",
+      "kind": "warning",
+      "message": "no station has the shape `spare`",
+      "path": "shapes.spare",
+      "type": "shapes.unused"
+    },
+    {
+      "file": "shaped.shapes.yaml",
+      "kind": "warning",
+      "message": "the model has no material or product `frames`; did you mean `frame`?",
+      "path": "units.frames",
+      "type": "shapes.unknown_unit"
+    }
+  ]
+}
+--- stderr ---
+{"file":"shaped.shapes.yaml","kind":"warning","message":"the model has no component `joim`; did you mean `join`?","path":"stations.joim","type":"shapes.unknown_station"}
+{"file":"shaped.shapes.yaml","kind":"warning","message":"`rack` is a Buffer, which keeps its symbol; only a Machine, an Assembly, a Split and an Inspection can have a shape","path":"stations.rack","type":"shapes.keeps_symbol"}
+{"file":"shaped.shapes.yaml","kind":"warning","message":"no station has the shape `spare`","path":"shapes.spare","type":"shapes.unused"}
+{"file":"shaped.shapes.yaml","kind":"warning","message":"the model has no material or product `frames`; did you mean `frame`?","path":"units.frames","type":"shapes.unknown_unit"}

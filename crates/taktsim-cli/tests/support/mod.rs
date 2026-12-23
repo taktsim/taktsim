@@ -54,9 +54,10 @@ impl Dir {
         std::fs::write(self.0.join(name), text).unwrap();
     }
 
-    /// Writes the model `line.yaml` the examples in `describe` name.
+    /// Writes the model `line.yaml` the examples in `describe` name, and its shapes.
     pub fn with_line(self) -> Self {
         self.write("line.yaml", LINE);
+        self.write("line.shapes.yaml", SHAPES);
         self
     }
 
@@ -203,6 +204,18 @@ components:\n\
   - {id: sink, type: Sink}\n\
 flow:\n\
   - [source, cut, buf1, weld, sink]\n";
+
+/// The shapes of [`LINE`]: one station has its own.
+pub const SHAPES: &str = "format: \"0.1\"\n\
+shapes:\n  \
+  saw:\n    \
+    size: {width: 2.4, depth: 2, height: 1.4}\n    \
+    work: {up: 0.5}\n    \
+    parts:\n      \
+      table: {box: {width: 2.4, depth: 1.2, height: 0.5}}\n      \
+      blade: {cylinder: {width: 0.8, depth: 0.1, height: 0.8, axis: front}, at: {front: -0.7, up: 0.5}, lit: true}\n\
+stations: {cut: saw}\n\
+other_units: {parts: {body: {box: {width: 0.6, depth: 0.4, height: 0.3}}}}\n";
 
 /// A model that draws, with a precision target: a sequential experiment.
 pub const PRECISE: &str = "format: \"1.0\"\n\

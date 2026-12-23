@@ -4,9 +4,9 @@
 
 use std::fmt::Write as _;
 
-use crate::ValidationReport;
 use crate::admin::{Removal, StoreListing};
 use crate::query::{PageRecord, TracePage};
+use crate::{ShapesCheck, ValidationReport};
 
 /// A validation report for a person: `valid`, with the model's and the system's hash
 /// shortened, or how many errors there are. The errors and the warnings themselves are
@@ -30,6 +30,78 @@ pub fn validation(report: &ValidationReport) -> String {
         (true, _, _) => "valid\n".to_owned(),
         (false, _, _) => format!("invalid; errors: {}\n", report.errors.len()),
     }
+}
+
+/// What the file of shapes beside a model draws, for a person: which stations and units
+/// have a shape and which keep the viewer's own. The errors and the warnings are lines of
+/// their own, on stderr.
+///
+/// ```
+/// use taktsim_run::ShapesCheck;
+/// use taktsim_run::text::shapes_check;
+///
+/// let check = ShapesCheck { file: "line.shapes.yaml".into(), valid: true, ..ShapesCheck::default() };
+/// assert_eq!(
+///     shapes_check(&check),
+///     "line.shapes.yaml: valid; a trial format, which any version may change\n\
+///      stations with a shape: none\nunits with a shape: none\n"
+/// );
+/// ```
+#[must_use]
+pub fn shapes_check(check: &ShapesCheck) -> String {
+    if !check.valid {
+        return format!("{}: invalid; errors: {}\n", check.file, check.errors.len());
+    }
+    let stations = check.stations.iter();
+    let stations = stations.map(|station| {
+        let shape = station.shape.as_ref();
+        let named = shape.map(|shape| {
+            if *shape == station.id {
+                shape.clone()
+            } else {
+                format!("{} ({shape})", station.id)
+            }
+        });
+        named.ok_or(station.id.as_str())
+    });
+    let units = check.units.iter();
+    let units = units.map(|unit| {
+        let named = unit.has_shape.then(|| unit.id.clone());
+        named.ok_or(unit.id.as_str())
+    });
+    let units = if check.units.is_empty() && check.other_units {
+        "units with a shape: all\n".to_owned()
+    } else {
+        with_and_without("units", units)
+    };
+    format!(
+        "{}: valid; a trial format, which any version may change\n{}{units}",
+        check.file,
+        with_and_without("stations", stations)
+    )
+}
+
+/// Which of some things have a shape, and which do not if there are any.
+fn with_and_without<'a>(
+    what: &str,
+    things: impl Iterator<Item = Result<String, &'a str>>,
+) -> String {
+    let (mut with, mut without) = (Vec::new(), Vec::new());
+    for thing in things {
+        match thing {
+            Ok(named) => with.push(named),
+            Err(plain) => without.push(plain),
+        }
+    }
+    let with = match with.as_slice() {
+        [] => "none".to_owned(),
+        some => some.join(", "),
+    };
+    let without = match without.as_slice() {
+        [] => String::new(),
+        some => format!("; without: {}", some.join(", ")),
+    };
+    format!("{what} with a shape: {with}{without}\n")
 }
 
 /// A hash with its first eight hex digits and `…`; a prefix such as `exp-` is kept.

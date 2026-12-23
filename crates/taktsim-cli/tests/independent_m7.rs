@@ -2099,6 +2099,14 @@ const COMMAND_TABLE: &[CommandRow] = &[
         writes: false,
         long_running: false,
     },
+    // M34 (ADR-0066 §6): it reads the model and the file of shapes beside it.
+    CommandRow {
+        name: "shapes",
+        flags: &["<model>", "--format"],
+        codes: &[0, 1, 7, 101],
+        writes: false,
+        long_running: false,
+    },
     // M30b (ADR-0063 §6): it goes on until it is ended, so it has no budget.
     // Stored runs: ADR-0064 §4.
     CommandRow {
@@ -2285,6 +2293,11 @@ fn example_here(dir: &Path, example: &str) -> String {
 fn describe_states_the_table_of_commands() {
     let dir = fresh("describe_table");
     write(&dir, "line.yaml", DRAWN);
+    write(
+        &dir,
+        "line.shapes.yaml",
+        "format: \"0.1\"\nother_units: {parts: {body: {box: {width: 0.6, depth: 0.4, height: 0.3}}}}\n",
+    );
     let doc = describe(&dir);
     let want = COMMAND_TABLE;
     let listed: Vec<&str> = doc["commands"]

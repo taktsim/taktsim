@@ -245,6 +245,50 @@ fn a_panic_is_exit_101_and_one_json_line_with_format_json() {
     assert!(!stderr.starts_with('{'), "{stderr}");
 }
 
+/// A line with a material and a product, and stations of several types.
+const SHAPED: &str = "format: \"1.0\"\n\
+model: {name: shaped, seed: 42}\n\
+experiment: {type: terminating, horizon: 1h}\n\
+materials: [{id: plate, unit: parts}, {id: screw, unit: parts}]\n\
+products:\n\
+  - {id: frame, bom: [{material: plate, qty: 1 parts}, {material: screw, qty: 2 parts}]}\n\
+components:\n\
+  - {id: plates, type: Source, material: plate}\n\
+  - {id: screws, type: Source, material: screw}\n\
+  - {id: cut, type: Machine, cycle_time: 42s}\n\
+  - {id: rack, type: Buffer, capacity: 5 parts}\n\
+  - {id: join, type: Assembly, produces: frame, cycle_time: 45s}\n\
+  - {id: check, type: Machine, cycle_time: 45s}\n\
+  - {id: sink, type: Sink}\n\
+flow:\n\
+  - [plates, cut, rack, join, check, sink]\n\
+  - [screws, join]\n";
+
+/// Shapes for [`SHAPED`], with everything `taktsim shapes` warns of.
+fn shapes_of_shaped() -> String {
+    support::SHAPES
+        .replace(
+            "stations: {cut: saw}\n",
+            "stations: {cut: saw, joim: saw, rack: saw, check: check}\n\
+         units:\n  \
+         plate: {parts: {body: {box: {width: 0.6, depth: 0.4, height: 0.05}}}}\n  \
+         frames: {parts: {body: {box: {width: 0.6, depth: 0.4, height: 0.3}}}}\n",
+        )
+        .replace(
+            "shapes:\n",
+            "shapes:\n  \
+         check:\n    \
+         size: {width: 1, depth: 1, height: 1}\n    \
+         work: {}\n    \
+         parts: {post: {box: {width: 0.2, depth: 0.2, height: 1}}}\n  \
+         spare:\n    \
+         size: {width: 1, depth: 1, height: 1}\n    \
+         work: {}\n    \
+         parts: {post: {box: {width: 0.2, depth: 0.2, height: 1}}}\n",
+        )
+        .replace("other_units: ", "# ")
+}
+
 /// One snapshot of an invocation in a fresh directory with `line.yaml`.
 #[track_caller]
 fn snapshot(name: &str, args: &[&str]) {
@@ -266,6 +310,11 @@ fn snapshot(name: &str, args: &[&str]) {
          components:\n  - {id: source, type: Source}\n  - {id: cut, type: Machine, cycle_time: 10}\n  \
          - {id: sink, type: Sink}\nflow:\n  - [source, cut, sink]\n",
     );
+    dir.write("shaped.yaml", SHAPED);
+    dir.write("shaped.shapes.yaml", &shapes_of_shaped());
+    dir.write("misshapen.yaml", SHAPED);
+    let wrong = shapes_of_shaped().replace("lit: true", "lit: red");
+    dir.write("misshapen.shapes.yaml", &wrong);
     let outcome = dir.taktsim(args);
     insta::assert_snapshot!(name, dir.masked(&outcome));
 }
@@ -283,6 +332,24 @@ fn validate_snapshots() {
         &["validate", "broken.yaml", "--format", "json"],
     );
     snapshot("validate_missing_file", &["validate", "nothing.yaml"]);
+}
+
+/// The shapes beside a model (ADR-0066 §6): which stations have one, what the file says
+/// and may not mean, what is wrong with it, and that there is none.
+#[test]
+fn shapes_snapshots() {
+    snapshot("shapes_text", &["shapes", "shaped.yaml"]);
+    snapshot(
+        "shapes_json",
+        &["shapes", "shaped.yaml", "--format", "json"],
+    );
+    snapshot("shapes_invalid_text", &["shapes", "misshapen.yaml"]);
+    snapshot(
+        "shapes_invalid_json",
+        &["shapes", "misshapen.yaml", "--format", "json"],
+    );
+    snapshot("shapes_no_file", &["shapes", "exact.yaml"]);
+    snapshot("shapes_broken_model", &["shapes", "broken.yaml"]);
 }
 
 #[test]

@@ -1,0 +1,31 @@
+---
+source: crates/taktsim-cli/tests/cli.rs
+expression: dir.masked(&outcome)
+---
+exit: 1
+--- stdout ---
+{
+  "errors": [
+    {
+      "allowed": "true or false",
+      "column": 110,
+      "example": "true",
+      "file": "misshapen.shapes.yaml",
+      "found": "the text `red`",
+      "kind": "error",
+      "line": 16,
+      "message": "expected true or false, found the text `red`",
+      "path": "shapes.saw.parts.blade.lit",
+      "type": "model.wrong_type"
+    }
+  ],
+  "file": "misshapen.shapes.yaml",
+  "format": "taktsim-shapes-check/0",
+  "other_units": false,
+  "stations": [],
+  "units": [],
+  "valid": false,
+  "warnings": []
+}
+--- stderr ---
+{"allowed":"true or false","column":110,"example":"true","file":"misshapen.shapes.yaml","found":"the text `red`","kind":"error","line":16,"message":"expected true or false, found the text `red`","path":"shapes.saw.parts.blade.lit","type":"model.wrong_type"}

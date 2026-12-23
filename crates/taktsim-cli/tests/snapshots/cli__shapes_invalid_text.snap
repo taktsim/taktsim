@@ -1,0 +1,13 @@
+---
+source: crates/taktsim-cli/tests/cli.rs
+expression: dir.masked(&outcome)
+---
+exit: 1
+--- stdout ---
+misshapen.shapes.yaml: invalid; errors: 1
+--- stderr ---
+error[model.wrong_type] shapes.saw.parts.blade.lit: expected true or false, found the text `red`
+  at: misshapen.shapes.yaml:16:110
+  found: the text `red`
+  allowed: true or false
+  example: true

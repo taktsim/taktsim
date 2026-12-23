@@ -119,6 +119,7 @@ fn run_command(cli: &Cli) -> u8 {
         Command::Validate { model, set } => validate(model, set, cli.format),
         Command::Run(args) => run(args, cli.format),
         Command::Render { model, set } => render(model, set, cli.format),
+        Command::Shapes { model } => shapes(model, cli.format),
         Command::View(args) => match (&args.command, &args.model, &args.run) {
             (Some(ViewCommand::Focus(focus)), _, _) if args.is_bare() => {
                 view::focus(focus, cli.format)
@@ -372,9 +373,9 @@ fn trace_query(args: &TraceQueryArgs, format: Format) -> u8 {
     }
 }
 
-/// Each of `warnings` as a line on stderr.
-fn warn(warnings: &[Diagnostic], format: Format) {
-    for line in warnings {
+/// Each of `lines` as a line on stderr.
+fn warn(lines: &[Diagnostic], format: Format) {
+    for line in lines {
         write_stderr(&render::line(line, format));
     }
 }
@@ -446,19 +447,40 @@ fn validate(model: &Path, set: &[String], format: Format) -> u8 {
         Format::Text => taktsim_run::text::validation(&report),
     };
     let printed = print(&text, format);
-    // With `json-summary`, the errors and the warnings are in the report and not said
-    // twice, unless the report could not be printed (ADR-0052 §1).
-    if format != Format::JsonSummary || printed != 0 {
-        warn(&report.warnings, format);
-        for line in &report.errors {
-            write_stderr(&render::line(line, format));
-        }
-    }
+    say_findings(&report.errors, &report.warnings, printed, format);
     // Exit 1 says the report is on stdout; if it is not, that comes first.
     if printed != 0 {
         return printed;
     }
     report.failure_class().map_or(0, exit_for_failure)
+}
+
+/// Checks the file of shapes beside a model (ADR-0066 §6).
+fn shapes(model: &Path, format: Format) -> u8 {
+    let registry = match registry(format) {
+        Ok(registry) => registry,
+        Err(code) => return code,
+    };
+    let check = taktsim_run::check_shapes(&registry, model);
+    let text = match format {
+        Format::Json | Format::JsonSummary => check.to_text(),
+        Format::Text => taktsim_run::text::shapes_check(&check),
+    };
+    let printed = print(&text, format);
+    say_findings(&check.errors, &check.warnings, printed, format);
+    if printed != 0 {
+        return printed;
+    }
+    check.failure_class().map_or(0, exit_for_failure)
+}
+
+/// Says the errors and the warnings of a report on stderr. With `json-summary` they are in
+/// the report and not said twice, unless it could not be `printed` (ADR-0052 §1).
+fn say_findings(errors: &[Diagnostic], warnings: &[Diagnostic], printed: u8, format: Format) {
+    if format != Format::JsonSummary || printed != 0 {
+        warn(warnings, format);
+        warn(errors, format);
+    }
 }
 
 /// The store `--store` names, or the nearest one upward from here.

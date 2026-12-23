@@ -1,0 +1,550 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The shapes of the stations and units of `line.yaml` in the viewer: the file `line.shapes.yaml` beside it. No run reads it. The format is a trial: any version of taktsim may change it.",
+  "properties": {
+    "format": {
+      "const": "0.1"
+    },
+    "other_units": {
+      "$ref": "#/$defs/Unit",
+      "description": "The shape of every unit that `units` does not name, such as all units of a model without materials."
+    },
+    "shapes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Shape"
+      },
+      "description": "The shapes of stations, by a name of your own; at most 64.",
+      "type": "object"
+    },
+    "stations": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Which component has which shape: the `id` of the component, and the name of the shape. A Machine, an Assembly, a Split and an Inspection can have one; the others keep their symbols.",
+      "type": "object"
+    },
+    "units": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Unit"
+      },
+      "description": "The shape of a unit of each material or product, by its `id`; at most 64.",
+      "type": "object"
+    }
+  },
+  "required": [
+    "format"
+  ],
+  "type": "object",
+  "$defs": {
+    "Bar": {
+      "additionalProperties": false,
+      "description": "A straight bar between two places, such as an arm, a strut or a pipe; with `wide`, a leaning plate. They are the middles of its ends.",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/Place"
+        },
+        "thick": {
+          "maximum": 10.0,
+          "minimum": 0.01,
+          "type": "number"
+        },
+        "to": {
+          "$ref": "#/$defs/Place"
+        },
+        "wide": {
+          "description": "Its width, level with the floor; along the flow if the bar stands upright. As `thick` if left out.",
+          "maximum": 10.0,
+          "minimum": 0.01,
+          "type": "number"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "thick"
+      ],
+      "type": "object"
+    },
+    "Box": {
+      "additionalProperties": false,
+      "properties": {
+        "depth": {
+          "maximum": 10.0,
+          "minimum": 0.01,
+          "type": "number"
+        },
+        "height": {
+          "maximum": 10.0,
+          "minimum": 0.01,
+          "type": "number"
+        },
+        "taper": {
+          "description": "How large the top is, compared with the underside: 0.5 is narrow at the top, 0 is a point, 2 a funnel. 1 if left out.",
+          "maximum": 4.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "width": {
+          "maximum": 10.0,
+          "minimum": 0.01,
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "depth",
+        "height"
+      ],
+      "type": "object"
+    },
+    "Cylinder": {
+      "additionalProperties": false,
+      "description": "It fills a box of this size: `width`, `depth` and `height` are those of the box.",
+      "properties": {
+        "axis": {
+          "description": "`up`, if left out: it stands. `right`: it lies along the flow. `front`: one end looks to the front.",
+          "enum": [
+            "right",
+            "front",
+            "up"
+          ]
+        },
+        "depth": {
+          "maximum": 10.0,
+          "minimum": 0.01,
+          "type": "number"
+        },
+        "height": {
+          "maximum": 10.0,
+          "minimum": 0.01,
+          "type": "number"
+        },
+        "taper": {
+          "description": "How large the end that `axis` points to is, compared with the other one. 1 if left out.",
+          "maximum": 4.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "width": {
+          "maximum": 10.0,
+          "minimum": 0.01,
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "depth",
+        "height"
+      ],
+      "type": "object"
+    },
+    "Motion": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "slide"
+              ]
+            },
+            {
+              "required": [
+                "turn"
+              ]
+            }
+          ]
+        }
+      ],
+      "description": "What the parts that name it do in each cycle: `slide` or `turn`, from where they are described.",
+      "properties": {
+        "course": {
+          "description": "`swing`: out and back. `hold`: out, stays there, and back at the end. `round`: steadily to the end, and the next cycle begins at the start, as for a wheel. `swing` if left out.",
+          "enum": [
+            "swing",
+            "hold",
+            "round"
+          ]
+        },
+        "slide": {
+          "$ref": "#/$defs/Place",
+          "description": "How far it goes along each axis."
+        },
+        "turn": {
+          "additionalProperties": false,
+          "properties": {
+            "around": {
+              "$ref": "#/$defs/Place",
+              "description": "A place on that line."
+            },
+            "axis": {
+              "description": "Where the line points to that it turns around.",
+              "enum": [
+                "right",
+                "front",
+                "up"
+              ]
+            },
+            "degrees": {
+              "description": "How far, clockwise as seen from where `axis` points to; below 0 the other way.",
+              "maximum": 360.0,
+              "minimum": -360.0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "axis",
+            "degrees"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "Part": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "box"
+              ]
+            },
+            {
+              "required": [
+                "cylinder"
+              ]
+            },
+            {
+              "required": [
+                "wedge"
+              ]
+            },
+            {
+              "required": [
+                "bar"
+              ]
+            }
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "bar",
+              "at"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "row",
+              "ring"
+            ]
+          }
+        }
+      ],
+      "description": "One solid, `box`, `cylinder`, `wedge` or `bar`, or several alike.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Place",
+          "description": "Where the middle of its underside is. The middle of the station on the floor, if left out. Not for a `bar`."
+        },
+        "bar": {
+          "$ref": "#/$defs/Bar"
+        },
+        "box": {
+          "$ref": "#/$defs/Box"
+        },
+        "cylinder": {
+          "$ref": "#/$defs/Cylinder"
+        },
+        "lit": {
+          "description": "Whether the part shines while the station works. No, if left out.",
+          "type": "boolean"
+        },
+        "moves": {
+          "description": "The name of the motion that the part follows.",
+          "type": "string"
+        },
+        "ring": {
+          "$ref": "#/$defs/Ring"
+        },
+        "row": {
+          "$ref": "#/$defs/Row"
+        },
+        "tone": {
+          "description": "How far the part stands out from the plain body. `plain` if left out.",
+          "enum": [
+            "plain",
+            "soft",
+            "strong"
+          ]
+        },
+        "wedge": {
+          "$ref": "#/$defs/Wedge"
+        }
+      },
+      "type": "object"
+    },
+    "Place": {
+      "additionalProperties": false,
+      "description": "How far to the right, to the front and up; a number below 0 goes the other way, and what is left out is 0. In a station, 0 is its middle, on the floor; in a unit, the middle of its underside. A station without a shape of its own is about 2.4 wide and deep.",
+      "properties": {
+        "front": {
+          "maximum": 10.0,
+          "minimum": -10.0,
+          "type": "number"
+        },
+        "right": {
+          "maximum": 10.0,
+          "minimum": -10.0,
+          "type": "number"
+        },
+        "up": {
+          "maximum": 10.0,
+          "minimum": -10.0,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "Ring": {
+      "additionalProperties": false,
+      "description": "The part, `count` times, spread evenly over the full round about a line: the first where `at` says, each next one turned further about that line.",
+      "properties": {
+        "around": {
+          "$ref": "#/$defs/Place",
+          "description": "A place on the line."
+        },
+        "axis": {
+          "description": "Where the line points to; `up` if left out.",
+          "enum": [
+            "right",
+            "front",
+            "up"
+          ]
+        },
+        "count": {
+          "maximum": 64,
+          "minimum": 2,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "type": "object"
+    },
+    "Row": {
+      "additionalProperties": false,
+      "description": "The part, `count` times: the first where `at` says, each next one a `step` further.",
+      "properties": {
+        "count": {
+          "maximum": 64,
+          "minimum": 2,
+          "type": "integer"
+        },
+        "step": {
+          "$ref": "#/$defs/Place"
+        }
+      },
+      "required": [
+        "count",
+        "step"
+      ],
+      "type": "object"
+    },
+    "Shape": {
+      "additionalProperties": false,
+      "description": "The shape of a station. Its front faces the viewer. The viewer adds the name, the units, and in front of it a plate that shows the state.",
+      "properties": {
+        "motions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Motion"
+          },
+          "description": "How parts move in each cycle, by a name that they give as `moves`; at most 8.",
+          "type": "object"
+        },
+        "parts": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Part"
+          },
+          "description": "What it is made of, by any name; at most 64 solids, each copy of a `row` or a `ring` counted.",
+          "type": "object"
+        },
+        "size": {
+          "additionalProperties": false,
+          "description": "The room the station takes. Every part lies within it, also while it moves: half of `width` to each side, half of `depth` to the front and to the back, `height` up from the floor.",
+          "properties": {
+            "depth": {
+              "maximum": 4.0,
+              "minimum": 0.2,
+              "type": "number"
+            },
+            "height": {
+              "maximum": 4.0,
+              "minimum": 0.2,
+              "type": "number"
+            },
+            "width": {
+              "maximum": 8.0,
+              "minimum": 0.2,
+              "type": "number"
+            }
+          },
+          "required": [
+            "width",
+            "depth",
+            "height"
+          ],
+          "type": "object"
+        },
+        "work": {
+          "$ref": "#/$defs/Place",
+          "description": "Where a unit lies while it is worked on: the middle of its underside."
+        }
+      },
+      "required": [
+        "size",
+        "work",
+        "parts"
+      ],
+      "type": "object"
+    },
+    "Unit": {
+      "additionalProperties": false,
+      "description": "The shape of a unit, around the middle of its underside: at most 0.7 wide, 0.6 deep and 0.6 high.",
+      "properties": {
+        "parts": {
+          "additionalProperties": {
+            "$ref": "#/$defs/UnitPart"
+          },
+          "description": "What it is made of, by any name; at most 8 solids, each copy counted.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "parts"
+      ],
+      "type": "object"
+    },
+    "UnitPart": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "box"
+              ]
+            },
+            {
+              "required": [
+                "cylinder"
+              ]
+            },
+            {
+              "required": [
+                "wedge"
+              ]
+            },
+            {
+              "required": [
+                "bar"
+              ]
+            }
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "bar",
+              "at"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "row",
+              "ring"
+            ]
+          }
+        }
+      ],
+      "description": "As a part of a station, but it neither shines nor moves.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Place",
+          "description": "Where the middle of its underside is. The middle of the station on the floor, if left out. Not for a `bar`."
+        },
+        "bar": {
+          "$ref": "#/$defs/Bar"
+        },
+        "box": {
+          "$ref": "#/$defs/Box"
+        },
+        "cylinder": {
+          "$ref": "#/$defs/Cylinder"
+        },
+        "ring": {
+          "$ref": "#/$defs/Ring"
+        },
+        "row": {
+          "$ref": "#/$defs/Row"
+        },
+        "tone": {
+          "description": "How far the part stands out from the plain body. `plain` if left out.",
+          "enum": [
+            "plain",
+            "soft",
+            "strong"
+          ]
+        },
+        "wedge": {
+          "$ref": "#/$defs/Wedge"
+        }
+      },
+      "type": "object"
+    },
+    "Wedge": {
+      "additionalProperties": false,
+      "description": "A box whose top falls to its underside at the side `low`.",
+      "properties": {
+        "depth": {
+          "maximum": 10.0,
+          "minimum": 0.01,
+          "type": "number"
+        },
+        "height": {
+          "maximum": 10.0,
+          "minimum": 0.01,
+          "type": "number"
+        },
+        "low": {
+          "enum": [
+            "left",
+            "right",
+            "front",
+            "back"
+          ]
+        },
+        "width": {
+          "maximum": 10.0,
+          "minimum": 0.01,
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "depth",
+        "height",
+        "low"
+      ],
+      "type": "object"
+    }
+  }
+}

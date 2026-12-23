@@ -1,0 +1,18 @@
+---
+source: crates/taktsim-cli/tests/cli.rs
+expression: dir.masked(&outcome)
+---
+exit: 7
+--- stdout ---
+broken.shapes.yaml: invalid; errors: 2
+--- stderr ---
+error[model.wrong_type] components[1].cycle_time: expected a duration (a constant), or a distribution such as `{dist: exponential, mean: 12min}`, found the number 10
+  at: broken.yaml:6:42
+  found: the number 10
+  allowed: a duration (a constant), or a distribution such as `{dist: exponential, mean: 12min}`
+  example: {dist: lognormal, mean: 42s, sigma: 0.08}
+error[shapes.no_file]: there is no file of shapes beside the model: broken.shapes.yaml
+  at: broken.shapes.yaml
+  found: nothing
+  allowed: a file `broken.shapes.yaml` beside the model
+  example: format: "0.1"

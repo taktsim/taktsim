@@ -1,0 +1,18 @@
+---
+source: crates/taktsim-cli/tests/cli.rs
+expression: dir.masked(&outcome)
+---
+exit: 0
+--- stdout ---
+shaped.shapes.yaml: valid; a trial format, which any version may change
+stations with a shape: cut (saw), check; without: join
+units with a shape: plate; without: screw, frame
+--- stderr ---
+warning[shapes.unknown_station] stations.joim: the model has no component `joim`; did you mean `join`?
+  at: shaped.shapes.yaml
+warning[shapes.keeps_symbol] stations.rack: `rack` is a Buffer, which keeps its symbol; only a Machine, an Assembly, a Split and an Inspection can have a shape
+  at: shaped.shapes.yaml
+warning[shapes.unused] shapes.spare: no station has the shape `spare`
+  at: shaped.shapes.yaml
+warning[shapes.unknown_unit] units.frames: the model has no material or product `frames`; did you mean `frame`?
+  at: shaped.shapes.yaml

@@ -1,0 +1,13 @@
+---
+source: crates/taktsim-cli/tests/cli.rs
+expression: dir.masked(&outcome)
+---
+exit: 7
+--- stdout ---
+exact.shapes.yaml: invalid; errors: 1
+--- stderr ---
+error[shapes.no_file]: there is no file of shapes beside the model: exact.shapes.yaml
+  at: exact.shapes.yaml
+  found: nothing
+  allowed: a file `exact.shapes.yaml` beside the model
+  example: format: "0.1"

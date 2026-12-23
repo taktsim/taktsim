@@ -1,0 +1,769 @@
+//! The shapes of a model's stations and units, `line.shapes.yaml` beside `line.yaml`
+//! (ADR-0066). A trial: any version may change the format and all that is here. No run
+//! reads the file, and no result depends on it.
+
+mod check;
+mod motion;
+mod part;
+mod solid;
+mod values;
+
+use std::fs::{self, File};
+use std::io::{self, Read as _};
+use std::path::{Path, PathBuf};
+
+use taktsim_model::{
+    Decode, Decoder, Encode, Entry, Fields, Format, Json, LoadErrorKind, Node, Record, Schemas,
+    Segment, Value, decode_str, record_schema, suggest,
+};
+
+use self::motion::Motion;
+use self::part::{Part, UnitPart};
+use self::solid::{Point, numbers};
+use self::values::{At, Room};
+use crate::diagnostic::{Diagnostic, Failure, FailureClass};
+
+pub use self::check::{
+    SHAPES_CHECK_FORMAT, ShapesCheck, StationShape, UnitShape, check_shapes, shapes_check_schema,
+};
+
+/// The format of a file of shapes, the only one that this version reads.
+///
+/// ```
+/// assert_eq!(taktsim_run::SHAPES_FORMAT, "0.1");
+/// ```
+pub const SHAPES_FORMAT: &str = "0.1";
+
+/// The largest file that is read, in bytes.
+///
+/// ```
+/// assert_eq!(taktsim_run::MAX_SHAPES_FILE, 1024 * 1024);
+/// ```
+pub const MAX_SHAPES_FILE: usize = 1024 * 1024;
+
+/// How many shapes a file has at most, and how many units with one.
+const MOST_SHAPES: usize = 64;
+/// How many solids a shape has at most, each copy counted.
+const MOST_SOLIDS: usize = 64;
+/// The same for a unit: there can be thousands of them.
+const MOST_UNIT_SOLIDS: usize = 8;
+const MOST_MOTIONS: usize = 8;
+/// The most room that a station takes, as the numbers of its `size` allow.
+const STATION_ROOM: Point = [8.0, 4.0, 4.0];
+/// The most room that a unit takes.
+const UNIT_ROOM: Point = [0.7, 0.6, 0.6];
+/// How far a part may stand out by rounding.
+const ROUNDING: f64 = 1e-3;
+
+/// The word of the format, whose error says why another one is not read.
+struct ShapesFormat;
+
+impl Decode for ShapesFormat {
+    const EXPECTED: &'static str = SHAPES_FORMAT;
+    const EXAMPLE: &'static str = "\"0.1\"";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        match node.value() {
+            Value::Str(text) if text == SHAPES_FORMAT => Some(Self),
+            Value::Str(text) => {
+                cx.not_allowed(
+                    node,
+                    format!("\"{text}\""),
+                    format!(
+                        "\"{SHAPES_FORMAT}\", the only format of shapes that this version of taktsim reads; it is a trial, and any version may change it"
+                    ),
+                    Self::EXAMPLE,
+                );
+                None
+            }
+            Value::Null
+            | Value::Bool(_)
+            | Value::Int(_)
+            | Value::Float(_)
+            | Value::List(_)
+            | Value::Map(_) => {
+                cx.wrong_type::<Self>(node);
+                None
+            }
+        }
+    }
+
+    fn schema(_: &mut Schemas) -> Json {
+        Json::object([("const", Json::from(SHAPES_FORMAT))])
+    }
+}
+
+/// Records a word that is not among `allowed`.
+fn unknown(node: &Node, cx: &mut Decoder, what: &'static str, found: &str, allowed: &[&str]) {
+    let kind = LoadErrorKind::UnknownValue {
+        what,
+        found: found.to_owned(),
+        allowed: allowed.iter().map(|word| (*word).to_owned()).collect(),
+        suggestion: suggest(found, allowed.iter().copied()),
+    };
+    cx.error(node.start(), kind);
+}
+
+/// `a`, `b` or `c`.
+fn choice(keys: &[&str]) -> String {
+    let quoted: Vec<String> = keys.iter().map(|key| format!("`{key}`")).collect();
+    match quoted.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, others)) => format!("{} or {last}", others.join(", ")),
+        None => String::new(),
+    }
+}
+
+/// In the schema: a mapping that has `key`.
+fn required(key: &str) -> Json {
+    Json::object([("required", Json::Array(vec![Json::from(key)]))])
+}
+
+/// Whether the mapping has one of `keys` and no second one; `None` with the error if not.
+fn exactly_one(
+    fields: &mut Fields<'_, '_>,
+    keys: &[&'static str],
+    example: &'static str,
+) -> Option<()> {
+    let each = keys.iter().map(|key| required(key)).collect();
+    fields.rule(Json::object([("oneOf", Json::Array(each))]));
+    let node = fields.node()?;
+    let there: Vec<_> = keys.iter().filter_map(|key| fields.entry(key)).collect();
+    let allowed = format!("one of {}", choice(keys));
+    match there.as_slice() {
+        [_] => Some(()),
+        [] => {
+            fields.decoder().not_allowed(node, "none", allowed, example);
+            None
+        }
+        [_, second, ..] => {
+            let key = second.key().to_owned();
+            let found = format!("`{key}` as a second one");
+            fields.decoder().within(Segment::Key(key), |cx| {
+                cx.not_allowed(second.value(), found, allowed, example);
+            });
+            None
+        }
+    }
+}
+
+/// Whether the mapping has at most one of two keys; `None` with the error, at the second
+/// one, if not.
+fn not_both(
+    fields: &mut Fields<'_, '_>,
+    one: &'static str,
+    other: &'static str,
+    allowed: &str,
+) -> Option<()> {
+    let both = Json::Array(vec![Json::from(one), Json::from(other)]);
+    fields.rule(Json::object([("not", Json::object([("required", both)]))]));
+    fields.node()?;
+    let (Some(_), Some(entry)) = (fields.entry(one), fields.entry(other)) else {
+        return Some(());
+    };
+    fields
+        .decoder()
+        .within(Segment::Key(other.to_owned()), |cx| {
+            let found = format!("`{other}` beside `{one}`");
+            cx.not_allowed(entry.value(), found, allowed, format!("{one}: …"));
+        });
+    None
+}
+
+/// Entries by name, in the order of the file.
+#[derive(Debug, Clone, PartialEq)]
+struct Named<T>(Vec<(String, T)>);
+
+impl<T> Default for Named<T> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<T> Named<T> {
+    fn names(&self) -> Vec<&str> {
+        self.0.iter().map(|(name, _)| name.as_str()).collect()
+    }
+
+    fn drawn(&self, draw: impl Fn(&T) -> Json) -> Json {
+        let entries = self.0.iter();
+        Json::Object(entries.map(|(name, of)| (name.clone(), draw(of))).collect())
+    }
+}
+
+impl<T: Decode> Decode for Named<T> {
+    const EXPECTED: &'static str = "a mapping by name";
+    const EXAMPLE: &'static str = T::EXAMPLE;
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        let Value::Map(entries) = node.value() else {
+            cx.wrong_type::<Self>(node);
+            return None;
+        };
+        // Each entry is read, so that each error is said.
+        let read = entries.iter().map(|entry| {
+            let name = entry.key().to_owned();
+            let value = cx.within(Segment::Key(name.clone()), |cx| {
+                T::decode(entry.value(), cx)
+            });
+            value.map(|value| (name, value))
+        });
+        let read: Vec<Option<(String, T)>> = read.collect();
+        read.into_iter().collect::<Option<_>>().map(Self)
+    }
+
+    fn schema(schemas: &mut Schemas) -> Json {
+        Json::object([
+            ("type", Json::from("object")),
+            ("additionalProperties", schemas.of::<T>()),
+        ])
+    }
+}
+
+/// Whether the mapping at `key` has at most `most` entries; `None` with the error if not.
+fn at_most(
+    fields: &mut Fields<'_, '_>,
+    key: &'static str,
+    found: usize,
+    most: usize,
+    what: &str,
+) -> Option<()> {
+    let node = fields.entry(key).map(Entry::value);
+    let Some(node) = node.filter(|_| found > most) else {
+        return Some(());
+    };
+    fields.decoder().within(Segment::Key(key.to_owned()), |cx| {
+        let found = format!("{found} {what}");
+        cx.not_allowed(node, found, format!("at most {most} {what}"), "fewer");
+    });
+    None
+}
+
+/// The shape of a station.
+#[derive(Debug, Clone, PartialEq)]
+struct Shape {
+    size: Point,
+    work: Point,
+    motions: Named<Motion>,
+    parts: Named<Part>,
+}
+
+impl Record for Shape {
+    const EXPECTED: &'static str = "a shape, with `size`, `work` and `parts`";
+    const EXAMPLE: &'static str = "{size: {width: 2.4, depth: 2.4, height: 1}, work: {up: 0.6}, parts: {table: {box: {width: 2.4, depth: 1.2, height: 0.6}}}}";
+    const SCHEMA_NAME: Option<&'static str> = Some("Shape");
+    const DESCRIPTION: Option<&'static str> = Some(
+        "The shape of a station. Its front faces the viewer. The viewer adds the name, the units, and in front of it a plate that shows the state.",
+    );
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let size = fields.required::<Room>("size");
+        let work = fields.required::<At>("work");
+        fields.describe_key(
+            "work",
+            "Where a unit lies while it is worked on: the middle of its underside.",
+        );
+        let motions = fields.optional::<Named<Motion>>("motions");
+        fields.describe_key(
+            "motions",
+            "How parts move in each cycle, by a name that they give as `moves`; at most 8.",
+        );
+        let parts = fields.required::<Named<Part>>("parts");
+        fields.describe_key(
+            "parts",
+            "What it is made of, by any name; at most 64 solids, each copy of a `row` or a `ring` counted.",
+        );
+        let motions = motions.map(Option::unwrap_or_default);
+        let known = motions.as_ref().map(Named::names);
+        let few = known
+            .as_ref()
+            .map(|known| at_most(fields, "motions", known.len(), MOST_MOTIONS, "motions"));
+        let parts = parts?;
+        let names = known.is_none_or(|known| all_known(fields, &parts, &known));
+        let solids = parts.0.iter().map(|(_, part)| part.solids.len()).sum();
+        let some = has_parts(fields, solids, MOST_SOLIDS);
+        let shape = Self {
+            size: size?.0,
+            work: work?.0,
+            motions: motions?,
+            parts,
+        };
+        few??;
+        some?;
+        (names && shape.fits(fields)).then_some(shape)
+    }
+}
+
+/// Whether there are parts and not too many solids; `None` with the error if not.
+fn has_parts(fields: &mut Fields<'_, '_>, solids: usize, most: usize) -> Option<()> {
+    let node = fields.entry("parts")?.value();
+    if solids > 0 {
+        return at_most(fields, "parts", solids, most, "solids, each copy counted");
+    }
+    fields
+        .decoder()
+        .within(Segment::Key("parts".to_owned()), |cx| {
+            let example = format!("{{table: {}}}", <Part as Record>::EXAMPLE);
+            cx.not_allowed(node, "no part", "at least one part", example);
+        });
+    None
+}
+
+/// What stands at `key` in the mapping `node`, for an error there.
+fn inside<'n>(node: &'n Node, key: &str) -> Option<&'n Node> {
+    let Value::Map(entries) = node.value() else {
+        return None;
+    };
+    let entry = entries.iter().find(|entry| entry.key() == key)?;
+    Some(entry.value())
+}
+
+/// The node of the part `name`.
+fn part_of<'n>(fields: &Fields<'n, '_>, name: &str) -> Option<&'n Node> {
+    inside(fields.entry("parts")?.value(), name)
+}
+
+/// Whether each part moves by a motion that there is.
+fn all_known(fields: &mut Fields<'_, '_>, parts: &Named<Part>, known: &[&str]) -> bool {
+    let mut all = true;
+    for (name, part) in &parts.0 {
+        let Some(moves) = &part.moves else { continue };
+        if known.contains(&moves.as_str()) {
+            continue;
+        }
+        all = false;
+        let node = part_of(fields, name).and_then(|part| inside(part, "moves"));
+        let Some(node) = node else { continue };
+        within_part(fields, name, |cx| {
+            cx.within(Segment::Key("moves".to_owned()), |cx| {
+                unknown(node, cx, "motion", moves, known);
+            });
+        });
+    }
+    all
+}
+
+fn within_part(fields: &mut Fields<'_, '_>, name: &str, say: impl FnOnce(&mut Decoder)) {
+    let parts = Segment::Key("parts".to_owned());
+    fields.decoder().within(parts, |cx| {
+        cx.within(Segment::Key(name.to_owned()), say);
+    });
+}
+
+/// The least and the greatest of some points along each axis.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Reach {
+    low: Point,
+    high: Point,
+}
+
+impl Reach {
+    fn of(points: impl IntoIterator<Item = Point>) -> Self {
+        let nowhere = Self {
+            low: [f64::INFINITY; 3],
+            high: [f64::NEG_INFINITY; 3],
+        };
+        points.into_iter().fold(nowhere, |reach, point| Self {
+            low: std::array::from_fn(|axis| reach.low[axis].min(point[axis])),
+            high: std::array::from_fn(|axis| reach.high[axis].max(point[axis])),
+        })
+    }
+
+    /// The first way in which it leaves a room of `size`, in words.
+    fn leaves(&self, size: Point) -> Option<(String, String)> {
+        let room = |axis: usize| match axis {
+            2 => (0.0, size[2]),
+            _ => (-size[axis] / 2.0, size[axis] / 2.0),
+        };
+        ["right", "front", "up"]
+            .iter()
+            .enumerate()
+            .find_map(|(axis, name)| {
+                let (low, high) = room(axis);
+                let out = if self.high[axis] > high + ROUNDING {
+                    self.high[axis]
+                } else if self.low[axis] < low - ROUNDING {
+                    self.low[axis]
+                } else {
+                    return None;
+                };
+                let allowed = format!("`{name}` from {} to {}", short(low), short(high));
+                Some((format!("`{name}` = {}", short(out)), allowed))
+            })
+    }
+
+    /// The smallest size of a room that it fits in.
+    fn size(&self) -> Point {
+        let level = |axis: usize| 2.0 * self.high[axis].max(-self.low[axis]);
+        [level(0), level(1), self.high[2]]
+    }
+}
+
+/// A number for a person, to three places.
+fn short(number: f64) -> String {
+    ((number * 1e3).round() / 1e3 + 0.0).to_string()
+}
+
+/// The next larger one with a single place.
+fn roomy(number: f64) -> String {
+    short(((number - ROUNDING) * 10.0).ceil().max(2.0) / 10.0)
+}
+
+impl Shape {
+    /// How far the part reaches, at rest and on its way.
+    fn reach(&self, part: &Part) -> (Reach, Reach) {
+        let points: Vec<Point> = part.solids.iter().flat_map(solid::Solid::points).collect();
+        let named = |name: &String| self.motions.0.iter().find(|(known, _)| known == name);
+        let moves = part.moves.as_ref().and_then(named);
+        let on_the_way = moves
+            .map(|(_, motion)| Reach::of(points.iter().flat_map(|point| motion.farthest(*point))));
+        let rest = Reach::of(points);
+        (rest, on_the_way.unwrap_or(rest))
+    }
+
+    /// Whether the unit and each part are within the station's room. If a part is not, a
+    /// room is named that all of them would have.
+    fn fits(&self, fields: &mut Fields<'_, '_>) -> bool {
+        let mut all = true;
+        if let Some((found, allowed)) = Reach::of([self.work]).leaves(self.size)
+            && let Some(node) = fields.entry("work").map(Entry::value)
+        {
+            all = false;
+            fields
+                .decoder()
+                .within(Segment::Key("work".to_owned()), |cx| {
+                    cx.not_allowed(
+                        node,
+                        format!("a place at {found}"),
+                        allowed,
+                        <At as Record>::EXAMPLE,
+                    );
+                });
+        }
+        let parts = self.parts.0.iter();
+        let reaches: Vec<_> = parts.map(|(name, part)| (name, self.reach(part))).collect();
+        let whole = reaches.iter().fold(self.size, |size, (_, (_, reach))| {
+            let wanted = reach.size();
+            std::array::from_fn(|axis| size[axis].max(wanted[axis]))
+        });
+        let [width, depth, height] = whole.map(roomy);
+        let larger = format!("size: {{width: {width}, depth: {depth}, height: {height}}}");
+        let can_be = (0..3).all(|axis| whole[axis] <= STATION_ROOM[axis] + ROUNDING);
+        for (name, (rest, on_the_way)) in reaches {
+            let leaves = rest.leaves(self.size);
+            let moving = if leaves.is_none() { " as it moves" } else { "" };
+            let Some((found, allowed)) = leaves.or_else(|| on_the_way.leaves(self.size)) else {
+                continue;
+            };
+            all = false;
+            let Some(node) = part_of(fields, name) else {
+                continue;
+            };
+            let found = format!("a part that reaches {found}{moving}");
+            // No room goes below the floor.
+            let helps = can_be && on_the_way.low[2] >= -ROUNDING;
+            let example = if helps {
+                &larger
+            } else {
+                <Part as Record>::EXAMPLE
+            };
+            within_part(fields, name, |cx| {
+                cx.not_allowed(node, found, format!("{allowed}, by `size`"), example);
+            });
+        }
+        all
+    }
+
+    fn drawn(&self) -> Json {
+        let motions = self.motions.0.iter().map(|(_, motion)| motion.encode());
+        let names = self.motions.names();
+        let parts = self.parts.0.iter().map(|(_, part)| part.drawn(&names));
+        Json::object([
+            ("size", numbers([&self.size])),
+            ("work", numbers([&self.work])),
+            ("motions", Json::Array(motions.collect())),
+            ("parts", Json::Array(parts.collect())),
+        ])
+    }
+}
+
+/// The shape of a unit.
+#[derive(Debug, Clone, PartialEq)]
+struct Unit {
+    parts: Named<UnitPart>,
+}
+
+impl Record for Unit {
+    const EXPECTED: &'static str = "a shape, with `parts`";
+    const EXAMPLE: &'static str = "{parts: {body: {box: {width: 0.6, depth: 0.4, height: 0.3}}}}";
+    const SCHEMA_NAME: Option<&'static str> = Some("Unit");
+    const DESCRIPTION: Option<&'static str> = Some(
+        "The shape of a unit, around the middle of its underside: at most 0.7 wide, 0.6 deep and 0.6 high.",
+    );
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let parts = fields.required::<Named<UnitPart>>("parts");
+        fields.describe_key(
+            "parts",
+            "What it is made of, by any name; at most 8 solids, each copy counted.",
+        );
+        let parts = parts?;
+        let solids = parts.0.iter().map(|(_, part)| part.solids.len()).sum();
+        has_parts(fields, solids, MOST_UNIT_SOLIDS)?;
+        let mut all = true;
+        for (name, part) in &parts.0 {
+            let reach = Reach::of(part.solids.iter().flat_map(solid::Solid::points));
+            let Some((found, allowed)) = reach.leaves(UNIT_ROOM) else {
+                continue;
+            };
+            all = false;
+            let Some(node) = part_of(fields, name) else {
+                continue;
+            };
+            let found = format!("a part that reaches {found}");
+            within_part(fields, name, |cx| {
+                let allowed = format!("{allowed}, for a unit");
+                cx.not_allowed(node, found, allowed, <UnitPart as Record>::EXAMPLE);
+            });
+        }
+        all.then_some(Self { parts })
+    }
+}
+
+impl Unit {
+    fn drawn(&self) -> Json {
+        let parts = self.parts.0.iter().map(|(_, part)| part.drawn());
+        Json::object([("parts", Json::Array(parts.collect()))])
+    }
+}
+
+/// The shapes that a person or an agent gave to stations and units. Those it does not name
+/// keep the symbols of the viewer.
+///
+/// ```
+/// use taktsim_run::Shapes;
+///
+/// let text = "
+/// format: \"0.1\"
+/// shapes:
+///   oven:
+///     size: {width: 3, depth: 2, height: 1.5}
+///     work: {up: 0.5}
+///     parts:
+///       body: {box: {width: 3, depth: 2, height: 1.5}}
+/// stations: {bake: oven}
+/// ";
+/// assert_eq!(Shapes::read(text)?.drawn()["stations"]["bake"], "oven");
+///
+/// let failure = Shapes::read(&text.replace("height: 1.5}}", "height: 1.8}}")).unwrap_err();
+/// let line = &failure.diagnostics[0];
+/// assert_eq!(line.path.as_deref(), Some("shapes.oven.parts.body"));
+/// assert_eq!(line.example.as_deref(), Some("size: {width: 3, depth: 2, height: 1.8}"));
+/// # Ok::<(), taktsim_run::Failure>(())
+/// ```
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Shapes {
+    described: Named<Shape>,
+    stations: Named<String>,
+    units: Named<Unit>,
+    other_units: Option<Unit>,
+}
+
+impl Record for Shapes {
+    const EXPECTED: &'static str = "a file of shapes";
+    const EXAMPLE: &'static str = "{format: \"0.1\", shapes: {}, stations: {}, units: {}}";
+    const DESCRIPTION: Option<&'static str> = Some(
+        "The shapes of the stations and units of `line.yaml` in the viewer: the file `line.shapes.yaml` beside it. No run reads it. The format is a trial: any version of taktsim may change it.",
+    );
+
+    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let format = fields.required::<ShapesFormat>("format");
+        // What another version meant is not judged by the rules of this one.
+        if fields.node().is_some() && format.is_none() {
+            fields.skip_rest();
+            return None;
+        }
+        let shapes = fields.optional::<Named<Shape>>("shapes");
+        fields.describe_key(
+            "shapes",
+            "The shapes of stations, by a name of your own; at most 64.",
+        );
+        let stations = fields.optional::<Named<String>>("stations");
+        fields.describe_key(
+            "stations",
+            "Which component has which shape: the `id` of the component, and the name of the shape. A Machine, an Assembly, a Split and an Inspection can have one; the others keep their symbols.",
+        );
+        let units = fields.optional::<Named<Unit>>("units");
+        fields.describe_key(
+            "units",
+            "The shape of a unit of each material or product, by its `id`; at most 64.",
+        );
+        let other_units = fields.optional::<Unit>("other_units");
+        fields.describe_key(
+            "other_units",
+            "The shape of every unit that `units` does not name, such as all units of a model without materials.",
+        );
+        let shapes = shapes.map(Option::unwrap_or_default);
+        let stations = stations.map(Option::unwrap_or_default);
+        let units = units.map(Option::unwrap_or_default);
+        let named = match (&shapes, &stations) {
+            (Some(shapes), Some(stations)) => all_described(fields, stations, &shapes.names()),
+            _ => false,
+        };
+        let (shapes, stations, units) = (shapes?, stations?, units?);
+        at_most(fields, "shapes", shapes.0.len(), MOST_SHAPES, "shapes")?;
+        at_most(fields, "units", units.0.len(), MOST_SHAPES, "units")?;
+        named.then_some(Self {
+            described: shapes,
+            stations,
+            units,
+            other_units: other_units?,
+        })
+    }
+}
+
+/// Whether each station has a shape that is described.
+fn all_described(fields: &mut Fields<'_, '_>, stations: &Named<String>, known: &[&str]) -> bool {
+    let Some(node) = fields.entry("stations").map(Entry::value) else {
+        return true;
+    };
+    let mut all = true;
+    for (id, name) in &stations.0 {
+        if known.contains(&name.as_str()) {
+            continue;
+        }
+        all = false;
+        let at = inside(node, id).unwrap_or(node);
+        fields
+            .decoder()
+            .within(Segment::Key("stations".to_owned()), |cx| {
+                cx.within(Segment::Key(id.clone()), |cx| {
+                    unknown(at, cx, "shape", name, known);
+                });
+            });
+    }
+    all
+}
+
+impl Shapes {
+    /// Reads the text of a file of shapes, which is YAML.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] of the class `Invalid` with every error found, each with its path.
+    ///
+    /// ```
+    /// assert!(taktsim_run::Shapes::read("format: \"0.1\"").is_ok());
+    /// assert!(taktsim_run::Shapes::read("format: \"0.2\"").is_err());
+    /// ```
+    pub fn read(text: &str) -> Result<Self, Failure> {
+        decode_str(text, Format::Yaml).map_err(|errors| {
+            let lines = errors.iter().map(Diagnostic::from).collect();
+            Failure::new(FailureClass::Invalid, lines)
+        })
+    }
+
+    /// Reads the file at `path`; `None` if there is none.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] of the class `Io` if it cannot be read, or as of [`read`](Self::read).
+    /// Each error names the file, without its directory.
+    ///
+    /// ```
+    /// use std::path::Path;
+    ///
+    /// assert_eq!(taktsim_run::Shapes::read_file(Path::new("nowhere.shapes.yaml"))?, None);
+    /// # Ok::<(), taktsim_run::Failure>(())
+    /// ```
+    pub fn read_file(path: &Path) -> Result<Option<Self>, Failure> {
+        let invalid = |line| Failure::new(FailureClass::Invalid, vec![line]);
+        let read = match read_bytes(path) {
+            Ok(bytes) => String::from_utf8(bytes)
+                .map_err(|_| {
+                    invalid(Diagnostic::error(
+                        "model.not_utf8",
+                        "the file is not UTF-8 text",
+                    ))
+                })
+                .and_then(|text| Self::read(&text)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => Err(Failure::new(
+                FailureClass::Io,
+                vec![Diagnostic::error(
+                    "model.io",
+                    format!("cannot read the file: {error}"),
+                )],
+            )),
+        };
+        read.map(Some).map_err(|mut failure| {
+            let name = path.file_name().unwrap_or(path.as_os_str());
+            for line in &mut failure.diagnostics {
+                line.file = Some(name.to_string_lossy().into_owned());
+            }
+            failure
+        })
+    }
+
+    /// What the page draws: every shape as solids with numbers for corners, each copy one
+    /// of its own. Part of the trial, and known to the page of the same version only.
+    ///
+    /// ```
+    /// use taktsim_model::Json;
+    ///
+    /// let drawn = taktsim_run::Shapes::default().drawn();
+    /// assert_eq!(drawn["shapes"], Json::object([]));
+    /// ```
+    #[must_use]
+    pub fn drawn(&self) -> Json {
+        Json::object([
+            ("shapes", self.described.drawn(Shape::drawn)),
+            (
+                "stations",
+                self.stations.drawn(|name| Json::from(name.as_str())),
+            ),
+            ("units", self.units.drawn(Unit::drawn)),
+        ])
+        .with_optional(
+            "other_units",
+            self.other_units.as_ref().map(Unit::drawn).as_ref(),
+        )
+    }
+}
+
+/// The bytes of the file at `path`, if it is a file and not too large.
+fn read_bytes(path: &Path) -> io::Result<Vec<u8>> {
+    // Opening something else, such as a pipe, could wait for ever.
+    if !fs::metadata(path)?.is_file() {
+        return Err(io::Error::other("it is not a file"));
+    }
+    let mut bytes = Vec::new();
+    let most = MAX_SHAPES_FILE as u64 + 1;
+    File::open(path)?.take(most).read_to_end(&mut bytes)?;
+    if bytes.len() > MAX_SHAPES_FILE {
+        return Err(io::Error::other("it is over 1 MiB"));
+    }
+    Ok(bytes)
+}
+
+/// The file of shapes of the model at `model`: beside it, with `.shapes.yaml` in the place
+/// of the ending.
+///
+/// ```
+/// use std::path::Path;
+/// use taktsim_run::shapes_file;
+///
+/// assert_eq!(shapes_file(Path::new("plant/line.yaml")), Path::new("plant/line.shapes.yaml"));
+/// ```
+#[must_use]
+pub fn shapes_file(model: &Path) -> PathBuf {
+    model.with_extension("shapes.yaml")
+}
+
+/// The JSON Schema of a file of shapes.
+pub(crate) fn shapes_schema() -> Json {
+    record_schema::<Shapes>()
+}
+
+#[cfg(test)]
+mod tests;
