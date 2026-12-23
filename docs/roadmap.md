@@ -599,7 +599,6 @@ In this order:
 | A run cannot be paused, and spec §14 asked for snapshots of the engine | neither is needed: the page pauses, and each block starts with the full state (ADR-0061) |
 | No function gives the reason a station waits | its shape in ADR-0061 §4, the reasons in M31 |
 | The loader does not say which files to watch | M30b |
-| `trace query` leaves out what a record says (its order, unit, variant) | M31 |
 | Error messages exist only in English, and D7 asks for every text in both languages | they stay in English, under a heading in the viewer's language (owner, 2026-12-23) |
 | An included file cannot bring its own materials and products | v0.5 |
 | The domain framework in a crate of its own | when the first component package that is not a production line comes, not before v0.4 |
