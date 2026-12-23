@@ -5,7 +5,8 @@ import type { Model } from './model.ts';
 /**
  * What a station can do. The names are those of the trace, except `held`: `blocked` at a station of a Line with a takt.
  * It has finished and waits for its Line to move or, as the first of a Line that changes over as one, has a unit that
- * waits for the Line to run empty or to change over. It is not stuck, and the reason it waits says which (`waitAt`).
+ * waits for the Line to run empty or to change over. Only the last station can be stuck, when what comes after it is
+ * full. The reason it waits says which (`waitAt`).
  */
 export const STATION_STATES = [
   'idle',

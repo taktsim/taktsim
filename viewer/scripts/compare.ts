@@ -231,6 +231,8 @@ function compareEnds(
         times.filter((t) => t > after && t <= time),
       );
   }
+  // Each path has its own key, and the page tells of none that the model does not have.
+  if (tracks.passes.size !== page.size) say('the model', 'paths', tracks.passes.size, page.size);
   tracks.components.forEach(({ visits }, i) => {
     for (const end of ENDS) page.set(`${String(i)} ${end}`, []);
     visits.end.forEach((end, visit) => {
