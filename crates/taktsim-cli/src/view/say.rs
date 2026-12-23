@@ -174,7 +174,12 @@ mod tests {
         let full = kept.0.lock().unwrap();
         let voice = Voice::new(kept.clone(), Format::Text);
         let line = Diagnostic::error("a.b", "one");
-        for _ in 0..3 * WAITING {
+        voice.say(std::slice::from_ref(&line));
+        // The first one is on its way out, and stays there.
+        while !voice.shared.lock().writing {
+            std::thread::yield_now();
+        }
+        for _ in 1..3 * WAITING {
             voice.say(std::slice::from_ref(&line));
         }
         voice.say_surely(&Diagnostic::progress("a.c", "last"));
@@ -185,10 +190,8 @@ mod tests {
         voice.finish();
         let text = String::from_utf8(kept.0.lock().unwrap().clone()).unwrap();
         let count = |what: &str| text.matches(what).count();
-        // One more may have been on its way out.
-        let kept = count("one");
-        assert!((WAITING..=WAITING + 1).contains(&kept), "{kept}");
-        let gap = format!("{} lines", 3 * WAITING - kept);
+        assert_eq!(count("one"), WAITING + 1);
+        let gap = format!("{} lines", 2 * WAITING - 1);
         let place = |what: &str| text.find(what).unwrap();
         assert!(place(&gap) < place("last"), "{text}");
         assert!(place("last") < place("two"), "{text}");
