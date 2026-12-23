@@ -75,7 +75,7 @@ test('reading a little at a time shows only moments that are ready, and gets to 
     // Each look at the clock costs more than there is time for: one piece of work a turn.
     clock.mockImplementation(() => (now += 1000));
     sliced.at(0);
-    for (const time of [0, 58, 5, 40, 41, 12, 60, 0]) {
+    for (const time of [58, 5, 40, 41, 12, 60, 0]) {
       let turns = 0;
       for (let shown = NaN; shown !== time; turns++) {
         assert.ok(turns < 100, `${String(time)} is never ready`);
@@ -88,6 +88,44 @@ test('reading a little at a time shows only moments that are ready, and gets to 
     clock.mockRestore();
   }
   assert.ok(late > 0);
+});
+
+test('a search far away does not change the moment that is shown', () => {
+  const recording = run();
+  const before = JSON.stringify(look(recording, 5));
+  const clock = vi.spyOn(performance, 'now');
+  let now = 0;
+  try {
+    clock.mockImplementation(() => (now += 1000));
+    for (const far of [58, 20, 60]) {
+      assert.ok(recording.peek(far)!.till >= far);
+      assert.equal(recording.moment(5), 5);
+      assert.equal(JSON.stringify(look(recording, 5)), before);
+    }
+    // Where the clock then goes has been read already.
+    recording.peek(58);
+    assert.equal(recording.moment(58), 58);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test('playing on never steps back, however little time there is to read', () => {
+  const recording = run();
+  const clock = vi.spyOn(performance, 'now');
+  let now = 0;
+  try {
+    clock.mockImplementation(() => (now += 1000));
+    recording.at(0);
+    let last = 0;
+    for (let time = 0; time <= 60; time += 0.25) {
+      const shown = recording.moment(time);
+      assert.ok(shown >= last && shown <= time, `${String(shown)} after ${String(last)}, asked for ${String(time)}`);
+      last = shown;
+    }
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 test('a moment that has not arrived is not guessed', () => {

@@ -41,6 +41,8 @@ const asked = new URLSearchParams(location.search).get('measure');
 /** How long the line takes to rise, and when it starts to play, in milliseconds. */
 const RISE = 1000;
 const START = 1700;
+/** For so long, at the most, a late picture is put down to a run that arrives, in milliseconds. */
+const ARRIVES = 5000;
 
 /** One version of the model, with everything that draws it. */
 interface Shown {
@@ -118,6 +120,11 @@ export class App implements Listener {
   /** The moment that the last picture showed; none if it had not arrived. */
   #drawn: number | null = null;
   #measuredAt = 0;
+  /** Milliseconds that the last picture took to draw, and what else its turn did. */
+  #drawingTook = 0;
+  #worked = 0;
+  /** When the version that is shown came. */
+  #takenAt = 0;
   readonly #view: View = {
     camera: [0, 0, 1, 1],
     middle: [0, 0, 1, 1],
@@ -224,6 +231,7 @@ export class App implements Listener {
     const { model } = recording;
     const old = this.#shown;
     const now = performance.now();
+    this.#takenAt = now;
     const untouched = this.#brought === this.#stands();
     const layout = layOut(model, this.#byHand.positions);
     const batches = makeBatches(model.parts.length);
@@ -463,8 +471,11 @@ export class App implements Listener {
     this.#before = now;
     this.#playback.advance(Math.min(0.1, passed));
     this.#say();
+    this.#drawingTook = 0;
     this.picture(now, Math.min(0.1, passed));
-    if (before > 0) this.#judge(now, now - before, performance.now() - started);
+    const script = performance.now() - started;
+    if (before > 0) this.#judge(now, now - before, script);
+    this.#worked = script - this.#drawingTook;
   }
 
   /** Follows `taktsim view focus`, once the newest version is on the page. */
@@ -591,7 +602,10 @@ export class App implements Listener {
     this.#slider.style.setProperty('--played', String(this.#playback.time / (recording.horizon || 1)));
     // A jump with much to read takes a few turns, and until then the last picture stays.
     const time = recording.moment(this.#playback.time);
-    if (time !== this.#playback.time && time === this.#drawn) return;
+    if (time !== this.#playback.time) {
+      this.#wake(400);
+      if (time === this.#drawn) return;
+    }
     const tracks = recording.at(time);
     byId('waiting').textContent =
       tracks !== null || this.#playback.problem !== null
@@ -615,7 +629,9 @@ export class App implements Listener {
     this.#drawn = tracks === null ? null : time;
     scene.build(tracks, frame);
     this.#aim(layout, theme.floor);
+    const from = performance.now();
     this.#drawing.draw(this.#view);
+    this.#drawingTook = performance.now() - from;
     this.#pictured = { ...camera };
     const named = labels.update(tracks, time, camera, this.#size, this.#selected, (part) => now - born[part]! > 700);
     if (!named) this.#wake(100);
@@ -665,7 +681,11 @@ export class App implements Listener {
 
   /** After each picture: what it cost, and whether the next ones are to cost less. */
   #judge(now: number, passed: number, script: number): void {
-    const picture = { passed, chip: this.#drawing.chip.read() };
+    // While a run arrives the page takes in megabytes between two pictures, and that is not the drawing's fault. A very
+    // long run arrives for longer than a slow machine should wait.
+    const arrives = this.#playback.newest?.complete !== true && now - this.#takenAt < ARRIVES;
+    const work = arrives ? passed : this.#worked;
+    const picture = { passed, chip: this.#drawing.chip.read(), work };
     if (this.#quality.drawn(picture)) this.#resize();
     if (this.#measure === null) return;
     this.#measure.add({ ...picture, script });

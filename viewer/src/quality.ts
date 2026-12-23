@@ -14,6 +14,8 @@ export interface Picture {
   readonly passed: number;
   /** What the graphics chip worked on one, if the browser tells. */
   readonly chip: number | null;
+  /** What the script did before it, other than drawing: a picture that is late for that comes no sooner if less is drawn. */
+  readonly work?: number;
 }
 
 /** Pixels per point, best first. A screen with fewer starts further down. */
@@ -131,7 +133,8 @@ export class Quality {
     const usual = middle(times);
     this.#screen = Math.min(this.#screen, usual);
     this.#useless = Math.max(0, this.#useless - took);
-    const late = times.filter((passed) => passed > this.#screen * LATE).length / times.length > MANY;
+    const late =
+      pictures.filter(({ passed, work = 0 }) => passed - work > this.#screen * LATE).length / times.length > MANY;
     const chips = pictures.flatMap(({ chip }) => (chip === null ? [] : [chip]));
     const busy = middle(chips) / this.#screen;
     // A chip that tells its time is believed: if it has little to do, it is not what is late.

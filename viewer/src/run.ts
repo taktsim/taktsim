@@ -145,4 +145,6 @@ export interface Recording {
   readonly complete: boolean;
   /** The tracks that hold the moment and the short time before it that a gliding unit needs; `null` until it has arrived. */
   at(time: number): Tracks | null;
+  /** The same for a search, which must not change what is drawn meanwhile. */
+  peek(time: number): Tracks | null;
 }
