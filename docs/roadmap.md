@@ -599,7 +599,7 @@ In this order:
 | Uneven names of the order results (`on_time`, `lateness` and `completion` beside `order_status`); a one-way door | M27 |
 | The state of a run at a moment has no public interface, and a run needs a store on disk; two internals exported without need | first step of M29 |
 | The trace does not say when a unit's cycle starts | M29 decides, in ADR-0061; a change of the trace ships in 0.4.0 |
-| A run cannot be paused, and spec §14 asks for snapshots of the engine | neither is needed: the page pauses, and each block starts with the full state (ADR-0061) |
+| A run cannot be paused, and spec §14 asked for snapshots of the engine | neither is needed: the page pauses, and each block starts with the full state (ADR-0061) |
 | No function gives the reason a station waits | its shape in ADR-0061 §4, the reasons in M31 |
 | The loader does not say which files to watch | M30b |
 | `trace query` leaves out what a record says (its order, unit, variant) | M31 |
@@ -619,8 +619,8 @@ means, fit beside any milestone.
 | --- | --- | --- |
 | D1 | Dropped with the engine in the browser (owner, 2026-12-23; ADR-0061); the others keep their numbers | |
 | D2 | The viewer renders every reference model with a symbol for every component type and passes visual regression tests | M30 |
-| D3 | A changed model file appears within 1 s and keeps the camera and the moment shown; in a run longer than 8 h the moment returns as soon as the new run has reached it; a file that does not load shows its error and leaves the last drawing in place | M30b; the moment in M31 |
-| D4 | The viewer shows the same state as the engine at every event of every reference model, and `view focus` brings it to the named component at the stated time | the recording in M29, the viewer in M31; `view focus` in M32 |
+| D3 | A changed model file appears within 1 s and keeps the camera and the moment shown; in a run longer than 8 h the moment returns as soon as the block that holds it has arrived; a file that does not load shows its error and leaves the last drawing in place | M30b; the moment in M31 |
+| D4 | The viewer shows the same state as the engine at any replayed event, shown at every event of every reference model, and `view focus` brings it to the named component at the stated time | the recording in M29, the viewer in M31; `view focus` in M32 |
 | D5 | The smoothness targets (spec §14, scrubbing among them) are met, or revised in an ADR, with measurements on the laptop ADR-0010 names | M31, M33 |
 | D6 | The viewer works with outside network access blocked, asks no other address than its own local server, and that server answers this machine only | M30b |
 | D7 | Every state can be told apart without colour, in the light and the dark theme, and every text exists in German and English | M32 |
@@ -683,13 +683,14 @@ reader in TypeScript, with its types generated. No engine in the browser.
 **Depends on:** "Before v0.4".
 **First step,** a pull request of its own: a run without a
 store, which returns its result document, and a public, typed state of the
-line at a moment, built from the same facts as the KPIs, so that no client
-reads the trace a second way. In it, `mermaid_escape` and
+line at a moment, read by the code that reads the trace for the KPIs, so that
+no client reads it a second way; each field of the state with a check of its
+own (ADR-0061 §4), for which the tests need to read what a component holds. In it, `mermaid_escape` and
 `paired_window_start`, which only tests use from outside, stop being public.
 **Second step,** before the format is fixed: a trial in which blocks reach a
 page while it plays, with the joins between them.
 **ADR:** 0061, which M29 completes with:
-- the fields and the encoding of a block;
+- the fields, the encoding and the largest length of a block;
 - whether the trace notes the start of a unit's cycle. With it the progress of
   each unit can be drawn exactly; it changes the trace format and the run ids,
   and adds 4 % to 10 % more records (counted by the review on three models);
