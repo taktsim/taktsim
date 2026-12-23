@@ -7,13 +7,11 @@
 
 ## Context
 
-Spec §14 put the engine into the browser as WebAssembly, without an ADR. Its reason
-was that production data never leaves the machine, which holds for a local server too. No design
-principle asks for it.
-
-`taktsim view` always has the program beside the page: it delivers the page and watches the file.
-And the engine cannot copy or save a component's state, so a jump back in time needs a record of
-what was drawn, wherever the engine runs.
+Spec §14 put the engine into the browser as WebAssembly, so that production data never leaves the
+machine. That holds for a local server too, and `taktsim view` needs one anyway, to deliver the
+page and watch the file. No design principle asks for more. And the engine cannot
+copy or save a component's state, so a jump back in time needs a record of what was drawn,
+wherever the engine runs.
 
 ## Decision
 
@@ -24,11 +22,11 @@ and no crate `taktsim-wasm`. Data stays on the machine: the server answers this 
 
 ### 2. The page gets a recording, while the run goes on
 
-One piece of Rust, attached to the run as a trace sink, turns the records into a recording of what
-the drawing needs. A stored run goes through the same code. The server sends the recording in
-blocks of simulated time as they are done, so that the page starts before the run has ended. The
-page plays, pauses and jumps by itself; a jump into what has arrived asks nobody. That blocks can
-arrive while a page plays is expected, not tested yet (§7).
+One piece of Rust receives every trace record as the engine writes it (a trace sink) and turns the
+records into a recording of what the drawing needs. A stored run goes through the same code. The
+server sends the recording in blocks, each a stretch of the run, as they are done, so that the page
+starts before the run has ended. The page plays, pauses and jumps by itself; a jump into what it
+holds asks nobody. That blocks can arrive while a page plays is expected, not tested yet (§7).
 
 When the file changes, the run is cancelled once the new version loads, and a new recording
 starts. Each recording has a number, so that the page never mixes two.
@@ -38,33 +36,39 @@ starts. Each recording has a number, so that the page never mixes two.
 It starts with the full state at its first moment and continues with the changes. Several events
 can fall in one instant, so a change also carries the number of its event. The state holds:
 
-- per station: its state and since when, the time in each state so far, the scrap so far;
-- per unit: place, variant, material, order, arrival, the place before, and its position in the
-  buffer or tray;
+- per station: its state and since when, the variant it is changing over to, the time in each
+  state so far, and what it scrapped or delivered so far;
+- per unit: place, variant, material, order, arrival, the place before, its position in the buffer
+  or tray, and, while it is worked on, the start of its cycle, the planned working time and how
+  much of it is done;
 - per Line: its state and its last advance; per ShiftCalendar: its state and shift.
 
-A jump starts from the last block that begins before the moment. What looks back further, such as
-the trail on a path at high speed (up to about 40 min at 3,600 times in the prototype), reads the
-block before too, or is cut short.
-
-The changes are those of the state, the start of a cycle with its planned working time, and where
-and how a unit ended. For the strip, the states of all stations over the whole run can be read
-without the rest.
+M29 may extend this list. The rule: everything spec §14 draws at a moment comes from the block that
+holds the moment, except what looks back. That is the trail on a path (up to about 40 min at 3,600
+times in the prototype), which reads as many blocks before as it needs or is cut short; and the
+strip, for which the states of all stations over the whole run can be read without the rest.
 
 ### 4. Rust interprets, the page looks up
 
-What a trace record means is read in Rust only, from the same facts as the KPIs, and offered as a
-public, typed state at a moment. The page finds a value, moves a unit between two times and
-chooses the words; it holds no rule of a component. The results, the reason a station waits (a
-state in its context and a list of components with theirs, not a sentence) and the last events
-come from the same Rust API, in the recording or on request. What is asked on request is missing
-once the server is gone, and the panel says so. The code lives in `taktsim-run`, where the facts
-behind the KPIs are.
+What a trace record means is read in Rust only, by the code that reads it for the KPIs, extended by
+what the drawing needs, and offered as a public, typed state at a moment. It lives in
+`taktsim-run`. The page finds a value, moves a unit between two times and chooses the words. Its
+own rules are about display only, such as a station's light at high speed or the rows of the strip.
 
-**Proof (D4):** for every reference model, at every event, the page's reading of the recording is
-compared with the state the Rust API gives. That state is read from the trace, so it has a check of
-its own: the places of units against the items each component says it holds, and states against
-hand-computed cases.
+The results, the reason a station waits (a state in its context and a list of components with
+theirs, not a sentence) and the last events come from the same Rust API, in the recording or on
+request. What is asked on request is missing once the server is gone, and the panel says so.
+
+**Proof (D4):** for every reference model, at every event, the page's reading of the recording, both
+played forward and reached by a jump, is compared with the state the Rust API gives. That state is
+read from the trace, so each of its fields has a check of its own:
+
+- the places of units, and their order in a buffer, against what each component holds. Only the
+  engine sees that today, so M29 adds a small way to read it, in the core or in the tests;
+- states against the engine's check that a noted state is the real one, which machines and Lines
+  have, extended to the types that lack it;
+- times, scrap and deliveries against the KPIs at the end of the run;
+- the rest against hand-computed cases.
 
 ### 5. The recording is internal
 
@@ -80,16 +84,18 @@ produce the same blocks later, for the same page.
 ### 6. After an edit, the drawing first, then the moment
 
 The changed drawing appears within 1 s, and with it the moment shown, for a run of up to 8 h as in
-the target for jumps. In a longer run the moment returns as soon as the new run has reached it,
-and the viewer says so while it waits: late in a run of weeks that can take more than 1 s,
-wherever the engine runs.
+the target for jumps. In a longer run the moment returns as soon as the block that holds it has
+arrived, and the viewer says so while it waits: late in a run of weeks that can take more than 1 s,
+wherever the engine runs. If the new run ends before the moment, the viewer goes to its end and
+says so.
 
 ### 7. What M29 still settles, here
 
-- The fields and the encoding of a block, after a trial of what is not tested yet: blocks that
-  arrive in a page while it plays, and the joins between them.
-- Whether the trace notes the start of a unit's cycle. §3 needs it; without it, a station with
-  several places cannot show the progress of each. It changes the trace format and the run ids.
+- The fields, the encoding and the largest length of a block, after a trial of what is not
+  tested yet: blocks that arrive in a page while it plays, and the joins between them.
+- Whether the trace notes the start of a unit's cycle. §3 needs it: without it, a
+  cycle's planned time is known only once the cycle has ended, and a station with several places
+  cannot show the progress of each. It changes the trace format and the run ids.
 - How long runs are held in the page: six weeks of the brick line took about 200 MB there, in a
   trial whose recording was smaller than a real one.
 
@@ -97,7 +103,7 @@ wherever the engine runs.
 
 | Instead of | Rejected | Because |
 | --- | --- | --- |
-| §1 the local program | the engine in the browser | needs a recording too, for jumps; a second build that must agree with the first; 1.7 to 2 times slower in trials (figures in the pull request). Its gain, running a model without taktsim installed, is not in v0.4 |
+| §1 the local program | the engine in the browser | needs a recording too, for jumps; a second build that must agree with the first; nearly twice as slow in trials (figures in the pull request). Its gain, running a model without taktsim installed, is not in v0.4 |
 | §2 a recording | the server answers each jump | a request for each movement of the hand; playing stops with the server; long runs need a recording on the server anyway |
 | §2 a recording | the page reads the trace file | a second reading of the records; and seconds of work in the page for a long run |
 | §2 blocks during the run | one recording at its end | a long run would open on an empty page |
@@ -109,8 +115,7 @@ wherever the engine runs.
 | The local program calculates | little for the page, which would get the same blocks; the browser build, its step in CI and the proof that it agrees (the former D1) |
 | The recording's format | nothing while it is internal; a format version once it is public |
 | A record for the start of a cycle, if M29 adds one (§7) | a new trace format; stored traces are run again |
-| The state at a moment, as a public Rust interface | a breaking change of the crate, which may change before 1.0 |
+| The state at a moment, as a public Rust interface, and the public enums it extends | a breaking change of the crates, which may change before 1.0 |
 
-What the page can show is what the recording holds or the server answers, so a new number in the
-panel means a change on both sides. If that grows too far, the code that reads the trace can move
-into the page as WebAssembly while the engine stays native.
+A new number in the panel means a change on both sides. If that grows too far, the code that reads
+the trace can move into the page as WebAssembly while the engine stays native.
