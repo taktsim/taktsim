@@ -1,7 +1,7 @@
 // What stations and units with a shape of their own put into the arrays that are drawn. All else is checked by pictures.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { Batch, Batches } from '../src/batch.ts';
+import type { Batch, Batches, Moments } from '../src/batch.ts';
 import { layOut } from '../src/layout.ts';
 import { batchesFor, SceneBuilder } from '../src/scene.ts';
 import type { Frame } from '../src/scene.ts';
@@ -19,8 +19,13 @@ const SHAPES = new Shapes({
     saw: {
       size: [2, 2, 2],
       work: [0.4, 0.3, 1.5],
-      motions: [{ slide: [0, 0, -1], course: 'swing' }],
-      parts: [{ solids: [box(1, 1, 1)], tone: 0, lit: true, moves: 0 }],
+      motions: [
+        { slide: [0, 0, -1], course: 'swing' },
+        { slide: [0, 0, -1], course: 'hold' },
+        { slide: [0, 0, -1], course: 'round' },
+        { grow: 0, around: [0, 0, 1], steps: [0, 0.2, 0.25, 0.8, 0.5, 0.2] },
+      ],
+      parts: [{ solids: [box(1, 1, 1)], tone: 0, lit: true, moves: [0] }],
     },
   },
   stations: { cut: 'saw' },
@@ -48,16 +53,24 @@ function build(time: number, given: Partial<Frame> = {}, shapes = SHAPES): Batch
   return batches;
 }
 
-/** Of that, the copies of the saw, its plate, and the units. */
-function drawn(time: number, given: Partial<Frame> = {}): { saw: Batch; plates: Batch; units: Batch } {
+/** Of that, the copies of the saw and their moments, its plate, and the units. */
+function drawn(
+  time: number,
+  given: Partial<Frame> = {},
+): { saw: Batch; moments: Moments; plates: Batch; units: Batch } {
   const { copies, plates } = build(time, given);
   const [saw, units] = copies.map(({ batch }) => batch) as [Batch, Batch];
-  return { saw, plates, units };
+  assert.equal(copies[1]!.moments, null);
+  return { saw, moments: copies[0]!.moments!, plates, units };
 }
 
 const strength = (colour: number): number => colour >>> 24;
-/** How far the copy is on each course: out and back, out and staying, steadily on. */
-const courses = ({ sizes }: Batch): string[] => [...sizes!.subarray(0, 3)].map((amount) => amount.toFixed(3));
+/** How far the copy is out on each motion: out and back, out and staying, steadily on, and by steps. */
+const outs = ({ moments }: { moments: Moments }): string[] =>
+  [...moments.outs[0].subarray(0, 4)].map((amount) => amount.toFixed(3));
+/** How bright what shines with each of them is. */
+const glows = ({ moments }: { moments: Moments }): string[] =>
+  [...moments.glows[0].subarray(0, 4)].map((amount) => (amount / 255).toFixed(2));
 
 test('a shape is drawn once, with its plate and the eight steps on that', () => {
   const { saw, plates } = drawn(6);
@@ -77,27 +90,43 @@ test('what else stands on the floor is drawn before the plates, and the ways and
 });
 
 test('its parts move with the cycle, and stand still while that is interrupted', () => {
-  assert.deepEqual(courses(drawn(7).saw), ['0.500', '1.000', '0.250']);
+  assert.deepEqual(outs(drawn(7)), ['0.500', '1.000', '0.250', '0.800']);
   // Down from 10 s to 15 s, after 8 of 20 s.
-  assert.deepEqual(courses(drawn(11).saw), courses(drawn(14).saw));
-  assert.deepEqual(courses(drawn(11).saw)[2], '0.400');
-  // At the end of the cycle all is back, and without one it rests.
-  assert.deepEqual(courses(drawn(26.999).saw).slice(0, 2), ['0.000', '0.000']);
-  assert.deepEqual(courses(drawn(40).saw), ['0.000', '0.000', '0.000']);
+  assert.deepEqual(outs(drawn(11)), outs(drawn(14)));
+  assert.deepEqual(outs(drawn(11))[2], '0.400');
+  // At the end of the cycle all is back, and without one each is where a cycle begins.
+  assert.deepEqual(outs(drawn(26.999)).slice(0, 2), ['0.000', '0.000']);
+  assert.deepEqual(outs(drawn(40)), REST);
 });
 
+const REST = ['0.000', '0.000', '0.000', '0.200'];
+
 test('nothing moves for who wants less motion, nor when nobody could follow it', () => {
-  const rest = ['0.000', '0.000', '0.000'];
-  assert.deepEqual(courses(drawn(7, { calm: true }).saw), rest);
+  assert.deepEqual(outs(drawn(7, { calm: true })), REST);
   // The cycle of 20 s is over in less than a tenth of a second.
-  assert.deepEqual(courses(drawn(7, { speed: 210 }).saw), rest);
-  assert.deepEqual(courses(drawn(7, { speed: 190 }).saw), ['0.500', '1.000', '0.250']);
-  assert.deepEqual(courses(drawn(7, { speed: 3600, paused: true }).saw), ['0.500', '1.000', '0.250']);
+  assert.deepEqual(outs(drawn(7, { speed: 210 })), REST);
+  assert.deepEqual(outs(drawn(7, { speed: 190 })), ['0.500', '1.000', '0.250', '0.800']);
+  assert.deepEqual(outs(drawn(7, { speed: 3600, paused: true })), ['0.500', '1.000', '0.250', '0.800']);
+});
+
+test('what shines with a motion does not flash more often than three times a second', () => {
+  const [exact, even] = [
+    ['0.50', '1.00', '0.25', '0.80'],
+    ['0.50', '0.80', '0.50', '0.35'],
+  ];
+  // One flash in each cycle of 20 s: at 60 times that is one in a third of a second.
+  assert.deepEqual(glows(drawn(7, { speed: 60 })), exact);
+  assert.deepEqual(glows(drawn(7, { speed: 61 })), even);
+  assert.deepEqual(outs(drawn(7, { speed: 61 }))[2], '0.250');
+  assert.deepEqual(glows(drawn(7, { speed: 3600, paused: true })), exact);
+  assert.deepEqual(glows(drawn(7, { calm: true })), even);
 });
 
 test('its parts shine only while it works, and the plate shows every state', () => {
   const at = (time: number): { lit: number; plate: number; kind: number } => {
-    const { saw, plates } = drawn(time, { paused: true });
+    const { saw, moments, plates } = drawn(time, { paused: true });
+    // A signal lamp has the light of the plate, and its colour.
+    assert.equal(moments.states[0], plates.lights[1]);
     return { lit: strength(saw.lights[0]!), plate: strength(plates.lights[1]!), kind: plates.origins[7]! };
   };
   const [works, down, waits] = [at(6), at(12), at(40)];

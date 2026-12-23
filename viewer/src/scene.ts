@@ -1,16 +1,17 @@
 // What is drawn at a moment, as plain arrays of boxes, beams and lamps. The look is spec §14.
-import { addBox, addCopy, addLamp, makeBatches, makeCopies } from './batch.ts';
-import type { Batch, Batches } from './batch.ts';
+import { addBox, addCopy, addLamp, makeBatches, makeCopies, setMoment } from './batch.ts';
+import type { Batch, Batches, Copies } from './batch.ts';
 import { project } from './camera.ts';
 import type { Camera, Size } from './camera.ts';
 import type { Colour, LightMap } from './draw.ts';
 import { drawnPlaces, isBuffer, PITCH, PLACES } from './layout.ts';
 import type { Layout, Path, Place, Side } from './layout.ts';
 import type { ComponentType, Model, Part } from './model.ts';
+import { ease, outAt } from './motion.ts';
 import { pathKey } from './run.ts';
 import type { CalendarState, ComponentTrack, LineState, StationState, Tracks } from './run.ts';
 import { ALL, STEP, TOP } from './shaders.ts';
-import { NO_SHAPES } from './shapes.ts';
+import { MOTIONS, NO_SHAPES } from './shapes.ts';
 import type { Mesh, Shapes, StationShape, UnitShape } from './shapes.ts';
 import type { Theme } from './theme.ts';
 import {
@@ -20,6 +21,7 @@ import {
   lastAt,
   noTime,
   openCycle,
+  progressAtLast,
   scrapped,
   shares,
   stateIndex,
@@ -50,8 +52,6 @@ export interface Frame {
 
 /** How long a unit is under way in the drawing, in seconds of the run: the trace only knows when it arrives. */
 export const glideTime = (speed: number): number => Math.min(13, Math.max(1.2, speed * 0.32));
-
-export const ease = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 function pack(colour: Colour, strength: number): number {
   const byte = (x: number): number => Math.round(Math.max(0, Math.min(1, x)) * 255);
@@ -200,8 +200,8 @@ export function batchesFor(model: Model, shapes: Shapes): Batches {
   const units = new Set(model.materials.flatMap((material) => shapes.unit(material)?.mesh ?? []));
   const most = Math.min(UNITS, model.parts.length * 60);
   return makeBatches(model.parts.length, stations.length, [
-    ...[...times].map(([mesh, count]) => makeCopies(mesh, count)),
-    ...[...units].map((mesh) => makeCopies(mesh, most)),
+    ...[...times].map(([mesh, count]) => makeCopies(mesh, count, true)),
+    ...[...units].map((mesh) => makeCopies(mesh, most, false)),
   ]);
 }
 
@@ -213,12 +213,13 @@ export class SceneBuilder {
   readonly #position = new Float64Array(3);
   readonly #start = new Float64Array(3);
   readonly #waiting: Float64Array;
-  readonly #copies: ReadonlyMap<Mesh, Batch>;
+  readonly #copies: ReadonlyMap<Mesh, Copies>;
   /** By material: the shape of its units, and how they lie on a tray. */
   readonly #ofUnits: readonly (UnitShape | null)[];
   readonly #stacks: Readonly<Record<Side, readonly Stack[]>>;
-  /** How far each course of a motion is: out and back, out and staying, steadily on. */
-  readonly #courses = new Float64Array(3);
+  /** How far out each motion of a shape is, and how bright what shines with it is. */
+  readonly #outs = new Float64Array(MOTIONS);
+  readonly #glows = new Float64Array(MOTIONS);
 
   // Set for each picture.
   #frame!: Frame;
@@ -241,7 +242,7 @@ export class SceneBuilder {
     this.#batches = batches;
     this.#to = batches.boxes;
     this.#waiting = new Float64Array(model.materials.length);
-    this.#copies = new Map(batches.copies.map(({ mesh, batch }) => [mesh, batch]));
+    this.#copies = new Map(batches.copies.map((copies) => [copies.mesh, copies]));
     this.#ofUnits = model.materials.map((material) => shapes.unit(material));
     const stacks = (side: Side): Stack[] => this.#ofUnits.map((own, i) => stackOf(model.shapes[i]!, own, side));
     this.#stacks = { left: stacks('left'), back: stacks('back') };
@@ -409,8 +410,13 @@ export class SceneBuilder {
     const cycle = track === null ? -1 : openCycle(track, time);
     const progress = cycle < 0 ? -1 : cycleProgress(this.#tracks!, track!, cycle, time);
     if (place.shape !== null) {
-      const lasts = cycle < 0 ? 0 : track!.cycles.work[cycle]!;
-      this.#copy(place, place.shape, rise, this.#motion(progress, lasts), edge, light.works);
+      const from = cycle < 0 || part.capacity === 1 ? 0 : progressAtLast(this.#tracks!, track!, cycle, time);
+      const lasts = cycle < 0 ? 0 : track!.cycles.work[cycle]! * (1 - from);
+      this.#move(place.shape, from < 1 ? (progress - from) / (1 - from) : progress, lasts);
+      const copies = this.#copies.get(place.shape.mesh)!;
+      // Its lit parts shine with its work.
+      if (addCopy(copies, x, 0, z, rise, edge, pack(theme.ink, light.works)))
+        setMoment(copies, this.#outs, this.#glows, lamp);
       const { dx, dz, width, depth } = place.plate!;
       const { plates } = this.#batches;
       const [top, rim] = [PLATE.height * rise, 2 * PLATE.rim];
@@ -459,27 +465,18 @@ export class SceneBuilder {
     if (part.document.type === 'Inspection' && part.document.scrap_rate !== undefined) this.#scrap(place, track);
   }
 
-  /** One station with a shape of its own; its lit parts shine with its work. */
-  #copy(
-    place: Place,
-    shape: StationShape,
-    rise: number,
-    motion: Float64Array | null,
-    edge: number,
-    works: number,
-  ): void {
-    const light = pack(this.#frame.theme.ink, works);
-    addCopy(this.#copies.get(shape.mesh)!, place.x, 0, place.z, rise, motion, edge, light);
-  }
-
-  /** How far each course of a motion is, at a part of a cycle that lasts so many seconds; `null` at rest. */
-  #motion(progress: number, lasts: number): Float64Array | null {
+  /** Sets how far each motion of a shape is, at a part of a cycle that lasts so many seconds; below 0 there is none. */
+  #move(shape: StationShape, progress: number, lasts: number): void {
     const { calm, paused, speed } = this.#frame;
-    if (progress < 0 || calm || (!paused && lasts / speed < TOO_FAST)) return null;
-    this.#courses[0] = (1 - Math.cos(progress * 2 * Math.PI)) / 2;
-    this.#courses[1] = ease(Math.min(progress, 1 - progress) * 5);
-    this.#courses[2] = progress;
-    return this.#courses;
+    // At rest each is where a cycle begins.
+    const watched = progress < 0 || calm ? 0 : paused ? Infinity : lasts / speed;
+    const at = watched < TOO_FAST ? 0 : progress;
+    shape.motions.forEach(({ motion, mean, calm: slow }, i) => {
+      const out = outAt(motion, at);
+      this.#outs[i] = out;
+      // What would flash too often shines evenly, as in a long exposure.
+      this.#glows[i] = watched >= Math.max(slow, TOO_FAST) ? out : mean;
+    });
   }
 
   #tooFar(): boolean {
@@ -808,7 +805,7 @@ export class SceneBuilder {
     const own = this.#ofUnits[material] ?? null;
     const [w, h, d] = own === null ? SHAPES[shape]! : [own.width, own.height, own.depth];
     const near = this.#frame.camera.zoom >= NEAR;
-    if (own === null || !near || !addCopy(this.#copies.get(own.mesh)!, x, at[2]!, z, 1, null, this.#outline, this.#ink))
+    if (own === null || !near || !addCopy(this.#copies.get(own.mesh)!, x, at[2]!, z, 1, this.#outline, this.#ink))
       this.#box(x, at[2]!, z, w, h, d, this.#outline, this.#ink, ALL.plain);
     if (!near) return;
     const top = at[2]! + h;

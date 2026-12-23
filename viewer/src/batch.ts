@@ -1,4 +1,5 @@
 // The arrays between the scene and the graphics chip: filled anew for each picture, never allocated for one.
+import { MOTIONS } from './shapes.ts';
 import type { Mesh } from './shapes.ts';
 
 /** Boxes, beams or lamps: `origins` has four numbers for each, `sizes` three. */
@@ -6,18 +7,28 @@ export interface Batch {
   count: number;
   readonly most: number;
   readonly origins: Float32Array;
-  /** `null` for lamps, which are flat. */
+  /** `null` for lamps, which are flat, and for shapes, which have their own. */
   readonly sizes: Float32Array | null;
   /** Colours as four bytes: red, green, blue, strength. */
   readonly edges: Uint32Array;
   readonly lights: Uint32Array;
 }
 
+/** What each station with a shape has of its own: for each motion how far out it is and how bright, and its state. */
+export interface Moments {
+  readonly outs: readonly [Float32Array, Float32Array];
+  /** From 0 to 255. */
+  readonly glows: readonly [Uint8Array, Uint8Array];
+  readonly states: Uint32Array;
+}
+
 /** One shape of a person's own, and where it stands: each time with its own light and its own moment of the cycle. */
 export interface Copies {
   readonly mesh: Mesh;
-  /** `origins`: x, y, z, and how far it has risen from the floor; `sizes`: how far each course of a motion is. */
+  /** `origins`: x, y, z, and how far it has risen from the floor. */
   readonly batch: Batch;
+  /** `null` for units, which do not move. */
+  readonly moments: Moments | null;
 }
 
 export interface Batches {
@@ -42,8 +53,18 @@ function batch(most: number, flat: boolean): Batch {
   };
 }
 
-/** Room for copies of a shape. */
-export const makeCopies = (mesh: Mesh, most: number): Copies => ({ mesh, batch: batch(most, false) });
+/** Room for copies of a shape: of a station, or of a unit. */
+export const makeCopies = (mesh: Mesh, most: number, moves: boolean): Copies => ({
+  mesh,
+  batch: { ...batch(most, true), edges: new Uint32Array(most) },
+  moments: moves
+    ? {
+        outs: [new Float32Array(most * 4), new Float32Array(most * 4)],
+        glows: [new Uint8Array(most * 4), new Uint8Array(most * 4)],
+        states: new Uint32Array(most),
+      }
+    : null,
+});
 
 /** Boxes of one plate: itself, and the steps of the cycle on its edge. */
 const PLATE = 10;
@@ -91,25 +112,39 @@ export function addBox(
 
 /** One more copy of a shape; `false` if there is no room for it. */
 export function addCopy(
-  to: Batch,
+  { batch: to }: Copies,
   x: number,
   y: number,
   z: number,
   risen: number,
-  courses: Readonly<Float64Array> | null,
   edge: number,
   light: number,
 ): boolean {
-  if (to.count >= to.most || to.sizes === null) return false;
+  if (to.count >= to.most) return false;
   const i = to.count++;
   to.origins[i * 4] = x;
   to.origins[i * 4 + 1] = y;
   to.origins[i * 4 + 2] = z;
   to.origins[i * 4 + 3] = risen;
-  for (let course = 0; course < 3; course++) to.sizes[i * 3 + course] = courses?.[course] ?? 0;
   to.edges[i] = edge;
   to.lights[i] = light;
   return true;
+}
+
+/** The moment of the station that was added last. */
+export function setMoment(
+  { batch: { count }, moments }: Copies,
+  outs: Readonly<Float64Array>,
+  glows: Readonly<Float64Array>,
+  state: number,
+): void {
+  if (moments === null || count === 0) return;
+  for (let motion = 0; motion < MOTIONS; motion++) {
+    const [half, at] = [motion < 4 ? 0 : 1, (count - 1) * 4 + (motion % 4)] as const;
+    moments.outs[half][at] = outs[motion]!;
+    moments.glows[half][at] = Math.round(glows[motion]! * 255);
+  }
+  moments.states[count - 1] = state;
 }
 
 export function addLamp(to: Batch, x: number, z: number, reach: number, ring: number, light: number): void {

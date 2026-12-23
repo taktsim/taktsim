@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { canMove, layOut, nudged, ownPlace, settle } from '../src/layout.ts';
 import type { Place, Positions } from '../src/layout.ts';
-import type { Three } from '../src/shapes.ts';
+import type { Three } from '../src/motion.ts';
 import { boxes, read, referenceModels } from './models.ts';
 
 const overlap = (a: Place, b: Place): boolean =>
