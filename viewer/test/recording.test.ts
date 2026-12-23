@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import type { BlockRecording } from '../src/recording/recording.ts';
 import { countInside, cycleProgress, delivered, openCycle, scrapped, sharesSoFar, stateIndex } from '../src/tracks.ts';
 import { block } from './block.ts';

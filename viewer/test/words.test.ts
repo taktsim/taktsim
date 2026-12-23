@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { firstLanguage, keep, setting } from '../src/settings.ts';
 import { german } from '../src/words.de.ts';
 import { english } from '../src/words.ts';

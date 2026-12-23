@@ -124,7 +124,7 @@ export function readModel(document: ModelDocument, materials: readonly string[])
       id: component.id,
       type: component.type,
       document: component,
-      capacity: 'capacity' in component ? count(component.capacity as string | undefined, 1) : 1,
+      capacity: 'capacity' in component ? count(component.capacity, 1) : 1,
       line: lineOf.get(component.id) ?? -1,
       stations: component.type === 'Line' ? component.stations.map(at) : [],
       takt: component.type === 'Line' && component.takt !== undefined ? seconds(component.takt) : 0,
