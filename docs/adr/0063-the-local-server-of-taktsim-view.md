@@ -1,7 +1,7 @@
 # ADR-0063: `taktsim view` serves one page, to this machine only
 
 - Status: accepted (2026-12-23, PR #266); §2, §3 and §6 extended by ADR-0064 (`view focus`, stored
-  runs), §2 and §3 by ADR-0065 (the layout file)
+  runs), §2 and §3 by ADR-0065 (the layout file), §2 by ADR-0066 (shapes)
 - Changes: spec §12, §14 and §15 (async boundary); ADR-0019 §7, which gains `view`; the roadmap (M30, D7, M32)
 
 ## Context
