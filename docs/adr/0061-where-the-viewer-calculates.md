@@ -3,7 +3,7 @@
 - Status: accepted (2026-12-23, PR #247); where the viewer calculates
   (§1), that D1 falls away, and what D3 promises for long runs (§6), by the owner on 2026-12-23.
   §7 settled by a trial; the recorder made §2 (the number) and §7 (a block's end) exact; why a
-  station waits is now in the recording (§3 to §5, PR #264), all 2026-12-23
+  station waits is in the recording (§3, §4, PR #264), all 2026-12-23
 - Changes: spec §10, §11 and §14; the roadmap (D1, D3, D4, M29 to M31); ADR-0004 and ADR-0050,
   which name the engine in the browser
 
@@ -11,7 +11,7 @@
 
 Spec §14 put the engine into the browser as WebAssembly, so that production data never leaves the
 machine. That holds for a local server too, and `taktsim view` needs one anyway, to deliver the
-page and watch the file. No design principle asks for more. And the engine cannot
+page and watch the file. And the engine cannot
 copy or save a component's state, so a jump back in time needs a record of what was drawn,
 wherever the engine runs.
 
@@ -43,7 +43,7 @@ can fall in one instant, so a change also carries the number of its event. The s
 - per unit: place, variant, material, orders, arrival, the place before, its position in the buffer
   or tray, and, while it is worked on, the start of its cycle, the planned working time and how
   much of it is done;
-- per Line: its state and its last advance; per ShiftCalendar: its state and shift.
+- per Line: its state and when its last takt began; per ShiftCalendar: its state and shift.
 
 M29 may extend this list. The rule: everything spec §14 draws at a moment comes from the block that
 holds the moment, except what looks back. That is the trail on a path (up to about 40 min at 3,600
@@ -58,10 +58,10 @@ what the drawing needs, and offered as a public, typed state at a moment. It liv
 `taktsim-run`. The page finds a value, moves a unit between two times and chooses the words. Its
 own rules are about display only, such as a station's light at high speed or the rows of the strip.
 
-The same Rust API gives the reason a station waits: what for, and the components it waits on with
-their states, not a sentence. It is in the recording and names what holds between two instants, no
-cause over a run; what holds up a whole Line stands once, at the Line. The results and the last events come from it too, in the recording or on
-request; the panel says if the server is gone.
+The same Rust API gives the reason a station waits: what for, and on which components with their
+states, not a sentence. It is in the recording and names what holds between two instants, no cause
+over a run; what holds up a whole Line stands once, at the Line. The results and the last events
+come from it too, in the recording or on request.
 
 **Proof (D4):** for every reference model, at every event, the page's reading of the recording, both
 played forward and reached by a jump, is compared with the state the Rust API gives. That state is
@@ -79,9 +79,8 @@ read from the trace, so each of its fields has a check of its own:
 
 Page and program ship together. The recording carries the build it comes from, the page refuses
 another one, and no recording is kept on disk or published. So its format can change in any
-release. The types of the page are generated from the Rust types, by way of a schema as everywhere
-else, and committed. Making the recording public, such as one file for a
-colleague, is a decision of its own.
+release. The types of the page are generated from the Rust types, by way of a schema, and
+committed. Making the recording public is a decision of its own.
 
 The code that writes it uses no files, threads or clock. An engine in the browser could then
 produce the same blocks later, for the same page.
@@ -125,5 +124,4 @@ says so.
 | The notes of a cycle's and a takt's start (§7) | a new message format; stored traces are run again |
 | The state at a moment, as a public Rust interface, and the public enums it extends | a breaking change of the crates, which may change before 1.0 |
 
-A new number in the panel changes both sides. If that grows too far, the reader of the trace can
-move into the page as WebAssembly.
+If two sides cost too much, the trace's reader can move into the page as WebAssembly.

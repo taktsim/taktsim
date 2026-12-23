@@ -135,7 +135,7 @@ scrap completes short.
 | 38 | `OrderName`, a note of a Source at the start, for each order it releases | order u32 (its place in the list), id |
 | 39 | `Released`, a note after each unit is created | item u64, order u32 |
 
-The format stays `taktsim-components/3`. The run layer checks after every event, unless checks are
+This did not change the message format. The run layer checks after every event, unless checks are
 off: no order has more units released than asked for, none is released before its date, each unit
 released by such a Source has an order, and the orders start in the turn of `release_rule`, each
 given out in full.

@@ -140,7 +140,7 @@ finished when the takt was over (but for a unit that waits for a changeover). Ti
   first station, or the component behind, takes without a rule does, as at any merge (ADR-0022 §3).
 - Inside the Line a unit moves by `Arrive` without an offer. The last station offers and the
   first accepts as every station does, but only when the Line says so.
-- The message format stays `taktsim-components/3`. A model without a Line keeps every byte of its
+- This did not change the message format. A model without a Line keeps every byte of its
   trace, hashes and results. No random stream and no error name is new.
 
 ### 8. Runtime invariants

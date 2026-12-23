@@ -520,6 +520,10 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         &[50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
         "working time of a cycle without one",
     );
+    reject(
+        &[50, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0],
+        "invalid bool",
+    );
     // The last instant of the clock is no due date (ADR-0023 §7).
     reject(
         &[5, 0, 0, 0, 1, 255, 255, 255, 255, 255, 255, 255, 255],

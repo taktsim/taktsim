@@ -813,3 +813,31 @@ fn a_line_says_when_its_last_takt_began() {
         assert_eq!(began_at(1), None);
     }
 }
+
+/// As above, but `test` is down from 300 to 400 s and so changes over until 640 s, when
+/// `weld`, which is done since 540 s, is down from 600 to 800 s. The changeover ends, and
+/// the next takt begins, while that station stands still.
+#[test]
+fn a_takt_that_begins_while_a_station_is_down_is_noted() {
+    let model = |horizon: u64| {
+        format!(
+            "format: \"1.0\"\nmodel: {{name: m}}\n\
+             experiment: {{type: terminating, horizon: {horizon}s}}\n\
+             components:\n\
+             - {{id: source, type: Source, sequence: [{{variant: a, count: 2 parts}}, {{variant: b, count: 5 parts}}]}}\n\
+             - {{id: weld, type: Machine, cycle_time: 40s, mtbf: 600s, mttr: 200s}}\n\
+             - {{id: test, type: Machine, cycle_time: 90s, mtbf: 300s, mttr: 100s}}\n\
+             - {{id: line, type: Line, stations: [weld, test], takt: 1min, setup: {{per_variant: 5min}}}}\n\
+             - {{id: sink, type: Sink}}\n\
+             flow: [[source, weld, test, sink]]\n"
+        )
+    };
+    for (at, began) in [(639, 150), (650, 640)] {
+        let moment = at_the_end(&model(at));
+        let line = moment.component(ComponentId::from_index(3)).unwrap();
+        let expected = SimTime::from_nanos(began * 1_000_000_000);
+        assert_eq!(line.takt_started(), Some(expected), "at {at} s");
+        let weld = moment.component(ComponentId::from_index(1)).unwrap();
+        assert_eq!(weld.state().unwrap().name, "down");
+    }
+}

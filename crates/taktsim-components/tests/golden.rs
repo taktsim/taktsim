@@ -100,6 +100,43 @@ const KEPT_RECORDS: [(&str, &str, &str); 9] = [
     ),
 ];
 
+/// The stream hash of every other case as written under `taktsim-components/3`, before
+/// ADR-0061 §7 added the notes of [`is_start`]: without them it still holds.
+const KEPT_STREAMS: [(&str, &str); 8] = [
+    (
+        "m15c_sequence",
+        "94993ada31067198681887f5a415b0775befda6e8232be92328d52c8e7966bf5",
+    ),
+    (
+        "m17_rework",
+        "7b22c8e18727d4f256d7dcf8851d2ead793fabe13bbbbe1cb528339502e5b0a4",
+    ),
+    (
+        "m17_retest",
+        "9a4b5988c44628294389992edbc708868979d5514fd0cf6dc21ec0490f22f82e",
+    ),
+    (
+        "m22_repair_bench",
+        "de7025cc5a3d0b4a7fe1573b860c3b0773d89cff98dd0d0c9db033eca409e14e",
+    ),
+    (
+        "m23_assembly",
+        "d1ecc435c10324d06122a9b3ce39f7396316b14b6509585043aa8b351e03b30e",
+    ),
+    (
+        "m23_split",
+        "e04a1267465419bf13f7d6acc71c9ea23ca359bb0b4437eacab125a835752044",
+    ),
+    (
+        "m25_paced_line",
+        "795cf5949fddba25a39934a80494cb1537abf8e637e1f3782980f04e348c6a5b",
+    ),
+    (
+        "m25_joint_changeover",
+        "370585f0afa090e3905b9dea000d47701fd852544444bffa110d5ac6cba1c7af",
+    ),
+];
+
 /// Whether `record` is the note of a changeover's start (ADR-0039 §7).
 fn is_changeover(record: &Record<FlowMessage>) -> bool {
     matches!(
@@ -188,6 +225,12 @@ fn case(name: &str, seed: u64, horizon: &str, yaml: &str) {
     if let Some((_, pinned_lines, pinned_stream)) = kept {
         assert_eq!(lines, *pinned_lines, "{name}: a record's line changed");
         assert_eq!(stream, *pinned_stream, "{name}: the stream hash changed");
+    }
+    let since = KEPT_STREAMS.iter().find(|(case, _)| *case == name);
+    // Each case has its stream from before in one of the two lists.
+    assert!(kept.is_some() != since.is_some(), "{name}");
+    if let Some((_, pinned)) = since {
+        assert_eq!(stream, *pinned, "{name}: the stream hash changed");
     }
     if let Some((_, pinned)) = M5_EVENT_LINES.iter().find(|(case, _)| *case == name) {
         let mut lines = String::new();
