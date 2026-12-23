@@ -75,6 +75,7 @@ CI runs these gates; all must be green:
 | msrv | the workspace builds with the minimum supported Rust version |
 | schemas | the JSON Schemas under `schemas/` are what the Rust types generate (regenerate with `cargo run -p taktsim-components --example schemas -- schemas`, `cargo run -p taktsim-cli -- describe > schemas/cli/describe.json`, `cargo run -p taktsim-cli -- schema checks > schemas/checks/1.json` and `cargo run -p taktsim-cli -- schema observations > schemas/observations/1.json`, and commit them with the types) |
 | coverage | ≥ 90 % lines overall, 100 % branches in `taktsim-core` |
+| viewer | the page of `taktsim view`: TypeScript strict, Oxlint, Oxfmt, its tests with Vitest; fresh generated types; the built page in `crates/taktsim-cli/viewer/` is what `viewer/` builds; licences of its npm packages (`ci/npm-licenses.sh`) and known vulnerabilities in what ships |
 | docs | rustdoc without warnings; a code example on every public item; `compile_fail` examples fail with the stated error code |
 | site | the documentation site builds with mdBook, every formula renders, and no link or anchor between its pages is broken (see "Working on the docs") |
 | commits | Conventional Commits, DCO, core changes come with tests |
@@ -84,10 +85,11 @@ CI runs these gates; all must be green:
 
 A pull request that changes only files no build or test reads (`docs/`,
 `website/`, the top-level Markdown files, licences, the site and PR
-workflows) skips lint, test, statistics, msrv, coverage, docs,
+workflows) skips lint, test, statistics, msrv, coverage, docs, viewer,
 mutants and benchmarks; the `changes` job says why, and the skipped checks
-count as passed. Any other file runs them all. The list is in
-`ci/changes.sh`, its tests in `ci/changes-test.sh`.
+count as passed. Any other file runs them all, as do the documents that tests
+read and the colours and fonts in `website/theme/`, which the viewer's page is
+built from. The list is in `ci/changes.sh`, its tests in `ci/changes-test.sh`.
 
 **Windows.** Its tests run on `main` after the merge, not on the pull request,
 whose checks for it pass at once and say so. If your change could behave
@@ -131,6 +133,11 @@ cargo +nightly-2026-10-24 llvm-cov nextest --workspace \
 ci/coverage-gate.sh target/coverage.json
 # compile_fail doc tests with their error codes checked (nightly only):
 cargo +nightly-2026-10-24 test --workspace --all-features --doc
+# The viewer (from viewer/; Node, version in .nvmrc):
+npm ci --ignore-scripts
+npm run check && npm test
+npm run build                # commit crates/taktsim-cli/viewer if it changed
+../ci/npm-licenses.sh
 ```
 
 Never weaken a test, snapshot or gate to make CI pass. Every gate change

@@ -217,8 +217,8 @@ It must run well on ordinary PCs, not only on the developer's machine.
 
 ## TypeScript
 
-- Viewer (from v0.4): TypeScript `strict`, ESLint; types generated from the
-  JSON Schema.
+- Viewer (from v0.4): TypeScript `strict`; Vite, Vitest, Oxlint (type-aware)
+  and Oxfmt; types generated from the JSON Schema.
 
 ## Tests (spec §7 Layer 2)
 

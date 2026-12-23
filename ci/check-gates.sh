@@ -8,6 +8,10 @@ base=$1
 gate_paths=(
   rust-toolchain.toml clippy.toml deny.toml rustfmt.toml .gitattributes
   .github/workflows/ .github/CODEOWNERS ci/ .cargo/
+  # The settings of the viewer's checks: lints, format, strictness, which
+  # tests run. ci/check-viewer-settings.sh allows no others.
+  viewer/.oxlintrc.json viewer/.oxfmtrc.json viewer/tsconfig.json
+  viewer/vite.config.ts viewer/.gitignore
   # What the nightly fuzzing checks (nightly.yml).
   fuzz/src/ fuzz/fuzz_targets/ fuzz/Cargo.toml
   # The benchmarks the instruction-count gate measures (ADR-0016).

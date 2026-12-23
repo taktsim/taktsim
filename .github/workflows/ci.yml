@@ -1,7 +1,7 @@
 # Quality gates (spec §7, §10; ADR-0007, ADR-0010, ADR-0011).
 # Order follows spec §10: rustfmt → clippy → cargo-deny → tests → coverage →
-# docs. Steps for crates that do not exist yet (WebAssembly, viewer,
-# benchmarks) are added with the milestone that creates them.
+# viewer → docs. Steps for crates that do not exist yet are added with the
+# milestone that creates them.
 # The gates run only when a change can affect them (job changes,
 # ci/changes.sh): a pull request that touches only documentation skips them.
 # On main they run on all three tier-1 targets; on a pull request only on the
@@ -311,6 +311,44 @@ jobs:
           cargo +"$NIGHTLY" llvm-cov nextest --workspace --all-features --locked \
             --branch --json --summary-only --output-path coverage.json -E "$filter"
       - run: ci/coverage-gate.sh coverage.json
+
+  viewer:
+    name: viewer (types, lint, tests, licences, built page)
+    # The page of `taktsim view` (spec §10, ADR-0062). It needs no Rust, so it
+    # does not wait for lint. The tools are called here, not through the
+    # scripts in viewer/package.json, so that what runs is in a locked file.
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: viewer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: viewer/package-lock.json
+      # Nothing outside the locked files changes what is checked below.
+      - run: ../ci/check-viewer-settings-test.sh
+      - run: ../ci/check-viewer-settings.sh
+      # Licences before anything is installed. The check's own tests first.
+      - run: ../ci/npm-licenses-test.sh
+      - run: ../ci/npm-licenses.sh
+      # No package may run code of its own while it is installed.
+      - run: npm ci --ignore-scripts
+      # Known vulnerabilities in what the page contains. Those of the tools
+      # reach no user, and come as updates from Dependabot.
+      - run: npm audit --omit=dev
+      - run: npx --no-install tsc -p .
+      - run: npx --no-install oxlint -c .oxlintrc.json --deny-warnings
+      - run: npx --no-install oxfmt -c .oxfmtrc.json --check
+      - name: the types of the model are generated and committed
+        run: node scripts/types.ts --check
+      - run: npx --no-install vitest run --config vite.config.ts
+      - run: ../ci/check-viewer.sh
 
   docs:
     name: docs (every public item documented, with an example)
