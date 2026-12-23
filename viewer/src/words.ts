@@ -34,7 +34,7 @@ export interface Words {
   readonly parameters: Readonly<Record<string, string>>;
   readonly eventBefore: string;
   readonly eventAfter: string;
-  readonly lastEvents: string;
+  readonly stopsAndWaits: string;
   readonly play: string;
   readonly pause: string;
   readonly speed: string;
@@ -127,9 +127,9 @@ export const english: Words = {
     scrap_rate: 'Scrap',
     rework_rate: 'Rework',
   },
-  eventBefore: 'To the event before',
-  eventAfter: 'To the event after',
-  lastEvents: 'What it did last',
+  eventBefore: 'To the event before; with Shift, to the stop before',
+  eventAfter: 'To the event after; with Shift, to the stop after',
+  stopsAndWaits: 'Stops and waits',
   play: 'Play',
   pause: 'Pause',
   speed: 'Speed',

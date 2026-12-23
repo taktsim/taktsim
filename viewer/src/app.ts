@@ -5,7 +5,7 @@ import type { Camera, Size } from './camera.ts';
 import type { Link, Listener, LoadError } from './connection.ts';
 import { Drawing } from './draw.ts';
 import type { View } from './draw.ts';
-import { eventBeside, stopBeside } from './events.ts';
+import { canStop, findEvent, stopBeside } from './events.ts';
 import { clock } from './format.ts';
 import { hand } from './icons.ts';
 import { Labels } from './labels.ts';
@@ -74,6 +74,8 @@ export class App implements Listener {
   #awake = 0;
   #before = 0;
   #panelAt = 0;
+  /** The step under way: a long quiet time takes more than one turn to search. */
+  #found: { readonly search: ReturnType<typeof findEvent>; readonly direction: 1 | -1 } | null = null;
   #quality = 0;
   #halo = true;
   #slow = 0.016;
@@ -195,7 +197,7 @@ export class App implements Listener {
       scene: new SceneBuilder(model, layout, batches),
       labels: new Labels(byId('labels'), model, layout, this.#words, actions),
       panel: new Panel(byId('panel'), recording, this.#words, actions),
-      strip: new Strip(this.#slider, byId('rows'), byId('tip'), recording, layout),
+      strip: new Strip(this.#slider, byId('rows'), byId('tip'), recording, layout, old?.recording ?? null, now),
     };
     this.#drawing.use(batches, lightMap(layout));
     this.#select((id === undefined ? undefined : model.byId.get(id)?.index) ?? -1);
@@ -227,8 +229,10 @@ export class App implements Listener {
       this.#startAt = Infinity;
       this.#setPlaying(true);
     }
-    // One block in each turn, so that a long run fills the strip while the line plays on.
-    if (this.#shown?.recording.survey() === true) this.#wake(400);
+    // One block in each turn, so that a long run fills the strip while the line plays on. An edited run is read while it
+    // still waits to be shown.
+    if (this.#playback.newest?.survey() === true) this.#wake(400);
+    this.#search();
     // A paused view at rest draws nothing.
     if (this.#shown === null || (!this.#playback.playing && now > this.#awake)) {
       this.#say();
@@ -413,6 +417,7 @@ export class App implements Listener {
 
   #select(part: number): void {
     this.#selected = part;
+    this.#found = null;
     this.#shown?.panel.show(part);
     this.#shown?.strip.change(part);
     this.#panelAt = 0;
@@ -433,6 +438,7 @@ export class App implements Listener {
 
   #setPlaying(yes: boolean): void {
     this.#playback.play(yes);
+    this.#found = null;
     this.#panelAt = 0;
     this.#wake();
   }
@@ -446,6 +452,7 @@ export class App implements Listener {
 
   #seek(time: number): void {
     this.#playback.seek(time);
+    this.#found = null;
     this.#startAt = Infinity;
     this.#panelAt = 0;
     this.#wake();
@@ -455,13 +462,34 @@ export class App implements Listener {
   #step(direction: 1 | -1, stops: boolean): void {
     const recording = this.#shown?.recording;
     if (recording === undefined) return;
-    const { time } = this.#playback;
-    const found = stops
-      ? stopBeside(recording.overview.stops, time, direction, this.#selected)
-      : eventBeside(recording, time, direction, this.#selected);
     this.#playback.play(false);
-    if (found !== null) this.#seek(found);
+    this.#startAt = Infinity;
     this.#wake();
+    const { time } = this.#playback;
+    if (stops) {
+      // What never stops, such as a Buffer, has none of its own: then of anything.
+      const part = canStop(recording.model.parts[this.#selected]) ? this.#selected : -1;
+      const found = stopBeside(recording.overview.stops, time, direction, part);
+      if (found !== null) this.#seek(found);
+      return;
+    }
+    // A key that is held down must not begin the same search again and again.
+    if (this.#found?.direction !== direction)
+      this.#found = { search: findEvent(recording, time, direction, this.#selected), direction };
+    this.#search();
+  }
+
+  /** Goes on with the step under way, for a few milliseconds. */
+  #search(): void {
+    if (this.#found === null) return;
+    const { search } = this.#found;
+    for (const from = performance.now(); performance.now() - from < 8;) {
+      const { done, value } = search.next();
+      if (done !== true) continue;
+      this.#found = null;
+      if (value !== null) this.#seek(value);
+      return;
+    }
   }
 
   // ---------- hands ----------

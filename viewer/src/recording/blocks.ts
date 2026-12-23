@@ -19,6 +19,8 @@ type Column = Float64Array;
 
 export interface Block {
   readonly index: number;
+  /** The start in whole nanoseconds: `moment` adds to it. */
+  readonly origin: bigint;
   /** Seconds from the start of the run. */
   readonly start: number;
   readonly end: number;
@@ -50,16 +52,30 @@ export const FULL = {
 } as const;
 
 const PLACES: readonly number[] = [FULL.state, FULL.units, FULL.unit];
-const NANO = 1e-9;
+const SECOND = 1e9;
 const NONE = new Float64Array(0);
+
+/**
+ * Reads times as seconds from the start of the run, given as whole nanoseconds after `origin`. A moment always comes out
+ * as the same number, whichever block it is counted from and in whichever direction: a jump to it lands on it.
+ */
+export function moments(origin: bigint): (nanoseconds: number) => number {
+  const seconds = Number(origin / 1_000_000_000n);
+  const rest = Number(origin % 1_000_000_000n);
+  return (nanoseconds) => {
+    const all = rest + nanoseconds;
+    const whole = Math.floor(all / SECOND);
+    return seconds + whole + (all - whole * SECOND) / SECOND;
+  };
+}
 
 /** Index, start and end of a block, without unpacking it. */
 export function peek(bytes: Uint8Array): { index: number; start: number; end: number } {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return {
     index: view.getUint32(0, true),
-    start: view.getFloat64(4, true) * NANO,
-    end: view.getFloat64(36 + view.getUint32(32, true), true) * NANO,
+    start: moments(view.getBigUint64(12, true))(0),
+    end: moments(BigInt(view.getFloat64(36 + view.getUint32(32, true), true)))(0),
   };
 }
 
@@ -83,13 +99,14 @@ export function decode(bytes: Uint8Array, only?: readonly number[]): Block {
   };
 
   const index = u32();
-  const start = f64();
-  at += 16; // the same start as a whole number, and the number of the first event
+  at += 8; // the start as a floating-point number
+  const origin = view.getBigUint64(at, true);
+  at += 16; // the start, and the number of the first event
   u32(); // units
   u32(); // bytes of the full state
   const full = lengths(STATE_COLUMNS).map((length, i) => column(length, only === undefined || PLACES.includes(i)));
   addUp(unzigzag(full[FULL.unit]!));
-  const end = f64();
+  const end = moments(BigInt(f64()))(0);
   u32(); // events
   const timeBytes = u32();
   const numberBytes = u32();
@@ -104,7 +121,7 @@ export function decode(bytes: Uint8Array, only?: readonly number[]): Block {
     if (table !== STATE && table !== ADVANCE) addUp(unzigzag(read[1]!));
     return read;
   });
-  return { index, start: start * NANO, end: end * NANO, full, eventTimes, tables };
+  return { index, origin, start: moments(origin)(0), end, full, eventTimes, tables };
 }
 
 /** Calls `change` for every change in the order it happened; `time` is in seconds from the start of the run. */
@@ -113,8 +130,9 @@ export function eachChange(
   change: (table: number, columns: readonly Column[], row: number, time: number) => void,
 ): void {
   const next = COLUMNS.map(() => 0);
+  const moment = moments(block.origin);
   for (let event = 0; event < block.eventTimes.length; event++) {
-    const time = block.start + block.eventTimes[event]! * NANO;
+    const time = moment(block.eventTimes[event]!);
     for (const table of ORDER) {
       const columns = block.tables[table]!;
       const events = columns[0]!;
