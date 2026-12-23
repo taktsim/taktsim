@@ -238,7 +238,7 @@ Show a model in the browser, moving, and follow its files while they are edited;
 | --- | --- | --- | --- | --- | --- |
 | `<model>` | path | yes |  |  | The model file, `.yaml`, `.yml` or `.json`. The files it includes and the file of its orders are followed too |
 | `--set …` | override | no |  |  | A value changed each time before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`; the file stays as it is. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file |
-| `--port` | integer | no |  |  | The port of this machine that the page is on, for a fixed address; otherwise any free one |
+| `--port` | integer | no |  |  | The port of this machine that the page is on; without it 8300, or any free one if that is taken |
 | `--no-open` | boolean | no |  |  | Only say the page's address, and open no browser |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
 

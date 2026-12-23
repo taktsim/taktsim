@@ -18,10 +18,26 @@ const ALIVE: Duration = Duration::from_secs(5);
 /// The most connections at once: each open page keeps one.
 const CONNECTIONS: usize = 64;
 
-/// Listens on `port` of this machine, or on any free one: 127.0.0.1 cannot be reached
-/// from another machine.
+/// The port to try first. A browser keeps the page's language and theme per address, port
+/// included, so they last from one start to the next only if the port does.
+const USUAL_PORT: u16 = 8300;
+
+/// Listens on `port` of this machine, or else on the usual one, or on any free one if
+/// that is taken.
 pub(super) fn listen(port: Option<u16>) -> io::Result<(TcpListener, u16)> {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port.unwrap_or(0)))?;
+    match port {
+        Some(port) => listen_on(port),
+        None => listen_near(USUAL_PORT),
+    }
+}
+
+fn listen_near(usual: u16) -> io::Result<(TcpListener, u16)> {
+    listen_on(usual).or_else(|_| listen_on(0))
+}
+
+/// 127.0.0.1 cannot be reached from another machine.
+fn listen_on(port: u16) -> io::Result<(TcpListener, u16)> {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
     let port = listener.local_addr()?.port();
     Ok((listener, port))
 }
@@ -78,5 +94,27 @@ fn send_recordings(stream: &mut impl io::Write, shown: &Shown) -> io::Result<()>
     loop {
         let next = shown.next(&mut place, ALIVE);
         stream.write_all(next.as_ref().unwrap_or(&alive))?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_usual_port_comes_first_and_a_free_one_when_it_is_taken() {
+        let (taken, usual) = listen_on(0).unwrap();
+        let (_other, port) = listen_near(usual).unwrap();
+        assert_ne!(port, usual);
+        assert!(
+            listen(Some(usual)).is_err(),
+            "one that is asked for is not replaced"
+        );
+        drop(taken);
+        // Another program may take a port just when it is free, but not each time.
+        assert!((0..10).any(|_| {
+            let usual = listen_on(0).unwrap().1;
+            listen_near(usual).unwrap().1 == usual
+        }));
     }
 }

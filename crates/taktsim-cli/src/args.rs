@@ -206,8 +206,8 @@ pub(crate) struct ViewArgs {
     /// cannot be set: edit the file.
     #[arg(long = "set", value_name = "OVERRIDE")]
     pub(crate) set: Vec<String>,
-    /// The port of this machine that the page is on, for a fixed address; otherwise any
-    /// free one.
+    /// The port of this machine that the page is on; without it 8300, or any free one if
+    /// that is taken.
     #[arg(long, value_name = "PORT", value_parser = clap::value_parser!(u16).range(1..))]
     pub(crate) port: Option<u16>,
     /// Only say the page's address, and open no browser.
