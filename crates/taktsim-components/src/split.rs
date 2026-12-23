@@ -767,6 +767,12 @@ impl Splitter {
         Ok(())
     }
 
+    /// Whether a unit of `variant` may give no piece, and so be gone as its cycle ends.
+    pub(crate) fn may_give_none(&self, variant: VariantId) -> bool {
+        let mut lines = self.plan.lines.iter();
+        lines.all(|line| line.amount.allows(variant, 0))
+    }
+
     /// Takes `unit` apart: its pieces in the order of the list. In the trace, for each
     /// line that gives any, the new items and a note, then the unit (ADR-0055 §5).
     pub(crate) fn take_apart(

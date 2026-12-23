@@ -547,6 +547,13 @@ impl Outlet {
         })?
     }
 
+    /// Whether some target is a way back into a loop, where a part goes straight.
+    pub(crate) fn has_returns(&self) -> bool {
+        self.routed
+            .as_deref()
+            .is_some_and(|routed| routed.table.targets.iter().any(|target| target.returns))
+    }
+
     /// Whether an `Accept` from the target at `position` at `now` may take a part with
     /// `route`: an offer to that target stood for it, or crossed a move at `now`.
     pub(crate) fn meant_for(&self, route: Route, position: usize, now: SimTime) -> bool {

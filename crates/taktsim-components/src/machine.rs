@@ -1110,8 +1110,24 @@ impl MachineBehaviour {
                     .resume(FlowMessage::SetupDone, &self.clock_end, ctx)?;
             }
         } else {
-            for (_, timer, _) in self.cycles.values_mut() {
-                timer.pause(ctx)?;
+            let returns = self.outlet.has_returns();
+            for (attrs, timer, _) in self.cycles.values_mut() {
+                // A unit that may leave without an `Accept` must not wait until the station
+                // is back, so its cycle ends if it ends now (ADR-0037 §5).
+                let may_leave = returns
+                    || self
+                        .inspector
+                        .as_deref()
+                        .is_some_and(|i| i.may_send_away(attrs))
+                    || self
+                        .splitter
+                        .as_deref()
+                        .is_some_and(|s| s.may_give_none(attrs.variant));
+                if may_leave {
+                    timer.pause_unless_due(ctx)?;
+                } else {
+                    timer.pause(ctx)?;
+                }
             }
             if let Some(changeover) = &mut self.changeover {
                 // Its Line waits for the end of a joint one, so one that ends now ends

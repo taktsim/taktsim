@@ -4,7 +4,7 @@
 - Changed since by ADR-0041 (planned stops: §1, §2, §4 to §8, §10), ADR-0042 and ADR-0043
   (the rule over shifts, §10), ADR-0039 (planned time for OEE) and PR #121 and #123
   (details the code settled) and, from v0.3, ADR-0052 (§10, a shift the readings do not cover)
-  and ADR-0056 (§8);
+  and ADR-0056 (§8); amended 2026-12-23 (PR #279): a cycle that ends as its station stops (§5);
   the text below is what holds now
 - Full text, with every test and option weighed: `git show 33f4d47:docs/adr/0037-shift-calendars.md`
 
@@ -84,8 +84,14 @@ without a calendar keeps its result bytes.
 - A clock on `pause` stands still exactly while the state is `off` or `stopped`. A Source's
   interval always does. No other component's random draws move; only a random planned stop
   takes streams, its own.
-- At one instant, calendar messages come after failures and repairs and before
-  completions, at priority 2.
+- At one instant, calendar messages come after failures and repairs and before completions, at
+  priority 2. So under `work: pause`, or at a breakdown, a cycle or changeover that ends at the
+  very instant its station stops ends when the station is back. A cycle is done at that instant
+  after all if its unit may leave without an `Accept`: an inspection that may end in scrap or
+  rework, any cycle at a station with a way back into a loop, and a unit that a Split may take
+  apart into nothing. Such a unit would otherwise stay for the whole stop, and what waits for it to
+  be gone with it. If the unit does not leave after all, it is finished, and waits for the station
+  like any other. (For a changeover a Line makes together, see ADR-0058 §3.)
 - A run with a calendar always ends at its horizon, so `run.stalled` cannot fire. The
   invariants of §7 and `no_follower_sleeps_through_working_time` stand in for it.
 
@@ -113,7 +119,8 @@ calendar keeps every byte of its trace, hashes, run ids and results
   `whole`, and every metric of the run, but those of orders (ADR-0056 §5), folded over that window.
 - A window is half-open, `[from, to)`, breaks included. `whole` is `false` when the run's
   window cuts it. A shift wholly inside the warm-up is not listed.
-- Work outside every shift is in the run's metrics only.
+- Work outside every shift is in the run's metrics only. So is what happens at the
+  instant a shift ends, if no shift starts then.
 - The shifts of one run are not independent, so no interval is ever formed from them.
   Intervals come from replications, shift by shift.
 - A shift that a clock change drops has no number.
@@ -179,6 +186,7 @@ hexagon and adds a `calendar:` line to each follower.
 | `shifts:`, `ShiftCalendar` and their keys; a shift belongs to its start date | a format change |
 | `offset_changes` and G1 | every result of a model with a calendar |
 | `off` and its place, codes and transitions; what moves while off; the clocks; priority 2 | every trace and result with a calendar |
+| Which cycles are done if they end as their station stops (§5) | the results of a model with such a tie |
 | Tags 23 to 27 | a new message format |
 | The result's `shifts` block, half-open windows, no interval over one run's shifts | a result format change |
 | `periods: {calendar, …}`, `per_shift`, the rule over shifts | a checks or comparison format change |
