@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { BlockRecording } from '../src/recording/recording.ts';
 import { countInside, cycleProgress, delivered, openCycle, scrapped, sharesSoFar, stateIndex } from '../src/tracks.ts';
 import { block } from './block.ts';
-import { run } from './run.ts';
+import { BLOCKS, run } from './run.ts';
 
 /** Everything the page reads about the machine and the sink at a moment. */
 function look(recording: BlockRecording, time: number): unknown {
@@ -73,6 +73,25 @@ test('a block out of order is refused', () => {
   assert.throws(() => {
     recording.add(block(5, 60, 61, [{}, {}, {}], []));
   }, /block 5/);
+});
+
+test('a run that comes once more goes on where it was', () => {
+  const recording = run();
+  const quiet = [{ times: [0, 0] }, { state: 3, times: [0, 0, 0, 0, 0, 0] }, {}];
+  const [third, fourth] = [block(2, 60, 70, quiet, []), block(3, 70, 80, quiet, [])];
+  recording.add(third);
+  const before = look(recording, 14);
+  recording.again();
+  const other = run();
+  for (const bytes of [...BLOCKS, third, fourth]) recording.add(bytes);
+  assert.equal(recording.end, 80);
+  assert.deepEqual(look(recording, 14), before);
+  assert.deepEqual(look(recording, 14), look(other, 14));
+  // What does not continue the same run is not taken for it.
+  recording.again();
+  assert.throws(() => {
+    recording.add(third);
+  }, /block 2 came as number 0/);
 });
 
 test('a run that does very much in one instant is read a little at a time', () => {

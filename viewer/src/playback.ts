@@ -54,6 +54,11 @@ export class Playback<R extends Playable> {
     this.problem = null;
   }
 
+  /** The newest run comes once more, after the connection was lost. The errors of the last edit follow, if any hold. */
+  again(): void {
+    this.problem = null;
+  }
+
   /** The newest run has ended, with these errors if it failed. */
   finish(errors: readonly LoadError[]): void {
     if (this.newest !== null) this.newest.complete = true;
