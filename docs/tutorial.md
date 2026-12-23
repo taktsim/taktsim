@@ -46,8 +46,8 @@ taktsim describe run
 Read its `arguments` (each flag with its `type`, `help` and `allowed` values),
 `input_schemas` (which `taktsim schema` describes its input file),
 `result_schemas` (which one describes what it prints), `exit_codes` (with the
-error types each can carry) and `warning_types`. `taktsim describe all` prints
-every command at once, which is long.
+error types each can carry), `warning_types` and `progress_types`. `taktsim
+describe all` prints every command at once, which is long.
 
 Every command also takes `--format json`, which prints one JSON document on
 stdout and one JSON line per progress report, warning or error on stderr: read

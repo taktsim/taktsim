@@ -1038,6 +1038,7 @@
           "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
         },
         "kind": {
+          "description": "`sampling`: a confidence interval over runs, or over periods of measured data. `none`: no interval, and `reason` says why. `binomial`: the interval of a share of runs. `censored`: units were still inside at the end, and the value would be another had they finished; `detail` says how. `partly_undefined`: some runs have no such value. `ideal_time_not_stated`: performance is about 1 by construction.",
           "type": "string"
         },
         "method": {
@@ -1047,6 +1048,7 @@
           "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
         },
         "reached": {
+          "description": "Whether it was reached.",
           "type": "boolean"
         },
         "reason": {
@@ -1059,7 +1061,8 @@
           "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
         },
         "target": {
-          "$ref": "#/$defs/AccuracyTarget"
+          "$ref": "#/$defs/AccuracyTarget",
+          "description": "The precision `experiment.precision` asks for."
         },
         "undefined": {
           "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
@@ -1076,6 +1079,7 @@
     "AccuracyTarget": {
       "properties": {
         "relative": {
+          "description": "The half-width asked for, as a fraction of the mean.",
           "type": "number"
         }
       },
@@ -1098,10 +1102,12 @@
           "properties": {
             "at": false,
             "from": {
-              "$ref": "#/$defs/Duration"
+              "$ref": "#/$defs/Duration",
+              "description": "The start of the time covered, from the start of the run."
             },
             "to": {
-              "$ref": "#/$defs/Duration"
+              "$ref": "#/$defs/Duration",
+              "description": "The end of the time covered, from the start of the run."
             }
           },
           "required": [
@@ -1113,7 +1119,8 @@
         {
           "properties": {
             "at": {
-              "$ref": "#/$defs/Duration"
+              "$ref": "#/$defs/Duration",
+              "description": "The one moment it was read at, from the start of the run."
             },
             "from": false,
             "to": false
@@ -1128,24 +1135,31 @@
     "Provenance": {
       "properties": {
         "engine": {
+          "description": "The engine's name.",
           "type": "string"
         },
         "engine_version": {
+          "description": "The engine's version.",
           "type": "string"
         },
         "model_hash": {
-          "$ref": "#/$defs/Sha256"
+          "$ref": "#/$defs/Sha256",
+          "description": "The SHA-256 of the model as it ran, `--set` values included."
         },
         "package": {
+          "description": "The name of the package the component types come from.",
           "type": "string"
         },
         "package_version": {
+          "description": "That package's version; `package_version` of `taktsim describe` is the program's own.",
           "type": "string"
         },
         "platform": {
+          "description": "Where it ran, such as `x86_64-linux`. No number depends on it.",
           "type": "string"
         },
         "seeds": {
+          "description": "The seeds the result counts; empty for a model that draws nothing.",
           "items": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -1154,7 +1168,8 @@
           "type": "array"
         },
         "system_hash": {
-          "$ref": "#/$defs/Sha256"
+          "$ref": "#/$defs/Sha256",
+          "description": "The SHA-256 of the line alone, without `model`, `experiment`, `observe` and `orders`: equal for two results of the same line, also with other orders."
         }
       },
       "required": [
@@ -1172,23 +1187,29 @@
     "SamplingInterval": {
       "properties": {
         "half_width": {
+          "description": "The interval is `mean` plus and minus this.",
           "type": "number"
         },
         "level": {
+          "description": "The confidence level, such as 0.95.",
           "type": "number"
         },
         "mean": {
+          "description": "The middle of the interval.",
           "type": "number"
         },
         "replications": {
+          "description": "How many values it is over: one per run, or for measured data one per period.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "std_dev": {
+          "description": "The standard deviation between the values it is over.",
           "type": "number"
         },
         "stopping": {
+          "description": "`sequential` if the number of runs depended on the results: the level is then nominal.",
           "type": "string"
         }
       },

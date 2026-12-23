@@ -108,6 +108,10 @@ fn part_of_a_result(full: &Json) -> Json {
         ],
     );
     *at(&mut part, "format") = Json::from("taktsim-result-summary/1");
+    if let Json::Object(map) = &mut part {
+        let runs = u32::try_from(full["runs"].as_array().unwrap().len()).unwrap();
+        map.insert("replications".to_owned(), Json::from(runs));
+    }
     keep(at(&mut part, "provenance"), &["model_hash"]);
     if full["runs"].as_array().unwrap().len() == 1 {
         each(&mut part, "runs", |run| keep(run, &["run_id", "seed"]));

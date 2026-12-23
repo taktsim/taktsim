@@ -758,6 +758,9 @@ proptest! {
         // value of fewer than ten readings is decided.
         let c = &document.counts;
         let all = c.agrees + c.cannot_tell_yet + c.differs + c.not_judged;
+        let beyond = document.checks.iter().filter(|e| e.gap_beyond_threshold == Some(true));
+        let beyond = u32::try_from(beyond.count()).unwrap();
+        prop_assert_eq!(document.gaps_beyond_threshold, Some(beyond));
         prop_assert_eq!(all as usize, document.checks.len());
         prop_assert_eq!(document.passed, document.failed_because.is_empty());
         let decided = document.checks.iter().any(|e| {

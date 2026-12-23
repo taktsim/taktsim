@@ -3,9 +3,11 @@
   "description": "The result of a run. Readers use `complete` to decide and ignore unknown keys.",
   "properties": {
     "complete": {
+      "description": "Whether the run, or the experiment, finished what was asked. If not, the numbers hold only for the time in each `over`; do not compare them with a complete result.",
       "type": "boolean"
     },
     "experiment_id": {
+      "description": "The name of the result, which `compare`, `what-if` and `store show` take. Absent if a run is not kept. An experiment that was cut short can have one and not be in the store.",
       "pattern": "^exp-[0-9a-f]{64}$",
       "type": "string"
     },
@@ -13,15 +15,18 @@
       "const": "taktsim-result/1"
     },
     "metrics": {
+      "description": "What the runs measured. Over several runs, each value is the mean over them.",
       "items": {
         "$ref": "#/$defs/Metric"
       },
       "type": "array"
     },
     "provenance": {
-      "$ref": "#/$defs/Provenance"
+      "$ref": "#/$defs/Provenance",
+      "description": "What the result came from."
     },
     "runs": {
+      "description": "Each run the result counts, by seed.",
       "items": {
         "$ref": "#/$defs/RunEntry"
       },
@@ -29,22 +34,26 @@
       "type": "array"
     },
     "shifts": {
+      "description": "For a model with a calendar: each shift of it that meets the time the KPIs cover, with its own metrics.",
       "items": {
         "$ref": "#/$defs/ShiftEntry"
       },
       "type": "array"
     },
     "stop_reason": {
+      "description": "Why it stopped, such as `horizon`, `seeds_finished`, `precision_reached` or `event_limit`. An open word that only explains: decide by `complete`.",
       "type": "string"
     },
     "unreported": {
+      "description": "What the model declares in `observe` or `experiment.precision` and this result has no value for.",
       "items": {
         "$ref": "#/$defs/Unreported"
       },
       "type": "array"
     },
     "warm_up": {
-      "$ref": "#/$defs/WarmUp"
+      "$ref": "#/$defs/WarmUp",
+      "description": "For a steady-state experiment: the time at the start that the KPIs leave out."
     }
   },
   "required": [
@@ -242,6 +251,7 @@
           "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
         },
         "kind": {
+          "description": "`sampling`: a confidence interval over runs, or over periods of measured data. `none`: no interval, and `reason` says why. `binomial`: the interval of a share of runs. `censored`: units were still inside at the end, and the value would be another had they finished; `detail` says how. `partly_undefined`: some runs have no such value. `ideal_time_not_stated`: performance is about 1 by construction.",
           "type": "string"
         },
         "method": {
@@ -251,6 +261,7 @@
           "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
         },
         "reached": {
+          "description": "Whether it was reached.",
           "type": "boolean"
         },
         "reason": {
@@ -263,7 +274,8 @@
           "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
         },
         "target": {
-          "$ref": "#/$defs/AccuracyTarget"
+          "$ref": "#/$defs/AccuracyTarget",
+          "description": "The precision `experiment.precision` asks for."
         },
         "undefined": {
           "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
@@ -280,6 +292,7 @@
     "AccuracyTarget": {
       "properties": {
         "relative": {
+          "description": "The half-width asked for, as a fraction of the mean.",
           "type": "number"
         }
       },
@@ -299,21 +312,26 @@
     "Metric": {
       "properties": {
         "name": {
+          "description": "Its name, such as `throughput(sink)`; `taktsim describe compare` lists the kinds.",
           "type": "string"
         },
         "observables": {
+          "description": "The texts of `observe` and `experiment.precision` it answers; absent if none.",
           "items": {
             "type": "string"
           },
           "type": "array"
         },
         "over": {
-          "$ref": "#/$defs/Over"
+          "$ref": "#/$defs/Over",
+          "description": "The time it covers."
         },
         "unit": {
+          "description": "The unit of all its values.",
           "type": "string"
         },
         "values": {
+          "description": "Its values: one, or several told apart by their `labels`.",
           "items": {
             "$ref": "#/$defs/MetricValue"
           },
@@ -332,6 +350,7 @@
     "MetricValue": {
       "properties": {
         "accuracy": {
+          "description": "What can be said about the value's error.",
           "items": {
             "$ref": "#/$defs/Accuracy"
           },
@@ -342,10 +361,12 @@
           "additionalProperties": {
             "type": "string"
           },
+          "description": "What tells this value from the others of its metric, such as `state: busy`; absent on a value for all of it.",
           "type": "object"
         },
         "per_replication": {
-          "$ref": "#/$defs/PerReplication"
+          "$ref": "#/$defs/PerReplication",
+          "description": "The value in each run; absent in a result of one run."
         },
         "value": {
           "anyOf": [
@@ -355,7 +376,8 @@
             {
               "type": "boolean"
             }
-          ]
+          ],
+          "description": "The value; over several runs, their mean."
         }
       },
       "required": [
@@ -367,27 +389,33 @@
     "Mser5": {
       "properties": {
         "at_search_limit": {
+          "description": "Whether the warm-up found is the longest one looked for, half the run: the true one may be longer. Absent if the series was too short.",
           "type": "boolean"
         },
         "batches": {
+          "description": "How many batches of 5 observations.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "deleted_batches": {
+          "description": "How many batches the warm-up takes; absent if the series was too short.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "interval": {
-          "$ref": "#/$defs/Duration"
+          "$ref": "#/$defs/Duration",
+          "description": "The time each observation averages over."
         },
         "observations": {
+          "description": "How many observations the series has.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "pilot_seeds": {
+          "description": "The seeds of those runs if the experiment does not count them; absent if it read the counted runs.",
           "items": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -396,11 +424,13 @@
           "type": "array"
         },
         "replications": {
+          "description": "How many runs the series is the mean of.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "series": {
+          "description": "The series it read, as an observable: `wip()`, the units in the line.",
           "type": "string"
         }
       },
@@ -419,10 +449,12 @@
           "properties": {
             "at": false,
             "from": {
-              "$ref": "#/$defs/Duration"
+              "$ref": "#/$defs/Duration",
+              "description": "The start of the time covered, from the start of the run."
             },
             "to": {
-              "$ref": "#/$defs/Duration"
+              "$ref": "#/$defs/Duration",
+              "description": "The end of the time covered, from the start of the run."
             }
           },
           "required": [
@@ -434,7 +466,8 @@
         {
           "properties": {
             "at": {
-              "$ref": "#/$defs/Duration"
+              "$ref": "#/$defs/Duration",
+              "description": "The one moment it was read at, from the start of the run."
             },
             "from": false,
             "to": false
@@ -449,6 +482,7 @@
     "PerReplication": {
       "properties": {
         "accuracy": {
+          "description": "What can be said about the error of each of them.",
           "items": {
             "$ref": "#/$defs/Accuracy"
           },
@@ -456,6 +490,7 @@
           "type": "array"
         },
         "values": {
+          "description": "One per entry of `runs`, in the same order; `null` where that run has no such value.",
           "items": {
             "anyOf": [
               {
@@ -481,24 +516,31 @@
     "Provenance": {
       "properties": {
         "engine": {
+          "description": "The engine's name.",
           "type": "string"
         },
         "engine_version": {
+          "description": "The engine's version.",
           "type": "string"
         },
         "model_hash": {
-          "$ref": "#/$defs/Sha256"
+          "$ref": "#/$defs/Sha256",
+          "description": "The SHA-256 of the model as it ran, `--set` values included."
         },
         "package": {
+          "description": "The name of the package the component types come from.",
           "type": "string"
         },
         "package_version": {
+          "description": "That package's version; `package_version` of `taktsim describe` is the program's own.",
           "type": "string"
         },
         "platform": {
+          "description": "Where it ran, such as `x86_64-linux`. No number depends on it.",
           "type": "string"
         },
         "seeds": {
+          "description": "The seeds the result counts; empty for a model that draws nothing.",
           "items": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -507,7 +549,8 @@
           "type": "array"
         },
         "system_hash": {
-          "$ref": "#/$defs/Sha256"
+          "$ref": "#/$defs/Sha256",
+          "description": "The SHA-256 of the line alone, without `model`, `experiment`, `observe` and `orders`: equal for two results of the same line, also with other orders."
         }
       },
       "required": [
@@ -525,35 +568,43 @@
     "RunEntry": {
       "properties": {
         "complete": {
+          "description": "Whether this run reached its end.",
           "type": "boolean"
         },
         "end_time": {
-          "$ref": "#/$defs/Duration"
+          "$ref": "#/$defs/Duration",
+          "description": "The simulation time at its end."
         },
         "events": {
+          "description": "How many events it processed.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "records": {
+          "description": "How many records its trace has.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "run_id": {
+          "description": "Its name in the store, which `trace query` takes; absent if it is not kept.",
           "pattern": "^[a-z0-9-]+-[0-9a-f]{64}$",
           "type": "string"
         },
         "seed": {
+          "description": "Its seed; absent for a model that draws nothing.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "stop_reason": {
+          "description": "Why it stopped: `horizon`; `drained`, no unit was left and nothing to happen; `standstill`, in a model with orders: units are left and nothing is left to happen; `event_limit`; `cancelled`. An open word that only explains.",
           "type": "string"
         },
         "trace": {
-          "$ref": "#/$defs/TraceRef"
+          "$ref": "#/$defs/TraceRef",
+          "description": "Where its trace is; absent if the run is not kept. The file may be gone from the store, after `--no-traces` for one."
         }
       },
       "required": [
@@ -568,23 +619,29 @@
     "SamplingInterval": {
       "properties": {
         "half_width": {
+          "description": "The interval is `mean` plus and minus this.",
           "type": "number"
         },
         "level": {
+          "description": "The confidence level, such as 0.95.",
           "type": "number"
         },
         "mean": {
+          "description": "The middle of the interval.",
           "type": "number"
         },
         "replications": {
+          "description": "How many values it is over: one per run, or for measured data one per period.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "std_dev": {
+          "description": "The standard deviation between the values it is over.",
           "type": "number"
         },
         "stopping": {
+          "description": "`sequential` if the number of runs depended on the results: the level is then nominal.",
           "type": "string"
         }
       },
@@ -605,41 +662,51 @@
       "description": "One shift of a calendar, with every metric of the run folded over its window. The shifts of one run are not independent of each other, so the spread between them is not an accuracy statement; a shift's interval comes only from the same shift across replications.",
       "properties": {
         "calendar": {
+          "description": "The calendar's id.",
           "type": "string"
         },
         "date": {
+          "description": "The local date it starts on, YYYY-MM-DD.",
           "type": "string"
         },
         "from": {
+          "description": "Its start, RFC 3339 with the local offset.",
           "type": "string"
         },
         "metrics": {
+          "description": "The metrics of the run, over this shift; those of the orders are only over the whole run.",
           "items": {
             "$ref": "#/$defs/Metric"
           },
           "type": "array"
         },
         "number": {
+          "description": "The shift's number in the run, from 0 in time order for its calendar; shifts in the warm-up count too.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "over": {
-          "$ref": "#/$defs/Over"
+          "$ref": "#/$defs/Over",
+          "description": "Its time from the start of the run, cut to the time the KPIs cover."
         },
         "shift": {
+          "description": "The shift's name in the calendar's pattern.",
           "type": "string"
         },
         "to": {
+          "description": "Its end, RFC 3339 with the local offset.",
           "type": "string"
         },
         "unreported": {
+          "description": "What the model declares that has no value in this shift.",
           "items": {
             "$ref": "#/$defs/Unreported"
           },
           "type": "array"
         },
         "whole": {
+          "description": "Whether all of the shift lies in the time the KPIs cover; if not, `over` is the part measured.",
           "type": "boolean"
         }
       },
@@ -660,23 +727,29 @@
     "TraceRef": {
       "properties": {
         "bytes": {
+          "description": "Its size on disk.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "message_format": {
+          "description": "The version of the messages in its records.",
           "type": "string"
         },
         "path": {
+          "description": "The file, relative to the store, with `/` on every system.",
           "type": "string"
         },
         "record_format": {
+          "description": "The version of its records.",
           "type": "string"
         },
         "stream_hash": {
-          "$ref": "#/$defs/Sha256"
+          "$ref": "#/$defs/Sha256",
+          "description": "The SHA-256 of its records: equal for two runs that went the same way."
         },
         "trace_format": {
+          "description": "The version of the file format.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
@@ -695,9 +768,11 @@
     "Unreported": {
       "properties": {
         "observable": {
+          "description": "The text as the model declares it.",
           "type": "string"
         },
         "reason": {
+          "description": "Why there is no value: `undefined`, nothing happened that it could measure, such as a lead time without a delivered unit. An open word.",
           "type": "string"
         }
       },
@@ -711,12 +786,15 @@
       "description": "The warm-up a steady-state result leaves out of its KPIs: `length` is where their window starts.",
       "properties": {
         "length": {
-          "$ref": "#/$defs/Duration"
+          "$ref": "#/$defs/Duration",
+          "description": "How long it is: the KPIs count from here. As long as the run if the run ended before the warm-up did or was too short to find it, and then no KPI has a value."
         },
         "mser5": {
-          "$ref": "#/$defs/Mser5"
+          "$ref": "#/$defs/Mser5",
+          "description": "With the rule `mser5`: what it read and found."
         },
         "rule": {
+          "description": "How its length was chosen: `fixed`, by the model, or `mser5`, found in the runs. An open word.",
           "type": "string"
         }
       },

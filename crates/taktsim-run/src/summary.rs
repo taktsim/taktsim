@@ -9,15 +9,15 @@ use taktsim_model::{Encode, Fields, Json, Record, record_schema};
 use taktsim_units::SimDuration;
 
 use crate::comparison::{
-    CheckEntry, Compared, ComparisonDocument, Counts, DataEntry, Gap, NextStep, RowEntry,
-    ThresholdEntry, record,
+    CheckEntry, Compared, ComparisonDocument, Counts, DataEntry, GAPS_BEYOND_THRESHOLD, Gap,
+    NextStep, RowEntry, ThresholdEntry, record,
 };
 use crate::diagnostic::Diagnostic;
 use crate::id::{ExperimentId, RunId};
 use crate::metrics::{LATENESS, ON_TIME, ORDER};
 use crate::result::{
-    Accuracy, AccuracyKind, AccuracyTarget, Metric, MetricValue, Over, ResultDocument, Scalar,
-    Unreported, WarmUpReport, format_word,
+    Accuracy, AccuracyKind, AccuracyTarget, EXPERIMENT_ID, Metric, MetricValue, Over,
+    ResultDocument, Scalar, Unreported, WarmUpReport, describe_all, format_word,
 };
 use crate::what_if_document::{
     ChangeEntry, DifferenceAccuracy, LabelMap, OverPair, PairWindow, Pairing, ShareAccuracy,
@@ -96,25 +96,25 @@ record! {
     /// ```
     pub struct SummaryAccuracy ("an accuracy statement", "{kind: none, reason: single_replication}") {
         /// The kind, as in the full document.
-        req kind: String => "`sampling`: a confidence interval over runs. `paired`, `welch` and `one_side_exact`: one of a difference. `binomial`: `share_interval`, the interval of a share of runs. `none`: no interval, and `reason` says why. `censored`: units still inside at the end are not in the value. `partly_undefined`: some runs do not define the value. `ideal_time_not_stated`: performance is about 1 by construction. The full document explains each in its `detail`.",
+        req kind: String => "`sampling`: a confidence interval over runs. `paired`, `welch` and `one_side_exact`: one of a difference. `binomial`: `share_interval`, the interval of a share of runs. `none`: no interval, and `reason` says why. `censored`: units were still inside at the end, and the value would be another had they finished. `partly_undefined`: some runs do not define the value. `ideal_time_not_stated`: performance is about 1 by construction. The full document explains each in its `detail`.",
         /// The interval, for the kinds that have one.
-        opt interval: Option<SummaryInterval>,
+        opt interval: Option<SummaryInterval> => "With `sampling`, `paired`, `welch` and `one_side_exact`: the interval.",
         /// The interval of a share of runs, such as those in which an order was on time.
         opt share_interval: Option<ShareIntervalEntry> => "With `binomial`: the interval of the share of runs.",
         /// `sequential`, when the results chose how many runs there are.
         opt stopping: Option<String> => "With `binomial`: `sequential`, when the results chose how many runs there are, so the level is nominal.",
         /// Why there is no interval.
-        opt reason: Option<String>,
+        opt reason: Option<String> => "With `none`: why there is no interval, such as `single_replication`. An open word.",
         /// Units still inside at the end.
-        opt units_inside: Option<f64>,
+        opt units_inside: Option<f64> => "With `censored`: the units still inside at the end; over several runs, their mean.",
         /// The runs that leave the value undefined.
-        opt undefined: Option<u32>,
+        opt undefined: Option<u32> => "With `partly_undefined`: how many runs, or pairs of runs, do not define the value.",
         /// Of how many.
-        opt of: Option<u32>,
+        opt of: Option<u32> => "With `partly_undefined`: of how many.",
         /// The side of a what-if a statement comes from.
         opt side: Option<String> => "In a what-if, the side the statement is about: `base` or `other`.",
         /// The precision asked for.
-        opt target: Option<AccuracyTarget>,
+        opt target: Option<AccuracyTarget> => "The precision `experiment.precision` asks for.",
         /// Whether it was reached.
         opt reached: Option<bool> => "Whether the precision asked for was reached.",
     }
@@ -232,7 +232,7 @@ record! {
         /// Its id in the store, if it is kept.
         opt run_id: Option<RunId> => "Its id in the run store, which `trace query` takes; absent if the run was not kept.",
         /// Its seed, if it has one.
-        opt seed: Option<u64>,
+        opt seed: Option<u64> => "Its seed; absent for a model that draws nothing.",
     }
 }
 
@@ -249,9 +249,9 @@ record! {
         /// What tells it apart from the other values of its metric.
         opt labels: Option<LabelMap> => "What tells it apart from the other values of its metric.",
         /// The number.
-        req value: Scalar,
+        req value: Scalar => "The value; over several runs, their mean.",
         /// What can be said about its error.
-        req accuracy: Vec<SummaryAccuracy>,
+        req accuracy: Vec<SummaryAccuracy> => "What can be said about the value's error.",
     }
 }
 
@@ -278,13 +278,13 @@ record! {
     /// ```
     pub struct SummaryMetric ("a metric", "{name: delivered(sink), unit: items}") {
         /// Its name.
-        req name: String,
+        req name: String => "Its name, such as `throughput(sink)`; `taktsim describe compare` lists the kinds.",
         /// Its unit.
-        req unit: String,
+        req unit: String => "The unit of all its values.",
         /// The period it is over.
-        req over: Over,
+        req over: Over => "The time it covers.",
         /// Its values.
-        req values: Vec<SummaryValue>,
+        req values: Vec<SummaryValue> => "Its values: one, or several told apart by their `labels`.",
     }
 }
 
@@ -323,11 +323,11 @@ record! {
     /// ```
     pub struct SummaryWarmUp ("the warm-up", "{rule: fixed, length: 2h}") {
         /// `fixed` or `mser5`.
-        req rule: String,
+        req rule: String => "How its length was chosen: `fixed`, by the model, or `mser5`, found in the runs. An open word.",
         /// Its length.
-        req length: SimDuration,
+        req length: SimDuration => "How long it is: the KPIs count from here.",
         /// What the detection found, for the rule `mser5`.
-        opt mser5: Option<SummaryMser5>,
+        opt mser5: Option<SummaryMser5> => "With the rule `mser5`: what it found.",
     }
 }
 
@@ -363,6 +363,8 @@ pub struct ResultSummary {
     pub provenance: SummaryProvenance,
     /// The run, when there is only one.
     pub runs: Option<Vec<SummaryRun>>,
+    /// How many runs the numbers are over.
+    pub replications: u32,
     /// Every value of the result, but for most rows of single orders.
     pub metrics: Vec<SummaryMetric>,
     /// How many orders not on time in every run `metrics` does not name, if any.
@@ -400,6 +402,7 @@ impl ResultSummary {
                 }]),
                 _ => None,
             },
+            replications: u32::try_from(result.runs.len()).unwrap_or(u32::MAX),
             metrics: metrics_of(result, named),
             // An order list holds at most 65,535 orders.
             more_late_orders: (more > 0).then(|| u32::try_from(more).unwrap_or(u32::MAX)),
@@ -477,6 +480,7 @@ impl Encode for ResultSummary {
             .with_optional("experiment_id", self.experiment_id.as_ref())
             .with("provenance", &self.provenance)
             .with_optional("runs", self.runs.as_ref())
+            .with("replications", &self.replications)
             .with("metrics", &self.metrics)
             .with_optional("more_late_orders", self.more_late_orders.as_ref())
             .with("unreported", &self.unreported)
@@ -503,6 +507,11 @@ impl Record for ResultSummary {
             "runs",
             "The run, when there is only one. The id of one run of several: `runs[].run_id` with `--format json`; for a list of seeds also `run` with that one `--seed`, which returns the stored run (not for a model with `experiment.precision`, where one seed starts another experiment).",
         );
+        let replications = fields.required("replications");
+        fields.describe_key(
+            "replications",
+            "How many runs the numbers are over. In an experiment that was cut short, those that finished; if none did, 1, the run that was cut.",
+        );
         let metrics = fields.required("metrics");
         let more_late_orders = fields.optional("more_late_orders");
         fields.describe_key(
@@ -511,6 +520,33 @@ impl Record for ResultSummary {
         );
         let unreported = fields.required("unreported");
         let warm_up = fields.optional("warm_up");
+        describe_all(
+            fields,
+            &[
+                (
+                    "complete",
+                    "Whether the run, or the experiment, finished what was asked. If not, do not compare its numbers with a complete result.",
+                ),
+                (
+                    "stop_reason",
+                    "Why it stopped, such as `horizon`, `seeds_finished`, `precision_reached` or `event_limit`. An open word that only explains: decide by `complete`.",
+                ),
+                ("experiment_id", EXPERIMENT_ID),
+                ("provenance", "Which version of the model it came from."),
+                (
+                    "metrics",
+                    "What the runs measured. Over several runs, each value is the mean over them.",
+                ),
+                (
+                    "unreported",
+                    "What the model declares in `observe` or `experiment.precision` and this result has no value for.",
+                ),
+                (
+                    "warm_up",
+                    "For a steady-state experiment: the time at the start that the KPIs leave out.",
+                ),
+            ],
+        );
         format?;
         Some(Self {
             complete: complete?,
@@ -518,6 +554,7 @@ impl Record for ResultSummary {
             experiment_id: experiment_id?,
             provenance: provenance?,
             runs: runs?,
+            replications: replications?,
             metrics: metrics?,
             more_late_orders: more_late_orders?,
             unreported: unreported?,
@@ -545,15 +582,15 @@ record! {
     /// ```
     pub struct SummaryCompared ("a run or experiment compared", "{id: exp-…, replications: 20}") {
         /// The id as given.
-        req id: String,
+        req id: String => "The id as given.",
         /// Whether the stored result is complete.
-        req complete: bool,
+        req complete: bool => "The stored document's `complete`.",
         /// Why it stopped.
-        req stop_reason: String,
+        req stop_reason: String => "The stored document's `stop_reason`.",
         /// Its runs.
-        req replications: u32,
+        req replications: u32 => "The counted replications, 1 for one run.",
         /// The model's version.
-        req provenance: SummaryProvenance,
+        req provenance: SummaryProvenance => "Which version of the model it came from.",
     }
 }
 
@@ -594,11 +631,11 @@ record! {
     /// ```
     pub struct SummaryPairing ("the pairing", "{paired: true}") {
         /// Whether the values are paired by seed.
-        req paired: bool,
+        req paired: bool => "Whether the values are paired by seed.",
         /// Why not.
         opt reason: Option<String> => "Why not paired: `no_common_seeds`, `one_common_seed` or `no_random_draws`.",
         /// The one window of two steady-state experiments.
-        opt window: Option<PairWindow>,
+        opt window: Option<PairWindow> => "For two paired steady-state experiments, the one window their differences are over.",
     }
 }
 
@@ -634,9 +671,9 @@ record! {
     /// ```
     pub struct SummaryDifference ("a difference", "{value: 0.5, accuracy: [{kind: none, reason: too_few_pairs}]}") {
         /// The difference; absent where a side is undefined.
-        opt value: Option<f64>,
+        opt value: Option<f64> => "The mean difference over the paired seeds, or between the two means when not paired; absent where a side is undefined.",
         /// Its interval, or why there is none.
-        req accuracy: Vec<SummaryAccuracy>,
+        req accuracy: Vec<SummaryAccuracy> => "Its own 95 % interval, or why there is none, and the notes carried from the sides.",
     }
 }
 
@@ -649,9 +686,9 @@ record! {
     /// ```
     pub struct SummaryVerdictInterval ("a verdict's interval", "{lower: 0.1, upper: 1.1, level: 0.99}") {
         /// Its lower end.
-        req lower: f64,
+        req lower: f64 => "Its lower end: above 0, the verdict is `higher`.",
         /// Its upper end.
-        req upper: f64,
+        req upper: f64 => "Its upper end: below 0, the verdict is `lower`.",
         /// Its level.
         req level: f64 => "Its level: 95 % corrected for the number of values judged at once.",
     }
@@ -665,23 +702,23 @@ record! {
     /// ```
     pub struct SummaryComparison ("a compared value", "{metric: throughput(sink), verdict: higher}") {
         /// The metric.
-        req metric: String,
+        req metric: String => "The metric, as in the results.",
         /// The row's labels, empty for a metric's only row.
-        req labels: LabelMap,
+        req labels: LabelMap => "Which row of the metric; empty for its only row.",
         /// The unit.
-        req unit: String,
+        req unit: String => "The unit, the results' base unit.",
         /// The base's value.
-        req base: SummarySide,
+        req base: SummarySide => "The base's side.",
         /// The other's value.
-        req other: SummarySide,
+        req other: SummarySide => "The other's side.",
         /// The period each value is over.
-        req over: OverPair,
+        req over: OverPair => "The span each side's value covers.",
         /// The difference other − base.
-        req difference: SummaryDifference,
+        req difference: SummaryDifference => "other − base. To report how large the change is, use its interval in `accuracy`.",
         /// The verdict.
         req verdict: String => "`higher`, `lower`, `no_significant_difference` or `not_judged`.",
         /// The interval the verdict read; absent when it read none.
-        opt verdict_interval: Option<SummaryVerdictInterval>,
+        opt verdict_interval: Option<SummaryVerdictInterval> => "The interval the verdict read, wider than the difference's own when several values are judged at once; absent when it read none.",
         /// `covered` or `nominal`.
         req claim: String => "`covered` if the stated error rate holds for this verdict, `nominal` if it holds only nominally.",
         /// Why it is nominal.
@@ -731,11 +768,11 @@ record! {
         /// The level for the whole what-if.
         req stated: f64 => "The chance that any `higher` or `lower` of the whole what-if is wrong.",
         /// The values judged with an interval.
-        req judged: u32,
+        req judged: u32 => "The values judged with an interval, over which `stated` is shared.",
         /// Of those, the values the claim covers.
-        req covered: u32,
+        req covered: u32 => "Of those, the values the claim covers.",
         /// Of those, the values judged at a nominal level.
-        req nominal: u32,
+        req nominal: u32 => "Of those, the values judged at a nominal level.",
     }
 }
 
@@ -748,13 +785,13 @@ record! {
     /// ```
     pub struct SummaryShareAccuracy ("a share's accuracy", "{kind: binomial, interval: {lower: 0.12, upper: 0.54, level: 0.95}}") {
         /// `binomial`, or `none`.
-        req kind: String,
+        req kind: String => "`binomial`, or `none`.",
         /// The interval.
-        opt interval: Option<ShareIntervalEntry>,
+        opt interval: Option<ShareIntervalEntry> => "The interval.",
         /// Why there is none.
-        opt reason: Option<String>,
+        opt reason: Option<String> => "Why there is none: `no_random_draws` or `undefined_in_run`.",
         /// `sequential`, when the number of runs depended on the results.
-        opt stopping: Option<String>,
+        opt stopping: Option<String> => "`sequential`, when the side stopped on its precision: the level is nominal.",
     }
 }
 
@@ -778,15 +815,15 @@ record! {
     /// ```
     pub struct SummaryShare ("a share of runs", "{reached: 6, of: 20, undefined: 0, value: 0.3}") {
         /// Runs that reach it.
-        req reached: u32,
+        req reached: u32 => "Replications that reach it.",
         /// Runs that define the value.
-        req of: u32,
+        req of: u32 => "Replications in which the row is defined.",
         /// Runs that do not, left out.
-        req undefined: u32,
+        req undefined: u32 => "Replications in which it is undefined, left out.",
         /// The share.
-        opt value: Option<f64>,
+        opt value: Option<f64> => "The share, reached / of; absent when no replication defines the row.",
         /// Its accuracy.
-        req accuracy: Vec<SummaryShareAccuracy>,
+        req accuracy: Vec<SummaryShareAccuracy> => "Its accuracy.",
     }
 }
 
@@ -810,11 +847,11 @@ record! {
     /// ```
     pub struct SummaryTarget ("a target", "{target: delivered(sink) >= 450 parts}") {
         /// The text as given.
-        req target: String,
+        req target: String => "The text as given.",
         /// The base's share.
-        req base: SummaryShare,
+        req base: SummaryShare => "The base's share.",
         /// The other's share, with `<OTHER>`.
-        opt other: Option<SummaryShare>,
+        opt other: Option<SummaryShare> => "The other's share, with `<OTHER>`.",
     }
 }
 
@@ -994,6 +1031,31 @@ impl Record for WhatIfSummary {
         let error_rate = fields.required("error_rate");
         let not_compared = fields.required("not_compared");
         let targets = fields.required("targets");
+        describe_all(
+            fields,
+            &[
+                ("base", "The base result."),
+                (
+                    "other",
+                    "The other result; absent when only targets were asked for.",
+                ),
+                (
+                    "pairing",
+                    "Whether the two are paired by seed; absent without `other`.",
+                ),
+                ("values", "Every value compared."),
+                ("counts", "How many values have each verdict."),
+                (
+                    "error_rate",
+                    "How often a `higher` or `lower` may be wrong.",
+                ),
+                ("not_compared", "The rows that only one of the two has."),
+                (
+                    "targets",
+                    "One entry per `--target`: how often each result reaches it.",
+                ),
+            ],
+        );
         format?;
         Some(Self {
             base: base?,
@@ -1173,6 +1235,8 @@ pub struct ComparisonSummary {
     pub checks: Vec<SummaryCheck>,
     /// The counts of verdicts.
     pub counts: Counts,
+    /// How many values have a gap larger than their threshold.
+    pub gaps_beyond_threshold: Option<u32>,
     /// How often a `differs` may be wrong.
     pub error_rate: SummaryCompareRate,
     /// The warnings but `compare.not_shown_within`, whose facts are in its value.
@@ -1204,6 +1268,7 @@ impl ComparisonSummary {
             },
             checks: document.checks.iter().map(Into::into).collect(),
             counts: document.counts.clone(),
+            gaps_beyond_threshold: document.gaps_beyond_threshold,
             error_rate: SummaryCompareRate {
                 stated: document.error_rate.stated,
                 judged: document.error_rate.judged,
@@ -1245,6 +1310,7 @@ impl Encode for ComparisonSummary {
             .with("against", &self.against)
             .with("checks", &self.checks)
             .with("counts", &self.counts)
+            .with_optional("gaps_beyond_threshold", self.gaps_beyond_threshold.as_ref())
             .with("error_rate", &self.error_rate)
             .with_optional(
                 "warnings",
@@ -1257,7 +1323,7 @@ impl Record for ComparisonSummary {
     const EXPECTED: &'static str = "a comparison's summary";
     const EXAMPLE: &'static str = "{format: taktsim-comparison-summary/1, passed: true}";
     const DESCRIPTION: Option<&'static str> = Some(
-        "The short form of a comparison with measured data: a part of `taktsim-comparison/2` with the same keys and values. Left out: the values per run, period and shift, each side's accuracy, how each interval was formed, the rows not used, the assumptions, and the warnings of values whose `reason` is `not_shown_within`. Readers use `passed` to decide and ignore unknown keys.",
+        "The short form of a comparison with measured data: a part of `taktsim-comparison/2` with the same keys and values. Left out: the values per run, period and shift, each side's accuracy, how each interval was formed, the rows not used, the assumptions, and the warnings of values whose `reason` is `not_shown_within`. `passed` is true too while a gap larger than its threshold is not shown yet, so read `gaps_beyond_threshold` beside it. Readers ignore unknown keys.",
     );
     const OPEN: bool = true;
 
@@ -1275,7 +1341,21 @@ impl Record for ComparisonSummary {
         let checks = fields.required("checks");
         fields.describe_key("checks", "One entry per value asked for, in the checks file's order, and within a check by code.");
         let counts = fields.required("counts");
+        let gaps_beyond_threshold = fields.optional("gaps_beyond_threshold");
+        fields.describe_key("gaps_beyond_threshold", GAPS_BEYOND_THRESHOLD);
         let error_rate = fields.required("error_rate");
+        describe_all(
+            fields,
+            &[
+                ("compared", "The run or experiment."),
+                ("against", "The measured data."),
+                ("counts", "How many values have each verdict."),
+                (
+                    "error_rate",
+                    "How often, at most, a comparison of a correct model says `differs` for one value or more.",
+                ),
+            ],
+        );
         let warnings = fields.optional::<Vec<Diagnostic>>("warnings");
         fields.describe_key(
             "warnings",
@@ -1289,6 +1369,7 @@ impl Record for ComparisonSummary {
             against: against?,
             checks: checks?,
             counts: counts?,
+            gaps_beyond_threshold: gaps_beyond_threshold?,
             error_rate: error_rate?,
             warnings: warnings?.unwrap_or_default(),
         })

@@ -5,7 +5,7 @@
 - Changed since by PR #116 and #123 (details the code settled), ADR-0037 (§3, §5, §7, §9, §13),
   ADR-0038 (§8), ADR-0039 (§3, §5, §9), ADR-0041 (§3), ADR-0042 and ADR-0043 (§3, §7, §8),
   ADR-0046 (§3, §8), ADR-0047 (§3, §7, §8, §11), ADR-0049 (§7, §8), ADR-0051 (§5, §8) and, from
-  v0.3, ADR-0052 (§5, §7, §8, question 1), ADR-0054 and ADR-0056 (§3); the text below is what holds now
+  v0.3, ADR-0052 (§5, §7, §8, question 1), ADR-0054 and ADR-0056 (§3), and #181 (§8, `gaps_beyond_threshold`); the text below is what holds now
 - Full text, with the options, worked examples and tests:
   `git show 33f4d47:docs/adr/0036-comparing-a-run-with-measured-data.md`
 
@@ -205,7 +205,8 @@ gone. A value also has the ends of its gap's interval, its window (`over`) and i
 
 | Field | Rule |
 | --- | --- |
-| `passed` | **the only field a reader uses to decide**: true exactly when exit 0 |
+| `passed` | true exactly when exit 0; true too while a gap over its threshold is not shown yet |
+| `gaps_beyond_threshold` | how many values have a gap larger than their threshold, whatever their verdict, so that a reader sees them beside `passed`; not in `counts`, which adds up to the number of values |
 | `compared` | the id, its `complete` and `stop_reason`, the counted replications, `start`, horizon, and the run's `provenance` copied whole |
 | `against` | `observations`: the file's SHA-256, its rows, used and unused, its readings, its offsets. A run against a run is `what-if` (ADR-0038) |
 | `checks_file` | its SHA-256. With it, the id and `taktsim_version` a comparison can be made again |
@@ -334,7 +335,7 @@ weekdays, `start` required with a calendar, and calendar shifts as periods.
 | `taktsim-checks/1` | every checks file |
 | The kinds, closed windows, a period without rows undefined | every comparison changes |
 | The rule of §7 and its words | a public claim withdrawn, and every verdict |
-| `taktsim-comparison/2`, `passed` as the reader's only test | a new format |
+| `taktsim-comparison/2`: `passed` is true exactly when `failed_because` is empty and the exit code is 0, whatever `gaps_beyond_threshold` says | a new format |
 | The unused reasons, their order and the count rule | a format change; a new reason is free |
 | The command, its exit codes and error types | semver major (ADR-0019) |
 | `taktsim_run::compare`, `taktsim_stats::judge`, the time types in `taktsim-units` | a breaking change of the Rust API |

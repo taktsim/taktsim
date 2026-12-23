@@ -746,6 +746,30 @@ fn the_threads_line_counts_what_ran_at_once() {
     assert!((1..=9).contains(&ten), "{ten}");
 }
 
+/// Issue #162: `describe` lists every progress line that a run prints.
+#[test]
+#[allow(clippy::unwrap_used)] // A test.
+fn describe_lists_the_progress_lines_of_a_run() {
+    let dir = Dir::new().with_line();
+    let description = dir.taktsim(&["describe", "run"]).json();
+    let listed = description["commands"][0]["progress_types"].clone();
+    let listed = listed.as_array().unwrap();
+    let args = ["run", "line.yaml", "--seed", "1..2", "--no-traces"];
+    let outcome = dir.taktsim(&[&args[..], &["--format", "json"]].concat());
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let lines = outcome.lines();
+    let printed: Vec<&Json> = lines
+        .iter()
+        .filter(|line| line["kind"].as_str() == Some("progress"))
+        .map(|line| &line["type"])
+        .collect();
+    assert_eq!(printed.len(), 4, "{}", outcome.stderr);
+    assert!(
+        printed.iter().all(|line| listed.contains(line)),
+        "{printed:?}"
+    );
+}
+
 /// `--threads` and `--max-memory-mib` change how fast, never a byte of stdout; zero or
 /// a word is an argument error, and one run warns that they are unused.
 #[test]

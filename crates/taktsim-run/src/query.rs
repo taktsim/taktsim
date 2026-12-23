@@ -203,7 +203,7 @@ impl Record for PageRecord {
         );
         fields.describe_key(
             "state",
-            "The state `component` is in from now on, where the record states one.",
+            "The state `component` is in from now on, where the record states one. It lasts until the next record of `component` with a `state`, which can have the same `time`: a `blocked` or `idle` between two steps then took no time.",
         );
         fields.describe_key(
             "variant",

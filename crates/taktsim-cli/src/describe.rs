@@ -731,6 +731,32 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
     }
 }
 
+/// The progress lines a command can print on stderr.
+const fn progress_lines(command: &Command) -> &'static [&'static str] {
+    match command {
+        Command::Run(_) => &[
+            "run.store",
+            "run.traces_missing",
+            "run.traces_kept",
+            "run.threads",
+            "run.ended",
+        ],
+        Command::View(ViewArgs { command: None, .. }) => &["view.ready"],
+        Command::View(ViewArgs {
+            command: Some(ViewCommand::Focus(_)),
+            ..
+        })
+        | Command::Compare(_)
+        | Command::WhatIf(_)
+        | Command::Store { .. }
+        | Command::Validate { .. }
+        | Command::Render { .. }
+        | Command::Trace { .. }
+        | Command::Describe { .. }
+        | Command::Schema { .. } => &[],
+    }
+}
+
 /// The facts of the commands of `store` (ADR-0033 §6, §8).
 fn store_facts(command: &StoreCommand) -> Facts {
     match command {
@@ -1123,6 +1149,8 @@ struct CommandDetail {
     result_schemas: Vec<ResultSchema>,
     exit_codes: Vec<CommandExit>,
     warning_types: Vec<String>,
+    /// Left out when empty.
+    progress_types: Vec<String>,
 }
 
 impl Encode for CommandInfo {
@@ -1144,6 +1172,10 @@ impl Encode for CommandInfo {
             .with("result_schemas", &detail.result_schemas)
             .with("exit_codes", &detail.exit_codes)
             .with("warning_types", &detail.warning_types)
+            .with_optional(
+                "progress_types",
+                (!detail.progress_types.is_empty()).then_some(&detail.progress_types),
+            )
     }
 }
 
@@ -1169,10 +1201,15 @@ impl Record for CommandInfo {
         let result_schemas = fields.optional::<Vec<ResultSchema>>("result_schemas");
         let exit_codes = fields.optional::<Vec<CommandExit>>("exit_codes");
         let warning_types = fields.optional::<Vec<String>>("warning_types");
+        let progress_types = fields.optional::<Vec<String>>("progress_types");
+        fields.describe_key(
+            "progress_types",
+            "The progress lines it can print on stderr; `run` prints none with `--format json-summary`. Absent if there are none.",
+        );
         let (long_running, budget, needs_person) = (long_running?, budget?, needs_person?);
         let (arguments, input_schemas) = (arguments?, input_schemas?);
         let (result_schemas, exit_codes) = (result_schemas?, exit_codes?);
-        let warning_types = warning_types?;
+        let (warning_types, progress_types) = (warning_types?, progress_types?);
         Some(Self {
             name: name?,
             purpose: purpose?,
@@ -1187,6 +1224,7 @@ impl Record for CommandInfo {
                 result_schemas: result_schemas.unwrap_or_default(),
                 exit_codes: exit_codes.unwrap_or_default(),
                 warning_types: warning_types.unwrap_or_default(),
+                progress_types: progress_types.unwrap_or_default(),
             }),
         })
     }
@@ -1585,6 +1623,10 @@ fn detail(facts: Facts, command: &Command, arguments: Vec<ArgumentInfo>) -> Comm
             })
             .collect(),
         warning_types: warnings(command).iter().map(|t| (*t).to_owned()).collect(),
+        progress_types: progress_lines(command)
+            .iter()
+            .map(|t| (*t).to_owned())
+            .collect(),
     }
 }
 

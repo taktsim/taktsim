@@ -1,8 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The short form of a comparison with measured data: a part of `taktsim-comparison/2` with the same keys and values. Left out: the values per run, period and shift, each side's accuracy, how each interval was formed, the rows not used, the assumptions, and the warnings of values whose `reason` is `not_shown_within`. Readers use `passed` to decide and ignore unknown keys.",
+  "description": "The short form of a comparison with measured data: a part of `taktsim-comparison/2` with the same keys and values. Left out: the values per run, period and shift, each side's accuracy, how each interval was formed, the rows not used, the assumptions, and the warnings of values whose `reason` is `not_shown_within`. `passed` is true too while a gap larger than its threshold is not shown yet, so read `gaps_beyond_threshold` beside it. Readers ignore unknown keys.",
   "properties": {
     "against": {
+      "description": "The measured data.",
       "properties": {
         "observations": {
           "description": "The observation file.",
@@ -258,14 +259,18 @@
       "type": "array"
     },
     "compared": {
+      "description": "The run or experiment.",
       "properties": {
         "complete": {
+          "description": "The stored document's `complete`.",
           "type": "boolean"
         },
         "id": {
+          "description": "The id as given.",
           "type": "string"
         },
         "provenance": {
+          "description": "Which version of the model it came from.",
           "properties": {
             "model_hash": {
               "description": "The hash of the model that ran: another version of it has another.",
@@ -278,11 +283,13 @@
           "type": "object"
         },
         "replications": {
+          "description": "The counted replications, 1 for one run.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "stop_reason": {
+          "description": "The stored document's `stop_reason`.",
           "type": "string"
         }
       },
@@ -296,6 +303,7 @@
       "type": "object"
     },
     "counts": {
+      "description": "How many values have each verdict.",
       "properties": {
         "agrees": {
           "description": "Values shown within their threshold.",
@@ -331,6 +339,7 @@
       "type": "object"
     },
     "error_rate": {
+      "description": "How often, at most, a comparison of a correct model says `differs` for one value or more.",
       "properties": {
         "judged": {
           "description": "The values judged with an interval, over which that level is shared.",
@@ -358,6 +367,12 @@
     },
     "format": {
       "const": "taktsim-comparison-summary/1"
+    },
+    "gaps_beyond_threshold": {
+      "description": "How many values have a gap larger than their threshold, whatever their verdict. Alone, such a gap does not make the comparison fail: see `failed_because`.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
     },
     "passed": {
       "description": "True exactly when `failed_because` is empty; the exit code is then 0, otherwise 5.",
@@ -388,6 +403,7 @@
       "description": "One line of stderr with `--format json`: an error, a warning or a progress report.",
       "properties": {
         "allowed": {
+          "description": "What may stand there.",
           "type": "string"
         },
         "check": {
@@ -476,6 +492,7 @@
           "type": "object"
         },
         "column": {
+          "description": "The column in that file, from 1.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
@@ -624,6 +641,7 @@
           "type": "string"
         },
         "file": {
+          "description": "The file it is in; `--set[0]` for the first `--set`. `path` is then the place in the model, by position; `--set` itself names a component by its id.",
           "type": "string"
         },
         "fix": {
@@ -634,14 +652,17 @@
           "type": "array"
         },
         "found": {
+          "description": "What stands there.",
           "type": "string"
         },
         "items_alive": {
+          "description": "For some runs that failed, such as one that stalled: the units in the line at that time.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "kind": {
+          "description": "`error`, `warning` or `progress`.",
           "enum": [
             "error",
             "warning",
@@ -649,42 +670,52 @@
           ]
         },
         "line": {
+          "description": "The line in that file, from 1.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "message": {
+          "description": "One sentence for a person; its words may change in any release.",
           "type": "string"
         },
         "path": {
+          "description": "Where it is: a path in the model, the checks file or the data file, or the argument it is about.",
           "type": "string"
         },
         "recent": {
+          "description": "For a run that failed: the last events, oldest first.",
           "items": {
             "type": "string"
           },
           "type": "array"
         },
         "reused": {
+          "description": "For run.store: whether every run counted came from the store. The runs that find a warm-up may still have been computed.",
           "type": "boolean"
         },
         "runs_kept": {
+          "description": "For run.store: how many of the runs counted the store now holds.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "runs_reused": {
+          "description": "For run.store: how many of the runs counted came from the store.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "store": {
+          "description": "Where the run store is.",
           "type": "string"
         },
         "time": {
-          "$ref": "#/$defs/Duration"
+          "$ref": "#/$defs/Duration",
+          "description": "For a run that failed: the simulation time."
         },
         "type": {
+          "description": "The stable word for this kind of line, such as `model.missing_field`; `taktsim describe <command>` lists those a command can print.",
           "type": "string"
         },
         "url": {
@@ -714,15 +745,19 @@
       "description": "One step of a fix. `set` writes `value` at `path`: over the value there, as a new key of its mapping, or as the next item of its list. `remove` takes the key or item at `path` out; later items move up.",
       "properties": {
         "action": {
+          "description": "`set`: write `value` at `path`, over what is there, as a new key or as the next item of a list. `remove`: take out what is there.",
           "enum": [
             "set",
             "remove"
           ]
         },
         "path": {
+          "description": "Where, in the model.",
           "type": "string"
         },
-        "value": {}
+        "value": {
+          "description": "What to write; absent with `remove`."
+        }
       },
       "required": [
         "action",

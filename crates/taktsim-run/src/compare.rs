@@ -244,6 +244,7 @@ pub fn compare<D: Domain>(
             assumes,
         },
         counts: judged.counts(),
+        gaps_beyond_threshold: Some(judged.gaps_beyond_threshold()),
         checks: judged.entries,
         not_compared: not_compared(&checks),
         unused,
@@ -2394,6 +2395,12 @@ impl Judged {
             }
         }
         counts
+    }
+
+    /// How many values have a gap larger than their threshold.
+    fn gaps_beyond_threshold(&self) -> u32 {
+        let beyond = |e: &&CheckEntry| e.gap_beyond_threshold == Some(true);
+        u32::try_from(self.entries.iter().filter(beyond).count()).unwrap_or(u32::MAX)
     }
 
     /// What makes the comparison fail, each word once (ADR-0052 §2). A value that is

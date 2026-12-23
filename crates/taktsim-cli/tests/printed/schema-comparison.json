@@ -1,8 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The comparison of a stored run or experiment with measured data. `passed` is the only field a reader uses to decide. Readers ignore unknown keys.",
+  "description": "The comparison of a stored run or experiment with measured data. `passed` is false when something is shown to be wrong or could not be judged; it is true too while a gap larger than its threshold is not shown yet, so read `gaps_beyond_threshold` beside it. Readers ignore unknown keys.",
   "properties": {
     "against": {
+      "description": "The measured data.",
       "properties": {
         "observations": {
           "description": "The observation file.",
@@ -453,6 +454,7 @@
       "type": "array"
     },
     "checks_file": {
+      "description": "The checks file, by its hash.",
       "properties": {
         "sha256": {
           "description": "Its SHA-256.",
@@ -465,6 +467,7 @@
       "type": "object"
     },
     "compared": {
+      "description": "The run or experiment.",
       "properties": {
         "complete": {
           "description": "The stored document's `complete`.",
@@ -509,6 +512,7 @@
       "type": "object"
     },
     "counts": {
+      "description": "How many values have each verdict.",
       "properties": {
         "agrees": {
           "description": "Values shown within their threshold.",
@@ -544,6 +548,7 @@
       "type": "object"
     },
     "error_rate": {
+      "description": "How often, at most, a comparison of a correct model says `differs` for one value or more.",
       "properties": {
         "assumes": {
           "description": "The assumptions, in words.",
@@ -588,6 +593,12 @@
     },
     "format": {
       "const": "taktsim-comparison/2"
+    },
+    "gaps_beyond_threshold": {
+      "description": "How many values have a gap larger than their threshold, whatever their verdict. Alone, such a gap does not make the comparison fail: see `failed_because`.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
     },
     "not_compared": {
       "description": "States of a compared component that no code of the checks file names.",
@@ -659,6 +670,7 @@
       "type": "array"
     },
     "taktsim_version": {
+      "description": "The version of the program that compared.",
       "type": "string"
     },
     "unused": {
@@ -927,6 +939,7 @@
           "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
         },
         "kind": {
+          "description": "`sampling`: a confidence interval over runs, or over periods of measured data. `none`: no interval, and `reason` says why. `binomial`: the interval of a share of runs. `censored`: units were still inside at the end, and the value would be another had they finished; `detail` says how. `partly_undefined`: some runs have no such value. `ideal_time_not_stated`: performance is about 1 by construction.",
           "type": "string"
         },
         "method": {
@@ -936,6 +949,7 @@
           "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
         },
         "reached": {
+          "description": "Whether it was reached.",
           "type": "boolean"
         },
         "reason": {
@@ -948,7 +962,8 @@
           "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
         },
         "target": {
-          "$ref": "#/$defs/AccuracyTarget"
+          "$ref": "#/$defs/AccuracyTarget",
+          "description": "The precision `experiment.precision` asks for."
         },
         "undefined": {
           "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
@@ -965,6 +980,7 @@
     "AccuracyTarget": {
       "properties": {
         "relative": {
+          "description": "The half-width asked for, as a fraction of the mean.",
           "type": "number"
         }
       },
@@ -974,6 +990,7 @@
       "description": "One line of stderr with `--format json`: an error, a warning or a progress report.",
       "properties": {
         "allowed": {
+          "description": "What may stand there.",
           "type": "string"
         },
         "check": {
@@ -1062,6 +1079,7 @@
           "type": "object"
         },
         "column": {
+          "description": "The column in that file, from 1.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
@@ -1210,6 +1228,7 @@
           "type": "string"
         },
         "file": {
+          "description": "The file it is in; `--set[0]` for the first `--set`. `path` is then the place in the model, by position; `--set` itself names a component by its id.",
           "type": "string"
         },
         "fix": {
@@ -1220,14 +1239,17 @@
           "type": "array"
         },
         "found": {
+          "description": "What stands there.",
           "type": "string"
         },
         "items_alive": {
+          "description": "For some runs that failed, such as one that stalled: the units in the line at that time.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "kind": {
+          "description": "`error`, `warning` or `progress`.",
           "enum": [
             "error",
             "warning",
@@ -1235,42 +1257,52 @@
           ]
         },
         "line": {
+          "description": "The line in that file, from 1.",
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "message": {
+          "description": "One sentence for a person; its words may change in any release.",
           "type": "string"
         },
         "path": {
+          "description": "Where it is: a path in the model, the checks file or the data file, or the argument it is about.",
           "type": "string"
         },
         "recent": {
+          "description": "For a run that failed: the last events, oldest first.",
           "items": {
             "type": "string"
           },
           "type": "array"
         },
         "reused": {
+          "description": "For run.store: whether every run counted came from the store. The runs that find a warm-up may still have been computed.",
           "type": "boolean"
         },
         "runs_kept": {
+          "description": "For run.store: how many of the runs counted the store now holds.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "runs_reused": {
+          "description": "For run.store: how many of the runs counted came from the store.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "store": {
+          "description": "Where the run store is.",
           "type": "string"
         },
         "time": {
-          "$ref": "#/$defs/Duration"
+          "$ref": "#/$defs/Duration",
+          "description": "For a run that failed: the simulation time."
         },
         "type": {
+          "description": "The stable word for this kind of line, such as `model.missing_field`; `taktsim describe <command>` lists those a command can print.",
           "type": "string"
         },
         "url": {
@@ -1300,15 +1332,19 @@
       "description": "One step of a fix. `set` writes `value` at `path`: over the value there, as a new key of its mapping, or as the next item of its list. `remove` takes the key or item at `path` out; later items move up.",
       "properties": {
         "action": {
+          "description": "`set`: write `value` at `path`, over what is there, as a new key or as the next item of a list. `remove`: take out what is there.",
           "enum": [
             "set",
             "remove"
           ]
         },
         "path": {
+          "description": "Where, in the model.",
           "type": "string"
         },
-        "value": {}
+        "value": {
+          "description": "What to write; absent with `remove`."
+        }
       },
       "required": [
         "action",
@@ -1322,10 +1358,12 @@
           "properties": {
             "at": false,
             "from": {
-              "$ref": "#/$defs/Duration"
+              "$ref": "#/$defs/Duration",
+              "description": "The start of the time covered, from the start of the run."
             },
             "to": {
-              "$ref": "#/$defs/Duration"
+              "$ref": "#/$defs/Duration",
+              "description": "The end of the time covered, from the start of the run."
             }
           },
           "required": [
@@ -1337,7 +1375,8 @@
         {
           "properties": {
             "at": {
-              "$ref": "#/$defs/Duration"
+              "$ref": "#/$defs/Duration",
+              "description": "The one moment it was read at, from the start of the run."
             },
             "from": false,
             "to": false
@@ -1352,24 +1391,31 @@
     "Provenance": {
       "properties": {
         "engine": {
+          "description": "The engine's name.",
           "type": "string"
         },
         "engine_version": {
+          "description": "The engine's version.",
           "type": "string"
         },
         "model_hash": {
-          "$ref": "#/$defs/Sha256"
+          "$ref": "#/$defs/Sha256",
+          "description": "The SHA-256 of the model as it ran, `--set` values included."
         },
         "package": {
+          "description": "The name of the package the component types come from.",
           "type": "string"
         },
         "package_version": {
+          "description": "That package's version; `package_version` of `taktsim describe` is the program's own.",
           "type": "string"
         },
         "platform": {
+          "description": "Where it ran, such as `x86_64-linux`. No number depends on it.",
           "type": "string"
         },
         "seeds": {
+          "description": "The seeds the result counts; empty for a model that draws nothing.",
           "items": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -1378,7 +1424,8 @@
           "type": "array"
         },
         "system_hash": {
-          "$ref": "#/$defs/Sha256"
+          "$ref": "#/$defs/Sha256",
+          "description": "The SHA-256 of the line alone, without `model`, `experiment`, `observe` and `orders`: equal for two results of the same line, also with other orders."
         }
       },
       "required": [
@@ -1396,23 +1443,29 @@
     "SamplingInterval": {
       "properties": {
         "half_width": {
+          "description": "The interval is `mean` plus and minus this.",
           "type": "number"
         },
         "level": {
+          "description": "The confidence level, such as 0.95.",
           "type": "number"
         },
         "mean": {
+          "description": "The middle of the interval.",
           "type": "number"
         },
         "replications": {
+          "description": "How many values it is over: one per run, or for measured data one per period.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "std_dev": {
+          "description": "The standard deviation between the values it is over.",
           "type": "number"
         },
         "stopping": {
+          "description": "`sequential` if the number of runs depended on the results: the level is then nominal.",
           "type": "string"
         }
       },
