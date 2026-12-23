@@ -726,6 +726,9 @@ station and watch it appear.
 
 ### M31 — Watch it run
 
+Status: of M31b, opening a stored run at a moment done (2026-12-23, PR #278),
+designed in ADR-0064 §4; the rest is under way.
+
 **Goal:** a person sees why a line waits, not only that it does.
 **Scope:** two pull requests.
 - **M31a, play:** play, pause and speed; units that glide between stations;

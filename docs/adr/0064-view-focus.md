@@ -1,6 +1,7 @@
 # ADR-0064: `taktsim view focus` moves the page of a running `taktsim view`, and `view` shows stored runs
 
-- Status: accepted (2026-12-23, PR #273)
+- Status: accepted (2026-12-23, PR #273); stored runs and `--at` (§4) and the key `run` (§2) added
+  2026-12-23, PR #278
 - Changes: ADR-0063 §2, §3 and §6; ADR-0019 §7; spec §5 (`view focus`, without a zoom level); the roadmap (M32)
 
 ## Context
