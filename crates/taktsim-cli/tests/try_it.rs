@@ -18,7 +18,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 26] = [
+const STEPS: [(Page, &str); 27] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Twenty runs and an error bar"),
@@ -48,6 +48,7 @@ const STEPS: [(Page, &str); 26] = [
     (Page::More, "A week of orders"),
     (Page::More, "A line where all stations move together"),
     (Page::More, "A line that changes over as one"),
+    (Page::More, "Machines that look like yours"),
 ];
 
 #[test]
@@ -218,7 +219,7 @@ fn every_file_in_benchmarks_is_on_a_page() {
             linked += 1;
         }
     }
-    assert_eq!(linked, 2);
+    assert_eq!(linked, 4);
 }
 
 /// Every model of `benchmarks/try-it/` loads and runs to the end; a file named
@@ -231,7 +232,7 @@ fn every_model_in_benchmarks_runs() {
     for folder in folders() {
         for (file, path) in folder_files(&folder) {
             let extension = Path::new(&file).extension().and_then(|e| e.to_str());
-            if extension != Some("yaml") || file.contains(".checks.") {
+            if extension != Some("yaml") || file.contains(".checks.") || file.contains(".shapes.") {
                 continue;
             }
             dir.write("model.yaml", &read(&path));
@@ -259,7 +260,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 22);
+    assert_eq!(models, 23);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -810,4 +811,25 @@ fn more_17_a_line_that_changes_over_as_one() {
         made[0] + 5.0 < made[2] && made[2] + 2.0 < made[1],
         "{made:?}"
     );
+}
+
+/// Each machine and each product of the toaster line has a shape of its own.
+#[test]
+fn explore_step_18_machines_that_look_like_yours() {
+    let walk = walk(&Page::More.step(18));
+    let check = walk
+        .dir
+        .taktsim(&["shapes", "toaster-line.yaml", "--format", "json"])
+        .json();
+    for (kind, count) in [("stations", 6), ("units", 5)] {
+        let all = check[kind].as_array().unwrap();
+        assert_eq!(all.len(), count, "{kind}");
+        for one in all {
+            assert!(
+                one["shape"].as_str().is_some() || one["has_shape"] == true,
+                "{one}"
+            );
+        }
+    }
+    assert!(check["warnings"].as_array().unwrap().is_empty(), "{check}");
 }

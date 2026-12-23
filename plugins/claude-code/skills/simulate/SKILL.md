@@ -55,6 +55,15 @@ If `describe run` is refused, the program is older than 0.3.0: offer to update i
    `taktsim what-if`: it gives the difference with its own range and says whether it is
    more than luck. Don't judge that yourself from the two ranges.
 
+## When the person wants to see the line
+
+`taktsim view <model>` plays one run in the browser and follows the file while it is
+edited. It stays open until it is stopped, so start it in the background, or give the
+person the command. Machines and products can look like the real ones: for `line.yaml`,
+write `line.shapes.yaml` beside it, by what `taktsim schema shapes` says, and check it
+with `taktsim shapes line.yaml`. If `describe view` is refused, the program is older than
+0.4.0.
+
 ## Reading what it prints
 
 - `--format json-summary` is short and made for you; `--format json` is everything.

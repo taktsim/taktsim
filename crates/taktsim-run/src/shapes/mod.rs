@@ -292,7 +292,7 @@ impl Record for Shape {
     const EXAMPLE: &'static str = "{size: {width: 2.4, depth: 2.4, height: 1}, work: {up: 0.6}, parts: {table: {box: {width: 2.4, depth: 1.2, height: 0.6}}}}";
     const SCHEMA_NAME: Option<&'static str> = Some("Shape");
     const DESCRIPTION: Option<&'static str> = Some(
-        "The shape of a station. Its front faces the viewer. The viewer adds the name, the units, and in front of it a plate that shows the state.",
+        "The shape of a station, as it is seen from above, from its front right corner: only what is on top, at the front and at the right shows. The units come from the left at `front` 0, lie at `work`, and leave to the right; one is about 0.6 wide, 0.4 deep and 0.4 high, and what stands in front of it hides it. The viewer adds the name, the units, and in front of the station a plate that shows the state.",
     );
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
@@ -628,7 +628,7 @@ impl Record for Shapes {
     const EXPECTED: &'static str = "a file of shapes";
     const EXAMPLE: &'static str = "{format: \"0.1\", shapes: {}, stations: {}, units: {}}";
     const DESCRIPTION: Option<&'static str> = Some(
-        "The shapes of the stations and units of `line.yaml` in the viewer: the file `line.shapes.yaml` beside it. No run reads it. The format is a trial: any version of taktsim may change it.",
+        "The shapes of the stations and units of `line.yaml` in the viewer: the file `line.shapes.yaml` beside it. No run reads it. To draw a machine, begin with what people know it by, such as its outline and its tool, and give stations alike one shape. `taktsim shapes line.yaml` checks the file, and `taktsim view line.yaml` shows it and follows each change. The format is a trial: any version of taktsim may change it.",
     );
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {

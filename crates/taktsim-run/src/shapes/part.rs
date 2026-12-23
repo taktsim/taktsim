@@ -279,7 +279,7 @@ impl Record for Part {
         let lit = fields.optional::<bool>("lit");
         fields.describe_key(
             "lit",
-            "Whether the part shines while the station works. No, if left out.",
+            "Whether the part shines while the station works, such as its tool or what is hot in it. No, if left out.",
         );
         let moves = fields.optional::<String>("moves");
         fields.describe_key("moves", "The name of the motion that the part follows.");
