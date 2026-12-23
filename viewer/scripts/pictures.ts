@@ -50,10 +50,12 @@ const newShapes = async (page: Page, file: string): Promise<void> => {
   }
 };
 /** Goes near to a point of the drawing. */
-const near = (x: number, y: number) => async (page: Page) => {
-  await page.mouse.move(x, y);
-  await page.mouse.wheel(0, -900);
-};
+const near =
+  (x: number, y: number, wheel = -900) =>
+  async (page: Page) => {
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, wheel);
+  };
 
 const ALL: readonly Picture[] = [
   ...referenceModels().map((model) => ({ name: model, model, at: 0.4 })),
@@ -74,6 +76,8 @@ const ALL: readonly Picture[] = [
       await near(330, 240)(page);
     },
   },
+  // Through glass, with bars that grow and light that follows a motion.
+  { name: 'shapes_glass', model: TOASTERS, at: 0.188, does: near(415, 322, -1250) },
   {
     name: 'broken',
     model: { text: 'format: "1.0"\nmodel: {name: broken, seed: 1}\ncomponents:\n  - {id: a, type: Machin}\n' },
