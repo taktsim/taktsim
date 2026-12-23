@@ -899,7 +899,8 @@ pub enum Spent {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Progress {
-    /// Replications counted.
+    /// Replications counted: of the experiment's own seeds, so 0 if it ended while it
+    /// was still finding the warm-up (ADR-0030).
     pub counted: u32,
     /// The most there could have been: the list's length, or `--max-runs`.
     pub planned: u32,
@@ -1509,8 +1510,10 @@ pub(crate) fn run_experiment<D: Domain>(
     let (ended, stop_reason) = ending(stop);
     let more_seeds =
         crate::compare_advice::some_more_seeds(document, registry.draws_random(document));
+    // The runs of a pilot are none of the experiment's own seeds (ADR-0030 §3).
+    let own_runs = if in_pilot { 0 } else { counted.runs.len() };
     let progress = Some(Progress {
-        counted: u32::try_from(counted.runs.len()).unwrap_or(u32::MAX),
+        counted: u32::try_from(own_runs).unwrap_or(u32::MAX),
         planned: seeds.len(),
         at_once: at_once.most,
         spent: spent(stop),

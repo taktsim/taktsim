@@ -13,6 +13,7 @@ use proptest::prelude::*;
 use support::{TempDir, run_text};
 use taktsim_components::standard;
 use taktsim_model::{Format, Loader};
+use taktsim_run::text::run_ended;
 use taktsim_run::{
     Budget, Metric, Over, ResultDocument, RunRequest, Store, WarmUpReport, detect_warm_up,
     metrics_of_trace,
@@ -316,6 +317,36 @@ fn an_experiment_cut_inside_its_pilot_says_so() {
     assert_eq!(result.stop_reason, "event_limit");
 }
 
+/// The runs a pilot finished before the event limit are not the experiment's: it says
+/// that none of its four counted, not nine of four (issue #287).
+#[test]
+fn an_event_limit_inside_the_pilot_counts_none_of_the_seeds() {
+    let dir = TempDir::new();
+    let yaml = fill("{type: steady_state, horizon: 6h, warm_up: {detect: mser5}}");
+    // How many events each run of the pilot takes, to cut only its longest.
+    let events = |seed: u64| {
+        let request = RunRequest {
+            seeds: &[seed],
+            ..RunRequest::new()
+        };
+        run(&yaml, &request, &dir.store()).runs[0].events
+    };
+    let longest = pilot_of(1).into_iter().map(events).max().unwrap();
+    let request = RunRequest {
+        seeds: &[1, 2, 3, 4],
+        max_events: Some(longest - 1),
+        reuse: false,
+        ..RunRequest::new()
+    };
+    let cut = run_text(&yaml, &request, &dir.store()).unwrap();
+    let finished = &cut.result.runs;
+    assert!(finished.len() > 1 && finished.iter().all(|run| run.complete));
+    assert_eq!(
+        run_ended(&cut),
+        "0 of 4 runs counted; a run reached --max-events"
+    );
+}
+
 /// A signal inside the pilot: the experiment counted none of its own seeds, and what
 /// the pilot finished is its document, over the pilot's seeds, incomplete and not
 /// filed under an experiment id in the store (ADR-0030).
@@ -342,7 +373,11 @@ fn a_signal_inside_the_pilot_keeps_what_the_pilot_finished() {
         &store,
     )
     .unwrap();
-    // The pilot's first run was in the store, so it is the one run counted.
+    assert_eq!(
+        run_ended(&cut),
+        "0 of 3 runs counted; interrupted; only finished runs count"
+    );
+    // The pilot's first run was in the store, so it is the one run of the document.
     let result = cut.result;
     assert!(!result.complete);
     assert_eq!(result.stop_reason, "cancelled");
