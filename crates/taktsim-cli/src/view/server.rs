@@ -16,10 +16,12 @@ use super::shown::{Kind, Page, Shown, frame};
 const PATIENCE: Duration = Duration::from_secs(5);
 /// How long one write may wait for a page that takes nothing: long enough for one that is
 /// busy drawing. A write that got a part through is tried once more, so an answer that
-/// nobody takes ends within about two minutes.
+/// nobody takes ends within a few minutes.
 const STUCK: Duration = Duration::from_mins(1);
 /// How often a page hears from the program when there is nothing new.
 const ALIVE: Duration = Duration::from_secs(5);
+/// How long the end of a connection may take to be noticed.
+const SETTLE: Duration = Duration::from_millis(100);
 /// The most connections at once: each open page keeps one.
 const CONNECTIONS: usize = 64;
 
@@ -87,10 +89,14 @@ fn answer(mut stream: TcpStream, port: u16, shown: &Shown) -> io::Result<()> {
             http::begin_stream(&mut stream)?;
             show(&stream, shown)
         }
-        Ok(Asked::Focus(body)) => match focus::answer(body, shown) {
-            Some(answer) => http::send(&mut stream, "application/json", answer.as_bytes()),
-            None => http::refuse(&mut stream, Refusal::Malformed),
-        },
+        Ok(Asked::Focus(body)) => {
+            // The threads of pages that were just closed get time to notice.
+            std::thread::sleep(SETTLE);
+            match focus::answer(body, shown) {
+                Some(answer) => http::send(&mut stream, "application/json", answer.as_bytes()),
+                None => http::refuse(&mut stream, Refusal::Malformed),
+            }
+        }
         Ok(Asked::File(path)) => match page::file(path) {
             Some((kind, bytes)) => http::send(&mut stream, kind, bytes),
             None => http::refuse(&mut stream, Refusal::NotFound),

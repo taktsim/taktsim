@@ -543,8 +543,6 @@ fn a_page_goes_where_it_is_sent() {
         let said = dir.taktsim(&[&["view", "focus"], args, &["--port", &port]].concat());
         (said.code, said.stdout, said.stderr)
     };
-    // The run is there once a page has it.
-    view.page().recording();
     let (code, text, _) = focus(&["cut", "--at", "30min"]);
     let waits = "No page of line.yaml is open: the next one opens at `cut` at 30min.\n";
     assert_eq!((code, text.as_str()), (0, waits));
@@ -572,7 +570,7 @@ fn a_page_goes_where_it_is_sent() {
     assert_eq!(said, "");
     let document = json(text.as_bytes());
     assert_eq!(document["format"], "taktsim-view-focus/1");
-    assert_eq!(document["shown"], "line.yaml");
+    assert_eq!(document["file"], "line.yaml");
     assert_eq!(document["component"], "drill");
     assert_eq!(document["at"], "15min");
     assert_eq!(document["pages"], Json::from(1));
@@ -633,7 +631,7 @@ fn focus_needs_a_running_view() {
     let port = other.local_addr().unwrap().port().to_string();
     let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n";
     let answers = [
-        format!("{head}{{\"pages\": 12, \"shown\": \"line.yaml\"}}"),
+        format!("{head}{{\"pages\": 12, \"file\": \"line.yaml\"}}"),
         "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n".to_owned(),
         String::new(),
     ];
@@ -651,8 +649,8 @@ fn focus_needs_a_running_view() {
         }
     });
     for found in [
-        "another program",
-        "another program",
+        "another program, or another version",
+        "another program, or another version",
         "no answer",
         "connection refused",
     ] {

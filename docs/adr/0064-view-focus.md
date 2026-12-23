@@ -24,10 +24,10 @@ shows one.
 
 ### 2. What it says
 
-With `--format json` it prints `taktsim-view-focus/1`: what is shown (`shown`, the model's file name),
-the component, the moment (`at`), and how many open pages go there (`pages`). As text that is a
-sentence. It names the file, as another `taktsim view` than the one that was meant may hold the
-port.
+With `--format json` it prints `taktsim-view-focus/1`: the name of the model's file (`file`), the
+component, the moment (`at`), and how many open pages go there (`pages`). `at` is absent if no time
+was given, and `file` if what is shown is no file. As text that is a sentence. It names the file, as
+another `taktsim view` than the one that was meant may hold the port.
 
 | What came of it | How it is said | Exit |
 | --- | --- | --- |
@@ -40,7 +40,8 @@ port.
 
 The running program decides, because it knows the model that is shown. An agent may add a station or
 make the run longer and point there at once, so what is missing is waited for, for up to 2 s. A run
-that stopped early ends where it stopped; one that still goes on is taken to reach its horizon.
+that stopped early ends where it stopped; one that still goes on is taken to reach its horizon, and
+what waits for a page is dropped if it does not.
 
 A page that is closed is not counted from that moment on, nor is a hidden one, which has let go of
 its connection (ADR-0063 §2). It goes there when the person looks at it, unless another page did so

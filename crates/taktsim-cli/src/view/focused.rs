@@ -9,8 +9,8 @@ pub(crate) const VIEW_FOCUS_FORMAT: &str = "taktsim-view-focus/1";
 /// Where the pages of a running `taktsim view` were sent.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Focused {
-    /// What that program shows.
-    pub(super) shown: String,
+    /// The model's file that program shows; `None` if what it shows is no file.
+    pub(super) file: Option<String>,
     pub(super) component: String,
     pub(super) at: Option<SimDuration>,
     /// How many pages are open.
@@ -28,16 +28,19 @@ impl Focused {
     /// The same for a person.
     pub(super) fn sentence(&self) -> String {
         let Self {
-            shown,
+            file,
             component,
             at,
             pages,
         } = self;
+        let of = file
+            .as_ref()
+            .map_or_else(String::new, |file| format!(" of {file}"));
         let at = at.map_or_else(String::new, |at| format!(" at {at}"));
         if *pages == 0 {
-            format!("No page of {shown} is open: the next one opens at `{component}`{at}.\n")
+            format!("No page{of} is open: the next one opens at `{component}`{at}.\n")
         } else {
-            format!("The page of {shown} goes to `{component}`{at}.\n")
+            format!("The page{of} goes to `{component}`{at}.\n")
         }
     }
 }
@@ -66,7 +69,7 @@ impl Encode for Focused {
     fn encode(&self) -> Json {
         Json::object([])
             .with("format", &VIEW_FOCUS_FORMAT)
-            .with("shown", &self.shown)
+            .with_optional("file", self.file.as_ref())
             .with("component", &self.component)
             .with_optional("at", self.at.as_ref())
             .with("pages", &self.pages)
@@ -75,16 +78,21 @@ impl Encode for Focused {
 
 impl Record for Focused {
     const EXPECTED: &'static str = "where the pages of a running `taktsim view` were sent";
-    const EXAMPLE: &'static str = "{format: taktsim-view-focus/1, shown: line.yaml}";
+    const EXAMPLE: &'static str =
+        "{format: taktsim-view-focus/1, file: line.yaml, component: weld, pages: 1}";
     const DESCRIPTION: Option<&'static str> =
         Some("Where the pages of a running `taktsim view` were sent. Readers ignore unknown keys.");
     const OPEN: bool = true;
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let format = fields.required::<ViewFocusFormat>("format");
-        let shown = fields.required("shown");
-        fields.describe_key("shown", "What that program shows: the model's file name.");
+        let file = fields.optional("file");
+        fields.describe_key(
+            "file",
+            "The name of the model's file that is shown; absent if what is shown is no file.",
+        );
         let component = fields.required("component");
+        fields.describe_key("component", "The `id` of the component they go to.");
         let at = fields.optional("at");
         fields.describe_key(
             "at",
@@ -97,7 +105,7 @@ impl Record for Focused {
         );
         format?;
         Some(Self {
-            shown: shown?,
+            file: file?,
             component: component?,
             at: at?,
             pages: pages?,
@@ -118,9 +126,10 @@ mod tests {
 
     #[test]
     fn the_document_is_read_as_it_was_written() {
-        for (at, pages) in [(None, 0), (Some("2h".parse().unwrap()), 3)] {
+        let file = Some("line.yaml".to_owned());
+        for (file, at, pages) in [(None, None, 0), (file, Some("2h".parse().unwrap()), 3)] {
             let focused = Focused {
-                shown: "line.yaml".to_owned(),
+                file,
                 component: "weld".to_owned(),
                 at,
                 pages,

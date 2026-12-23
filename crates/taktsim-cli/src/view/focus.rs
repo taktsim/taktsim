@@ -29,7 +29,12 @@ pub(crate) fn focus(args: &ViewFocusArgs, format: Format) -> u8 {
         .with("time", &at.map_or(Json::Null, Json::from));
     let moved = match ask(args.port, &wish.to_string()) {
         Ok(Some(moved)) => moved,
-        Ok(None) => return fail(&not_running(args.port, "another program"), format),
+        Ok(None) => {
+            return fail(
+                &not_running(args.port, "another program, or another version"),
+                format,
+            );
+        }
         Err(error) => {
             let found = if error.kind() == io::ErrorKind::TimedOut {
                 "no answer within 5 s".to_owned()
@@ -42,9 +47,9 @@ pub(crate) fn focus(args: &ViewFocusArgs, format: Format) -> u8 {
         }
     };
     match moved {
-        Moved::Pages(pages, shown) => {
+        Moved::Pages(pages, file) => {
             let focused = Focused {
-                shown,
+                file,
                 component: args.component.clone(),
                 at: args.at,
                 pages,
@@ -168,14 +173,18 @@ const ANSWER: &str = "taktsim-view";
 fn write_answer(moved: &Moved) -> String {
     let answer = Json::object([("answer", Json::from(ANSWER))]);
     match moved {
-        Moved::Pages(pages, shown) => answer.with("pages", pages).with("shown", shown),
-        Moved::Nothing => answer,
+        Moved::Pages(pages, file) => answer
+            .with("pages", pages)
+            .with("file", &file.as_deref().map_or(Json::Null, Json::from)),
+        Moved::Nothing => answer.with("nothing", &true),
         Moved::Unknown(ids) => answer.with("components", ids),
         Moved::Beyond(lasts) => answer.with("lasts", &Json::from(*lasts)),
     }
     .to_string()
 }
 
+/// What another program answered; `None` if it is no `taktsim view`, or one that says
+/// something this one does not know.
 fn read_answer(text: &str) -> Option<Moved> {
     let answer = json(text)?;
     if answer["answer"] != ANSWER {
@@ -183,21 +192,21 @@ fn read_answer(text: &str) -> Option<Moved> {
     }
     let answer = answer.as_object()?;
     if let Some(pages) = answer.get("pages") {
-        let shown = answer.get("shown")?.as_str()?.to_owned();
         let Json::Integer(pages) = pages else {
             return None;
         };
-        return Some(Moved::Pages(u64::try_from(*pages).ok()?, shown));
+        let file = answer.get("file")?.as_str().map(str::to_owned);
+        return Some(Moved::Pages(u64::try_from(*pages).ok()?, file));
     }
     if let Some(ids) = answer.get("components") {
         let ids = ids.as_array()?.iter();
         let ids = ids.map(|id| id.as_str().map(str::to_owned));
         return Some(Moved::Unknown(ids.collect::<Option<_>>()?));
     }
-    Some(match answer.get("lasts") {
-        Some(lasts) => Moved::Beyond(lasts.as_f64()?),
-        None => Moved::Nothing,
-    })
+    if let Some(lasts) = answer.get("lasts") {
+        return Some(Moved::Beyond(lasts.as_f64()?));
+    }
+    answer.get("nothing").map(|_| Moved::Nothing)
 }
 
 #[cfg(test)]
@@ -207,8 +216,8 @@ mod tests {
     #[test]
     fn an_answer_is_read_as_it_was_written() {
         for moved in [
-            Moved::Pages(0, "line.yaml".to_owned()),
-            Moved::Pages(12, "line.yaml".to_owned()),
+            Moved::Pages(0, None),
+            Moved::Pages(12, Some("line.yaml".to_owned())),
             Moved::Nothing,
             Moved::Unknown(vec!["cut".to_owned(), "weld \"2\"".to_owned()]),
             Moved::Beyond(28_800.5),
@@ -220,7 +229,9 @@ mod tests {
             "{}",
             "[]",
             "<html>",
-            "{\"pages\": 12, \"shown\": \"line.yaml\"}",
+            "{\"answer\": \"taktsim-view\"}",
+            "{\"answer\": \"taktsim-view\", \"later\": 1}",
+            "{\"pages\": 12, \"file\": \"line.yaml\"}",
             "{\"answer\": \"taktsim-view\", \"pages\": 12}",
             "{\"other\": 1}",
         ] {
