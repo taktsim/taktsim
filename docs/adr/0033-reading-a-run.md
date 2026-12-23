@@ -31,10 +31,10 @@ Every command is a function of `taktsim-run`. A domain names its messages
 - It is checked against the run's stored model before the trace is opened.
 - **Only what the record itself says.** `item` is the unit it moves or its message names, if
   it names one: `dispatch_decision` and the `pieces` of a Split name several. `variant`
-  stands where a unit arrives and at a changeover, `order` where a unit is released, and
-  both in the notes at the start that list the names. The variants in `offer_of`,
-  `setup_wanted`, `setup_together` and `machine_state` are not given. Repeating them later
-  would read every page from the start of the trace. A model without variants or orders has
+  stands where a unit arrives and at a changeover, `order` where a unit is released.
+  Repeating them later would read every page from the start of the trace. Both also stand
+  in the notes at the start that list the names. The variants in `offer_of`,
+  `setup_wanted`, `setup_together` and `machine_state` are not given. A model without variants or orders has
   no such field, and a refusal lists only the fields the model has.
 - `age` counts from the item's creation, so it is not `lead_time`.
 - **U2.** A field a record lacks is unknown, in three-valued logic, so

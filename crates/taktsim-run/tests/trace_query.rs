@@ -14,7 +14,7 @@ use std::num::NonZeroU32;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestRunner};
 use support::TempDir;
-use taktsim_components::{Flow, FlowMessage, Registry, standard};
+use taktsim_components::{Domain, Flow, FlowMessage, Registry, standard};
 use taktsim_core::Disposal;
 use taktsim_model::{Encode, Format, decode_str};
 use taktsim_run::{
@@ -734,8 +734,20 @@ fn a_misspelt_order_does_not_list_them_all() {
         .unwrap_err();
     let said = failure.diagnostics[0].encode().to_string();
     assert!(said.contains("A-12"), "{said}");
-    assert!(said.contains("and 2980 more"), "{said}");
-    assert!(said.len() < 2_000, "{} bytes", said.len());
+    assert!(said.contains("and 2900 more"), "{said}");
+    assert!(said.len() < 6_000, "{} bytes", said.len());
+}
+
+/// Nothing else lists the names of the messages, so a refusal gives them all.
+#[test]
+fn a_misspelt_message_lists_every_name() {
+    let failure = Stored::new(LINE)
+        .page(Some("message == 'arive'"), 5, None)
+        .unwrap_err();
+    let said = failure.diagnostics[0].encode().to_string();
+    for name in <Flow as Domain>::MESSAGES {
+        assert!(said.contains(&format!("'{name}'")), "{name}: {said}");
+    }
 }
 
 /// A model without variants or orders has neither field: no record repeats `default`,

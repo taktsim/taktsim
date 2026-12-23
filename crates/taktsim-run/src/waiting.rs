@@ -403,26 +403,27 @@ impl<'a> View<'a> {
         }
         if line.members.first() == Some(&index) {
             // What stands before the Line can be meant for another way, so the station
-            // itself says whether a unit waits to come in.
+            // itself says whether a unit waits to come in. One that was sent back waits in the
+            // station already, and comes in whatever happens before it.
             let now = self.components.get(index);
             return now.is_some_and(ComponentNow::has_entry_waiting)
-                && !self.is_held_back(&self.bring(index, &missing));
+                && (self.is_occupied(index)
+                    || self
+                        .bring(index, &missing)
+                        .into_iter()
+                        .any(|b| self.is_ready(b)));
         }
         self.bring(index, &missing)
             .into_iter()
             .any(|before| self.gives(before))
     }
 
-    /// Whether the finished units of `givers` are all in components that are down or out of
-    /// working time: those give none before they are back.
-    fn is_held_back(self, givers: &[usize]) -> bool {
-        let has = |giver: usize| self.units_of(giver).any(UnitNow::is_done);
-        givers.iter().any(|at| self.is_out(*at) && has(*at))
-            && !givers.iter().any(|at| {
-                // A Source can make its unit when it is asked for one.
-                let makes = self.link(*at).is_some_and(|link| link.before.is_empty());
-                self.gives(*at) || (makes && !self.is_out(*at))
-            })
+    /// Whether `index` gives a unit when the Line behind it moves on: not while it is down or
+    /// out of working time.
+    fn is_ready(self, index: usize) -> bool {
+        // One with several places can go on working beside the unit it has finished.
+        let has = self.units_of(index).any(UnitNow::is_done);
+        self.gives(index) || (has && !self.is_out(index))
     }
 
     /// Whether it has a unit that it cannot get rid of.
