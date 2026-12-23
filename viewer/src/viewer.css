@@ -111,6 +111,18 @@ header button + button {
 #notice p {
   margin: 0;
 }
+#notice .moving {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+#notice button {
+  border-color: var(--ground);
+  background: transparent;
+  color: var(--ground);
+  outline-color: var(--ground);
+}
 #notice p + p {
   margin-top: 4px;
 }

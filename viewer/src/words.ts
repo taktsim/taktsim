@@ -56,6 +56,9 @@ export interface Words {
   readonly close: string;
   /** What to press or do, and what it does. */
   readonly keyList: readonly (readonly [string, string])[];
+  readonly movedBy: (to: string) => string;
+  readonly goBack: string;
+  readonly stay: string;
   readonly waitingForRun: string;
   readonly waitingForMoment: (time: string) => string;
   readonly runEnds: (time: string) => string;
@@ -74,6 +77,7 @@ export interface Words {
   readonly remove: (path: string) => string;
   readonly connected: (file: string) => string;
   readonly serverGone: string;
+  readonly notSeen: string;
   readonly unreadable: string;
   readonly noWebGl: string;
 }
@@ -178,10 +182,13 @@ export const english: Words = {
     ['P', 'presentation'],
     ['?', 'this list'],
   ],
+  movedBy: (to) => `taktsim view focus has brought you to ${to}.`,
+  goBack: 'Back to where I was',
+  stay: 'Stay here',
   waitingForRun: 'Waiting for the run…',
-  waitingForMoment: (time) => `The new run has not reached ${time} yet.`,
+  waitingForMoment: (time) => `The run has not reached ${time} yet.`,
   runEnds: (time) => `The run ends here, at ${time}.`,
-  runEndsBefore: (time) => `The new run ends before the moment you were watching, at ${time}.`,
+  runEndsBefore: (time) => `The run ends at ${time}, before the moment you wanted to see.`,
   doesNotLoad: (file) => `${file} does not load.`,
   lastDrawing: 'You see the last version that did.',
   runStopped: (file, time) => `The run of ${file} stopped at ${time}.`,
@@ -196,6 +203,7 @@ export const english: Words = {
   remove: (path) => `remove ${path}`,
   connected: (file) => `follows ${file}`,
   unreadable: 'this page cannot read what taktsim view sends: reload it',
-  serverGone: 'taktsim view is no longer running: changes to the file are not seen',
+  serverGone: 'taktsim view is no longer running',
+  notSeen: 'changes to the file are not seen',
   noWebGl: 'This browser cannot draw the line: WebGL2 is switched off or not supported.',
 };

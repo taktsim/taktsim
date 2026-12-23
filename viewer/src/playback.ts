@@ -35,6 +35,8 @@ export class Playback<R extends Playable> {
   shown: R | null = null;
   problem: Problem | null = null;
   remark: Remark | null = null;
+  /** Where the person was when somebody pointed elsewhere, until they go back or stay. */
+  left: { readonly time: number; readonly playing: boolean } | null = null;
   /** A new version whose moment has not arrived yet, and since when it is waited for. */
   #next: { recording: R; since: number } | null = null;
   /** The header of the newest run. */
@@ -55,7 +57,8 @@ export class Playback<R extends Playable> {
   /**
    * A run comes from its start. After a lost connection, or when a hidden page is seen again, it is the one that the page
    * has: a run follows from what its header says. What has arrived then stays, and the page goes on where it was. So do
-   * the errors of the last edit: the server speaks of them again only behind the blocks, which can take many seconds.
+   * the errors of the last edit, until the server speaks of them: of an edit right after the header, and of why a run
+   * failed only behind its last block.
    */
   begin(header: string, recording: () => R, now: number): void {
     if (header === this.#header && this.newest !== null) {
@@ -118,6 +121,27 @@ export class Playback<R extends Playable> {
   play(yes: boolean): void {
     if (yes && this.shown?.complete === true && this.time >= this.shown.end) this.seek(0);
     this.playing = yes;
+  }
+
+  /**
+   * Somebody points to a moment of the run, which may not have arrived yet: the clock goes there and waits. Without a
+   * time it stays. Where the person was is kept, also when the next one points before they have gone back.
+   */
+  point(time: number | null): void {
+    this.left ??= { time: this.time, playing: this.playing };
+    if (time === null) return;
+    this.playing = false;
+    this.time = Math.max(0, time);
+    this.remark = null;
+  }
+
+  /** Back to where the person was before somebody pointed. */
+  back(): void {
+    if (this.left === null) return;
+    const { time, playing } = this.left;
+    this.left = null;
+    this.seek(time);
+    this.playing = playing;
   }
 
   seek(time: number): void {

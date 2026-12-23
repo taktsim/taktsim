@@ -68,6 +68,11 @@ export class App implements Listener {
   #focused: HTMLElement | null = null;
   /** The build of the program that sent this page. */
   #build: string | undefined;
+  /** Where `taktsim view focus` points, until the page has gone there. */
+  #pointed: { readonly component: string | null; readonly time: number | null } | null = null;
+  /** What was selected and how the view stood before that, and what it pointed to. */
+  #left: { readonly selected: string | undefined; readonly camera: Camera; readonly moved: boolean } | null = null;
+  #pointedTo = '';
   /** The lines above the drawing, to see when they change. */
   #said = '';
   #theme: ThemeName = 'dark';
@@ -149,13 +154,21 @@ export class App implements Listener {
     this.#wake();
   }
 
+  focus(component: string | null, time: number | null): void {
+    this.#pointed = { component, time };
+    this.#wake();
+  }
+
   link(state: Link): void {
     this.#link = state;
+    // A stored run has no file to follow.
     const file = this.#shown?.recording.file ?? '';
     const words = this.#words;
     const text =
       state === 'lost'
-        ? words.serverGone
+        ? file === ''
+          ? words.serverGone
+          : `${words.serverGone}: ${words.notSeen}`
         : state === 'unreadable'
           ? words.unreadable
           : file === ''
@@ -317,6 +330,7 @@ export class App implements Listener {
     });
     const taken = this.#playback.change(now);
     if (taken !== null) this.#take(taken);
+    this.#point();
     if (now >= this.#startAt) {
       this.#startAt = Infinity;
       this.#setPlaying(true);
@@ -340,11 +354,77 @@ export class App implements Listener {
     this.#judge(now, passed);
   }
 
+  /** Follows `taktsim view focus`, once the newest version is on the page. */
+  #point(): void {
+    const recording = this.#shown?.recording;
+    if (this.#pointed === null || recording === undefined || recording !== this.#playback.newest) return;
+    const { component, time } = this.#pointed;
+    this.#pointed = null;
+    this.#left ??= {
+      selected: recording.model.parts[this.#selected]?.id,
+      camera: { ...this.#goal },
+      moved: this.#moved,
+    };
+    this.#pointedTo = [component ?? '', time === null ? '' : clock(time)].filter((one) => one !== '').join(', ');
+    // The line was about to play by itself: that is what the way back leads to.
+    if (this.#startAt !== Infinity) this.#setPlaying(true);
+    this.#startAt = Infinity;
+    this.#playback.point(time);
+    this.#found = null;
+    this.#panelAt = 0;
+    this.#wake();
+    const part = component === null ? undefined : recording.model.byId.get(component);
+    if (part === undefined) return;
+    this.#select(part.index);
+    this.#goTo(part.index);
+  }
+
+  /** Back to the moment, the component and the view that the person had before `taktsim view focus` moved them. */
+  #back(): void {
+    const { selected, camera, moved } = this.#left!;
+    this.#left = null;
+    this.#playback.back();
+    this.#select(selected === undefined ? -1 : (this.#shown?.recording.model.byId.get(selected)?.index ?? -1));
+    if (moved) {
+      this.#goal = { ...camera };
+      this.#moved = true;
+    } else this.#fit();
+  }
+
+  /** The line that says who moved the view, with the way back. */
+  #moving(): HTMLElement {
+    const line = document.createElement('p');
+    const button = (text: string, press: () => void): HTMLElement => {
+      const made = document.createElement('button');
+      made.textContent = text;
+      made.addEventListener('click', press);
+      return made;
+    };
+    line.className = 'moving';
+    line.append(
+      this.#words.movedBy(this.#pointedTo),
+      button(this.#words.goBack, () => {
+        this.#back();
+      }),
+      button(this.#words.stay, () => {
+        this.#left = null;
+        this.#playback.left = null;
+        this.#wake();
+      }),
+    );
+    return line;
+  }
+
   /** The words that follow from what plays: the lines above the drawing, and the button. */
   #say(): void {
     const lines = noticeLines(this.#words, this.#playback);
     const button = this.#playback.playing ? this.#words.pause : this.#words.play;
-    const said = [button, String(this.#playback.stale), ...lines].join('\n');
+    const said = [
+      button,
+      String(this.#playback.stale),
+      this.#left === null ? '' : this.#words.movedBy(this.#pointedTo),
+      ...lines,
+    ].join('\n');
     if (said === this.#said) return;
     this.#said = said;
     byId('play').setAttribute('aria-label', button);
@@ -352,8 +432,10 @@ export class App implements Listener {
     byId('play').replaceChildren(hand(this.#playback.playing ? 'pause' : 'play'));
     this.#stage.classList.toggle('stale', this.#playback.stale);
     const notice = byId('notice');
-    notice.hidden = lines.length === 0;
+    const moving = this.#left === null ? [] : [this.#moving()];
+    notice.hidden = lines.length === 0 && moving.length === 0;
     notice.replaceChildren(
+      ...moving,
       ...lines.map((line) => {
         const p = document.createElement('p');
         p.textContent = line;

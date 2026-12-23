@@ -46,7 +46,7 @@ for (const late of [false, true])
     play.change(PATIENCE + 1);
     play.advance(0.1);
     assert.deepEqual([play.time, play.playing], [100, false]);
-    assert.deepEqual(lines(), ['The new run ends before the moment you were watching, at 00:01:40.']);
+    assert.deepEqual(lines(), ['The run ends at 00:01:40, before the moment you wanted to see.']);
   });
 
 test('a file saved broken while a new version is awaited: the error stays, over a dimmed drawing', () => {
@@ -71,7 +71,7 @@ test('an edited model whose run fails: the reason stays, and the page does not w
   play.advance(0.1);
   assert.deepEqual([play.time, play.stale], [60, false]);
   const reason = ['The run of line.yaml stopped at 00:01:00.', 'nothing moves'];
-  assert.deepEqual(lines(), [...reason, 'The new run ends before the moment you were watching, at 00:01:00.']);
+  assert.deepEqual(lines(), [...reason, 'The run ends at 00:01:00, before the moment you wanted to see.']);
   play.seek(10);
   assert.deepEqual(lines(), reason);
   play.play(true);
@@ -156,6 +156,44 @@ test('an edit taken back shows the errors of the run again', () => {
   play.report(FILE, stalled);
   assert.equal(play.stale, false);
   assert.equal(lines()[0], 'The run of line.yaml stopped at 00:16:40.');
+});
+
+test('a moment pointed to is waited for, unless the person goes elsewhere', () => {
+  const { play, lines } = watching();
+  play.point(700);
+  play.advance(1);
+  assert.deepEqual([play.time, play.playing], [700, false]);
+  // Not computed as far yet.
+  const next = run(100);
+  play.start(next, 0);
+  play.change(PATIENCE);
+  play.point(800);
+  play.advance(1);
+  assert.deepEqual([play.time, lines()], [800, []]);
+  play.seek(50);
+  next.end = 900;
+  play.advance(1);
+  assert.equal(play.time, 50);
+  play.point(950);
+  play.finish([]);
+  play.advance(1);
+  assert.deepEqual([play.time, lines()], [900, ['The run ends at 00:15:00, before the moment you wanted to see.']]);
+});
+
+test('who was brought elsewhere can go back, or stay', () => {
+  const { play } = watching();
+  play.point(700);
+  // A second one before they have gone back: they still want the place that was theirs.
+  play.point(null);
+  play.point(900);
+  assert.deepEqual([play.time, play.playing, play.left], [900, false, { time: 500, playing: true }]);
+  play.back();
+  assert.deepEqual([play.time, play.playing, play.left], [500, true, null]);
+  play.back();
+  assert.equal(play.time, 500);
+  play.play(false);
+  play.point(null);
+  assert.deepEqual([play.time, play.playing], [500, false]);
 });
 
 test('the clock waits for a run that is still computed, and while a hand holds it', () => {
