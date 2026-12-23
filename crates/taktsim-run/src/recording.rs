@@ -47,6 +47,7 @@ use crate::diagnostic::Failure;
 use crate::moment::{Changed, ComponentNow, Moment, UnitNow};
 use crate::result::ResultDocument;
 use crate::waiting::WaitReason;
+use crate::way::Ways;
 
 /// The fewest changes a block holds, unless the run ends.
 const CHANGES: usize = 16_384;
@@ -57,10 +58,12 @@ const EVENTS_PER_CHANGE: usize = 8;
 
 /// The columns of the state at the start of a block. Per component: the state, how long it
 /// has held, the units in work, the variant it changes over to, delivered, scrapped, how
-/// long its takt runs plus 1; the time in each state; how many units it holds. Per unit:
-/// its number, how long it has been here, where from, variant, material, order, and
-/// whether it is worked on; then, if so, how long, the working time, and how much is done.
-const START_COLUMNS: usize = 17;
+/// long its takt runs plus 1; the time in each state; how many units it holds; how far it is
+/// from one unit that is ready to the next, in billionths, and how long that way was to take
+/// when it began. Per unit: its number, how long it has been here, where from, variant,
+/// material, order, and whether it is worked on; then, if so, how long, the working time,
+/// and how much is done.
+const START_COLUMNS: usize = 19;
 
 /// The working time of a cycle that never ends: the largest whole number a page can hold.
 const NEVER: u64 = (1 << 53) - 1;
@@ -137,6 +140,7 @@ pub struct Recorder<'a, D> {
     enough: usize,
     changed: Vec<Changed>,
     waits: Waits,
+    ways: Ways,
     failed: Option<Failure>,
 }
 
@@ -371,6 +375,7 @@ impl<'a, D: Domain> Recorder<'a, D> {
         let moment = Moment::new(registry, model.document());
         let header = header(registry, model, request, &moment);
         let waits = Waits::new(moment.readers());
+        let ways = Ways::new(moment.components().len());
         let mut recorder = Self {
             moment,
             header,
@@ -388,6 +393,7 @@ impl<'a, D: Domain> Recorder<'a, D> {
             enough: CHANGES,
             changed: Vec::new(),
             waits,
+            ways,
             failed: None,
         };
         recorder.begin();
@@ -472,6 +478,8 @@ impl<'a, D: Domain> Recorder<'a, D> {
             takt,
             times,
             count,
+            far,
+            lasts,
             unit @ ..,
         ] = &mut columns;
         let mut units = 0;
@@ -499,6 +507,10 @@ impl<'a, D: Domain> Recorder<'a, D> {
                 }
             }
             count.push(here);
+            let way = self.ways.at(index, component.worked(now).as_nanos());
+            for (column, value) in [&mut *far, &mut *lasts].into_iter().zip(way) {
+                column.push(value);
+            }
             if let Some(wait) = self.waits.known.get(index) {
                 let numbers = wait_numbers(wait).into_iter();
                 let on = wait.iter().flat_map(|(_, on)| on);
@@ -714,6 +726,38 @@ impl<'a, D: Domain> Recorder<'a, D> {
         }
     }
 
+    /// Follows how far the stations are: the cycles that begin, and those that are over or
+    /// whose unit goes away.
+    fn follow(&mut self, change: Changed) {
+        let now = self.moment.time();
+        let clock = |station: usize| {
+            let component = self.moment.components().get(station);
+            component.map_or(0, |component| component.worked(now).as_nanos())
+        };
+        match change {
+            Changed::Started(item) => {
+                let Some(unit) = self.moment.unit(ItemId::from_raw(item)) else {
+                    return;
+                };
+                let work = self.moment.cycle(unit, now).and_then(|cycle| cycle.work);
+                let work = work.map_or(NEVER, SimDuration::as_nanos);
+                let station = unit.component().index();
+                self.ways.start(station, item, clock(station), work);
+            }
+            Changed::Finished(item) | Changed::Left(item, ..) | Changed::Place(item) => {
+                if let Some(station) = self.ways.station_of(item) {
+                    self.ways.finish(item, clock(station));
+                }
+            }
+            Changed::State(_)
+            | Changed::Shift(_)
+            | Changed::Takt(_)
+            | Changed::Entry(_)
+            | Changed::Classes(_)
+            | Changed::Order(..) => {}
+        }
+    }
+
     /// Adds the row of one change, from the state after its record.
     fn change(&mut self, change: Changed) {
         let event = self.event();
@@ -808,6 +852,7 @@ impl<D: Domain> TraceSink<D::Message> for Recorder<'_, D> {
             Ok(()) => {
                 for change in &changed {
                     self.touch(*change);
+                    self.follow(*change);
                     // Recorded only through what the station then waits for.
                     if !matches!(change, Changed::Entry(_)) {
                         self.change(*change);

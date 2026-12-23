@@ -161,6 +161,21 @@ struct Unit {
     cycle: Option<Cycle>,
 }
 
+/// How far a station is from one unit that is ready to the next, and how long that way was to
+/// take when it began.
+#[derive(Debug, Clone)]
+struct Way {
+    far: f64,
+    lasts: u64,
+}
+
+impl PartialEq for Way {
+    /// A block tells it to a billionth.
+    fn eq(&self, other: &Self) -> bool {
+        (self.far - other.far).abs() < 1e-6 && self.lasts == other.lasts
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 struct Component {
     state: usize,
@@ -171,11 +186,33 @@ struct Component {
     scrapped: u64,
     takt: Option<u64>,
     times: Vec<u64>,
+    way: Way,
     shift: u64,
     /// The number of the reason it waits for, 0 if it does not, and those it waits on.
     wait: Vec<u64>,
     /// In the order they came.
     units: Vec<(u64, Unit)>,
+}
+
+impl Component {
+    /// The work that is left of the cycle that is over first.
+    fn left(&self) -> Option<u64> {
+        let cycles = self
+            .units
+            .iter()
+            .filter_map(|(_, unit)| unit.cycle.as_ref());
+        cycles.map(|cycle| cycle.work - cycle.done).min()
+    }
+
+    /// Something else is ready next, at the start of a way if `whole`.
+    fn head_on(&mut self, whole: bool) {
+        if whole {
+            self.way.far = 0.0;
+        }
+        if self.way.far == 0.0 {
+            self.way.lasts = self.left().unwrap_or(0);
+        }
+    }
 }
 
 /// A block, with its state as it is at `at`, which `play` moves on.
@@ -209,10 +246,10 @@ impl Block {
         let units = bytes.u32();
         let length = bytes.u32();
         let rest = bytes.0.len();
-        let mut s = bytes.columns(17);
+        let mut s = bytes.columns(19);
         assert_eq!(rest - bytes.0.len(), length);
-        whole(&mut s[9]);
-        assert_eq!(s[9].len(), units);
+        whole(&mut s[11]);
+        assert_eq!(s[11].len(), units);
         let last = f64::from_le_bytes(bytes.take()) as u64;
         let count = bytes.u32();
         let lengths = [bytes.u32(), bytes.u32()];
@@ -246,7 +283,7 @@ impl Block {
             }
         }
         let mut times = s[7].iter().copied();
-        let (mut unit, mut cycles) = (0, s[16].iter().copied());
+        let (mut unit, mut cycles) = (0, s[18].iter().copied());
         let components = (0..states.len())
             .map(|i| Component {
                 state: usize::try_from(s[0][i]).unwrap(),
@@ -257,23 +294,27 @@ impl Block {
                 scrapped: s[5][i],
                 takt: s[6][i].checked_sub(1).map(|ago| first - ago),
                 times: times.by_ref().take(states[i]).collect(),
+                way: Way {
+                    far: s[9][i] as f64 / 1e9,
+                    lasts: s[10][i],
+                },
                 shift: shifts[i],
                 wait: wait(&mut waits),
                 units: (0..s[8][i])
                     .map(|_| {
-                        let cycle = (s[15][unit] == 1).then(|| Cycle {
+                        let cycle = (s[17][unit] == 1).then(|| Cycle {
                             started: first - cycles.next().unwrap(),
                             work: cycles.next().unwrap(),
                             done: cycles.next().unwrap(),
                         });
                         let read = Unit {
-                            arrived: first - s[10][unit],
-                            from: s[11][unit],
-                            classes: s[12..15].iter().map(|c| c[unit]).collect(),
+                            arrived: first - s[12][unit],
+                            from: s[13][unit],
+                            classes: s[14..17].iter().map(|c| c[unit]).collect(),
                             cycle,
                         };
                         unit += 1;
-                        (s[9][unit - 1], read)
+                        (s[11][unit - 1], read)
                     })
                     .collect(),
             })
@@ -306,10 +347,21 @@ impl Block {
     fn take(&mut self, number: u64) -> Option<(usize, Unit)> {
         for (place, component) in self.components.iter_mut().enumerate() {
             if let Some(at) = component.units.iter().position(|(u, _)| *u == number) {
-                return Some((place, component.units.remove(at).1));
+                let unit = component.units.remove(at).1;
+                if unit.cycle.is_some() {
+                    component.head_on(true);
+                }
+                return Some((place, unit));
             }
         }
         None
+    }
+
+    /// Where the unit `number` is.
+    fn at_unit(&mut self, number: u64) -> &mut Component {
+        let mut components = self.components.iter_mut();
+        let holds = |component: &&mut Component| component.units.iter().any(|(u, _)| *u == number);
+        components.find(holds).unwrap()
     }
 
     /// Time goes on to `time`.
@@ -320,6 +372,9 @@ impl Block {
                 *total += passed;
             }
             if component.work > 0 {
+                if let Some(left) = component.left().filter(|left| *left > 0) {
+                    component.way.far += (1.0 - component.way.far) * passed as f64 / left as f64;
+                }
                 for (_, unit) in &mut component.units {
                     if let Some(cycle) = &mut unit.cycle {
                         cycle.done += passed;
@@ -388,10 +443,12 @@ impl Block {
                     work,
                     done: 0,
                 });
+                self.at_unit(number).head_on(false);
             }
             (4, &[number]) => {
                 let cycle = self.unit(number).cycle.take().unwrap();
                 assert_eq!(cycle.done, cycle.work, "unit {number} at {now}");
+                self.at_unit(number).head_on(true);
             }
             (5, &[number, how]) => {
                 let (place, _) = self.take(number).unwrap();
@@ -520,7 +577,12 @@ impl<'a> Follow<'a> {
             let before = u64::from_le_bytes(next[20..28].try_into().unwrap());
             if before == self.event {
                 assert_eq!(self.block.played, self.block.events.len(), "{}", self.name);
-                self.block = Block::read(next, &states_of(self.recorded));
+                let next = Block::read(next, &states_of(self.recorded));
+                let ways = |block: &Block| -> Vec<Way> {
+                    block.components.iter().map(|c| c.way.clone()).collect()
+                };
+                assert_eq!(ways(&next), ways(&self.block), "{}", self.name);
+                self.block = next;
                 self.agree();
             }
         }

@@ -4,6 +4,7 @@ import type { Batch, Batches, Copies } from './batch.ts';
 import { project } from './camera.ts';
 import type { Camera, Size } from './camera.ts';
 import type { Colour, LightMap } from './draw.ts';
+import { dark, Glow, GROWN, lightsAt, noLights, WORK } from './glow.ts';
 import { drawnPlaces, isBuffer, PITCH, PLACES } from './layout.ts';
 import type { Layout, Path, Place, Side } from './layout.ts';
 import type { ComponentType, Model, Part } from './model.ts';
@@ -21,7 +22,6 @@ import {
   lastAt,
   noTime,
   openCycle,
-  progressAtLast,
   scrapped,
   shares,
   stateIndex,
@@ -145,8 +145,6 @@ interface Light {
   kind: number;
   /** How much the edges take the colour on. */
   edge: number;
-  /** How strong the light of work is: a station that only waits or has failed has none, whatever its surface shows. */
-  works: number;
 }
 
 const DARK_INK: Colour = [0.04, 0.04, 0.04];
@@ -217,9 +215,10 @@ export class SceneBuilder {
   /** By material: the shape of its units, and how they lie on a tray. */
   readonly #ofUnits: readonly (UnitShape | null)[];
   readonly #stacks: Readonly<Record<Side, readonly Stack[]>>;
-  /** How far out each motion of a shape is, and how bright what shines with it is. */
+  /** How far out each motion of a shape is, and how bright its lit parts are. */
   readonly #outs = new Float64Array(MOTIONS);
-  readonly #glows = new Float64Array(MOTIONS);
+  readonly #lights = noLights();
+  readonly #glow = new Glow();
 
   // Set for each picture.
   #frame!: Frame;
@@ -329,7 +328,7 @@ export class SceneBuilder {
   #light(part: Part, track: ComponentTrack): Light {
     const { theme, time, speed, paused } = this.#frame;
     const station = track.station;
-    const light: Light = { strength: 0, colour: theme.ink, kind: TOP.plain, edge: 0, works: 0 };
+    const light: Light = { strength: 0, colour: theme.ink, kind: TOP.plain, edge: 0 };
     if (station === null) return light;
     const window = Math.max(0.4, speed * 0.09);
     const from = Math.max(this.#tracks!.from, time - (speed >= FAST ? speed * 0.5 : window));
@@ -344,7 +343,7 @@ export class SceneBuilder {
       case 'idle':
       case 'starved':
         light.strength = share.busy * 0.95;
-        light.edge = light.works = light.strength;
+        light.edge = light.strength;
         break;
       case 'waiting':
         light.strength = part.type === 'Source' ? 0.35 : 0;
@@ -388,9 +387,7 @@ export class SceneBuilder {
     const dark = theme.name === 'dark';
     const { x, z } = place;
     const light =
-      track === null
-        ? { strength: 0, colour: theme.ink, kind: TOP.plain, edge: 0, works: 0 }
-        : this.#light(part, track);
+      track === null ? { strength: 0, colour: theme.ink, kind: TOP.plain, edge: 0 } : this.#light(part, track);
     const station = track?.station ?? null;
     const down = station !== null && station.state[stateIndex(station, time)] === 'down';
     if (station !== null && !this.#tooFar()) {
@@ -407,16 +404,13 @@ export class SceneBuilder {
     }
     const edge = packMixed(theme.line, light.colour, light.edge, 0.9);
     const lamp = pack(light.colour, light.strength);
-    const cycle = track === null ? -1 : openCycle(track, time);
-    const progress = cycle < 0 ? -1 : cycleProgress(this.#tracks!, track!, cycle, time);
+    const progress = track === null ? -1 : this.#howFar(place, track);
     if (place.shape !== null) {
-      const from = cycle < 0 || part.capacity === 1 ? 0 : progressAtLast(this.#tracks!, track!, cycle, time);
-      const lasts = cycle < 0 ? 0 : track!.cycles.work[cycle]! * (1 - from);
-      this.#move(place.shape, from < 1 ? (progress - from) / (1 - from) : progress, lasts);
+      this.#shine(part, place.shape, track);
+      this.#move(place.shape, track, progress);
       const copies = this.#copies.get(place.shape.mesh)!;
-      // Its lit parts shine with its work.
-      if (addCopy(copies, x, 0, z, rise, edge, pack(theme.ink, light.works)))
-        setMoment(copies, this.#outs, this.#glows, lamp);
+      if (addCopy(copies, x, 0, z, rise, edge, pack(theme.ink, this.#lights[WORK]!)))
+        setMoment(copies, this.#outs, this.#lights, lamp);
       const { dx, dz, width, depth } = place.plate!;
       const { plates } = this.#batches;
       const [top, rim] = [PLATE.height * rise, 2 * PLATE.rim];
@@ -465,18 +459,38 @@ export class SceneBuilder {
     if (part.document.type === 'Inspection' && part.document.scrap_rate !== undefined) this.#scrap(place, track);
   }
 
-  /** Sets how far each motion of a shape is, at a part of a cycle that lasts so many seconds; below 0 there is none. */
-  #move(shape: StationShape, progress: number, lasts: number): void {
-    const { calm, paused, speed } = this.#frame;
-    // At rest each is where a cycle begins.
-    const watched = progress < 0 || calm ? 0 : paused ? Infinity : lasts / speed;
-    const at = watched < TOO_FAST ? 0 : progress;
-    shape.motions.forEach(({ motion, mean, calm: slow }, i) => {
-      const out = outAt(motion, at);
-      this.#outs[i] = out;
-      // What would flash too often shines evenly, as in a long exposure.
-      this.#glows[i] = watched >= Math.max(slow, TOO_FAST) ? out : mean;
+  /** How far the cycle is, or, for the parts of a shape, the way from one unit that is ready to the next; below 0 none. */
+  #howFar({ shape }: Place, track: ComponentTrack): number {
+    const { time } = this.#frame;
+    const { beats } = track;
+    if (shape !== null && beats !== null) {
+      const i = Math.max(0, lastAt(beats.at, time));
+      return Math.min(1, beats.far[i]! + beats.rate[i]! * (time - beats.at[i]!));
+    }
+    const cycle = openCycle(track, time);
+    return cycle < 0 ? -1 : cycleProgress(this.#tracks!, track, cycle, time);
+  }
+
+  /**
+   * Sets how far out each motion of a shape is. Without a unit in work each is where a cycle begins; and how large a lit
+   * part is, is part of its light.
+   */
+  #move({ motions }: StationShape, track: ComponentTrack | null, progress: number): void {
+    const { calm, paused, speed, time } = this.#frame;
+    const beats = track?.beats ?? null;
+    const lasts = beats === null ? 0 : beats.lasts[Math.max(0, lastAt(beats.at, time))]!;
+    const rests = progress < 0 || calm || (!paused && lasts < TOO_FAST * speed);
+    motions.forEach(({ motion, shines }, i) => {
+      this.#outs[i] = shines ? this.#lights[GROWN + i]! : outAt(motion, rests ? 0 : progress);
     });
+  }
+
+  /** Sets how bright its lit parts are: exactly in a paused view, and in play so that none flashes too often. */
+  #shine(part: Part, shape: StationShape, track: ComponentTrack | null): void {
+    const { calm, paused, time } = this.#frame;
+    if (track === null) dark(shape, this.#lights);
+    else if (paused) lightsAt(track, shape, time, calm, this.#lights);
+    else this.#glow.at(part.index, track, shape, this.#frame, this.#tracks!.from, this.#lights);
   }
 
   #tooFar(): boolean {

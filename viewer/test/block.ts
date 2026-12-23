@@ -20,6 +20,8 @@ export interface Component {
   /** Seconds in each state so far, one for each state it can have. */
   times?: number[];
   units?: Unit[];
+  /** How far it is from one unit that is ready to the next, and how long that way was to take. */
+  way?: [far: number, lasts: number];
   /** The number of the reason it waits for, then those it waits on. */
   wait?: [reason: number, ...on: number[]];
 }
@@ -63,7 +65,7 @@ export function block(
   changes: Change[],
 ): Uint8Array {
   const back = (time: number): number => (start - time) * NANO;
-  const full = make(17);
+  const full = make(19);
   let last = 0;
   let units = 0;
   for (const c of components) {
@@ -73,9 +75,11 @@ export function block(
     });
     for (const time of c.times ?? []) full[7]!.varint(time * NANO);
     full[8]!.varint(c.units?.length ?? 0);
+    full[9]!.varint((c.way?.[0] ?? 0) * NANO);
+    full[10]!.varint((c.way?.[1] ?? 0) * NANO);
     for (const u of c.units ?? []) {
       units++;
-      full[9]!.varint(zigzag(u.id - last));
+      full[11]!.varint(zigzag(u.id - last));
       last = u.id;
       const fields = [
         back(u.arrived),
@@ -86,10 +90,10 @@ export function block(
         u.cycle === undefined ? 0 : 1,
       ];
       fields.forEach((value, i) => {
-        full[10 + i]!.varint(value);
+        full[12 + i]!.varint(value);
       });
       if (u.cycle !== undefined)
-        for (const v of [back(u.cycle[0]), u.cycle[1] * NANO, u.cycle[2] * NANO]) full[16]!.varint(v);
+        for (const v of [back(u.cycle[0]), u.cycle[1] * NANO, u.cycle[2] * NANO]) full[18]!.varint(v);
     }
   }
   const state = new Bytes();

@@ -5,6 +5,7 @@ import type { ModelDocument } from '../generated/model.ts';
 import { pathKey, WAIT_REASONS } from '../run.ts';
 import type { ComponentTrack, Recording, StateTrack, StationState, Tracks, VisitEnd, Wait } from '../run.ts';
 import { lastAt, noTime } from '../tracks.ts';
+import { BeatKeeper } from './beats.ts';
 import * as blocks from './blocks.ts';
 import { Overview } from './overview.ts';
 
@@ -23,8 +24,10 @@ export interface Header {
   orders: string[];
 }
 
-/** The longest a unit glides, in seconds of the run: the tracks reach at least so far back. */
+/** How far back the tracks reach at least, in seconds of the run: a unit glides for up to 13. */
 export const LOOK_BACK = 13;
+/** What shines looks back a second and a half of watching (`glow.ts`), at 60 times the speed. */
+const SHINES_BACK = 90;
 /** Blocks that stay unpacked while the run plays on. */
 const MOST_BLOCKS = 9;
 /** Blocks a jump unpacks before the one it lands in. A run that does very much in few seconds shows a shorter trail. */
@@ -46,6 +49,8 @@ interface Building extends Tracks {
   first: number;
   last: number;
   living: Map<number, Living>;
+  /** Per component what keeps its beats. */
+  keepers: (BeatKeeper | null)[];
   /** The next block, half read. */
   more: Generator<undefined, void> | null;
 }
@@ -86,6 +91,8 @@ export class BlockRecording implements Recording {
   /** Per component whether it moves with its Line. */
   readonly #moves: readonly boolean[];
   readonly #states: readonly (readonly string[])[];
+  /** Whose beats the tracks hold. */
+  #beatsOf: ReadonlySet<number>;
 
   constructor(header: Header) {
     this.run = header.run;
@@ -97,6 +104,16 @@ export class BlockRecording implements Recording {
     this.#states = header.states;
     this.#moves = this.model.parts.map((part) => movesWithLine(this.model, part));
     this.overview = new Overview(this.model, header.states, header.horizon);
+    this.#beatsOf = new Set(this.model.parts.keys());
+  }
+
+  /** From now on the tracks hold the beats of these components only, which makes a jump on a large line quicker. */
+  beatsOf(components: ReadonlySet<number>): void {
+    const more = [...components].some((component) => !this.#beatsOf.has(component));
+    this.#beatsOf = components;
+    if (!more) return;
+    this.#window = { tracks: null, fresh: null };
+    this.#aside = { tracks: null, fresh: null };
   }
 
   /** The same run comes from its start once more: the blocks that are here already are passed over. */
@@ -183,7 +200,8 @@ export class BlockRecording implements Recording {
   /** The blocks for a moment: the one it lies in, and how far back the tracks must reach. */
   #blocksFor(time: number): { last: number; back: number } {
     const last = Math.max(0, lastAt(this.#starts, time));
-    return { last, back: Math.max(0, last - BLOCKS_BACK, lastAt(this.#starts, time - LOOK_BACK)) };
+    const reach = this.#beatsOf.size > 0 ? SHINES_BACK : LOOK_BACK;
+    return { last, back: Math.max(0, last - BLOCKS_BACK, lastAt(this.#starts, time - reach)) };
   }
 
   /** Gives up new tracks on their way that would not hold this moment. */
@@ -237,8 +255,10 @@ export class BlockRecording implements Recording {
       arrived,
       cycle: cycles,
       delivered,
+      far,
       from: fromOf,
       hasCycle,
+      lasts,
       material,
       order: orderOf,
       scrapped,
@@ -259,6 +279,7 @@ export class BlockRecording implements Recording {
       units: { material: [], variant: [], orders: [] },
       passes: new Map(this.model.flows.map((flow) => [pathKey(flow.from, flow.to), []])),
       living: new Map(),
+      keepers: [],
       more: null,
     };
     yield;
@@ -293,6 +314,7 @@ export class BlockRecording implements Recording {
         waits: { at: [block.start], wait: [readWait(block.waits, wait)] },
         visits: { arrived: [], left: [], leftMax: [], unit: [], from: [], end: [] },
         cycles: { start: [], work: [], done: [], end: [], unit: [] },
+        beats: null,
         deliveredBefore: delivered[i]!,
         scrappedBefore: scrapped[i]!,
         advances: advance > 0 ? [moment(1 - advance)] : [],
@@ -316,6 +338,13 @@ export class BlockRecording implements Recording {
           cycle += 3;
         }
       }
+      const { station, cycles: open } = component;
+      const keeper =
+        station === null || !this.#beatsOf.has(i)
+          ? null
+          : new BeatKeeper(block.start, working, far[i]! * NANO, lasts[i]! * NANO, open);
+      tracks.keepers.push(keeper);
+      component.beats = keeper?.beats ?? null;
     }
     for (let i = 0; i < block.orders.length; i += 2)
       tracks.units.orders[tracks.living.get(block.orders[i]!)!.unit]!.push(block.orders[i + 1]!);
@@ -333,7 +362,7 @@ export class BlockRecording implements Recording {
 
   /** The changes of a block. Until all are in, the tracks hold what they held. */
   *#apply(tracks: Building, block: blocks.Block): Generator<undefined, void> {
-    const { components, units, living } = tracks;
+    const { components, units, living, keepers } = tracks;
     // The first visit of each component whose end changed: `leftMax` is rebuilt from there.
     const changed = new Map<ComponentTrack, number>();
     const leave = (unit: Living, time: number, end: VisitEnd): void => {
@@ -342,6 +371,7 @@ export class BlockRecording implements Recording {
       component.visits.end[unit.visit] = end;
       changed.set(component, Math.min(changed.get(component) ?? Infinity, unit.visit));
       if (unit.cycle >= 0 && component.cycles.end[unit.cycle] === Infinity) component.cycles.end[unit.cycle] = time;
+      if (unit.cycle >= 0) keepers[unit.component]?.finish(time, unit.cycle);
       unit.cycle = -1;
     };
     yield* blocks.inPieces(block, (table, columns, row, time) => {
@@ -358,6 +388,7 @@ export class BlockRecording implements Recording {
           track.at.push(time);
           track.state.push(state);
           track.working.push(columns[3]![row]! > 0);
+          keepers[first]?.state(time, columns[3]![row]! > 0);
           break;
         }
         case blocks.MOVE: {
@@ -403,11 +434,15 @@ export class BlockRecording implements Recording {
           const component = components[unit.component]!;
           unit.cycle = component.cycles.start.length;
           startCycle(component, time, columns[2]![row]! * NANO, 0, unit.unit);
+          keepers[unit.component]?.start(time, unit.cycle, columns[2]![row]! * NANO);
           break;
         }
         case blocks.CYCLE_END: {
           const unit = living.get(first)!;
-          if (unit.cycle >= 0) components[unit.component]!.cycles.end[unit.cycle] = time;
+          if (unit.cycle >= 0) {
+            components[unit.component]!.cycles.end[unit.cycle] = time;
+            keepers[unit.component]?.finish(time, unit.cycle);
+          }
           unit.cycle = -1;
           break;
         }
