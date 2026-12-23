@@ -58,8 +58,12 @@ export function load(): string {
   ].join('\n');
 }
 
-/** A browser that draws letters alike on every machine: how wide they are moves what stands beside them. */
-export const browse = async (): Promise<Browser> => chromium.launch({ args: ['--font-render-hinting=none'] });
+/**
+ * A browser that draws letters alike on every machine: how wide they are moves what stands beside them, and a system can
+ * ask for coloured edges on them, as Ubuntu's own settings do.
+ */
+export const browse = async (): Promise<Browser> =>
+  chromium.launch({ args: ['--font-render-hinting=none', '--disable-lcd-text'] });
 
 /** A reference model, or a model as text. */
 export type Shown = string | { readonly text: string };
