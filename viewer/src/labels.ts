@@ -1,14 +1,13 @@
 // The names on the drawing: page elements, so that they can be selected, read aloud and translated (ADR-0062 §5).
 import { toPixels } from './camera.ts';
 import type { Camera, Size } from './camera.ts';
-import { duration } from './format.ts';
 import { makeSign, setSign } from './icons.ts';
 import type { Sign } from './icons.ts';
 import { isBuffer } from './layout.ts';
 import type { Layout } from './layout.ts';
 import type { Model, Part } from './model.ts';
 import type { Tracks } from './run.ts';
-import { doingAt } from './sentence.ts';
+import { doingAt, lasted } from './sentence.ts';
 import { countInside, delivered } from './tracks.ts';
 import type { Words } from './words.ts';
 
@@ -23,6 +22,8 @@ interface Label {
   readonly sign: SVGSVGElement;
   readonly detail: HTMLSpanElement;
   shown: boolean;
+  /** Half of its width, once it was asked for; it changes with the words. */
+  half: number;
 }
 
 export interface LabelActions {
@@ -72,11 +73,21 @@ export class Labels {
         label.button.hidden = !visible;
       }
       if (!visible) continue;
-      label.button.style.transform = `translate(${String(Math.round(x))}px, ${String(Math.round(y + 3))}px) ${this.#anchor(part)}`;
       const { sign, detail, tone } = this.#say(part, tracks, time);
       setSign(label.sign, sign);
-      if (label.detail.textContent !== detail) label.detail.textContent = detail;
-      label.button.className = `label ${tone}${selected === part.index ? ' selected' : ''}`;
+      const name = `label ${tone}${selected === part.index ? ' selected' : ''}`;
+      if (label.detail.textContent !== detail || label.button.className !== name) {
+        label.detail.textContent = detail;
+        label.button.className = name;
+        label.half = 0;
+      }
+      // The words of the selected one stay in view as far as they fit, also on a phone.
+      let left = x;
+      if (selected === part.index && part.type !== 'Line' && x > 0 && x < size.width) {
+        label.half ||= label.button.offsetWidth / 2;
+        left = Math.max(label.half, Math.min(size.width - label.half, x));
+      }
+      label.button.style.transform = `translate(${String(Math.round(left))}px, ${String(Math.round(y + 3))}px) ${this.#anchor(part)}`;
     }
   }
 
@@ -94,7 +105,7 @@ export class Labels {
       this.#actions.goTo(part.index);
     });
     this.#host.append(button);
-    return { part, button, sign, detail, shown: true };
+    return { part, button, sign, detail, shown: true, half: 0 };
   }
 
   /** In front of a station; beside what stands behind the row, where the front is taken by its path. */
@@ -127,11 +138,11 @@ export class Labels {
     if (part.type === 'Sink') return { sign: null, detail: String(delivered(track, time)), tone: 'always' };
     const doing = doingAt(this.#words, part, tracks, time);
     if (doing === null) return { sign: null, detail: '', tone: '' };
-    const { sign, brief, since } = doing;
+    const { sign, brief } = doing;
     const long = track.station !== null && (sign === 'down' || sign === 'setup');
     return {
       sign,
-      detail: long ? `${brief} ${duration(time - since)}` : brief,
+      detail: long ? `${brief} ${lasted(this.#words, doing, time)}` : brief,
       tone: sign === 'down' ? 'always down' : long || track.station === null ? 'always' : '',
     };
   }

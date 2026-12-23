@@ -28,6 +28,8 @@ export interface Words {
   readonly wholeLine: string;
   readonly working: (share: string) => string;
   readonly since: (state: string, duration: string) => string;
+  /** At least so long. */
+  readonly over: (duration: string) => string;
   readonly workingOn: (unit: string, percent: string) => string;
   readonly unit: string;
   readonly variant: (name: string) => string;
@@ -137,7 +139,7 @@ export const english: Words = {
   short: { lineEmpty: 'waiting for the changeover', lineChangeover: 'waiting for the changeover' },
   onLine: { blocked: 'stuck or waiting for its line', starved: 'waiting for parts or its line' },
   stationDoes: {
-    idle: (name) => `${name} has nothing to do yet.`,
+    idle: (name) => `${name} has nothing to do right now.`,
     busy: (name) => `${name} is still working.`,
     blocked: (name) => `${name} cannot pass its part on.`,
     starved: (name) => `${name} is waiting for parts.`,
@@ -178,6 +180,7 @@ export const english: Words = {
   wholeLine: 'Whole line',
   working: (share) => `${share} working`,
   since: (state, duration) => `${state}, for ${duration}`,
+  over: (duration) => `over ${duration}`,
   workingOn: (unit, percent) => `Working on ${unit}, ${percent} done.`,
   unit: 'a unit',
   variant: (name) => `variant ${name}`,

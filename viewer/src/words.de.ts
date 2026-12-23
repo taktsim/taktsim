@@ -38,7 +38,7 @@ export const german: Words = {
   short: { lineEmpty: 'wartet auf das Umrüsten', lineChangeover: 'wartet auf das Umrüsten' },
   onLine: { blocked: 'steht oder wartet auf die Linie', starved: 'wartet auf Teile oder die Linie' },
   stationDoes: {
-    idle: (name) => `${name} hat noch nichts zu tun.`,
+    idle: (name) => `${name} hat gerade nichts zu tun.`,
     busy: (name) => `${name} arbeitet noch.`,
     blocked: (name) => `${name} kann sein Teil nicht weitergeben.`,
     starved: (name) => `${name} wartet auf Teile.`,
@@ -79,6 +79,7 @@ export const german: Words = {
   wholeLine: 'Ganze Linie',
   working: (share) => `arbeitet ${share}`,
   since: (state, duration) => `${state}, seit ${duration}`,
+  over: (duration) => `über ${duration}`,
   workingOn: (unit, percent) => `Bearbeitet ${unit}, zu ${percent} fertig.`,
   unit: 'ein Teil',
   variant: (name) => `Variante ${name}`,
