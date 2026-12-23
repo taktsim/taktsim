@@ -1,12 +1,14 @@
 // The only module that knows three.js (ADR-0062 §1): plain arrays in, a picture out.
 import {
   AddEquation,
+  AlwaysDepth,
   BufferAttribute,
   BufferGeometry,
   Camera,
   CustomBlending,
   DoubleSide,
   DynamicDrawUsage,
+  FrontSide,
   GLSL3,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
@@ -26,6 +28,7 @@ import {
 import type { Material, Texture } from 'three';
 import type { Batch, Batches } from './batch.ts';
 import * as shaders from './shaders.ts';
+import type { Mesh as Triangles } from './shapes.ts';
 import { ChipTimer } from './timer.ts';
 
 export type Colour = readonly [number, number, number];
@@ -93,16 +96,29 @@ class Instances {
   readonly #batch: Batch;
   readonly #attributes: [attribute: InstancedBufferAttribute, perBox: number][] = [];
 
-  constructor(batch: Batch) {
+  /** Of a box or a light, or of a shape's own triangles. */
+  constructor(batch: Batch, triangles?: Triangles) {
     this.#batch = batch;
     if (batch.sizes === null) {
       this.geometry.setAttribute('corner', new BufferAttribute(QUAD, 2));
       this.geometry.setIndex(new BufferAttribute(QUAD_INDEX, 1));
     } else {
-      const { corners, faces, index } = visibleFaces();
-      this.geometry.setAttribute('corner', new BufferAttribute(corners, 3));
-      this.geometry.setAttribute('face', new BufferAttribute(faces, 1));
-      this.geometry.setIndex(new BufferAttribute(index, 1));
+      if (triangles === undefined) {
+        const { corners, faces, index } = visibleFaces();
+        this.geometry.setAttribute('corner', new BufferAttribute(corners, 3));
+        this.geometry.setAttribute('face', new BufferAttribute(faces, 1));
+        this.geometry.setIndex(new BufferAttribute(index, 1));
+      } else {
+        for (const [name, each] of [
+          ['corner', 3],
+          ['normal', 3],
+          ['inside', 4],
+          ['way', 4],
+          ['look', 3],
+        ] as const)
+          this.geometry.setAttribute(name, new BufferAttribute(triangles[name], each));
+        this.geometry.setIndex(new BufferAttribute(triangles.index, 1));
+      }
       this.#add('size', batch.sizes, 3, false);
       this.#add('edge', new Uint8Array(batch.edges.buffer), 4, true);
     }
@@ -232,20 +248,35 @@ export class Drawing {
       scene.traverse((object) => {
         if (object instanceof Mesh) (object.material as Material).dispose();
       });
+    const copies = batches.copies.map(({ mesh: triangles, batch }) => new Instances(batch, triangles));
+    const plates = new Instances(batches.plates);
     const boxes = new Instances(batches.boxes);
     const beams = new Instances(batches.beams);
     const lamps = new Instances(batches.lamps);
-    this.#instances = [boxes, beams, lamps];
-    const range = ((map.width + map.depth) * 4).toFixed(1);
-    const depth = { ...shaders.box, vertex: `#define depthRange ${range}\n${shaders.box.vertex}` };
+    this.#instances = [...copies, plates, boxes, beams, lamps];
+    const range = `#define depthRange ${((map.width + map.depth) * 4).toFixed(1)}\n`;
+    const depth = { ...shaders.box, vertex: range + shaders.box.vertex };
+    const shape = this.#material(
+      { ...shaders.shape, vertex: range + shaders.shape.vertex },
+      this.#uniforms,
+      true,
+      false,
+    );
+    // What nobody sees of a shape is not drawn.
+    shape.side = FrontSide;
+    // A plate is drawn over the shapes, wherever it lies, and stands where it lies for all that comes after.
+    const plate = this.#material(depth, this.#uniforms, true, false);
+    plate.depthFunc = AlwaysDepth;
     this.#floor = mesh(this.#quad, this.#material(shaders.floor, this.#uniforms, false, false), 0);
     this.#main = still(
       this.#floor,
-      mesh(boxes.geometry, this.#material(depth, this.#uniforms, true, false), 1),
+      ...copies.map(({ geometry }) => mesh(geometry, shape, 1)),
+      mesh(plates.geometry, plate, 2),
+      mesh(boxes.geometry, this.#material(depth, this.#uniforms, true, false), 3),
       mesh(
         beams.geometry,
         this.#material({ ...depth, fragment: shaders.beam.fragment }, this.#uniforms, true, true),
-        2,
+        4,
       ),
     );
     this.#lamps = still(mesh(lamps.geometry, this.#material(shaders.lamp, this.#uniforms, false, true), 0));

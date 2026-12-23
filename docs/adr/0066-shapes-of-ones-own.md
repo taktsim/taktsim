@@ -1,6 +1,6 @@
 # ADR-0066: Stations and units can have shapes of their own, from a file beside the model
 
-- Status: accepted (2026-12-23, PR #290)
+- Status: accepted (2026-12-23, PR #290); §4 amended when it was built (when a motion rests)
 - Changes: ADR-0019 §7, which gains `shapes`; ADR-0063 §2 (kind 7); spec §11 (v0.4, and what comes
   after v1.0) and §14; the roadmap (M34, D9)
 
@@ -112,8 +112,9 @@ shape still stands in front of a plate, as when a person put it there, the plate
 
 A **`lit`** part shines only while the plate shows working, and as strongly; else it is dark. A
 motion follows the cycle of the oldest unit in work: it stands still while that is interrupted, and
-is at rest without one. The outlines take the light of the state. Name,
-sign, units, trays and scrap stay the viewer's; trays and scrap stand outside `size`.
+is at rest without one or where nobody could follow it (spec §14). The outlines take the light of
+the state. Name, sign, units, trays and scrap stay the viewer's; trays and scrap stand outside
+`size`.
 
 A shape is never turned: its front faces the viewer, also where the units flow to the front; the
 plate is then at its right side.

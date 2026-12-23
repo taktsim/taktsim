@@ -84,6 +84,7 @@ export interface Words {
   readonly putAllBack: string;
   readonly howToMove: string;
   readonly layoutNotRead: (file: string) => string;
+  readonly shapesNotRead: (file: string) => string;
   readonly notSaved: (why: string) => string;
   readonly layoutChanged: string;
   readonly waitingForRun: string;
@@ -266,6 +267,7 @@ export const english: Words = {
   howToMove: 'Drag it to move it.',
   layoutNotRead: (file) =>
     `Where the stations stand is not read from ${file}: it does not load. Until it does, nothing can be moved.`,
+  shapesNotRead: (file) => `${file} does not load. You see the last shapes that did.`,
   notSaved: (why) => `The move is not saved: ${why}`,
   layoutChanged: 'The move is not saved: the file with the positions has changed meanwhile. You see the file.',
   waitingForRun: 'Waiting for the run…',

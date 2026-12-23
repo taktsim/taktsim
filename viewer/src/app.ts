@@ -1,5 +1,4 @@
 // The page: what it shows, and the hands. What plays, and which version, is in playback.ts.
-import { makeBatches } from './batch.ts';
 import { drag, project, toFloor, toPixels, unproject, zoomAt } from './camera.ts';
 import type { Camera, Size } from './camera.ts';
 import { Check, report } from './check.ts';
@@ -10,12 +9,12 @@ import { canStop, findEvent, stopBeside } from './events.ts';
 import { clock } from './format.ts';
 import { hand } from './icons.ts';
 import { Labels } from './labels.ts';
-import { canMove, isBuffer, layOut, nudged, ownPlace, settle } from './layout.ts';
+import { canMove, isBuffer, layOut, nudged, ownPlace, settle, shapeUnder } from './layout.ts';
 import type { Layout, Place } from './layout.ts';
 import { Measure } from './measure.ts';
 import type { Part } from './model.ts';
 import { copyText } from './copy.ts';
-import { layoutLines, noticeLines } from './notice.ts';
+import { layoutLines, noticeLines, shapesLines } from './notice.ts';
 import { Panel } from './panel.ts';
 import { Playback } from './playback.ts';
 import { ByHand, save } from './positions.ts';
@@ -23,10 +22,12 @@ import type { LayoutFile } from './positions.ts';
 import { Quality, steps } from './quality.ts';
 import { BlockRecording } from './recording/recording.ts';
 import type { Header } from './recording/recording.ts';
-import { lightMap, SceneBuilder } from './scene.ts';
+import { batchesFor, lightMap, SceneBuilder } from './scene.ts';
 import type { Frame } from './scene.ts';
 import { keep, setting } from './settings.ts';
 import { STEP } from './shaders.ts';
+import { NO_SHAPES, Shapes } from './shapes.ts';
+import type { ShapesFile } from './shapes.ts';
 import { Strip } from './strip.ts';
 import { THEMES } from './theme.ts';
 import type { ThemeName } from './theme.ts';
@@ -48,7 +49,7 @@ const ARRIVES = 5000;
 interface Shown {
   readonly recording: BlockRecording;
   readonly layout: Layout;
-  readonly scene: SceneBuilder;
+  scene: SceneBuilder;
   labels: Labels;
   panel: Panel;
   readonly strip: Strip;
@@ -79,6 +80,10 @@ export class App implements Listener {
   readonly #byHand = new ByHand(save, () => {
     this.#layOut(true);
   });
+  /** The shapes that a person or an agent gave to stations and units; none for a run without a file beside it. */
+  #shapes = NO_SHAPES;
+  /** What the program said last of their file. */
+  #shapesFile: ShapesFile | null = null;
   /** From the hand to the middle of the component it holds. */
   #held: { readonly id: string; readonly x: number; readonly z: number } | null = null;
   /** What a hand is moving, and where it has it. */
@@ -205,6 +210,21 @@ export class App implements Listener {
     this.#wake();
   }
 
+  shapes(told: ShapesFile): void {
+    // It comes with every edit of the model again.
+    const all = ({ shapes, stations, units, other_units }: ShapesFile): string =>
+      JSON.stringify([shapes, stations, units, other_units]);
+    const before = this.#shapesFile;
+    this.#shapesFile = told;
+    this.#wake();
+    if (before !== null && all(told) === all(before)) return;
+    this.#shapes = new Shapes(told);
+    const shown = this.#shown;
+    if (shown === null) return;
+    this.#layOut(true);
+    this.#scene(shown);
+  }
+
   link(state: Link): void {
     this.#link = state;
     // A stored run has no file to follow.
@@ -233,8 +253,7 @@ export class App implements Listener {
     const now = performance.now();
     this.#takenAt = now;
     const untouched = this.#brought === this.#stands();
-    const layout = layOut(model, this.#byHand.positions);
-    const batches = makeBatches(model.parts.length);
+    const layout = layOut(model, this.#byHand.positions, this.#shapes);
     const { left, right, back, front } = layout.bounds;
     const span = right - left + (front - back) * 0.4 || 1;
     const born = model.parts.map((part) => {
@@ -249,11 +268,10 @@ export class App implements Listener {
       recording,
       layout,
       born,
-      scene: new SceneBuilder(model, layout, batches),
+      scene: this.#scene({ recording, layout }),
       ...this.#wordy(recording, layout),
       strip: new Strip(this.#slider, byId('rows'), byId('tip'), recording, layout, old?.recording ?? null, now),
     };
-    this.#drawing.use(batches, lightMap(layout));
     this.#select((id === undefined ? undefined : model.byId.get(id)?.index) ?? -1);
     byId('name').textContent = model.name;
     document.title = `${model.name} · taktsim view`;
@@ -271,6 +289,15 @@ export class App implements Listener {
     // What the edit took away was not the person's own move.
     if (untouched) this.#brought = this.#stands();
     this.#wake(3000);
+  }
+
+  /** What fills the arrays that are drawn, and the arrays: a set for each version, and for each change of the shapes. */
+  #scene(shown: Pick<Shown, 'recording' | 'layout'> & Partial<Pick<Shown, 'scene'>>): SceneBuilder {
+    const { model } = shown.recording;
+    const batches = batchesFor(model, this.#shapes);
+    this.#drawing.use(batches, lightMap(shown.layout));
+    shown.scene = new SceneBuilder(model, shown.layout, batches, this.#shapes);
+    return shown.scene;
   }
 
   /** The parts of a version that hold words. */
@@ -300,7 +327,7 @@ export class App implements Listener {
             parts.map(({ id }) => id),
             null,
           );
-        else this.#byHand.put([parts[part]!.id], ownPlace(recording.model, this.#byHand.positions, part));
+        else this.#byHand.put([parts[part]!.id], ownPlace(recording.model, this.#byHand.positions, part, this.#shapes));
         this.#layOut(true);
       },
       wholeLine: (): void => {
@@ -404,7 +431,7 @@ export class App implements Listener {
     // Everything that draws holds this one object.
     Object.assign(
       shown.layout,
-      layOut(model, dragged === null ? positions : new Map([...positions, [dragged.id, dragged]])),
+      layOut(model, dragged === null ? positions : new Map([...positions, [dragged.id, dragged]]), this.#shapes),
     );
     this.#panelAt = 0;
     if (!done) return;
@@ -557,7 +584,11 @@ export class App implements Listener {
 
   /** The words that follow from what plays: the lines above the drawing, and the button. */
   #say(): void {
-    const lines = [...noticeLines(this.#words, this.#playback), ...layoutLines(this.#words, this.#byHand)];
+    const lines = [
+      ...noticeLines(this.#words, this.#playback),
+      ...shapesLines(this.#words, this.#shapesFile),
+      ...layoutLines(this.#words, this.#byHand),
+    ];
     const button = this.#playback.playing ? this.#words.pause : this.#words.play;
     const said = [
       button,
@@ -670,9 +701,22 @@ export class App implements Listener {
     let ring = view.options[1];
     if (place === undefined) ring = ring < 0.01 ? 0 : ring * 0.8;
     else {
-      const x = Math.max(place.left, place.right) + 0.4 + STEP;
-      const z = Math.max(place.back, place.front) + 0.4 + STEP;
-      view.selected = [place.x, place.z, x, z];
+      const edge = 0.4 + STEP;
+      // Around the shape and its plate together, not around the middle of the shape.
+      if (place.shape === null)
+        view.selected = [
+          place.x,
+          place.z,
+          Math.max(place.left, place.right) + edge,
+          Math.max(place.back, place.front) + edge,
+        ];
+      else
+        view.selected = [
+          place.x + (place.right - place.left) / 2,
+          place.z + (place.front - place.back) / 2,
+          (place.left + place.right) / 2 + edge,
+          (place.back + place.front) / 2 + edge,
+        ];
       ring += (1 - ring) * 0.2;
     }
     view.options = [floor, ring, this.#theme === 'light' ? 1 : 0];
@@ -821,7 +865,7 @@ export class App implements Listener {
       box.high = Math.max(box.high, up);
     };
     for (const place of places) {
-      add(place.x - place.left, place.z - place.back, 2.4);
+      add(place.x - place.left, place.z - place.back, Math.max(2.4, place.shape?.height ?? 0));
       add(place.x + place.right, place.z + place.front, 0);
       add(place.x - place.left, place.z + place.front + 1.2, 0);
       add(place.x + place.right, place.z - place.back, 1);
@@ -845,7 +889,7 @@ export class App implements Listener {
     const [right, up] = project(place.x, place.z, 0.8);
     const [x, z] = unproject(right, up);
     const across =
-      part.type === 'Line' || isBuffer(part)
+      part.type === 'Line' || isBuffer(part) || place.shape !== null
         ? Math.max(8.5, (place.left + place.right + place.back + place.front) * 0.9)
         : 8.5;
     this.#goal = { x, z, zoom: Math.min(this.#size.width / across, 86) };
@@ -1226,6 +1270,15 @@ export class App implements Listener {
     for (const part of this.#shown.recording.model.parts) {
       if (part.type === 'Line') continue;
       const place = this.#shown.layout.places[part.index]!;
+      if (place.shape !== null) {
+        // The one in front of the others, before symbols that are not under the middle of the hand.
+        const depth = shapeUnder(place, ...toFloor(this.#camera, this.#size, px, py));
+        if (depth !== null && 0.4 - depth * 1e-4 < nearest) {
+          nearest = 0.4 - depth * 1e-4;
+          best = part.index;
+        }
+        continue;
+      }
       if (!isBuffer(part)) {
         look(part, place, 0, 0, 0.8, 1.55);
         continue;

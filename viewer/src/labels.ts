@@ -119,6 +119,10 @@ export class Labels {
     const place = this.#layout.places[part.index]!;
     const at = (x: number, z: number, y = 0): [number, number] => toPixels(camera, size, x, z, y);
     if (part.type === 'Line') return at(place.x + place.right, place.z - place.back);
+    // Above a shape, as high as its farthest corner seems to be.
+    const { shape } = place;
+    if (place.turned && shape !== null)
+      return at(place.x, place.z, shape.height + (shape.width + shape.depth) / 4 + 0.15);
     if (place.turned) return isBuffer(part) ? at(place.x + 1.3, place.z) : at(place.x, place.z - 1.9, 1.4);
     if (part.type === 'ShiftCalendar') return at(place.x, place.z + 0.7);
     const front = isBuffer(part)

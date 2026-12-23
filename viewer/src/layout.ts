@@ -1,6 +1,8 @@
 // Where things stand, computed from the flow alone (ADR-0062 §3): the longest way through the flow is a straight row;
 // what only feeds a station stands behind it; what leaves the row and returns runs in front of it.
 import type { Model, Part } from './model.ts';
+import { NO_SHAPES } from './shapes.ts';
+import type { Shapes, StationShape } from './shapes.ts';
 
 /** The distance between two places of a Buffer. */
 export const PITCH = 0.78;
@@ -16,9 +18,20 @@ export interface Tray {
   readonly side: Side;
 }
 
+/** What shows the state of a station with a shape of its own: a plate on the floor, by its middle and its size. */
+export interface Plate {
+  readonly dx: number;
+  readonly dz: number;
+  readonly width: number;
+  readonly depth: number;
+}
+
 export interface Place {
   x: number;
   z: number;
+  /** Its own shape, which stands around the middle, and the plate beside it; `null` for one with a symbol. */
+  shape: StationShape | null;
+  plate: Plate | null;
   /** How far it reaches from its middle to each side. */
   left: number;
   right: number;
@@ -64,8 +77,43 @@ export const drawnPlaces = (part: Part): number => Math.min(part.capacity, PLACE
 type Edge = readonly [from: number, to: number];
 
 const BENCH = 1.25;
-const WITH_TRAY = 2.35;
+/** What a tray adds to its side of a station, and where its middle is from there. */
+const TRAY = 1.1;
 const GAP = 0.15;
+/** A plate is this long and this deep, and stands so far from its shape. */
+const PLATE = { long: 2.4, deep: 1.1, gap: 0.15 };
+/** How high the symbols are, with what stands on them. */
+const HEIGHTS: Readonly<Partial<Record<Part['type'], number>>> = { Buffer: 0.7, Source: 2, Sink: 3.2 };
+const HEIGHT = 2.35;
+
+/** Gives a station with a shape its room: the plate is in front, or at the right where the units flow to the front. */
+function makeRoom(place: Place, shape: StationShape, turned: boolean): void {
+  const [across, deep] = [shape.width / 2, shape.depth / 2];
+  const half = PLATE.long / 2;
+  const beside = PLATE.gap + PLATE.deep;
+  place.shape = shape;
+  place.plate = turned
+    ? { dx: across + PLATE.gap + PLATE.deep / 2, dz: 0, width: PLATE.deep, depth: PLATE.long }
+    : { dx: 0, dz: deep + PLATE.gap + PLATE.deep / 2, width: PLATE.long, depth: PLATE.deep };
+  place.left = turned ? across : Math.max(across, half);
+  place.right = turned ? across + beside : Math.max(across, half);
+  place.back = turned ? Math.max(deep, half) : deep;
+  place.front = turned ? Math.max(deep, half) : deep + beside;
+}
+
+/**
+ * Whether a hand at a point of the floor, as it is seen, is on a shape or on its plate: how near that is to the person, or
+ * `null`. Everybody looks along the diagonal: what is so high is seen before the floor so far behind it and to its left.
+ */
+export function shapeUnder({ x, z, shape, plate }: Place, floorX: number, floorZ: number): number | null {
+  if (shape === null || plate === null) return null;
+  const [across, deep] = [shape.width / 2, shape.depth / 2];
+  const from = Math.max(0, x - across - floorX, z - deep - floorZ);
+  const to = Math.min(shape.height, x + across - floorX, z + deep - floorZ);
+  const onPlate =
+    Math.abs(floorX - x - plate.dx) < plate.width / 2 && Math.abs(floorZ - z - plate.dz) < plate.depth / 2;
+  return from <= to ? floorX + floorZ + 3 * to : onPlate ? floorX + floorZ : null;
+}
 
 /** Where a person put the middle of a component, by its id: x along the flow, y to the front. */
 export type Positions = ReadonlyMap<string, { readonly x: number; readonly y: number }>;
@@ -73,8 +121,8 @@ export type Positions = ReadonlyMap<string, { readonly x: number; readonly y: nu
 /** What can be moved by hand. A Line is the frame around its stations and follows them. */
 export const canMove = (part: Part | undefined): boolean => part !== undefined && part.type !== 'Line';
 
-/** Lays out a model. The same model and positions always give the same layout. */
-export function layOut(model: Model, positions: Positions = new Map()): Layout {
+/** Lays out a model. The same model, positions and shapes always give the same layout. */
+export function layOut(model: Model, positions: Positions = new Map(), shapes: Shapes = NO_SHAPES): Layout {
   const { parts } = model;
   const key = (from: number, to: number): number => from * parts.length + to;
   const stands = parts
@@ -93,9 +141,11 @@ export function layOut(model: Model, positions: Positions = new Map()): Layout {
   const places = parts.map((part): Place => {
     const half = isBuffer(part) ? (drawnPlaces(part) * PITCH) / 2 : part.type === 'Sink' ? 1.45 : BENCH;
     const deep = isBuffer(part) ? 0.4 : BENCH;
-    return {
+    const place: Place = {
       x: 0,
       z: 0,
+      shape: null,
+      plate: null,
       left: half,
       right: half,
       back: deep,
@@ -104,7 +154,20 @@ export function layOut(model: Model, positions: Positions = new Map()): Layout {
       trays: [],
       trayOf: new Map(),
     };
+    const shape = shapes.station(part);
+    if (shape !== null) makeRoom(place, shape, false);
+    return place;
   });
+
+  const tall = (k: number): number => places[k]!.shape?.height ?? HEIGHTS[parts[k]!.type] ?? HEIGHT;
+  const tallest = (some: readonly number[]): number => Math.max(0, ...some.map(tall));
+  const plated = (some: readonly number[]): boolean => some.some((k) => places[k]!.plate !== null);
+  /**
+   * The distance to what stands in front or at the right of some stations. What is so high hides the floor as far behind
+   * it and to its left: a plate there needs that much room.
+   */
+  const clear = (behind: readonly number[], high: number, usual: number): number =>
+    plated(behind) ? Math.max(usual, high) : usual;
 
   // Every group of connected components gets rows of its own, one group in front of the other.
   const lanes = new Map<number, number>();
@@ -128,55 +191,80 @@ export function layOut(model: Model, positions: Positions = new Map()): Layout {
     // Trays first: they make a station larger.
     for (const { to } of feeds) {
       const place = places[to]!;
-      if (parts[to]!.type !== 'Assembly') continue;
-      place.back = WITH_TRAY;
-      if (!place.trays.some((tray) => tray.side === 'back')) place.trays.push({ dx: 0, dz: -1.8, side: 'back' });
+      if (parts[to]!.type !== 'Assembly' || place.trays.length > 0) continue;
+      place.trays.push({ dx: 0, dz: -place.back - TRAY / 2, side: 'back' });
+      place.back += TRAY;
     }
     spine.forEach((k, i) => {
+      const place = places[k]!;
       if (parts[k]!.type !== 'Assembly' || i === 0) return;
-      places[k]!.left = WITH_TRAY;
-      places[k]!.trays.push({ dx: -1.8, dz: 0, side: 'left' });
+      place.trays.push({ dx: -place.left - TRAY / 2, dz: 0, side: 'left' });
+      place.left += TRAY;
     });
 
-    let x = 0;
+    // What only feeds a station stands behind it, and flows to the front: one chain beside the other.
+    const behind = new Map<number, { left: number; right: number; all: number[] }>();
+    const own = group.some((k) => places[k]!.shape !== null);
+    const deepest = Math.max(...spine.map((k) => places[k]!.back));
     let rear = 0;
-    let fore = 1.4;
+    for (const { chain, to } of feeds) {
+      for (const k of chain) {
+        const place = places[k]!;
+        place.turned = true;
+        if (place.shape !== null) makeRoom(place, place.shape, true);
+        if (!isBuffer(parts[k]!)) continue;
+        place.back = place.front = place.left;
+        place.left = place.right = 0.4;
+      }
+      const left = Math.max(BENCH, ...chain.map((k) => places[k]!.left));
+      const right = Math.max(BENCH, ...chain.map((k) => places[k]!.right));
+      const beside = behind.get(to);
+      const x = beside === undefined ? 0 : beside.right + clear(beside.all, tallest(chain), 0.9) + left;
+      behind.set(to, { left: beside?.left ?? left, right: x + right, all: [...(beside?.all ?? []), ...chain] });
+      let z = -(own ? deepest : places[to]!.back);
+      let high = tallest(spine);
+      for (const k of chain.toReversed()) {
+        const place = places[k]!;
+        z -= clear([k], high, 1.7) + place.front;
+        place.x = x;
+        place.z = z;
+        z -= place.back;
+        high = tall(k);
+      }
+      rear = Math.min(rear, z);
+    }
+
+    let x = 0;
+    // How far to the right the row behind is taken, and by what.
+    let taken = -Infinity;
+    let last: readonly number[] = [];
     spine.forEach((k, i) => {
       const place = places[k]!;
       if (i > 0) {
         const before = spine[i - 1]!;
         const line = parts[k]!.line;
         const same = line >= 0 && line === parts[before]!.line;
-        x += places[before]!.right + (same ? 1.3 : line >= 0 || parts[before]!.line >= 0 ? 2.3 : 1.6) + place.left;
+        const usual = same ? 1.3 : line >= 0 || parts[before]!.line >= 0 ? 2.3 : 1.6;
+        // A deeper neighbour may hide the plate, as far as it reaches in front of its back edge.
+        const { shape } = places[before]!;
+        const reach = (place.shape === null ? BENCH : place.shape.depth / 2) - (shape?.depth ?? 0) / 2 - PLATE.gap;
+        x += places[before]!.right + clear([before], Math.min(tall(k), reach), usual) + place.left;
+      }
+      const chains = behind.get(k);
+      if (chains !== undefined) {
+        x = Math.max(x, taken + clear(last, tallest(chains.all), 0.9) + chains.left);
+        taken = x + chains.right;
+        last = chains.all;
       }
       place.x = x;
     });
+    for (const [to, { all }] of behind) for (const k of all) places[k]!.x += places[to]!.x;
 
-    // What only feeds a station stands behind it, and flows to the front.
-    const behind = new Map<number, number>();
-    for (const { chain, to } of feeds) {
-      const target = places[to]!;
-      const nth = behind.get(to) ?? 0;
-      behind.set(to, nth + 1);
-      let z = -target.back;
-      for (const k of [...chain].reverse()) {
-        const place = places[k]!;
-        const half = place.left;
-        z -= 1.7 + half;
-        place.turned = true;
-        place.x = target.x + nth * 3.4;
-        place.z = z;
-        z -= half;
-        if (isBuffer(parts[k]!)) {
-          place.back = place.front = half;
-          place.left = place.right = 0.4;
-        }
-      }
-      rear = Math.min(rear, z);
-    }
-
-    // What leaves the row, or joins it from elsewhere, stands in rows in front.
-    const taken: [number, number][][] = [];
+    // What leaves the row, or joins it from elsewhere, stands in rows in front. Shapes push them on.
+    const onRows: [number, number][][] = [];
+    const rows: number[][] = [];
+    const pushed = Math.max(0, ...spine.map((k) => places[k]!.front - BENCH));
+    let fore = Math.max(...spine.map((k) => (places[k]!.shape === null ? BENCH : places[k]!.front))) + GAP;
     for (const { chain, from, to } of others) {
       const length = chain.reduce((sum, k) => sum + places[k]!.left + places[k]!.right + 1.6, 0);
       const starts = from.map((k) => places[k]!.x);
@@ -190,17 +278,30 @@ export function layOut(model: Model, positions: Positions = new Map()): Layout {
               ? Math.min(...stops) - length / 2
               : length / 2;
       const a = middle - length / 2;
-      const row = freeRow(taken, a, a + length);
+      const row = freeRow(onRows, a, a + length);
+      (rows[row] ??= []).push(...chain);
       let at = a;
       for (const k of chain) {
         const place = places[k]!;
         at += 0.8 + place.left;
         place.x = at;
-        place.z = 5.4 + row * 5;
         at += place.right + 0.8;
-        fore = Math.max(fore, place.z + 1.4);
       }
     }
+    let ahead = pushed;
+    const passed = [...spine];
+    rows.forEach((row, nth) => {
+      const back = Math.max(BENCH, ...row.map((k) => places[k]!.back));
+      const usual = nth === 0 ? 5.4 - 2 * BENCH : 5 - 2 * BENCH;
+      ahead += back - BENCH + clear(passed, tallest(row), usual) - usual;
+      const z = 5.4 + nth * 5 + ahead;
+      for (const k of row) {
+        places[k]!.z = z;
+        fore = Math.max(fore, z + (places[k]!.shape === null ? BENCH : places[k]!.front) + GAP);
+      }
+      ahead += Math.max(0, ...row.map((k) => places[k]!.front - BENCH));
+      passed.push(...row);
+    });
 
     // What goes back along the row runs in front of it, the shorter ways nearer.
     const inGroup = new Set(group);
@@ -211,14 +312,16 @@ export function layOut(model: Model, positions: Positions = new Map()): Layout {
     const used: [number, number][][] = [];
     for (const [a, b] of loops) {
       const row = freeRow(used, Math.min(places[a]!.x, places[b]!.x), Math.max(places[a]!.x, places[b]!.x));
-      lanes.set(key(a, b), 3.9 + row * 1.5);
-      fore = Math.max(fore, 4.6 + row * 1.5);
+      lanes.set(key(a, b), 3.9 + row * 1.5 + pushed);
+      fore = Math.max(fore, 4.6 + row * 1.5 + pushed);
     }
 
-    const shift = start - rear;
+    // The group before may have plates that this one must not hide.
+    const nearest = (k: number): number => places[k]!.z - places[k]!.back - rear;
+    const shift = start - rear + (own ? Math.max(0, ...group.map((k) => tall(k) - nearest(k) - 3)) : 0);
     for (const k of group) places[k]!.z += shift;
     for (const [a, b] of loops) lanes.set(key(a, b), lanes.get(key(a, b))! + shift);
-    return start + fore - rear + 3;
+    return shift + fore + 3;
   }
 
   const moved = new Set<number>();
@@ -230,9 +333,10 @@ export function layOut(model: Model, positions: Positions = new Map()): Layout {
     places[part.index]!.z = position.y;
   };
   for (const part of parts) if (part.type !== 'ShiftCalendar') putByHand(part);
-  // Only what a hand has changed finds a new way; all other paths stay as they were.
+  // Only what a hand has changed finds a new way; all other paths stay as they were. The usual ways are made for the room
+  // that symbols take, so with shapes any of them may be blocked.
   const obstacles = stands.map((k) => places[k]!);
-  const inTheWay = [...moved].map((k) => places[k]!);
+  const inTheWay = plated(stands) ? obstacles : [...moved].map((k) => places[k]!);
   const paths = edges.map(([a, b]) => {
     const [from, to] = [places[a]!, places[b]!];
     const points = route(from, to, lanes.get(key(a, b)));
@@ -501,6 +605,7 @@ function wayAround(a: Part, from: Place, b: Part, to: Place, obstacles: readonly
   const ins = isBuffer(b) ? [enters] : sides;
   let best: Points = [];
   let least = Infinity;
+  const usual = [port(from, leaves), port(to, enters)] as const;
   for (const out of outs)
     for (const into of ins) {
       const [start, first] = port(from, out);
@@ -542,7 +647,74 @@ function wayAround(a: Part, from: Place, b: Part, to: Place, obstacles: readonly
         best = points;
       }
     }
-  return best;
+  return least < BLOCKED ? best : (detour(...usual, obstacles) ?? best);
+}
+
+/** How far from a station a way passes that has to find one between many. */
+const ASIDE = 0.5;
+/** So many stations are looked at then, the nearest ones. */
+const NEAR = 40;
+/** One step along the lines, each beside its opposite. */
+const WAYS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
+const opposite = (way: number): number => way ^ 1;
+
+/**
+ * The best of all ways along the sides of the stations, from one port to another, or `null` if there is none. It looks at
+ * thousands of corners, so it is only for a way that nothing simpler has found.
+ */
+function detour(
+  [start, first]: ReturnType<typeof port>,
+  [end, last]: ReturnType<typeof port>,
+  obstacles: readonly Place[],
+): Points | null {
+  const [middleX, middleZ] = [(first[0] + last[0]) / 2, (first[1] + last[1]) / 2];
+  const away = (place: Place): number => Math.hypot(place.x - middleX, place.z - middleZ);
+  const near = obstacles.toSorted((a, b) => away(a) - away(b)).slice(0, NEAR);
+  const lines = (values: number[]): number[] => [...new Set(values)].sort((a, b) => a - b);
+  const xs = lines([first[0], last[0], ...near.flatMap((p) => [p.x - p.left - ASIDE, p.x + p.right + ASIDE])]);
+  const zs = lines([first[1], last[1], ...near.flatMap((p) => [p.z - p.back - ASIDE, p.z + p.front + ASIDE])]);
+  // A state is a crossing of two lines, and which of WAYS leads there.
+  const at = (x: number, z: number, way: number): number => (x * zs.length + z) * WAYS.length + way;
+  const cost = new Float64Array(at(xs.length, 0, 0)).fill(Infinity);
+  const from = new Int32Array(cost.length).fill(-1);
+  const wayTo = (a: readonly [number, number], b: readonly [number, number]): number =>
+    WAYS.findIndex(([dx, dz]) => dx === Math.sign(b[0] - a[0]) && dz === Math.sign(b[1] - a[1]));
+  const begin = at(xs.indexOf(first[0]), zs.indexOf(first[1]), wayTo(start, first));
+  const into = wayTo(last, end);
+  cost[begin] = 0;
+  let open = [begin];
+  while (open.length > 0) {
+    const state = open.reduce((a, b) => (cost[b]! < cost[a]! ? b : a));
+    open = open.filter((other) => other !== state);
+    const way = state % WAYS.length;
+    const crossing = Math.floor(state / WAYS.length);
+    const [x, z] = [Math.floor(crossing / zs.length), crossing % zs.length];
+    const here: [number, number] = [xs[x]!, zs[z]!];
+    if (here[0] === last[0] && here[1] === last[1] && way !== opposite(into)) {
+      const points: Points = [end];
+      for (let one = state; one >= 0; one = from[one]!) {
+        const passed = Math.floor(one / WAYS.length);
+        points.push([xs[Math.floor(passed / zs.length)]!, zs[passed % zs.length]!]);
+      }
+      return tidy([...points, start].toReversed());
+    }
+    WAYS.forEach(([dx, dz], next) => {
+      const [toX, toZ] = [xs[x + dx], zs[z + dz]];
+      if (toX === undefined || toZ === undefined || next === opposite(way)) return;
+      const to = at(x + dx, z + dz, next);
+      const whole = cost[state]! + Math.abs(toX - here[0]) + Math.abs(toZ - here[1]) + (next === way ? 0 : CORNER);
+      if (whole >= cost[to]! || crossings([here, [toX, toZ]], near) > 0) return;
+      if (cost[to] === Infinity) open.push(to);
+      cost[to] = whole;
+      from[to] = state;
+    });
+  }
+  return null;
 }
 
 /** Steps between two places on the floor that a hand can choose. */
@@ -722,8 +894,13 @@ export function bounds(places: readonly Place[]): Bounds {
 }
 
 /** Where a component goes that is put back: `null` for its own place, or the nearest one beside it if that is taken now. */
-export function ownPlace(model: Model, positions: Positions, index: number): { x: number; y: number } | null {
-  const layout = layOut(model, new Map([...positions].filter(([id]) => id !== model.parts[index]!.id)));
+export function ownPlace(
+  model: Model,
+  positions: Positions,
+  index: number,
+  shapes?: Shapes,
+): { x: number; y: number } | null {
+  const layout = layOut(model, new Map([...positions].filter(([id]) => id !== model.parts[index]!.id)), shapes);
   const { x, z } = layout.places[index]!;
   return room(model, layout, index)(x, z) ? null : settle(model, layout, index, x, z);
 }

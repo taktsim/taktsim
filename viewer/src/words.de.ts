@@ -158,6 +158,7 @@ export const german: Words = {
   howToMove: 'Zum Verschieben ziehen.',
   layoutNotRead: (file) =>
     `Wo die Stationen stehen, wird nicht aus ${file} gelesen: Die Datei lässt sich nicht laden. So lange lässt sich nichts verschieben.`,
+  shapesNotRead: (file) => `${file} lässt sich nicht laden. Zu sehen sind die letzten Formen, die sich laden ließen.`,
   notSaved: (why) => `Die neue Stelle ist nicht gespeichert: ${why}`,
   layoutChanged:
     'Die neue Stelle ist nicht gespeichert: Die Datei mit den Stellen hat sich inzwischen geändert. Zu sehen ist der Stand der Datei.',

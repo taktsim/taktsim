@@ -65,8 +65,8 @@ export function load(): string {
 export const browse = async (): Promise<Browser> =>
   chromium.launch({ args: ['--font-render-hinting=none', '--disable-lcd-text'] });
 
-/** A reference model, or a model as text. */
-export type Shown = string | { readonly text: string };
+/** A reference model, or a model as text, with the shapes of its stations and units. */
+export type Shown = string | { readonly text: string; readonly shapes?: string };
 
 const fileOf = (name: string): string => join(MODELS, `${name}.yaml`);
 
@@ -81,7 +81,10 @@ export function moment(model: Shown, part: number): number {
 export async function view<T>(model: Shown, use: (url: string, file: string) => Promise<T>, at?: number): Promise<T> {
   const folder = mkdtempSync(join(tmpdir(), 'taktsim-view-'));
   let file = typeof model === 'string' ? fileOf(model) : join(folder, 'line.yaml');
-  if (typeof model !== 'string') writeFileSync(file, model.text);
+  if (typeof model !== 'string') {
+    writeFileSync(file, model.text);
+    if (model.shapes !== undefined) writeFileSync(join(folder, 'line.shapes.yaml'), model.shapes);
+  }
   file = file.replaceAll('\\', '/');
   const program = spawn(
     PROGRAM,

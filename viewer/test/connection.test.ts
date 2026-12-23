@@ -17,6 +17,7 @@ function heard(chunks: Uint8Array[]): string[] {
     errors: (file, errors) => log.push(`errors ${file} ${String(errors.length)}`),
     focus: (component, time) => log.push(`focus ${String(component)} ${String(time)}`),
     layout: ({ file, version }) => log.push(`layout ${file} ${version}`),
+    shapes: ({ file, shapes }) => log.push(`shapes ${file} ${Object.keys(shapes).join()}`),
     link: (state) => log.push(state),
   };
   const frames = new Frames(deliver(listener));
@@ -34,6 +35,7 @@ test('frames are read however the network cuts them; unknown kinds are skipped',
     ...frame(3, '{"file":"line.yaml","errors":[{"message":"no"}]}'),
     ...frame(5, '{"file":"line.layout.json","positions":{},"version":"a","errors":[]}'),
     ...frame(6, '{"component":"weld","time":null}'),
+    ...frame(7, '{"file":"line.shapes.yaml","errors":[],"shapes":{"press":{}},"stations":{},"units":{}}'),
   ]);
   const expected = [
     'start {"run":1}',
@@ -42,6 +44,7 @@ test('frames are read however the network cuts them; unknown kinds are skipped',
     'errors line.yaml 1',
     'layout line.layout.json a',
     'focus weld null',
+    'shapes line.shapes.yaml press',
   ];
   assert.deepEqual(heard([bytes]), expected);
   assert.deepEqual(heard([...bytes].map((byte) => new Uint8Array([byte]))), expected);
@@ -94,6 +97,7 @@ test('a hidden page lets go of its answer, says nothing of it, and asks again wh
       errors: nothing,
       focus: nothing,
       layout: nothing,
+      shapes: nothing,
       link: (s) => links.push(s),
     },
     page,
@@ -150,6 +154,7 @@ test('an answer the page cannot read is closed, said, and not asked for again', 
       errors: nothing,
       focus: nothing,
       layout: nothing,
+      shapes: nothing,
       link: (s) => log.push(s),
     },
     new Page(),
