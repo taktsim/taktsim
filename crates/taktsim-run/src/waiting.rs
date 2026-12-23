@@ -55,6 +55,10 @@ impl WaitReason {
 
 /// Why a component waits.
 ///
+/// A component that is down, out of working time or stopped waits for nothing and has no
+/// `Waiting`; its state says why it stands still. That holds for a Line too: which of its
+/// stations stops it shows in the states of its stations.
+///
 /// ```
 /// use taktsim_components::Flow;
 /// use taktsim_core::ComponentId;
@@ -401,11 +405,24 @@ impl<'a> View<'a> {
             // What stands before the Line can be meant for another way, so the station
             // itself says whether a unit waits to come in.
             let now = self.components.get(index);
-            return now.is_some_and(ComponentNow::has_entry_waiting);
+            return now.is_some_and(ComponentNow::has_entry_waiting)
+                && !self.is_held_back(&self.bring(index, &missing));
         }
         self.bring(index, &missing)
             .into_iter()
             .any(|before| self.gives(before))
+    }
+
+    /// Whether the finished units of `givers` are all in components that are down or out of
+    /// working time: those give none before they are back.
+    fn is_held_back(self, givers: &[usize]) -> bool {
+        let has = |giver: usize| self.units_of(giver).any(UnitNow::is_done);
+        givers.iter().any(|at| self.is_out(*at) && has(*at))
+            && !givers.iter().any(|at| {
+                // A Source can make its unit when it is asked for one.
+                let makes = self.link(*at).is_some_and(|link| link.before.is_empty());
+                self.gives(*at) || (makes && !self.is_out(*at))
+            })
     }
 
     /// Whether it has a unit that it cannot get rid of.

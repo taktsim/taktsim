@@ -255,6 +255,23 @@ fn a_unit_before_a_line_can_be_meant_for_another_way() {
     assert_eq!(at(250, "line", sections), "empty Units, cut blocked");
 }
 
+/// The first unit enters the Line at 80 s and moves on at 140 s. The second is done in
+/// `prep` at 150 s and waits for the advance at 200 s, but `prep` breaks down with it at
+/// 160 s: from then on `one` waits for `prep`, since the advance would bring it nothing.
+#[test]
+fn a_unit_in_a_machine_that_is_down_does_not_come_with_the_advance() {
+    let sections = "components:\n\
+         - {id: source, type: Source, interarrival: 70s}\n\
+         - {id: prep, type: Machine, cycle_time: 10s, mtbf: 160s, mttr: 1h}\n\
+         - {id: one, type: Machine, cycle_time: 20s}\n\
+         - {id: two, type: Machine, cycle_time: 20s}\n\
+         - {id: line, type: Line, stations: [one, two], takt: 60s}\n\
+         - {id: sink, type: Sink}\n\
+         flow: [[source, prep, one, two, sink]]\n";
+    assert_eq!(at(155, "one", sections), "starved Advance, line running");
+    assert_eq!(at(170, "one", sections), "starved Units, prep down");
+}
+
 /// The first station of a Line that changes over as one is down, with units before it: the
 /// empty Line waits for that station, not for a unit. `one` has worked 20 s when its third
 /// unit has come and two are through.
@@ -329,6 +346,17 @@ fn a_new_unit_waits_for_the_line_to_run_empty_and_change_over() {
     assert_eq!(
         at(500, "one", sections),
         "blocked LineChangeover, line setup, two down"
+    );
+    // Work done on a unit before the Line is none at `one`: it waits as before.
+    let after = whole
+        .replace(
+            "- {id: one,",
+            "- {id: prep, type: Machine, cycle_time: 1s}\n- {id: one,",
+        )
+        .replace("[source, one,", "[source, prep, one,");
+    assert_eq!(
+        at(100, "one", &after),
+        "blocked LineEmpty, line running, two busy"
     );
     // In a Line that does not change over as one, a full shelf is all it can wait for.
     let line =
