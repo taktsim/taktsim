@@ -25,9 +25,10 @@
 </p>
 
 > [!NOTE]
-> **Version 0.3.1.** taktsim runs factory models from the command line
-> and from Rust, installed with cargo or downloaded ready to run. See [where it stands](#where-it-stands)
-> and the [roadmap](docs/roadmap.md).
+> **Version 0.4.0.** taktsim runs factory models from the command line
+> and from Rust, and shows them running in your browser. It is installed with cargo
+> or downloaded ready to run. See [where it stands](#where-it-stands) and the
+> [roadmap](docs/roadmap.md).
 
 ## What it does
 
@@ -50,11 +51,12 @@ explains why.
 
 Use it to:
 
-- **ask what-if questions:** a second welder, or a bigger shelf?
-- **find the bottleneck** that holds the whole line back;
-- **fit the model to real data** from your line, so its answers match
-  what you see on the shop floor;
-- **search for better settings** such as buffer sizes or staffing.
+- **ask what-if questions:** a second welder, or a bigger shelf? `what-if`
+  says how much it changes, and whether the difference is more than luck;
+- **see where the line loses time:** which station waits, for how long and for
+  what;
+- **check a model against your own line:** `compare` holds its results against
+  what you measured on the shop floor, and says where they differ.
 
 ## Try it in 30 seconds
 
@@ -123,6 +125,13 @@ Where the time went
   weld  working >99 % · waiting for parts <1 %
 ```
 
+To see it happen, `taktsim view line-a.yaml` opens your browser and plays the shift:
+parts move, buffers fill, and you can pause, jump to any moment and change the speed.
+Save a change to the file, and the page shows the changed line. It runs on your computer
+alone, without internet access; Ctrl+C ends it. As a trial, a file beside the model can
+give your machines and products shapes of their own, as in the clip above:
+[Machines that look like yours](docs/try-it-more.md#18-machines-that-look-like-yours).
+
 One run is one sample. `taktsim run line-a.yaml --seed 1..20` plays the
 shift twenty times, on all your cores, and says how sure the answer is:
 `633 ± 6 parts`. `--details` adds every number's error bar and the notes
@@ -136,8 +145,8 @@ may change in any release before 1.0. Add the two crates:
 
 ```toml
 [dependencies]
-taktsim-components = "0.3.1"
-taktsim-run = "0.3.1"
+taktsim-components = "0.4.0"
+taktsim-run = "0.4.0"
 ```
 
 put this in `src/main.rs`, `line-a.yaml` beside `Cargo.toml`, and
@@ -195,20 +204,21 @@ platform: each must finish in under a second
 From Python, call the CLI with `--format json` and read the result;
 Python bindings come when users ask for them.
 
-The [try-it page](docs/try-it.md) is a half-hour tour: error bars, a check
+The [try-it page](docs/try-it.md) is a half-hour tour: the line in your browser, error bars, a check
 against a week of plant data, a what-if, shifts and OEE. [Explore
 more](docs/try-it-more.md) has routing, rework, warm-up, and a queue checked
 against its formula.
 
 ## Why taktsim
 
-Most simulation tools for manufacturing are graphical desktop
-applications: models live in binary project files, results are hard to
-reproduce, and automation is an afterthought. taktsim takes the opposite
-approach.
+Many simulation tools for manufacturing are graphical desktop
+applications: you build the model by hand in a window, and the file is what
+the window saves. In taktsim the file is the model, and everything else
+starts from it.
 
-- **Your model lives in git.** It is a plain YAML file you can diff,
-  review in a pull request and check in CI.
+- **Your model is a file you can read.** It is plain YAML, written by you or
+  by an agent. You can diff it, review it in a pull request and check it in
+  CI.
 - **Mistakes are caught before the run.** Every quantity has a unit
   (`42s`, `20 parts`). A wrong field is reported with its path and a
   valid example, never halfway through a simulation.
@@ -240,7 +250,7 @@ approach.
 
 ## Where it stands
 
-**Works today** (v0.3.1)
+**Works today** (v0.4.0)
 
 - Lines of Sources, Machines, Buffers, Inspections, Assemblies, Splits and Sinks; machines that
   break down, set up between variants, or take several parts at once; a
@@ -254,6 +264,15 @@ approach.
   they start by release date or by priority.
 - Lines whose stations act together: a paced line that moves on as one and
   says which station stopped it, and a line that changes over as one.
+- `view`: the line in your browser, playing a recorded run. Pause, step from event to
+  event, jump to a breakdown, go to a station and see what it does; each state has a sign
+  of its own beside its colour. It follows the model's files as you edit them, and
+  `view focus` lets an agent point you to a station at a moment. Light and dark, German
+  and English, a view for presentations.
+- As a trial: shapes of your own for machines and products, which move step by step in their
+  cycle, in a file `line.shapes.yaml`
+  beside `line.yaml` that an agent can write. Any version may change its format. `shapes`
+  checks it, and no result depends on it.
 - Shift calendars: shifts and breaks by weekday, holidays, clock changes, and
   planned stops that come at a different time each day, each counted as a loss
   or as planned downtime; every KPI per shift.
@@ -285,10 +304,10 @@ approach.
   and Linux.
 
 The acceptance checklists of [v0.1](docs/v0.1-acceptance.md),
-[v0.2](docs/v0.2-acceptance.md) and [v0.3](docs/v0.3-acceptance.md) link each criterion to its test, with the
-latest result.
+[v0.2](docs/v0.2-acceptance.md), [v0.3](docs/v0.3-acceptance.md) and
+[v0.4](docs/v0.4-acceptance.md) link each criterion to its test, with the latest result.
 
-**Not yet:** seeing the line in a viewer (v0.4), fitting a model to data (v0.5),
+**Not yet:** fitting a model to data (v0.5),
 operators and shared resources (v0.6).
 
 **Planned releases** ([spec §11](docs/spec.md#11-release-tiers-and-acceptance-criteria))
@@ -353,7 +372,7 @@ they may change in any release before 1.0.
 | [`taktsim-trace`](crates/taktsim-trace) | Trace writer, reader and replay |
 | [`taktsim-components`](crates/taktsim-components) | Source, Machine, Buffer, Inspection, Sink and ShiftCalendar, and the routing between them |
 | [`taktsim-run`](crates/taktsim-run) | Validating and running a model into the run store; experiments, KPIs and the result document; `compare` and `what-if` |
-| [`taktsim-cli`](crates/taktsim-cli) | The `taktsim` command: `describe`, `schema`, `validate`, `run`, `render`, `view`, `compare`, `what-if`, `trace query` and `store` |
+| [`taktsim-cli`](crates/taktsim-cli) | The `taktsim` command: `describe`, `schema`, `validate`, `run`, `render`, `shapes`, `view`, `compare`, `what-if`, `trace query` and `store` |
 | [`taktsim-bench`](crates/taktsim-bench) | Benchmarks for the regression gate, and the release measurements |
 
 Supported platforms are Windows x86-64, and Linux x86-64 and ARM64

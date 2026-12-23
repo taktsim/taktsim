@@ -783,7 +783,7 @@ fn try_it(name: &str) -> std::path::PathBuf {
         .join(name)
 }
 
-/// The "measured" week of docs/try-it.md step 4 is five runs of the step's line with
+/// The "measured" week of docs/try-it.md step 5 is five runs of the step's line with
 /// the welder's mean cycle time 55 s instead of 45 s: the parameter the reader finds
 /// and fixes.
 /// Set `TAKTSIM_RECORD=1` to write it again after an intended engine change.

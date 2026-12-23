@@ -2,14 +2,16 @@
 //! (explore more), followed as a reader follows them: every file they show is the file
 //! of `benchmarks/try-it/`, every model there runs (or, named `mistake`, is refused),
 //! every command of a step runs in the step's folder with the exit code the page
-//! states, and every output line the page shows is one the commands printed. Steps 4
-//! and 7 of the tour are followed in `compare.rs`; step 5 of the tour and steps 5, 8
+//! states, and every output line the page shows is one the commands printed. Steps 5
+//! and 8 of the tour are followed in `compare.rs`; step 6 of the tour and steps 5, 8
 //! and 9 of explore more in `what_if.rs`.
 
 mod support;
 
 use std::collections::BTreeSet;
+use std::io::{BufRead, BufReader};
 use std::path::Path;
+use std::process::{Command, Stdio};
 
 use regex::Regex;
 use support::pages::{self, Page, folder_files, folders, read, walk, walk_with};
@@ -18,9 +20,10 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 27] = [
+const STEPS: [(Page, &str); 28] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
+    (Page::Tour, "Watch the line run"),
     (Page::Tour, "Twenty runs and an error bar"),
     (
         Page::Tour,
@@ -397,11 +400,88 @@ fn tour_2_model_a_small_line_and_run_it() {
     );
 }
 
-/// Tour step 3: twenty runs print the error bars shown; the same command again answers
+/// What `taktsim view` says when the page is up, its two lines. The command
+/// goes on until it is ended, which this does.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn view_says(dir: &Dir, args: &[&str]) -> Vec<String> {
+    let mut view = Command::new(env!("CARGO_BIN_EXE_taktsim"))
+        .args(args)
+        .arg("--no-open")
+        .current_dir(dir.path())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let said = BufReader::new(view.stdout.take().unwrap());
+    let said = said.lines().take(2).map(Result::unwrap).collect();
+    view.kill().unwrap();
+    view.wait().unwrap();
+    said
+}
+
+/// When `component` last changed its state before the welder's first repair, 48 min
+/// into step 2's line, and to what.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn last_state(dir: &Dir, set: &[&str], component: &str) -> (f64, String) {
+    let ran = dir.taktsim(&[&["run", "line.yaml", "--format", "json"], set].concat());
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    let ran = ran.json();
+    let id = ran["runs"][0]["run_id"].as_str().unwrap();
+    let filter =
+        format!("component == '{component}' and message == 'machine_state' and time < 48min");
+    let args = [
+        "trace", "query", id, "--filter", &filter, "--limit", "10000",
+    ];
+    let page = dir.taktsim(&[&args[..], &["--format", "json"]].concat());
+    assert_eq!(page.code, 0, "{}", page.stderr);
+    let page = page.json();
+    let last = page["records"].as_array().unwrap().last().unwrap();
+    let time = last["time"].as_str().unwrap().strip_suffix('s').unwrap();
+    let state = last["state"].as_str().unwrap().to_owned();
+    (time.parse().unwrap(), state)
+}
+
+/// Tour step 3: `taktsim view` says the two lines shown, with whichever port is free;
+/// the welder breaks down at the time the page gives, and the cutter gets stuck behind a
+/// full buffer of 5 but not behind one of 40. What the browser shows is tested in
+/// `viewer/`.
+#[test]
+fn tour_3_watch_the_line_run() {
+    let step = Page::Tour.step(3);
+    assert_eq!(step.commands(), ["taktsim view line.yaml"]);
+    let dir = Dir::new();
+    dir.write("line.yaml", &file("first-line", "line.yaml"));
+    let port = Regex::new(r":\d+/$").unwrap();
+    let said: Vec<String> = view_says(&dir, &["view", "line.yaml"])
+        .iter()
+        .map(|line| port.replace(line, ":8300/").into_owned())
+        .collect();
+    let blocks = step.blocks();
+    let shown = blocks.iter().find(|b| b.fence == "text").unwrap();
+    assert_eq!(said, shown.body.lines().collect::<Vec<_>>());
+
+    let (broke, state) = last_state(&dir, &[], "weld");
+    assert_eq!(state, "down");
+    assert!((broke - 2281.9).abs() < 0.1, "{broke}");
+    assert!(step.text.contains("The clock shows 00:38:01"));
+    let (stuck, state) = last_state(&dir, &[], "cut");
+    assert_eq!(state, "blocked");
+    // docs/what-it-can-do.md: "just under six minutes later".
+    assert!((340.0..360.0).contains(&(stuck - broke)), "{stuck}");
+    let set = ["--set", "components.buffer.capacity=40 parts"];
+    let (broke_then, state) = last_state(&dir, &set, "weld");
+    assert_eq!(state, "down");
+    assert!((broke_then - broke).abs() < 0.1, "{broke_then}");
+    let (_, state) = last_state(&dir, &set, "cut");
+    assert_ne!(state, "blocked");
+}
+
+/// Tour step 4: twenty runs print the error bars shown; the same command again answers
 /// the same, from the store; and the JSON has each seed's own value.
 #[test]
-fn tour_3_twenty_runs_and_an_error_bar() {
-    let walk = walk(&Page::Tour.step(3));
+fn tour_4_twenty_runs_and_an_error_bar() {
+    let walk = walk(&Page::Tour.step(4));
     let first = &walk.output("taktsim run line.yaml --seed 1..20").stdout;
     let again = walk.ok(&["run", "line.yaml", "--seed", "1..20"]);
     assert_eq!(&again.stdout, first);
@@ -413,12 +493,12 @@ fn tour_3_twenty_runs_and_an_error_bar() {
     );
 }
 
-/// Tour step 6: the week on two shifts prints the machine and shift rows shown, with
+/// Tour step 7: the week on two shifts prints the machine and shift rows shown, with
 /// the cleaning stop in the calendar's line, and the calendar's own word for it in the
 /// details.
 #[test]
-fn tour_6_two_shifts_breaks_and_a_planned_stop() {
-    let walk = walk(&Page::Tour.step(6));
+fn tour_7_two_shifts_breaks_and_a_planned_stop() {
+    let walk = walk(&Page::Tour.step(7));
     let run = &walk.output("taktsim run shifts.yaml").stdout;
     assert!(run.contains("  two-shift  working time "), "{run}");
     assert!(run.contains(" · in a planned stop "), "{run}");
@@ -430,10 +510,10 @@ fn tour_6_two_shifts_breaks_and_a_planned_stop() {
     );
 }
 
-/// Tour step 8: the four files it names are the tutorial's, and the task names the page.
+/// Tour step 9: the four files it names are the tutorial's, and the task names the page.
 #[test]
-fn tour_8_hand_the_task_to_an_ai_agent() {
-    let step = Page::Tour.step(8);
+fn tour_9_hand_the_task_to_an_ai_agent() {
+    let step = Page::Tour.step(9);
     assert_eq!(step.commands(), Vec::<String>::new());
     for name in ["line.md", "fit-weeks.csv", "check-weeks.csv", "task.md"] {
         assert!(step.text.contains(&format!("`{name}`")), "{name}");
@@ -451,10 +531,10 @@ fn tour_8_hand_the_task_to_an_ai_agent() {
     assert_eq!(task.matches("\n---\n").count(), 1, "{task}");
 }
 
-/// Tour step 9: asks, and runs nothing.
+/// Tour step 10: asks, and runs nothing.
 #[test]
-fn tour_9_tell_us() {
-    let step = Page::Tour.step(9);
+fn tour_10_tell_us() {
+    let step = Page::Tour.step(10);
     assert!(step.blocks().is_empty());
 }
 

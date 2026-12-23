@@ -406,7 +406,7 @@ Adapters convert outside data into one internal observation format, so calibrati
 | Licensing | Apache-2.0 for the open core (default; see section 13); CC-BY-4.0 for documentation and benchmark data. `cargo-deny` rejects incompatible dependency licenses in CI. |
 | Compatibility | Semantic versioning for crates. The model format version is independent of the package version; the engine reads every format version back to 1.0 and migrates on request. *Amended by ADR-0047 §6:* the format version changes only on a breaking change (a key removed or renamed, a meaning changed, a model that loads refused or read differently); an additive change (a new optional key, a component type, a value in a closed list) keeps it, and an older engine refuses a key it does not know, with its path, never ignoring it. |
 | Accessibility for agents | Every error, report and result is machine-readable first and human-readable second. An agent must be able to complete the end-to-end tutorial from the CLI alone, starting from `simcode describe`, with no access to the docs. |
-| Viewer smoothness | Frame time p95 ≤ 16.7 ms and p99 ≤ 25 ms on the reference load, no main-thread task over 50 ms, scrubbing within 200 ms (initial targets; details in section 14). |
+| Viewer smoothness | Frame time p95 ≤ 16.7 ms and p99 ≤ 25 ms on the reference load, no main-thread task over 50 ms, scrubbing within 200 ms, on a laptop that is plugged in (initial targets; details in section 14). |
 
 ## 10. Repository and delivery
 
@@ -647,7 +647,7 @@ The viewer must feel fluid at every zoom level and playback speed. "Smooth" is d
 | Main-thread long tasks | none longer than 50 ms during play, pan, zoom or scrub |
 | Input response | pan and zoom react in the next frame; any click responds within 100 ms |
 | Scrubbing | jumping to any point of an 8 h run shows the correct state within 200 ms |
-| Reference load | 500 stations and 5,000 moving units at line level on a five-year-old laptop with integrated graphics; measured on the laptop ADR-0010 names, with its differences stated (amended by ADR-0010, 2026-12-22) |
+| Reference load | 500 stations and 5,000 moving units at line level on a five-year-old laptop with integrated graphics; measured on the laptop ADR-0010 names, with its differences stated (amended by ADR-0010, 2026-12-22). The targets hold for that laptop plugged in; the numbers on battery are measured too and stated beside them (owner, 2026-12-23; ADR-0062) |
 | Live reload | an agent's model change appears within 1 s without flicker, keeping camera position and playhead. The playhead's moment returns within that second on every reference model of up to 8 h; where more happens before it, in a very large line or a longer run, as soon as the block of the recording that holds it has arrived, and the page says that it waits (amended by ADR-0061) |
 
 **How it is achieved**

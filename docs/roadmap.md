@@ -801,8 +801,9 @@ own.
 
 - Acceptance checklist `docs/v0.4-acceptance.md`: each of D2 to D9, linked to
   its test or report.
-- The smoothness targets measured on the laptop, with what a pass there does
-  not cover (ADR-0010).
+- The smoothness targets measured on the laptop, plugged in and on battery, with
+  what a pass there does not cover (ADR-0010). They hold for plugged in (owner,
+  2026-12-23).
 - The engine's performance targets still met; the size of the program with the
   viewer in it stated.
 - The Try it page for v0.4; the owner tries it. Publishing is the owner's call.
@@ -848,6 +849,20 @@ decision.
 
 The CSV adapter, the former M11, is no longer here: it came with M15a
 ("Finished: v0.2 Agent" below).
+
+### Left by the viewer (2026-12-23)
+
+None of it holds up v0.4.
+
+- **Smoothness on battery with 500 stations:** the highest speed, zooming and scrubbing miss
+  the target for the time between pictures there (`docs/v0.4-acceptance.md`).
+- **Scrubbing in Firefox with 500 stations** misses the target for the time between pictures,
+  with and without shapes of one's own.
+- **1,000 stations,** twice the reference load, still cause pauses of over 50 ms.
+- **The list "Stops and waits"** is shorter after a jump than after playing to the same moment.
+- **By touch** one can't step from stop to stop.
+- **The measuring check** (`npm run measure`) says that the view or the clock moved after an
+  edit; it should say which of the two.
 
 ### Moved out of v0.2 (owner, 2026-12-05)
 

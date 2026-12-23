@@ -289,6 +289,26 @@ fn shapes_of_shaped() -> String {
         .replace("other_units: ", "# ")
 }
 
+/// A file of shapes beside the model, whether it loads or not, leaves the run's id, its
+/// result and its trace as they are (ADR-0066 §1).
+#[test]
+fn a_file_of_shapes_changes_no_run() {
+    let ran = |shapes: Option<&str>| {
+        let dir = Dir::new();
+        dir.write("line.yaml", SHAPED);
+        if let Some(shapes) = shapes {
+            dir.write("line.shapes.yaml", shapes);
+        }
+        let run = dir.taktsim(&["run", "line.yaml", "--seed", "1", "--format", "json"]);
+        assert_eq!(run.code, 0, "{}", run.stderr);
+        run.stdout
+    };
+    let without = ran(None);
+    assert!(without.contains("\"stream_hash\""), "{without}");
+    assert_eq!(ran(Some(&shapes_of_shaped())), without);
+    assert_eq!(ran(Some("format: [")), without);
+}
+
 /// One snapshot of an invocation in a fresh directory with `line.yaml`.
 #[track_caller]
 fn snapshot(name: &str, args: &[&str]) {

@@ -45,7 +45,28 @@ machine doing all day?"
 the time, waited for parts 23 % and was broken down 8 %. The cutter stood idle 35 % of
 the time, because parts arrive more slowly than it cuts them.
 
-## 3. Say how sure a number is
+## 3. Watch the line run
+
+**The question:** "What does it look like when a machine breaks down, and what happens
+to the ones around it?"
+
+`taktsim view` shows the line in your browser and plays the shift: parts move, buffers
+fill, a machine that breaks down lights up in red and with a sign of its own. You can
+pause, change the speed, jump to any moment or to the next breakdown. It follows the
+file: save a change, and the page shows the changed line at the same moment. There is a
+view without controls for a meeting, a light and a dark look, and German and English.
+The page comes from your own computer and nothing leaves it.
+
+Your machines can look like yours: a second file describes them, and your products, as
+simple solids that move as they work: a press waits, strikes and lifts, a robot reaches with
+its arm. You can have an AI agent write it from a few
+sentences about each machine. This is a trial, and a later version may change the file's
+format ([Explore more](try-it-more.md), step 18).
+
+**Try it, step 3:** the welder breaks down 38 minutes into the shift. The buffer behind
+the cutter fills, and just under six minutes later the cutter stands still too.
+
+## 4. Say how sure a number is
 
 **The question:** "How much can I trust 438?"
 
@@ -54,11 +75,11 @@ welder breaks down are a matter of luck. taktsim plays many shifts, each with
 different luck, and gives the average with a range. The same command gives the same
 numbers again, on any computer.
 
-**Try it, step 3:** over twenty shifts, 437 ± 7 parts: over many shifts, the average
+**Try it, step 4:** over twenty shifts, 437 ± 7 parts: over many shifts, the average
 per shift lies between 430 and 444 parts, 95 % sure. Single shifts vary more than
 that.
 
-## 4. Check the model against what the plant measured
+## 5. Check the model against what the plant measured
 
 **The question:** "Does my model behave like the real line?"
 
@@ -67,12 +88,12 @@ saves it) and a short file saying what to compare and how close is close enough.
 each value it answers "matches", "doesn't match", or "can't tell yet" when there is
 too little data to decide.
 
-**Try it, step 4:** against a week of measurements, one value doesn't match: the
+**Try it, step 5:** against a week of measurements, one value doesn't match: the
 welder waits for parts 24 % of the time in the model, 9 % on the line. The real welder
 is slower. With 55 seconds instead of 45, nothing contradicts the model, but five of
 seven values still say "can't tell yet": one week cannot prove the model right.
 
-## 5. Try a change, and see whether it really helps
+## 6. Try a change, and see whether it really helps
 
 **The question:** "If we make the buffer bigger, or a machine faster, will the line
 make more, or is the difference only luck?"
@@ -80,12 +101,12 @@ make more, or is the difference only luck?"
 taktsim runs the line with and without the change, on the same luck (the same
 arrivals and breakdowns), and says whether the difference is more than chance.
 
-**Try it, step 5:** a buffer of 40 parts instead of 5: "Higher with the change: sink
+**Try it, step 6:** a buffer of 40 parts instead of 5: "Higher with the change: sink
 parts per hour, 54.6 → 56.8, by 2.2 ± 0.5." A shift reached 450 parts in 2 of 20
 runs before, and in 13 of 20 after. Whether 2.2 parts an hour is worth 35 more places
 is your call.
 
-## 6. Shifts, breaks and planned stops
+## 7. Shifts, breaks and planned stops
 
 **The question:** "What does a week on two shifts deliver, with breaks, nights and
 weekends off, and a cleaning stop at a different time each morning?"
@@ -93,10 +114,10 @@ weekends off, and a cleaning stop at a different time each morning?"
 A shift calendar in the model says when the line works; taktsim gives each shift's
 output.
 
-**Try it, step 6:** on the first Monday, the early shift made 54.9 parts an hour and
+**Try it, step 7:** on the first Monday, the early shift made 54.9 parts an hour and
 the late shift 58.5.
 
-## 7. OEE, and the plant's own figure
+## 8. OEE, and the plant's own figure
 
 **The question:** "Does the model agree with the OEE our plant reports?"
 
@@ -104,20 +125,20 @@ OEE, overall equipment effectiveness, is the share of planned time in which a ma
 made good parts at full speed. taktsim gives it for every machine, and checks it
 against the plant's own figure.
 
-**Try it, step 7:** the welder's OEE is 68 % in the model and 61 % at the plant, which
+**Try it, step 8:** the welder's OEE is 68 % in the model and 61 % at the plant, which
 counts its speed against a rated 40 seconds a part. Told that rated time, the model
 says 61 % too.
 
-## 8. Hand the work to an AI agent
+## 9. Hand the work to an AI agent
 
 **The question:** "Can an AI agent do this for me?"
 
 An agent uses the same commands and reads the same answers as you.
 
-**Try it, step 8:** give an agent an engineer's description of a packing line and its
+**Try it, step 9:** give an agent an engineer's description of a packing line and its
 measurements, and see where it gets stuck on the way to a model that matches.
 
-## 9. Lines that do more than pass a part along
+## 10. Lines that do more than pass a part along
 
 The line in the examples is a simple one. These are in [Explore more](try-it-more.md),
 each with a small line of its own:
@@ -142,11 +163,12 @@ of 499 machines.
 
 ## What it does not do yet
 
-- **It is not a drawing tool.** You write the line as text. `taktsim render` draws
-  the line's flow as a diagram, but there is no window to draw the line in or watch it
-  run.
+- **You can't build a line in the picture.** You write the line as text, and the picture
+  follows it. `taktsim render` gives the line's flow as a diagram for a document.
+- **The picture shows one run,** so its numbers have no range. `taktsim run` with many
+  seeds gives that.
 - **It does not find the right values for you.** When the model doesn't match, you
-  (or an agent) change a value and compare again, as in step 4.
+  (or an agent) change a value and compare again, as in step 5.
 - **It does not search for the best settings,** such as the best buffer size: you try
   one change at a time.
 - **It does not name the machine that holds the line back.** You read that from where

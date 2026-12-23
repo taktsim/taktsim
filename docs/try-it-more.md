@@ -550,10 +550,10 @@ whether the bench keeps up?
 
 ## 7. Summer time and holidays on a shift calendar
 
-You'll see the week of shifts of the tour's step 6 change with summer time and with a
+You'll see the week of shifts of the tour's step 7 change with summer time and with a
 holiday.
 
-Go back to the folder of the tour's step 6 (`benchmarks/try-it/shifts/`). The model's
+Go back to the folder of the tour's step 7 (`benchmarks/try-it/shifts/`). The model's
 times are local; `offset_changes` lists the moments the local clock's offset from UTC
 changes, such as the start of summer time. Summer time begins on Sunday 29 March, so
 the seven days now end at 7:00 summer time on Monday 30 March, and the table gains the
@@ -591,7 +591,7 @@ taktsim validate shifts.yaml --set experiment.type=steady_state --set "experimen
 
 The commands put double quotes around a whole `--set` and single quotes inside it.
 This quoting works in Linux and macOS terminals, and should work as written in
-PowerShell and in Windows' Command Prompt; if your shell complains, tell us (step 9 of
+PowerShell and in Windows' Command Prompt; if your shell complains, tell us (step 10 of
 [the tour](try-it.md)).
 
 **Look for:** Would you rather read a rate per hour of working time than per hour of
@@ -604,7 +604,7 @@ that does to availability.
 
 A plant counts a planned stop one of two ways. `loss` counts it against availability,
 as a breakdown is. `planned_downtime` takes it out of planned time, as a break is. In
-the folder of the tour's step 6 (`benchmarks/try-it/shifts/`), beside `shifts.yaml`
+the folder of the tour's step 7 (`benchmarks/try-it/shifts/`), beside `shifts.yaml`
 (which counts the cleaning as a loss), save this as `shifts-downtime.yaml` (or copy
 `benchmarks/try-it/shifts/shifts-downtime.yaml`): the same line, with
 `counts_as: planned_downtime`.

@@ -10,15 +10,15 @@ both pages are run by crates/taktsim-cli/tests/try_it.rs. -->
 New to this? Read [what taktsim can do](what-it-can-do.md) first.
 
 A short tour of taktsim, the way you would meet it on a line of your own: describe a
-line in a text file, run it, see how sure the answer is, check the model against data
+line in a text file, run it, watch it in the browser, see how sure the answer is, check the model against data
 from the plant, ask whether a change helps, add shifts, read the OEE, and hand the
-work to an AI agent. It takes about 30 minutes, and needs only the `taktsim` program.
+work to an AI agent. It takes about 35 minutes, and needs only the `taktsim` program and a browser.
 
 **How the steps work.** Each step says where it runs: in a new, empty folder, or
-(steps 3 and 5) in the folder of step 2. Save the files it shows in that folder, or
+(steps 3, 4 and 6) in the folder of step 2. Save the files it shows in that folder, or
 copy them from the step's folder in
 [`benchmarks/try-it/`](https://github.com/taktsim/taktsim/tree/main/benchmarks/try-it).
-A file too long to show, such as the week of data in step 4, comes with a link to
+A file too long to show, such as the week of data in step 5, comes with a link to
 download it instead; where the page shows its first lines, they end with `…` and
 are not the file. Then run its commands there, in a terminal. Where a command shows `<experiment-id>`,
 put the id that the run just before it printed on its last line
@@ -29,9 +29,8 @@ When you have done the tour, [Explore more](try-it-more.md) has the rest: a week
 orders and which finish late, parts joined into a product, a panel cut into boards, a
 repair bench, a car line whose stations move on together, and more.
 
-**Did the tour with an earlier version?** What is new in 0.3 is all in
-[Explore more](try-it-more.md): the repair bench in step 6, and steps 13 to 17. If you
-have time for one, take step 15, a week of orders.
+**Did the tour with an earlier version?** New in 0.4 are step 3 here, the line running in
+your browser, and in [Explore more](try-it-more.md) step 18, machines that look like yours.
 
 ## 1. Install
 
@@ -134,7 +133,54 @@ error[model.unknown_field] components[1].cycle_tme: unknown key `cycle_tme` (did
 upstream. Can you see why? ([Starving and
 blocking](concepts/06-starving-blocking.md) explains it.)
 
-## 3. Twenty runs and an error bar
+## 3. Watch the line run
+
+You'll see the shift of step 2 play in your browser, stop at a breakdown, and change
+when you change the file.
+
+Stay in the folder of step 2 (`benchmarks/try-it/first-line/`), and run:
+
+<!-- `taktsim view` goes on until Ctrl+C, so the test follows this step by itself
+instead of running it with the others. -->
+
+```sh
+taktsim view line.yaml
+```
+
+```text
+line.yaml is shown at http://127.0.0.1:8300/
+The page follows the file. Ctrl+C ends it.
+```
+
+Your browser opens the page and starts to play: one minute of the shift each second.
+If no browser opens, open the address yourself. The page comes from your own computer,
+and only your computer can open it. With the Docker image this step does not work: it
+needs [the program itself](install.md).
+
+- **Go to the first breakdown:** press Space to stop, then Shift and the right arrow.
+  The clock shows 00:38:01, and `weld` is broken down.
+- **Watch what it does to the line:** press Space again. `buffer` fills up, and once it
+  holds 5 of 5, `cut` is stuck as well, although nothing is wrong with it.
+- **Move around:** drag to move, turn the wheel to zoom, double-click a station to go
+  to it, and press F to see the whole line again. The strip below shows every station's day; click
+  it to jump to a moment. `?` lists all the keys.
+
+Now change the line while you watch. Open `line.yaml` in an editor, change `capacity: 5
+parts` to `capacity: 40 parts`, and save. The page redraws the line and stays at the
+moment it showed: go to the same breakdown again, and `cut` keeps working through it. Then type a
+mistake, such as `cycle_tme`, and save: the page says what is wrong and in which line,
+and keeps the last drawing that worked. Put both back as they were, since the next steps
+use the file, and press Ctrl+C in the terminal to end.
+
+What you watch is one run, one possible day. It shows how the line behaves; how much it
+makes on average is the next step's question.
+
+Why: [Starving and blocking](concepts/06-starving-blocking.md).
+
+**Look for:** How long after `weld` broke down did `cut` get stuck? Could you tell from
+the picture alone, without reading the words, which station had the problem?
+
+## 4. Twenty runs and an error bar
 
 You'll see every number with a ± range, from twenty shifts that differ only in their
 luck.
@@ -168,7 +214,7 @@ trust](concepts/13-trustworthy-results.md) shows how many runs are enough.
 
 **Look for:** How far was step 2's single shift (438 parts) from the average of twenty?
 
-## 4. Compare the model with a week measured on the line
+## 5. Compare the model with a week measured on the line
 
 You'll see the model checked against a week of plant data, the value that doesn't
 match, and the check passing once the model is fixed.
@@ -295,7 +341,7 @@ Why: [From model to reality](concepts/14-model-to-reality.md).
 **Look for:** Did the "Doesn't match" line point you to the right value to change? Was
 `line.checks.yaml` clear to read?
 
-## 5. A bigger buffer: does it help, or is it noise?
+## 6. A bigger buffer: does it help, or is it noise?
 
 You'll see what a buffer of 40 places instead of 5 changes, with its own error bar.
 
@@ -336,7 +382,7 @@ Why: [Buffers](concepts/07-buffers.md).
 **Look for:** Is 2.2 parts an hour worth 35 more places? Did the range "between 40 %
 and 85 %" change how you read "65 %"?
 
-## 6. Two shifts, breaks and a planned stop
+## 7. Two shifts, breaks and a planned stop
 
 You'll see a week on two shifts, with breaks, nights and the weekend off, and a
 cleaning stop that comes at a different time each morning.
@@ -410,7 +456,7 @@ the shift, breaks included.
 **Look for:** The early shifts deliver less than the late ones on most days. Can you
 tell why from the model? Is a row per shift what you would want from a week?
 
-## 7. The OEE, and the plant's own figure
+## 8. The OEE, and the plant's own figure
 
 You'll see each machine's OEE, and check the welder's against the OEE the plant
 reports.
@@ -418,7 +464,7 @@ reports.
 OEE is availability × performance × quality: the share of planned time that made good
 parts at full speed. taktsim reports it for every machine. In a new, empty folder, you
 need three files.
-`line.yaml` (or copy `benchmarks/try-it/oee/line.yaml`) is the line of step 4:
+`line.yaml` (or copy `benchmarks/try-it/oee/line.yaml`) is the line of step 5:
 
 ```yaml
 format: "1.0"
@@ -529,7 +575,7 @@ Why: [Availability (OEE)](concepts/glossary.md#availability-oee) in the glossary
 **Look for:** Does counting the time `cut` is idle against its availability match how
 your plant counts it?
 
-## 8. Hand the task to an AI agent
+## 9. Hand the task to an AI agent
 
 You'll see where an AI agent that has never seen taktsim gets stuck, with only the
 program and a task.
@@ -547,7 +593,7 @@ tutorial yourself and compare. The [CLI reference](cli-reference.md) lists every
 not act on, an output it misread? Did it find the packing time from the data, or try
 values until the comparison passed?
 
-## 9. Tell us
+## 10. Tell us
 
 What confused you, what was wrong, what was missing, what you wanted to ask that
 taktsim could not answer: open an issue on
