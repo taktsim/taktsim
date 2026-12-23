@@ -11,7 +11,7 @@ use taktsim_run::Diagnostic;
 use crate::args::Format;
 use crate::render;
 
-/// How many lines wait for a reader.
+/// How many lines wait for a reader before more are left out.
 const WAITING: usize = 256;
 /// How long the last lines get to be written as the command ends.
 const LAST: Duration = Duration::from_millis(500);
@@ -40,8 +40,9 @@ impl Queue {
         (count > 0).then(|| {
             let line = Diagnostic::warning(
                 "view.lines_left_out",
-                format!("lines left out here, as nobody read them in time: {count}"),
-            );
+                "lines are left out here, as nobody read those before them in time",
+            )
+            .found(format!("{count} lines"));
             render::line(&line, format)
         })
     }
@@ -99,15 +100,16 @@ impl Voice {
         Self { shared, format }
     }
 
-    /// Says each line, or leaves it out if too many wait already.
+    /// Says each line, or leaves them all out if too many wait already. What one version of
+    /// the model has to say is never cut: nobody could have read it any faster.
     pub(super) fn say(&self, lines: &[Diagnostic]) {
         let mut queue = self.shared.lock();
-        for line in lines {
-            if queue.lines.len() < WAITING {
+        if queue.lines.len() < WAITING {
+            for line in lines {
                 queue.push(render::line(line, self.format), self.format);
-            } else {
-                queue.left_out += 1;
             }
+        } else {
+            queue.left_out += lines.len();
         }
         drop(queue);
         self.shared.changed.notify_all();
@@ -186,7 +188,7 @@ mod tests {
         // One more may have been on its way out.
         let kept = count("one");
         assert!((WAITING..=WAITING + 1).contains(&kept), "{kept}");
-        let gap = format!("in time: {}", 3 * WAITING - kept);
+        let gap = format!("{} lines", 3 * WAITING - kept);
         let place = |what: &str| text.find(what).unwrap();
         assert!(place(&gap) < place("last"), "{text}");
         assert!(place("last") < place("two"), "{text}");

@@ -681,7 +681,6 @@
             "model.*",
             "run.*",
             "set.*",
-            "view.lines_left_out",
             "view.recording_too_long"
           ]
         },
@@ -720,7 +719,8 @@
       "purpose": "Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C",
       "result_schemas": [],
       "warning_types": [
-        "run.no_signal_handler"
+        "run.no_signal_handler",
+        "view.lines_left_out"
       ],
       "writes": "nothing"
     },

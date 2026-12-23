@@ -87,6 +87,7 @@ pub(crate) fn view(args: &ViewArgs, format: Format) -> u8 {
         threads: Vec::new(),
         number: 0,
         broken: false,
+        said: Vec::new(),
     };
     follower.take(&mut watch, opened, began);
     let url = format!("http://127.0.0.1:{port}/");
@@ -197,6 +198,8 @@ struct Follower {
     number: u32,
     /// Whether the last version did not load.
     broken: bool,
+    /// The errors of the last version that did not load.
+    said: Vec<Diagnostic>,
 }
 
 /// The last version that loaded.
@@ -225,8 +228,11 @@ impl Follower {
                 self.broken = false;
             }
             Err(failure) => {
-                self.voice.say(&failure.diagnostics);
-                self.shown.broken(&errors(&self.file, &failure.diagnostics));
+                if !watch.repeats() || failure.diagnostics != self.said {
+                    self.voice.say(&failure.diagnostics);
+                    self.shown.broken(&errors(&self.file, &failure.diagnostics));
+                    self.said = failure.diagnostics;
+                }
                 self.broken = true;
             }
         }

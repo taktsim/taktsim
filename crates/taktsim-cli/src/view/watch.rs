@@ -26,13 +26,18 @@ pub(super) struct Watch {
     changing: Option<Vec<Stamp>>,
     /// Whether a file changed while the model was being read.
     again: bool,
+    /// Whether the model was read again for that alone: no file has changed since.
+    repeats: bool,
 }
 
 impl Watch {
     /// Notes what is there before the model is read: when, and the files known so far.
     pub(super) fn before_reading(&mut self) -> SystemTime {
+        self.repeats = self.again;
         for (file, seen) in &mut self.read {
-            *seen = stamp(file);
+            let now = stamp(file);
+            self.repeats &= *seen == now;
+            *seen = now;
         }
         self.changing = None;
         self.again = false;
@@ -63,6 +68,11 @@ impl Watch {
             .collect();
         self.read = read;
         self.again = again;
+    }
+
+    /// Whether what was read last is most likely what was read before.
+    pub(super) const fn repeats(&self) -> bool {
+        self.repeats
     }
 
     /// Looks at the files: whether one changed, and none since the last look, so that a

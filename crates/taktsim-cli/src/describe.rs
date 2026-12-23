@@ -380,16 +380,7 @@ const WHAT_IF_EXITS: &[(u32, &[&str])] = &[
 /// comes; a model that does not load, or a run that fails, is said on stderr and does not
 /// end it.
 const VIEW_EXITS: &[(u32, &[&str])] = &[
-    (
-        0,
-        &[
-            "model.*",
-            "run.*",
-            "set.*",
-            "view.lines_left_out",
-            "view.recording_too_long",
-        ],
-    ),
+    (0, &["model.*", "run.*", "set.*", "view.recording_too_long"]),
     (1, &["args.*", "model.*", "set.*"]),
     (7, &["io.stdout", "model.io", "view.port"]),
     INTERNAL,
@@ -642,7 +633,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "run.seed_unused",
             "run.no_signal_handler",
         ],
-        Command::View(_) => &["run.no_signal_handler"],
+        Command::View(_) => &["run.no_signal_handler", "view.lines_left_out"],
         Command::WhatIf(_) => &[
             "what_if.not_judged",
             "what_if.windows_differ",
