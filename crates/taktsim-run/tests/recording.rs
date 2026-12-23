@@ -12,6 +12,7 @@
 
 mod support;
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use support::plants::{drawn, entrance};
@@ -394,6 +395,15 @@ impl Block {
             }
             self.played += 1;
         }
+    }
+
+    /// Plays every event up to `time`, and lets time go on to there.
+    fn play_until(&mut self, time: u64) {
+        let events = &self.events[self.played..];
+        if let Some((_, number)) = events.iter().take_while(|event| event.0 <= time).last() {
+            self.play_to(*number);
+        }
+        self.go_on(time);
     }
 
     /// Plays the whole block.
@@ -897,6 +907,143 @@ fn a_unit_of_two_orders_has_both() {
     }
     assert_eq!(further.len(), 5);
     assert_eq!(further[0], (846, 2));
+}
+
+/// Gives a recorder so many events that change nothing, before one of the run's, that a block
+/// ends there.
+struct Stuffed<'a> {
+    recorder: Recorder<'a, Flow>,
+    /// How many events of the run come before.
+    before: u32,
+}
+
+impl TraceSink<FlowMessage> for Stuffed<'_> {
+    fn record(&mut self, record: &TraceRecord<'_, FlowMessage>) {
+        if let TraceRecord::Event { time, target, .. } = *record {
+            let more = if self.before == 0 { 8 * 16_384 } else { 0 };
+            self.before = self.before.wrapping_sub(1);
+            for _ in 0..more {
+                self.recorder.record(&TraceRecord::Event {
+                    seq: 0,
+                    time,
+                    target,
+                    from: target,
+                    message: &FlowMessage::Pick,
+                    item: None,
+                });
+            }
+        }
+        self.recorder.record(record);
+    }
+}
+
+/// The page reads these bytes in a test of its own (`viewer/test/recorded.test.ts`), and must
+/// find in them what is found here: how far a machine with two units and breakdowns is on its
+/// way, also where the second block begins. Set `TAKTSIM_RECORD=1` to write the file again
+/// after an intended change.
+#[test]
+fn the_page_reads_the_same_blocks() {
+    let model = load(
+        "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 400s}\n\
+         components: [{id: source, type: Source}, {id: cut, type: Machine, cycle_time: {dist: uniform, min: 10s, max: 40s}, capacity: 2 parts, mtbf: 90s, mttr: 15s}, {id: sink, type: Sink}]\n\
+         flow: [[source, cut, sink]]\n",
+    );
+    let registry = standard().unwrap();
+    let request = RecordingRequest {
+        number: 1,
+        file: Some("line.yaml"),
+        seed: Some(3),
+    };
+    let mut blocks = Vec::new();
+    let (header, end) = {
+        let give = Box::new(|block| blocks.push(block));
+        let mut stuffed = Stuffed {
+            recorder: Recorder::new(&registry, &model, &request, give),
+            before: 42,
+        };
+        let request = UnstoredRequest {
+            seed: Some(3),
+            ..UnstoredRequest::default()
+        };
+        let outcome = run_unstored(&registry, &model, &request, &mut stuffed);
+        let header = json(stuffed.recorder.header());
+        let end = json(&stuffed.recorder.finish(outcome.as_ref()));
+        (header, end)
+    };
+    let recorded = Recorded {
+        header,
+        blocks,
+        end,
+    };
+    let played = joined("two at once", &recorded);
+    assert_eq!(played.len(), 2);
+    assert_eq!(recorded.end["complete"], Json::from(true));
+
+    let states = states_of(&recorded);
+    let mut seen = BTreeMap::new();
+    for bytes in &recorded.blocks {
+        let mut block = Block::read(bytes, &states);
+        let way = &block.components[1].way;
+        if block.index == 1 {
+            assert_eq!(block.components[1].units.len(), 2);
+            assert!((0.2..0.8).contains(&way.far), "{way:?}");
+        }
+        for second in block.first.div_ceil(1_000_000_000)..=block.last / 1_000_000_000 {
+            let time = second * 1_000_000_000;
+            block.play_until(time);
+            let cut = &block.components[1];
+            let read = vec![
+                Json::from(second),
+                Json::from(states_named(&recorded, 1)[cut.state].as_str()),
+                Json::from((cut.way.far * 1e6).round() / 1e6),
+                Json::from(cut.way.lasts),
+            ];
+            // Where the blocks meet, the second one has all that happens then.
+            seen.insert(second, Json::Array(read));
+        }
+    }
+    let hex = |bytes: &Vec<u8>| {
+        let digits = bytes.iter().flat_map(|b| [b >> 4, b & 15]);
+        let digits = digits.map(|digit| char::from_digit(u32::from(digit), 16).unwrap());
+        digits.collect::<String>()
+    };
+    let blocks = recorded.blocks.iter().map(|bytes| Json::from(hex(bytes)));
+    // All but the version of taktsim.
+    let header = [
+        "run",
+        "file",
+        "seed",
+        "horizon",
+        "doc",
+        "states",
+        "variants",
+        "materials",
+        "orders",
+    ];
+    let header = header.map(|key| (key, recorded.header[key].clone()));
+    let text = Json::object([
+        ("header", Json::object(header)),
+        ("blocks", Json::Array(blocks.collect())),
+        ("cut", Json::Array(seen.into_values().collect())),
+    ])
+    .to_string();
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/two_at_once.json");
+    if std::env::var_os("TAKTSIM_RECORD").is_some() {
+        std::fs::write(&path, text + "\n").unwrap();
+        return;
+    }
+    assert!(
+        std::fs::read_to_string(&path).unwrap() == text + "\n",
+        "the recording has changed; to write it again:\n\
+         TAKTSIM_RECORD=1 cargo nextest run -p taktsim-run --test recording -E 'test(the_page)'"
+    );
+}
+
+/// The names of the states of one component.
+fn states_named(recorded: &Recorded, component: usize) -> Vec<String> {
+    let states = recorded.header["states"][component].as_array().unwrap();
+    let states = states.iter();
+    states.map(|n| n.as_str().unwrap().to_owned()).collect()
 }
 
 /// Whether a block has as many changes as it needs to end.

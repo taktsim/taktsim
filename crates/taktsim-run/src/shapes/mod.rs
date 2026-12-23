@@ -8,6 +8,7 @@ mod part;
 mod solid;
 mod values;
 
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
@@ -17,9 +18,9 @@ use taktsim_model::{
     Segment, Value, decode_str, record_schema, suggest,
 };
 
-use self::motion::{Motion, on_the_way};
+use self::motion::{AXES, Motion, Placed, on_the_way};
 use self::part::{Part, UnitPart};
-use self::solid::{Point, numbers};
+use self::solid::{Point, Solid, add, numbers, sub};
 use self::values::{At, Lit, Room};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 
@@ -459,13 +460,30 @@ impl Reach {
         })
     }
 
-    fn corners(&self) -> impl Iterator<Item = Point> {
-        let sides = |axis: usize| [self.low[axis], self.high[axis]];
-        let [right, front, up] = [0, 1, 2].map(sides);
-        right.into_iter().flat_map(move |right| {
-            let plane = front.into_iter().map(move |front| (right, front));
-            plane.flat_map(move |(right, front)| up.map(|up| [right, front, up]))
-        })
+    /// The room of a station, with what a part may be out of it.
+    fn room([width, depth, height]: Point) -> Self {
+        let [right, front] = [width, depth].map(|size| size / 2.0 + ROUNDING);
+        Self {
+            low: [-right, -front, -ROUNDING],
+            high: [right, front, height + ROUNDING],
+        }
+    }
+
+    fn holds(&self, other: &Self) -> bool {
+        (0..3).all(|axis| self.low[axis] <= other.low[axis] && other.high[axis] <= self.high[axis])
+    }
+
+    /// The smallest one along the axes that holds this one where it is moved to.
+    fn around(&self, placed: &Placed) -> Self {
+        let half = |high: f64, low: f64| f64::midpoint(high, -low);
+        let far: Point = std::array::from_fn(|axis| half(self.high[axis], self.low[axis]));
+        let middle = placed.point(std::array::from_fn(|axis| self.high[axis] - far[axis]));
+        let ways = AXES.map(|axis| placed.way(axis).map(f64::abs));
+        let far = std::array::from_fn(|axis| (0..3).map(|way| ways[way][axis] * far[way]).sum());
+        Self {
+            low: sub(middle, far),
+            high: add(middle, far),
+        }
     }
 
     /// The first way in which it leaves a room of `size`, in words.
@@ -524,27 +542,64 @@ fn roomy(number: f64) -> String {
     short(((number - ROUNDING) * 10.0).ceil().max(2.0) / 10.0)
 }
 
+/// A part on several joints, and how far it reaches, at rest and on its way.
+type Joined<'a> = (&'a Part, &'a mut (Reach, Reach));
+
 impl Shape {
-    /// How far the part reaches, at rest and on its way.
-    fn reach(&self, part: &Part) -> (Reach, Reach) {
-        let points: Vec<Point> = part.solids.iter().flat_map(solid::Solid::points).collect();
-        let named = |name: &String| self.motions.0.iter().find(|(known, _)| known == name);
-        let motions = part.moves.iter().filter_map(named);
-        let motions: Vec<&Motion> = motions.map(|(_, motion)| motion).collect();
-        let rest = Reach::of(points.iter().copied());
-        let on_the_way = match motions.as_slice() {
-            [] => rest,
-            [only] => Reach::of(points.iter().flat_map(|point| only.farthest(*point))),
-            joints => on_the_way(joints).fold(rest, |reach, placed| {
-                // Mostly a box around all of it goes no farther than some have been.
-                let mut around = rest.corners().map(|corner| placed.point(corner));
-                if around.all(|corner| reach.with([corner]) == reach) {
-                    return reach;
+    /// How far each part reaches, at rest and on its way. What several joints do is looked at
+    /// closely only where a part may leave `room`: within it, less can be told.
+    fn reaches(&self, room: &Reach) -> Vec<(Reach, Reach)> {
+        let parts = self.parts.0.iter();
+        let mut reaches: Vec<_> = parts.map(|(_, part)| self.reach(part)).collect();
+        // What hangs on the same joints goes the same way.
+        let mut joined: BTreeMap<Vec<usize>, Vec<Joined>> = BTreeMap::new();
+        for ((_, part), reach) in self.parts.0.iter().zip(&mut reaches) {
+            if part.moves.len() > 1 {
+                let nth = |name| self.motions.0.iter().position(|(known, _)| known == name);
+                let joints = part.moves.iter().filter_map(nth).collect();
+                joined.entry(joints).or_default().push((part, reach));
+            }
+        }
+        if joined.is_empty() {
+            return reaches;
+        }
+        let motions: Vec<&Motion> = self.motions.0.iter().map(|(_, motion)| motion).collect();
+        let course = on_the_way(&motions);
+        for (joints, mut parts) in joined {
+            let joints: Vec<_> = joints.iter().filter_map(|nth| course.get(*nth)).collect();
+            let Some((nearest, others)) = joints.split_first() else {
+                continue;
+            };
+            for (moment, placed) in nearest.iter().enumerate() {
+                let others = others.iter().filter_map(|joint| joint.get(moment));
+                let placed = others.fold(*placed, |placed, joint| placed.then(joint));
+                for (part, (rest, reach)) in &mut parts {
+                    let inside = |around: &Reach| room.holds(around) || reach.holds(around);
+                    if inside(&rest.around(&placed)) {
+                        continue;
+                    }
+                    let outside = part.solids.iter();
+                    let outside = outside.filter(|solid| !inside(&solid.around(&placed)));
+                    let points = outside.flat_map(Solid::points);
+                    *reach = reach.with(points.map(|point| placed.point(point)));
                 }
-                reach.with(points.iter().map(|point| placed.point(*point)))
+            }
+        }
+        reaches
+    }
+
+    /// How far the part reaches, at rest and on its way, if it follows one motion at most.
+    fn reach(&self, part: &Part) -> (Reach, Reach) {
+        let points: Vec<Point> = part.solids.iter().flat_map(Solid::points).collect();
+        let rest = Reach::of(points.iter().copied());
+        let named = |name: &String| self.motions.0.iter().find(|(known, _)| known == name);
+        let on_the_way = match part.moves.as_slice() {
+            [only] => named(only).map(|(_, motion)| {
+                Reach::of(points.iter().flat_map(|point| motion.farthest(*point)))
             }),
+            _ => None,
         };
-        (rest, on_the_way)
+        (rest, on_the_way.unwrap_or(rest))
     }
 
     /// Whether the unit and each part are within the station's room. If a part is not, a
@@ -563,16 +618,15 @@ impl Shape {
                     cx.not_allowed(node, format!("a place at {found}"), allowed, example);
                 });
         }
-        let parts = self.parts.0.iter();
-        let reaches: Vec<_> = parts.map(|(name, part)| (name, self.reach(part))).collect();
-        let whole = reaches.iter().fold(self.size, |size, (_, (_, reach))| {
+        let reaches = self.reaches(&Reach::room(self.size));
+        let whole = reaches.iter().fold(self.size, |size, (_, reach)| {
             let wanted = reach.size();
             std::array::from_fn(|axis| size[axis].max(wanted[axis]))
         });
         let [width, depth, height] = whole.map(roomy);
         let larger = format!("size: {{width: {width}, depth: {depth}, height: {height}}}");
         let can_be = (0..3).all(|axis| whole[axis] <= STATION_ROOM[axis] + ROUNDING);
-        for (name, (rest, on_the_way)) in reaches {
+        for ((name, _), (rest, on_the_way)) in self.parts.0.iter().zip(reaches) {
             let leaves = rest.leaves(self.size);
             let moving = if leaves.is_none() { " as it moves" } else { "" };
             let Some((found, allowed)) = leaves.or_else(|| on_the_way.leaves(self.size)) else {

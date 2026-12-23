@@ -322,6 +322,50 @@ fn a_part_on_several_joints_cannot_slip_out_between_two_moments() {
     }
 }
 
+/// Only what may leave the room is looked at point by point: the rest is told from what holds it.
+#[test]
+fn what_is_passed_over_changes_no_answer() {
+    let motions = "    motions: {base: {turn: {axis: up, degrees: 300}, steps: [[0, 0.1], [0.3, 1], [1, 0]]}, arm: {turn: {axis: right, degrees: -80, around: {up: 1}}}, out: {slide: {right: 0.6, up: 0.2}, course: hold}, wide: {grow: {from: 0.3, around: {front: 0.2}}, course: round}}\n";
+    let parts = "a: {cylinder: {width: 0.8, depth: 0.5, height: 0.6, taper: 0.4}, at: {right: 0.2, up: 0.5}, row: {count: 2, step: {front: 0.3}}, moves: [out, arm, base]}, b: {wedge: {width: 0.7, depth: 0.4, height: 0.3, low: front}, at: {up: 1}, moves: [wide, arm]}, c: {bar: {from: {up: 1}, to: {right: 0.8, front: 0.3, up: 1.4}, thick: 0.1}, moves: [arm, out, wide]}, d: {box: {width: 0.1, depth: 0.1, height: 0.1}, at: {up: 1}, moves: [arm, base]}";
+    let text = with(parts, motions).replace("height: 2}", "height: 4}");
+    let text = text.replace("width: 2, depth: 2", "width: 8, depth: 4");
+    let shapes = Shapes::read(&text).unwrap();
+    let shape = &shapes.described.0[0].1;
+    let every = |part: &Part| {
+        let motion = |name: &String| shape.motions.0.iter().position(|(known, _)| known == name);
+        let joints: Vec<usize> = part.moves.iter().filter_map(motion).collect();
+        let motions: Vec<&Motion> = shape.motions.0.iter().map(|(_, motion)| motion).collect();
+        let course = on_the_way(&motions);
+        let points: Vec<Point> = part.solids.iter().flat_map(Solid::points).collect();
+        let moved = (0..course[0].len()).flat_map(|moment| {
+            let along = |point, nth: &usize| course[*nth][moment].point(point);
+            let points = points.iter();
+            points
+                .map(|point| joints.iter().fold(*point, along))
+                .collect::<Vec<_>>()
+        });
+        Reach::of(points.iter().copied()).with(moved)
+    };
+    let near = |one: &Reach, other: &Reach| {
+        let all = |reach: &Reach| [reach.low, reach.high].concat();
+        let both = all(one).into_iter().zip(all(other));
+        both.into_iter()
+            .all(|(one, other)| (one - other).abs() < 1e-9)
+    };
+    let exact: Vec<Reach> = shape.parts.0.iter().map(|(_, part)| every(part)).collect();
+    for (found, exact) in shape.reaches(&Reach::of([])).iter().zip(&exact) {
+        assert!(near(&found.1, exact), "{found:?}, but {exact:?}");
+    }
+    // In a room that is too small for some, all that is out of it is found as exactly.
+    let room = Reach::room([1.7, 1.7, 1.7]);
+    let held: Vec<bool> = exact.iter().map(|exact| room.holds(exact)).collect();
+    assert_eq!(held, [false, true, false, true]);
+    for (found, exact) in shape.reaches(&room).iter().zip(&exact) {
+        let [found, exact] = [&found.1, exact].map(|reach| room.with([reach.low, reach.high]));
+        assert!(near(&found, &exact), "{found:?}, but {exact:?}");
+    }
+}
+
 /// The joint named first is the nearest: the farther ones carry it along.
 #[test]
 fn joints_follow_one_after_the_other() {
@@ -330,8 +374,8 @@ fn joints_follow_one_after_the_other() {
         let part = "p: {box: {width: 0.2, depth: 0.2, height: 0.2}, moves: ";
         let shapes = Shapes::read(&with(&format!("{part}{moves}}}"), motions)).unwrap();
         let shape = &shapes.described.0[0].1;
-        shape
-            .reach(&shape.parts.0[0].1)
+        let nowhere = Reach::of([]);
+        shape.reaches(&nowhere)[0]
             .1
             .high
             .map(|n| (n * 1e3).round() / 1e3)
