@@ -68,8 +68,6 @@ export class App implements Listener {
   #focused: HTMLElement | null = null;
   /** The build of the program that sent this page. */
   #build: string | undefined;
-  /** The header of the newest run, as text. */
-  #header = '';
   /** The lines above the drawing, to see when they change. */
   #said = '';
   #theme: ThemeName = 'dark';
@@ -132,15 +130,7 @@ export class App implements Listener {
       location.reload();
       return;
     }
-    // After a lost connection, or when a hidden page is seen again, the same run comes from its start. A run follows from
-    // what its header says, so what has arrived stays, and the page goes on where it was.
-    const text = JSON.stringify(header);
-    const same = text === this.#header ? this.#playback.newest : null;
-    this.#header = text;
-    if (same !== null) {
-      same.again();
-      this.#playback.again();
-    } else this.#playback.start(new BlockRecording(header as Header), performance.now());
+    this.#playback.begin(JSON.stringify(header), () => new BlockRecording(header as Header), performance.now());
     this.#wake();
   }
 

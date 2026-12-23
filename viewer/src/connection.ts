@@ -30,7 +30,10 @@ export interface Listener {
   block(bytes: Uint8Array): void;
   /** The run ended, with these errors if it failed. */
   end(errors: readonly LoadError[]): void;
-  /** The file does not load, or its run failed: then these are the errors of `end` again. With an empty list, all is well. */
+  /**
+   * The file does not load, or its run failed: then these are the errors of `end` again. With an empty list, all is well.
+   * It comes with every change, and on every connection once what has been recorded has been sent.
+   */
   errors(file: string, errors: readonly LoadError[]): void;
   link(state: Link): void;
 }
