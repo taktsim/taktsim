@@ -488,7 +488,7 @@ impl Record for ResultSummary {
     const EXPECTED: &'static str = "a result's summary";
     const EXAMPLE: &'static str = "{format: taktsim-result-summary/1, complete: true}";
     const DESCRIPTION: Option<&'static str> = Some(
-        "The short form of a result: a part of `taktsim-result/1` with the same keys and values. Left out: each run's own entry and values, the shifts, the sentences that explain an accuracy statement, and the orders that went well: a row for one order is only in `order_on_time()` and `order_lateness()`, and only for the 20 orders furthest from being on time in every run: those not on time in the most runs, and of these the latest on average. Their rows stand in the order of the list, not worst first. `more_late_orders` counts the others that were not on time in every run. Readers use `complete` to decide and ignore unknown keys.",
+        "The short form of a result: a part of `taktsim-result/1` with the same keys and values. Left out: each run's own entry and values, the shifts, the sentences that explain an accuracy statement, and the orders that went well: a row for one order is only in `order_on_time()` and `order_lateness()`, and only for the 20 orders furthest from being on time in every run: those not on time in the most runs, and of these the latest on average. Their rows stand in the order of the list, not worst first. Which orders were on time and lost units to scrap is not here: `order_on_time_in_full()` has only its share, and `--format json` has a row for every order. `more_late_orders` counts the others that were not on time in every run. Readers use `complete` to decide and ignore unknown keys.",
     );
     const OPEN: bool = true;
 

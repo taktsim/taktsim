@@ -1801,7 +1801,7 @@
           "type": "string"
         },
         "priority": {
-          "description": "The priority of its parts where a station takes the highest first. Default 0.",
+          "description": "Higher goes first: the order where the Source says `release_rule: priority`, and its parts where a station or a buffer goes by priority. Default 0.",
           "maximum": 255,
           "minimum": 0,
           "type": "integer"

@@ -66,6 +66,9 @@ pub(crate) fn renamed(name: &str) -> Option<String> {
     Some(format!("{new}()"))
 }
 
+/// The share on time and in full, which a result stored by 0.3 does not have.
+pub(crate) const IN_FULL: &str = "order_on_time_in_full()";
+
 /// The label of a status of orders.
 pub(crate) const STATUS: &str = "status";
 /// The statuses of orders, in the order of their rows.

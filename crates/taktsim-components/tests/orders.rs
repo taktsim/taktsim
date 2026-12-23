@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use proptest::prelude::*;
 use support::{Run, load, run, t, try_load};
-use taktsim_components::{Domain, Flow, FlowMessage};
+use taktsim_components::{Domain, Flow, FlowMessage, RouteRule};
 use taktsim_core::Disposal;
 use taktsim_trace::Record;
 use taktsim_units::SimTime;
@@ -267,6 +267,64 @@ fn a_part_drawn_ahead_gives_way_to_an_order_of_higher_priority() {
     );
 }
 
+/// Where each part went by a split, with its draw, in the order they left.
+fn split(run: &Run) -> Vec<(u16, u64)> {
+    run.records
+        .iter()
+        .filter_map(|record| match record {
+            Record::Decision {
+                message: FlowMessage::RouteDecision(decision),
+                ..
+            } if decision.rule == RouteRule::Split => Some((decision.chosen, decision.detail)),
+            Record::Event { .. }
+            | Record::ItemCreated { .. }
+            | Record::ItemDisposed { .. }
+            | Record::Note { .. }
+            | Record::Decision { .. } => None,
+        })
+        .collect()
+}
+
+/// A part that gives way to an urgent order hands on its draw. Before, a part for the slow
+/// `b` waited longest and lost its draw most often: with half of the parts meant for `b`,
+/// 36 % went there.
+#[test]
+fn a_split_keeps_its_shares_when_urgent_orders_go_first() {
+    let orders: Vec<String> = (0..400_u64)
+        .map(|i| {
+            // Priorities in no order: 97 has no factor in common with 250.
+            let (release, priority) = (clock(i * 10), i * 97 % 250);
+            format!(
+                "id: \"{i}\", quantity: 1 parts, release: \"{release}\", due: \"2026-03-30\", \
+                 priority: {priority}"
+            )
+        })
+        .collect();
+    let orders: Vec<&str> = orders.iter().map(String::as_str).collect();
+    let line = |rule: &str| {
+        let rest = format!(
+            "components:\n  - {{id: source, type: Source, releases: orders, release_rule: {rule}}}\n  \
+             - {{id: a, type: Machine, cycle_time: 1min}}\n  \
+             - {{id: b, type: Machine, cycle_time: 25min}}\n  - {{id: sink, type: Sink}}\n\
+             flow:\n  - {{from: source, split: {{a: 50%, b: 50%}}}}\n  - {{from: [a, b], to: sink}}\n"
+        );
+        model("400h", &orders, &rest)
+    };
+    for seed in 1..=5 {
+        let by_priority = run(&line("priority"), seed);
+        let by_date = run(&line("release_date"), seed);
+        let turn = |run: &Run| -> Vec<u32> { released(run).iter().map(|(_, o)| *o).collect() };
+        assert_ne!(turn(&by_priority), turn(&by_date), "the rule matters here");
+        let left = split(&by_priority);
+        assert_eq!(left.len(), 400);
+        // The same draws in the same order, so the same number for each target.
+        assert_eq!(left, split(&by_date));
+        let slow = left.iter().filter(|(target, _)| *target == 1).count();
+        // 200 ± 4 standard deviations of 10.
+        assert!((160..=240).contains(&slow), "{slow}");
+    }
+}
+
 #[test]
 fn an_old_name_of_a_result_is_an_error_that_names_the_new_one() {
     for (old, new) in taktsim_components::RENAMED_KPIS {
@@ -512,6 +570,9 @@ proptest! {
         }
         prop_assert!(left.iter().all(|left| *left == 0));
         prop_assert_eq!(delivered(&r).len(), given.len());
+
+        // A split, on its one edge, uses the same draws in the same order under both rules.
+        prop_assert_eq!(split(&r), split(&run(&text("release_date", true), seed)));
 
         let equal = released(&run(&text("priority", false), seed));
         prop_assert_eq!(equal, released(&run(&text("release_date", false), seed)));

@@ -21,7 +21,7 @@ use crate::comparison::{LEVEL, per_value};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::experiment::RowPlan;
 use crate::id::StoredId;
-use crate::metrics::{ORDER, kpi_specs, renamed};
+use crate::metrics::{IN_FULL, ON_TIME, ORDER, kpi_specs, renamed};
 use crate::result::{AccuracyKind, Metric, MetricValue, Scalar};
 use crate::store::{Store, TRACE_FILE};
 use crate::what_if_document::{
@@ -1718,6 +1718,22 @@ fn unknown_metric(
         names.dedup();
         names
     };
+    if selector.name() == IN_FULL && names.contains(&ON_TIME) && !names.contains(&IN_FULL) {
+        // No other metric says the same, so none is suggested.
+        let mut line = Diagnostic::error(
+            "what_if.unknown_metric",
+            format!(
+                "the {side} result {} was stored before taktsim reported `{IN_FULL}`: run its \
+                 model again with this version",
+                run.id
+            ),
+        )
+        .at(path)
+        .found(selector.text())
+        .allowed(names.join(", "));
+        line.file = Some(run.reader.argument.to_owned());
+        return line;
+    }
     let (allowed, example) = if names.contains(&selector.name()) {
         label_fix(selector, rows)
     } else if let Some(new) = renamed(selector.name()).filter(|new| names.contains(&new.as_str())) {
