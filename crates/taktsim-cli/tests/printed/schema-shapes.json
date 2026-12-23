@@ -80,7 +80,7 @@
           "type": "number"
         },
         "taper": {
-          "description": "How large the top is, compared with the underside: 0.5 is narrow at the top, 0 is a point, 2 a funnel. 1 if left out.",
+          "description": "How large the top is, compared with the underside, which has the `width` and `depth` given: 0.5 is narrow at the top, 0 is a point, 2 a funnel. 1 if left out.",
           "maximum": 4.0,
           "minimum": 0.0,
           "type": "number"
@@ -100,7 +100,7 @@
     },
     "Cylinder": {
       "additionalProperties": false,
-      "description": "It fills a box of this size: `width`, `depth` and `height` are those of the box.",
+      "description": "Without `taper` it fills a box of this size: `width`, `depth` and `height` are those of the box.",
       "properties": {
         "axis": {
           "description": "`up`, if left out: it stands. `right`: it lies along the flow. `front`: one end looks to the front.",
@@ -121,7 +121,7 @@
           "type": "number"
         },
         "taper": {
-          "description": "How large the end that `axis` points to is, compared with the other one. 1 if left out.",
+          "description": "How large the end that `axis` points to is, compared with the other one, which has the size given. 1 if left out.",
           "maximum": 4.0,
           "minimum": 0.0,
           "type": "number"
@@ -262,7 +262,7 @@
           "$ref": "#/$defs/Cylinder"
         },
         "lit": {
-          "description": "Whether the part shines while the station works, such as its tool or what is hot in it. No, if left out.",
+          "description": "Whether the part shines while the station works, such as its tool or what is hot in it. The light is far stronger than any `tone`, so a few parts are enough, where they can be seen. No, if left out.",
           "type": "boolean"
         },
         "moves": {
@@ -359,7 +359,7 @@
     },
     "Shape": {
       "additionalProperties": false,
-      "description": "The shape of a station, as it is seen from above, from its front right corner: only what is on top, at the front and at the right shows. The units come from the left at `front` 0, lie at `work`, and leave to the right; one is about 0.6 wide, 0.4 deep and 0.4 high, and what stands in front of it hides it. The viewer adds the name, the units, and in front of the station a plate that shows the state.",
+      "description": "The shape of a station, as it is seen from above, from its front right corner: only what is on top, at the front and at the right shows. A line of sight falls as fast as it goes back and to the left: through an opening in the front one sees the floor inside, and of the back wall only as much as the opening is higher than the room is deep; what is 1 high hides what lies up to 1 behind it and to its left. A unit is about 0.6 wide, 0.4 deep and 0.4 high. It comes from the left at `front` 0, 0.3 above the floor, goes straight to `work` and later straight on to the right side, through whatever stands there; in a station that only feeds another one it comes from behind and leaves to the front. The viewer adds the name, the units, and in front of the station a plate that shows the state.",
       "properties": {
         "motions": {
           "additionalProperties": {

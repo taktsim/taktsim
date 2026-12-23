@@ -292,7 +292,7 @@ impl Record for Shape {
     const EXAMPLE: &'static str = "{size: {width: 2.4, depth: 2.4, height: 1}, work: {up: 0.6}, parts: {table: {box: {width: 2.4, depth: 1.2, height: 0.6}}}}";
     const SCHEMA_NAME: Option<&'static str> = Some("Shape");
     const DESCRIPTION: Option<&'static str> = Some(
-        "The shape of a station, as it is seen from above, from its front right corner: only what is on top, at the front and at the right shows. The units come from the left at `front` 0, lie at `work`, and leave to the right; one is about 0.6 wide, 0.4 deep and 0.4 high, and what stands in front of it hides it. The viewer adds the name, the units, and in front of the station a plate that shows the state.",
+        "The shape of a station, as it is seen from above, from its front right corner: only what is on top, at the front and at the right shows. A line of sight falls as fast as it goes back and to the left: through an opening in the front one sees the floor inside, and of the back wall only as much as the opening is higher than the room is deep; what is 1 high hides what lies up to 1 behind it and to its left. A unit is about 0.6 wide, 0.4 deep and 0.4 high. It comes from the left at `front` 0, 0.3 above the floor, goes straight to `work` and later straight on to the right side, through whatever stands there; in a station that only feeds another one it comes from behind and leaves to the front. The viewer adds the name, the units, and in front of the station a plate that shows the state.",
     );
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {

@@ -48,7 +48,7 @@ impl Record for Cuboid {
         let taper = fields.optional::<Taper>("taper");
         fields.describe_key(
             "taper",
-            "How large the top is, compared with the underside: 0.5 is narrow at the top, 0 is a point, 2 a funnel. 1 if left out.",
+            "How large the top is, compared with the underside, which has the `width` and `depth` given: 0.5 is narrow at the top, 0 is a point, 2 a funnel. 1 if left out.",
         );
         let taper = taper?.map_or(1.0, |taper| taper.0);
         Some(Self(Solid::cuboid(known(size)?, taper)))
@@ -61,8 +61,9 @@ impl Record for Cylinder {
     const EXPECTED: &'static str = "a cylinder such as `{width: 0.3, depth: 0.3, height: 0.5}`";
     const EXAMPLE: &'static str = "{width: 0.3, depth: 0.3, height: 0.5}";
     const SCHEMA_NAME: Option<&'static str> = Some("Cylinder");
-    const DESCRIPTION: Option<&'static str> =
-        Some("It fills a box of this size: `width`, `depth` and `height` are those of the box.");
+    const DESCRIPTION: Option<&'static str> = Some(
+        "Without `taper` it fills a box of this size: `width`, `depth` and `height` are those of the box.",
+    );
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let size = extents(fields);
@@ -74,7 +75,7 @@ impl Record for Cylinder {
         let taper = fields.optional::<Taper>("taper");
         fields.describe_key(
             "taper",
-            "How large the end that `axis` points to is, compared with the other one. 1 if left out.",
+            "How large the end that `axis` points to is, compared with the other one, which has the size given. 1 if left out.",
         );
         let along = along?.unwrap_or(Along::Up);
         let taper = taper?.map_or(1.0, |taper| taper.0);
@@ -279,7 +280,7 @@ impl Record for Part {
         let lit = fields.optional::<bool>("lit");
         fields.describe_key(
             "lit",
-            "Whether the part shines while the station works, such as its tool or what is hot in it. No, if left out.",
+            "Whether the part shines while the station works, such as its tool or what is hot in it. The light is far stronger than any `tone`, so a few parts are enough, where they can be seen. No, if left out.",
         );
         let moves = fields.optional::<String>("moves");
         fields.describe_key("moves", "The name of the motion that the part follows.");
