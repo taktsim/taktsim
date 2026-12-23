@@ -1,28 +1,39 @@
 // The one open answer of the local server: frames of a length, a kind and a payload. It starts again when it breaks.
 
+/** One step that mends an error: write a value at a path, or take out what is there. */
+export interface FixStep {
+  readonly action: string;
+  readonly path: string;
+  readonly value?: unknown;
+}
+
+/** An error as `taktsim validate --format json` prints it. */
 export interface LoadError {
   readonly type?: string;
   readonly message: string;
   readonly path?: string;
   readonly file?: string;
   readonly line?: number;
+  readonly found?: string;
+  readonly allowed?: string;
+  readonly example?: string;
+  readonly fix?: readonly FixStep[];
+  readonly time?: string;
 }
+
+/** `lost`: nobody answers. `unreadable`: something came that this page cannot read. */
+export type Link = 'connected' | 'lost' | 'unreadable';
 
 export interface Listener {
   /** A run starts: the header of its recording. */
   start(header: unknown): void;
   block(bytes: Uint8Array): void;
-  /** The run ended. */
-  end(end: unknown): void;
-  /** The file does not load or its run failed (`aboutRun`); with an empty list, all is well again. */
+  /** The run ended, with these errors if it failed. */
+  end(errors: readonly LoadError[]): void;
+  /** The file does not load, or its run failed: then these are the errors of `end` again. With an empty list, all is well. */
   errors(file: string, errors: readonly LoadError[]): void;
-  /** Whether the server answers. */
-  connected(yes: boolean): void;
+  link(state: Link): void;
 }
-
-/** Whether the errors are about the run shown, which failed or grew too long, and not about a file that does not load. */
-export const aboutRun = (errors: readonly LoadError[]): boolean =>
-  errors.some(({ type }) => type !== undefined && /^(run|view)\./.test(type));
 
 const HEADER = 0;
 const BLOCK = 1;
@@ -78,7 +89,7 @@ export function deliver(listener: Listener): (kind: number, payload: Uint8Array)
   return (kind, payload) => {
     if (kind === HEADER) listener.start(json(payload));
     else if (kind === BLOCK) listener.block(payload);
-    else if (kind === END) listener.end(json(payload));
+    else if (kind === END) listener.end((json(payload) as { errors?: LoadError[] }).errors ?? []);
     else if (kind === ERRORS) {
       const { file, errors } = json(payload) as { file: string; errors: LoadError[] };
       listener.errors(file, errors);
@@ -90,34 +101,44 @@ export function deliver(listener: Listener): (kind: number, payload: Uint8Array)
 const SILENCE = 15_000;
 const AGAIN = 2_000;
 
-/** Listens for as long as the page is open. */
-export async function listen(url: string, listener: Listener): Promise<never> {
+/** Listens for as long as the page is open, or until something comes that the page cannot read. */
+export async function listen(url: string, listener: Listener): Promise<void> {
   for (;;) {
     const stop = new AbortController();
-    let quiet = setTimeout(() => {
-      stop.abort();
-    }, SILENCE);
+    const wait = (): ReturnType<typeof setTimeout> =>
+      setTimeout(() => {
+        stop.abort();
+      }, SILENCE);
+    let quiet = wait();
+    let reading = false;
     try {
       const answer = await fetch(url, { signal: stop.signal, cache: 'no-store' });
       if (!answer.ok || answer.body === null) throw new Error(`answer ${String(answer.status)}`);
       const frames = new Frames(deliver(listener));
       const reader = answer.body.getReader();
-      listener.connected(true);
+      listener.link('connected');
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         clearTimeout(quiet);
-        quiet = setTimeout(() => {
-          stop.abort();
-        }, SILENCE);
+        quiet = wait();
+        reading = true;
         frames.push(value);
+        reading = false;
       }
     } catch (error) {
       console.warn('taktsim view:', error);
     } finally {
       clearTimeout(quiet);
+      // Otherwise the answer stays open, and a browser has only a few of them for one server.
+      stop.abort();
     }
-    listener.connected(false);
+    if (reading) {
+      // The same bytes would come again.
+      listener.link('unreadable');
+      return;
+    }
+    listener.link('lost');
     await new Promise((resolve) => setTimeout(resolve, AGAIN));
   }
 }

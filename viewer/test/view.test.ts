@@ -6,7 +6,10 @@ import { clock, duration, parameter, percent } from '../src/format.ts';
 import { layOut } from '../src/layout.ts';
 import { SceneBuilder } from '../src/scene.ts';
 import { THEMES } from '../src/theme.ts';
-import { referenceModels } from './models.ts';
+import type { Frame } from '../src/scene.ts';
+import type { ComponentTrack, Tracks, Visits } from '../src/run.ts';
+import { noTime } from '../src/tracks.ts';
+import { read, referenceModels } from './models.ts';
 
 const near = (a: number, b: number): void => {
   assert.ok(Math.abs(a - b) < 1e-6, `${String(a)} is not ${String(b)}`);
@@ -44,20 +47,71 @@ test('times and parameters are written for people', () => {
   assert.equal(parameter({ per_variant: '30s' }), '30s');
 });
 
+const FRAME: Omit<Frame, 'born'> = {
+  time: 0,
+  now: 1e6,
+  speed: 60,
+  paused: true,
+  theme: THEMES.dark,
+  calm: false,
+  camera: { x: 0, z: 0, zoom: 1 },
+  size: { width: 4000, height: 4000 },
+};
+
 for (const [name, model] of referenceModels)
   test(`${name}: the line stands before its run has arrived, and fits into its arrays`, () => {
     const batches = makeBatches(model.parts.length);
     new SceneBuilder(model, layOut(model), batches).build(null, {
-      time: 0,
-      now: 1e6,
-      speed: 60,
-      paused: true,
-      theme: THEMES.dark,
-      calm: false,
-      camera: { x: 0, z: 0, zoom: 1 },
-      size: { width: 4000, height: 4000 },
+      ...FRAME,
       born: model.parts.map(() => 0),
     });
     assert.ok(batches.boxes.count > model.parts.length);
     assert.ok(batches.boxes.count < batches.boxes.most);
   });
+
+test('in a Buffer the unit that leaves next stands at the exit', () => {
+  for (const [discipline, exit] of [
+    ['fifo', 0],
+    ['lifo', 1],
+  ] as const) {
+    const model = read(`
+materials: [{id: p, unit: parts}, {id: q, unit: parts}]
+products: [{id: x, bom: [{material: p, qty: 9 parts}]}]
+components:
+  - {id: b, type: Buffer, capacity: 3 parts, discipline: ${discipline}}
+  - {id: s, type: Sink}
+flow: [[b, s]]
+model: {name: x}
+`);
+    // Two units, of materials drawn in different sizes; the second came later.
+    const batches = makeBatches(model.parts.length);
+    const component = (visits: Partial<Visits>): ComponentTrack => ({
+      station: null,
+      line: null,
+      calendar: null,
+      before: noTime(),
+      visits: { arrived: [], left: [], leftMax: [], unit: [], from: [], end: [], ...visits },
+      cycles: { start: [], work: [], done: [], end: [], unit: [] },
+      deliveredBefore: 0,
+      scrappedBefore: 0,
+      advances: [],
+    });
+    const far = [Infinity, Infinity];
+    const inside = { arrived: [1, 2], left: far, leftMax: far, unit: [0, 1], from: [-1, -1], end: [null, null] };
+    const tracks: Tracks = {
+      from: 0,
+      till: 1000,
+      components: [component(inside), component({})],
+      units: { material: [1, 2], variant: [0, 0], order: [0, 0] },
+      passes: new Map(),
+    };
+    new SceneBuilder(model, layOut(model), batches).build(tracks, { ...FRAME, time: 900, born: [0, 0] });
+    const small = [0.2, 0.78].map((width) => {
+      const at = Array.from({ length: batches.boxes.count }, (_, i) => i).find(
+        (i) => Math.abs(batches.boxes.sizes![i * 3]! - width) < 1e-6 && batches.boxes.origins[i * 4 + 1]! > 0.09,
+      )!;
+      return batches.boxes.origins[at * 4]!;
+    });
+    assert.equal(small[1]! > small[0]! ? 1 : 0, exit, discipline);
+  }
+});

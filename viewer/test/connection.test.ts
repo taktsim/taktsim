@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aboutRun, deliver, Frames } from '../src/connection.ts';
+import { deliver, Frames, listen } from '../src/connection.ts';
 import type { Listener } from '../src/connection.ts';
 
 const frame = (kind: number, payload: string): number[] => {
@@ -13,9 +13,9 @@ function heard(chunks: Uint8Array[]): string[] {
   const listener: Listener = {
     start: (header) => log.push(`start ${JSON.stringify(header)}`),
     block: (bytes) => log.push(`block ${String(bytes.length)}`),
-    end: () => log.push('end'),
+    end: (errors) => log.push(`end ${String(errors.length)}`),
     errors: (file, errors) => log.push(`errors ${file} ${String(errors.length)}`),
-    connected: () => log.push('connected'),
+    link: (state) => log.push(state),
   };
   const frames = new Frames(deliver(listener));
   for (const chunk of chunks) frames.push(chunk);
@@ -28,19 +28,34 @@ test('frames are read however the network cuts them; unknown kinds are skipped',
     ...frame(1, 'x'.repeat(300)),
     ...frame(4, ''),
     ...frame(9, 'later'),
-    ...frame(2, '{}'),
+    ...frame(2, '{"errors":[{"message":"no"}]}'),
     ...frame(3, '{"file":"line.yaml","errors":[{"message":"no"}]}'),
   ]);
-  const expected = ['start {"run":1}', 'block 300', 'end', 'errors line.yaml 1'];
+  const expected = ['start {"run":1}', 'block 300', 'end 1', 'errors line.yaml 1'];
   assert.deepEqual(heard([bytes]), expected);
   assert.deepEqual(heard([...bytes].map((byte) => new Uint8Array([byte]))), expected);
   assert.deepEqual(heard([bytes.subarray(0, 7), bytes.subarray(7, 200), bytes.subarray(200)]), expected);
 });
 
-test('an error of the run is not taken for one of the file', () => {
-  assert.equal(aboutRun([{ type: 'run.stalled', message: 'no' }]), true);
-  assert.equal(aboutRun([{ type: 'view.recording_too_long', message: 'no' }]), true);
-  assert.equal(aboutRun([{ type: 'model.value', message: 'no' }]), false);
-  assert.equal(aboutRun([{ message: 'no' }]), false);
-  assert.equal(aboutRun([]), false);
+test('an answer the page cannot read is closed, said, and not asked for again', async (t) => {
+  let cancelled = false;
+  let asked = 0;
+  t.mock.method(console, 'warn', () => undefined);
+  t.mock.method(globalThis, 'fetch', (_: string, { signal }: { signal: AbortSignal }) => {
+    asked++;
+    signal.addEventListener('abort', () => (cancelled = true));
+    const body = new ReadableStream({
+      start: (to) => {
+        to.enqueue(new Uint8Array(frame(1, 'x')));
+      },
+    });
+    return Promise.resolve(new Response(body));
+  });
+  const log: string[] = [];
+  const nothing = (): void => undefined;
+  const refuse = (): void => {
+    throw new Error('no block');
+  };
+  await listen('x', { start: nothing, block: refuse, end: nothing, errors: nothing, link: (s) => log.push(s) });
+  assert.deepEqual([log, asked, cancelled], [['connected', 'unreadable'], 1, true]);
 });

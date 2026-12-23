@@ -48,3 +48,24 @@ model: {name: x}
   assert.equal(model.parts[2]!.takt, 120);
   assert.deepEqual([model.parts[0]!.line, model.parts[1]!.line, model.parts[2]!.line], [2, 2, -1]);
 });
+
+test('which unit of a Buffer leaves next is known only where nothing else decides', () => {
+  const leaves = (buffer: string, flow = '[a, b, m, s]', rest = ''): string | null =>
+    read(`
+components:
+  - {id: a, type: Source}
+  - {id: b, type: Buffer, capacity: 5 parts${buffer}}
+  - {id: m, type: Machine, cycle_time: 1s}
+  - {id: n, type: Machine, cycle_time: 1s}
+  - {id: s, type: Sink}
+flow: [${flow}]
+model: {name: x}
+${rest}`).byId.get('b')!.leaves;
+  assert.equal(leaves(''), 'first');
+  assert.equal(leaves(', discipline: lifo'), 'last');
+  assert.equal(leaves(', discipline: priority'), null);
+  assert.equal(leaves('', '[a, b], {from: b, to: [m, n]}'), 'first');
+  assert.equal(leaves('', '[a, b], {from: b, split: {m: 50%, n: 50%}}'), null);
+  assert.equal(leaves('', '[a, b, m], [b, n]'), null);
+  assert.equal(leaves('', '[a, b, m, s]', 'control: {dispatch: {m: priority_class}}'), null);
+});

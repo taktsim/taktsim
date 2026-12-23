@@ -1,9 +1,8 @@
-// The page: what it shows, the clock, the hands, and the change to a new version of the model.
+// The page: what it shows, and the hands. What plays, and which version, is in playback.ts.
 import { makeBatches } from './batch.ts';
 import { drag, project, toPixels, unproject, zoomAt } from './camera.ts';
 import type { Camera, Size } from './camera.ts';
-import { aboutRun } from './connection.ts';
-import type { Listener, LoadError } from './connection.ts';
+import type { Link, Listener, LoadError } from './connection.ts';
 import { Drawing } from './draw.ts';
 import type { View } from './draw.ts';
 import { clock, duration } from './format.ts';
@@ -11,7 +10,9 @@ import { Labels } from './labels.ts';
 import { isBuffer, layOut } from './layout.ts';
 import type { Layout, Place } from './layout.ts';
 import type { Part } from './model.ts';
+import { noticeLines } from './notice.ts';
 import { Panel } from './panel.ts';
+import { Playback } from './playback.ts';
 import { BlockRecording } from './recording/recording.ts';
 import type { Header } from './recording/recording.ts';
 import { lightMap, SceneBuilder } from './scene.ts';
@@ -25,8 +26,6 @@ export const SPEEDS = [1, 10, 60, 600, 3600] as const;
 /** How long the line takes to rise, and when it starts to play, in milliseconds. */
 const RISE = 1000;
 const START = 1700;
-/** How long an edited line waits for the moment that was watched, before it is shown without it. */
-const PATIENCE = 800;
 /** Pixels per point, best first: a slow machine gets fewer, then no halo. */
 const RATIOS = [2, 1.5, 1.25, 1];
 const SLOW = 0.026;
@@ -54,14 +53,14 @@ export class App implements Listener {
   readonly #slider = byId('time');
   readonly #calm = matchMedia('(prefers-reduced-motion: reduce)');
   #shown: Shown | null = null;
-  /** A new version whose moment has not arrived yet, and since when it is waited for. */
-  #next: { recording: BlockRecording; since: number } | null = null;
+  readonly #playback = new Playback<BlockRecording>();
+  #link: Link = 'lost';
+  /** The build of the program that sent this page. */
+  #build: string | undefined;
+  /** The lines above the drawing, to see when they change. */
+  #said = '';
   #theme: ThemeName = 'dark';
-  #time = 0;
-  #speed = 60;
-  #playing = false;
   #startAt = Infinity;
-  #scrubbing = false;
   #selected = -1;
   #camera: Camera = { x: 0, z: 0, zoom: 20 };
   #goal: Camera = { x: 0, z: 0, zoom: 20 };
@@ -88,6 +87,9 @@ export class App implements Listener {
     this.#drawing = new Drawing(byId('drawing') as HTMLCanvasElement);
     this.#controls();
     this.#hands();
+    byId('drawing').addEventListener('webglcontextrestored', () => {
+      this.#wake();
+    });
     this.#setTheme('dark');
     this.#setSpeed(60);
     this.#setPlaying(false);
@@ -103,43 +105,44 @@ export class App implements Listener {
   // ---------- from the server ----------
 
   start(header: unknown): void {
-    const recording = new BlockRecording(header as Header);
-    this.#next = { recording, since: performance.now() };
-    if (this.#shown === null) this.#take(recording);
+    const { build } = header as Header;
+    this.#build ??= build;
+    if (build !== this.#build) {
+      // Another version of taktsim answers now, with a page of its own (ADR-0061 §5).
+      location.reload();
+      return;
+    }
+    this.#playback.start(new BlockRecording(header as Header), performance.now());
     this.#wake();
   }
 
   block(bytes: Uint8Array): void {
-    (this.#next?.recording ?? this.#shown?.recording)?.add(bytes);
+    this.#playback.newest?.add(bytes);
     this.#wake();
   }
 
-  end(): void {
-    const recording = this.#next?.recording ?? this.#shown?.recording;
-    if (recording !== undefined) recording.complete = true;
+  end(errors: readonly LoadError[]): void {
+    this.#playback.finish(errors);
     this.#wake();
   }
 
   errors(file: string, errors: readonly LoadError[]): void {
-    const run = aboutRun(errors);
-    this.#stage.classList.toggle('stale', errors.length > 0 && !run && this.#shown !== null);
-    if (errors.length === 0) {
-      this.#notice([]);
-      return;
-    }
-    const lines = errors.map((error) => {
-      const where = error.line === undefined ? '' : `line ${String(error.line)}, `;
-      return error.path === undefined ? error.message : `${where}${error.path}: ${error.message}`;
-    });
-    const last = this.#shown === null ? '' : ` ${this.#words.lastDrawing}`;
-    this.#notice([run ? this.#words.runStopped(file) : `${this.#words.doesNotLoad(file)}${last}`, ...lines]);
-    if (this.#shown === null) byId('waiting').textContent = '';
+    this.#playback.report(file, errors);
+    this.#wake();
   }
 
-  connected(yes: boolean): void {
-    const link = byId('link');
+  link(state: Link): void {
+    this.#link = state;
     const file = this.#shown?.recording.file ?? '';
-    link.textContent = yes ? (file === '' ? '' : this.#words.connected(file)) : this.#words.serverGone;
+    const words = this.#words;
+    byId('link').textContent =
+      state === 'lost'
+        ? words.serverGone
+        : state === 'unreadable'
+          ? words.unreadable
+          : file === ''
+            ? ''
+            : words.connected(file);
   }
 
   // ---------- versions of the model ----------
@@ -188,7 +191,7 @@ export class App implements Listener {
     byId('run').textContent = this.#words.oneRun(recording.seed);
     byId('horizon').textContent = duration(recording.horizon);
     this.#slider.setAttribute('aria-valuemax', String(Math.round(recording.horizon)));
-    this.connected(true);
+    this.link(this.#link);
     if (old === null) {
       this.#fit();
       Object.assign(this.#camera, this.#goal);
@@ -200,60 +203,51 @@ export class App implements Listener {
     this.#wake(3000);
   }
 
-  /** Changes to the new version once it holds the moment that is watched, so that nothing flickers. */
-  #change(now: number): void {
-    if (this.#next === null) return;
-    const { recording, since } = this.#next;
-    if (this.#shown?.recording === recording) {
-      if (recording.end > 0 || recording.complete) this.#next = null;
-      return;
-    }
-    const there = recording.end >= this.#time;
-    if (!there && !recording.complete && now - since < PATIENCE) return;
-    this.#next = null;
-    this.#stage.classList.remove('stale');
-    this.#notice([]);
-    this.#take(recording);
-    if (there) return;
-    if (recording.complete) {
-      this.#time = recording.end;
-      this.#setPlaying(false);
-      this.#notice([this.#words.runEndsBefore(clock(recording.end))]);
-    }
-  }
-
   // ---------- one picture ----------
 
   #tick(now: number): void {
     requestAnimationFrame((next) => {
       this.#tick(next);
     });
-    this.#change(now);
+    const taken = this.#playback.change(now);
+    if (taken !== null) this.#take(taken);
     if (now >= this.#startAt) {
       this.#startAt = Infinity;
       this.#setPlaying(true);
     }
     // A paused view at rest draws nothing.
-    if (this.#shown === null || (!this.#playing && now > this.#awake)) {
+    if (this.#shown === null || (!this.#playback.playing && now > this.#awake)) {
+      this.#say();
       this.#before = 0;
       return;
     }
     const passed = this.#before === 0 ? 0.016 : (now - this.#before) / 1000;
     this.#before = now;
-    this.#advance(Math.min(0.1, passed));
+    this.#playback.advance(Math.min(0.1, passed));
+    this.#say();
     this.picture(now, Math.min(0.1, passed));
     this.#judge(now, passed);
   }
 
-  #advance(seconds: number): void {
-    const { recording } = this.#shown!;
-    if (!this.#playing || this.#scrubbing) return;
-    // The run may still be computed: the clock waits at the end of what has arrived.
-    if (recording.end < this.#time) return;
-    this.#time = Math.min(recording.end, this.#time + seconds * this.#speed);
-    if (this.#time < recording.end || !recording.complete) return;
-    this.#setPlaying(false);
-    this.#notice([this.#words.runEnds(clock(recording.end))]);
+  /** The words that follow from what plays: the lines above the drawing, and the button. */
+  #say(): void {
+    const lines = noticeLines(this.#words, this.#playback);
+    const button = this.#playback.playing ? this.#words.pause : this.#words.play;
+    const said = [button, String(this.#playback.stale), ...lines].join('\n');
+    if (said === this.#said) return;
+    this.#said = said;
+    byId('play').textContent = button;
+    this.#stage.classList.toggle('stale', this.#playback.stale);
+    const notice = byId('notice');
+    notice.hidden = lines.length === 0;
+    notice.replaceChildren(
+      ...lines.map((line) => {
+        const p = document.createElement('p');
+        p.textContent = line;
+        return p;
+      }),
+    );
+    if (this.#shown === null) byId('waiting').textContent = lines.length > 0 ? '' : this.#words.waitingForRun;
   }
 
   /** Draws the moment as it stands. */
@@ -265,20 +259,20 @@ export class App implements Listener {
     const camera = this.#camera;
     const follow = calm ? 1 : 1 - Math.exp(-seconds * 9);
     for (const key of ['x', 'z', 'zoom'] as const) camera[key] += (this.#goal[key] - camera[key]) * follow;
-    const tracks = recording.at(this.#time);
+    const tracks = recording.at(this.#playback.time);
     byId('waiting').textContent =
-      tracks !== null
+      tracks !== null || this.#playback.problem !== null
         ? ''
-        : this.#time > 0
-          ? this.#words.waitingForMoment(clock(this.#time))
+        : this.#playback.time > recording.end
+          ? this.#words.waitingForMoment(clock(this.#playback.time))
           : this.#words.waitingForRun;
 
     const theme = THEMES[this.#theme];
     const frame: Frame = {
-      time: this.#time,
+      time: this.#playback.time,
       now,
-      speed: this.#speed,
-      paused: !this.#playing || this.#scrubbing,
+      speed: this.#playback.speed,
+      paused: !this.#playback.playing || this.#playback.held,
       theme,
       calm,
       camera,
@@ -288,17 +282,17 @@ export class App implements Listener {
     scene.build(tracks, frame);
     this.#aim(layout, theme.floor);
     this.#drawing.draw(this.#view);
-    labels.update(tracks, this.#time, camera, this.#size, this.#selected, (part) => now - born[part]! > 700);
-    if (now - this.#panelAt > (this.#playing && this.#speed >= 600 ? 250 : 120)) {
+    labels.update(tracks, this.#playback.time, camera, this.#size, this.#selected, (part) => now - born[part]! > 700);
+    if (now - this.#panelAt > (this.#playback.playing && this.#playback.speed >= 600 ? 250 : 120)) {
       this.#panelAt = now;
-      panel.update(tracks, this.#time);
-      const text = clock(this.#time);
+      panel.update(tracks, this.#playback.time);
+      const text = clock(this.#playback.time);
       byId('clock').textContent = text;
-      this.#slider.setAttribute('aria-valuenow', String(Math.round(this.#time)));
+      this.#slider.setAttribute('aria-valuenow', String(Math.round(this.#playback.time)));
       this.#slider.setAttribute('aria-valuetext', text);
     }
     const whole = Math.max(recording.horizon, recording.end) || 1;
-    this.#slider.style.setProperty('--played', String(this.#time / whole));
+    this.#slider.style.setProperty('--played', String(this.#playback.time / whole));
     this.#slider.style.setProperty('--arrived', String(recording.end / whole));
   }
 
@@ -419,41 +413,23 @@ export class App implements Listener {
   // ---------- time ----------
 
   #setPlaying(yes: boolean): void {
-    const recording = this.#shown?.recording;
-    if (yes && recording?.complete === true && this.#time >= recording.end) this.#seek(0);
-    this.#playing = yes;
-    byId('play').textContent = yes ? this.#words.pause : this.#words.play;
+    this.#playback.play(yes);
     this.#panelAt = 0;
     this.#wake();
   }
 
   #setSpeed(speed: number): void {
-    this.#speed = speed;
+    this.#playback.speed = speed;
     for (const button of byId('speeds').querySelectorAll('button'))
       button.setAttribute('aria-pressed', String(button.value === String(speed)));
     this.#wake();
   }
 
   #seek(time: number): void {
-    const recording = this.#shown?.recording;
-    if (recording === undefined) return;
-    this.#time = Math.max(0, Math.min(recording.end, time));
+    this.#playback.seek(time);
     this.#startAt = Infinity;
     this.#panelAt = 0;
-    if (!this.#stage.classList.contains('stale')) this.#notice([]);
     this.#wake();
-  }
-
-  #notice(lines: readonly string[]): void {
-    const notice = byId('notice');
-    notice.hidden = lines.length === 0;
-    notice.replaceChildren(
-      ...lines.map((line) => {
-        const p = document.createElement('p');
-        p.textContent = line;
-        return p;
-      }),
-    );
   }
 
   // ---------- hands ----------
@@ -462,7 +438,7 @@ export class App implements Listener {
     const words = this.#words;
     byId('play').addEventListener('click', () => {
       this.#startAt = Infinity;
-      this.#setPlaying(!this.#playing);
+      this.#setPlaying(!this.#playback.playing);
     });
     byId('theme').addEventListener('click', () => {
       this.#setTheme(this.#theme === 'dark' ? 'light' : 'dark');
@@ -487,16 +463,16 @@ export class App implements Listener {
         this.#seek(((event.clientX - left) / width) * Math.max(recording.horizon, recording.end));
     };
     slider.addEventListener('pointerdown', (event) => {
-      this.#scrubbing = true;
+      this.#playback.held = true;
       slider.setPointerCapture(event.pointerId);
       to(event);
     });
     slider.addEventListener('pointermove', (event) => {
-      if (this.#scrubbing) to(event);
+      if (this.#playback.held) to(event);
     });
     for (const name of ['pointerup', 'pointercancel'] as const)
       slider.addEventListener(name, () => {
-        this.#scrubbing = false;
+        this.#playback.held = false;
         this.#wake();
       });
     addEventListener('keydown', (event) => {
@@ -507,19 +483,19 @@ export class App implements Listener {
   #key(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const onButton = event.target instanceof HTMLButtonElement;
-    const nth = SPEEDS.findIndex((speed) => speed === this.#speed);
-    const step = Math.max(1, this.#speed);
+    const nth = SPEEDS.findIndex((speed) => speed === this.#playback.speed);
+    const step = Math.max(1, this.#playback.speed);
     switch (event.key) {
       case ' ':
         if (onButton) return;
         this.#startAt = Infinity;
-        this.#setPlaying(!this.#playing);
+        this.#setPlaying(!this.#playback.playing);
         break;
       case 'ArrowRight':
-        this.#seek(this.#time + step);
+        this.#seek(this.#playback.time + step);
         break;
       case 'ArrowLeft':
-        this.#seek(this.#time - step);
+        this.#seek(this.#playback.time - step);
         break;
       case '+':
         this.#setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, nth + 1)]!);
