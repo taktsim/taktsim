@@ -1416,8 +1416,9 @@ impl Run<'_> {
     }
 
     /// The location of byte `offset` of the expression `text`, written as
-    /// a scalar starting at `place`: exact when the scalar is plain or
-    /// quoted without escapes on one line, otherwise the scalar's start.
+    /// a scalar starting at `place`: exact when the scalar is on one line,
+    /// plain, quoted without escapes or as a block below its `|` or `>`;
+    /// otherwise the scalar's start.
     fn expression_location(&self, place: &Place, text: &str, offset: usize) -> Location {
         let start = place.location();
         let source = self
@@ -1425,9 +1426,24 @@ impl Run<'_> {
             .iter()
             .find(|s| s.name.as_deref() == place.file());
         let exact = source.and_then(|s| {
-            let line = s.text.split('\n').nth(start.line().checked_sub(1)?)?;
-            let byte = line.char_indices().nth(start.column().checked_sub(1)?)?.0;
-            let rest = &line[byte..];
+            let mut lines = (1..).zip(s.text.split('\n'));
+            let (mut row, line) = lines.nth(start.line().checked_sub(1)?)?;
+            let mut column = start.column();
+            let byte = line.char_indices().nth(column.checked_sub(1)?)?.0;
+            let (mut rest, mut text) = (&line[byte..], text);
+            if rest.starts_with(['|', '>']) {
+                // A block's text begins on the next line, and may end in line
+                // breaks and begin with spaces that are not its indent.
+                text = text.trim_end_matches('\n');
+                if text.is_empty() {
+                    return None;
+                }
+                let (below, line) = lines.next()?;
+                let spaces = |s: &str| s.len() - s.trim_start_matches(' ').len();
+                let indent = spaces(line).checked_sub(spaces(text))?;
+                rest = &line[indent..];
+                (row, column) = (below, indent + 1);
+            }
             let quote = if rest.starts_with(text) {
                 0
             } else if rest.starts_with(['"', '\'']) && rest[1..].starts_with(text) {
@@ -1436,12 +1452,8 @@ impl Run<'_> {
                 return None;
             };
             let prefix = text.get(..offset)?;
-            (!prefix.contains('\n')).then(|| {
-                Location::new(
-                    start.line(),
-                    start.column() + quote + prefix.chars().count(),
-                )
-            })
+            (!prefix.contains('\n'))
+                .then(|| Location::new(row, column + quote + prefix.chars().count()))
         });
         exact.unwrap_or(start)
     }

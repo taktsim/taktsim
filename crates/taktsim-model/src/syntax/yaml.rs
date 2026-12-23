@@ -345,6 +345,22 @@ mod tests {
     }
 
     #[test]
+    fn a_block_scalar_starts_at_its_indicator_and_gains_no_line_break() {
+        // The last line holds only indentation.
+        let node = parse("a: |\n  x\n ").unwrap();
+        assert_eq!(describe(&node), "{a: the text `x\n`}");
+        let Value::Map(entries) = node.value() else {
+            panic!()
+        };
+        assert_eq!(entries[0].value().start(), Location::new(1, 4));
+    }
+
+    #[test]
+    fn a_tab_may_follow_the_colon_of_a_key() {
+        assert_eq!(describe(&parse("a:\tb\n").unwrap()), "{a: the text `b`}");
+    }
+
+    #[test]
     fn duplicate_keys_are_errors_with_both_places() {
         let (at, path, kind) = one("a: 1\nb: 2\na: 3\n");
         assert_eq!((at.as_str(), path.as_str()), ("3:1", "a"));
