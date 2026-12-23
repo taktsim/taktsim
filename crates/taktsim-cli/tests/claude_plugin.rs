@@ -2,11 +2,11 @@
 //! what it tells Claude to type is what the command takes, so a rename it does not
 //! follow fails here.
 //!
-//! - Every `taktsim` command in the skill is one of `describe`, with only flags it
+//! - Every `taktsim` command in the skills is one of `describe`, with only flags it
 //!   lists; those of its `sh` blocks run.
 //! - The downloads and the Rust version it names are those of the release workflow and
 //!   the workspace.
-//! - The manifest and the skill's header have what Claude Code needs to load them.
+//! - The manifest and the headers of the skills have what Claude Code needs to load them.
 
 mod support;
 
@@ -21,10 +21,10 @@ fn plugin(parts: &[&str]) -> String {
     read(&repo(&below))
 }
 
-/// The skill's header and its instructions.
+/// The header and the instructions of the skill `name`.
 #[allow(clippy::unwrap_used)] // Test helper.
-fn skill() -> (String, String) {
-    let text = plugin(&["skills", "simulate", "SKILL.md"]);
+fn skill(name: &str) -> (String, String) {
+    let text = plugin(&["skills", name, "SKILL.md"]);
     let (header, body) = text
         .strip_prefix("---\n")
         .and_then(|t| t.split_once("\n---\n"))
@@ -54,13 +54,16 @@ fn quoted(markdown: &str) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn every_command_in_the_skill_is_in_describe_and_its_blocks_run() {
+/// Asserts that every command the skill `name` writes is one of `describe`, that its `sh`
+/// blocks run and have at least `lines` lines, and that it names each of `needed`. A flag
+/// that its prose writes alone is one of the command `flags_of`.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn assert_commands(name: &str, flags_of: &str, lines: usize, needed: &[&str]) {
     let dir = Dir::new();
     let manual = Manual::read(|args| dir.taktsim(args).stdout);
-    let (_, body) = skill();
+    let (_, body) = skill(name);
     let blocks = sh_lines(&body);
-    assert!(blocks.len() >= 5, "{blocks:?}");
+    assert!(blocks.len() >= lines, "{blocks:?}");
     for line in &blocks {
         let words = shell_words(line);
         assert_eq!(words[0], "taktsim", "{line}");
@@ -70,11 +73,11 @@ fn every_command_in_the_skill_is_in_describe_and_its_blocks_run() {
     }
     let mut seen = Vec::new();
     for code in blocks.iter().chain(&quoted(&body)) {
-        // In its prose the skill also writes a command or a flag of `run` alone.
+        // In its prose the skill also writes a command or a flag alone.
         let line = match code.split(' ').next().unwrap() {
             "taktsim" => code.clone(),
             "describe" | "schema" => format!("taktsim {code}"),
-            flag if flag.starts_with("--") => format!("taktsim run {code}"),
+            flag if flag.starts_with("--") => format!("taktsim {flags_of} {code}"),
             _ => continue,
         };
         let words = shell_words(&line);
@@ -83,19 +86,48 @@ fn every_command_in_the_skill_is_in_describe_and_its_blocks_run() {
         }
         seen.push(manual.assert_lists(&words));
     }
-    for needed in [
-        "describe", "schema", "validate", "render", "run", "compare", "what-if",
-    ] {
+    for command in needed {
         assert!(
-            seen.iter().any(|s| s == needed),
-            "no `{needed}` in {seen:?}"
+            seen.iter().any(|s| s == command),
+            "no `{command}` in {seen:?}"
         );
     }
 }
 
 #[test]
+fn every_command_of_simulate_is_in_describe_and_its_blocks_run() {
+    let needed = [
+        "describe", "schema", "validate", "render", "run", "compare", "what-if",
+    ];
+    assert_commands("simulate", "run", 5, &needed);
+}
+
+#[test]
+fn every_command_of_view_is_in_describe_and_its_blocks_run() {
+    let needed = ["describe", "view", "view focus", "trace query"];
+    assert_commands("view", "view focus", 2, &needed);
+}
+
+/// What the skill `view` tells Claude to look for in what the program prints.
+#[test]
+fn what_the_view_skill_reads_is_what_the_program_says() {
+    let (_, body) = skill("view");
+    let named = quoted(&body);
+    let dir = Dir::new();
+    let manual = Manual::read(|args| dir.taktsim(args).stdout);
+    let view = manual.named("view").unwrap();
+    let progress = view["progress_types"].as_array().unwrap();
+    assert!(progress.iter().any(|t| t.as_str() == Some("view.ready")));
+    let schema = dir.taktsim(&["schema", "view-focus"]).stdout;
+    assert!(parse(&schema)["properties"]["pages"].as_object().is_some());
+    for word in ["view.ready", "url", "pages"] {
+        assert!(named.iter().any(|c| c == word), "the skill names {word}");
+    }
+}
+
+#[test]
 fn the_skill_s_short_format_and_seed_range_are_accepted() {
-    let (_, body) = skill();
+    let (_, body) = skill("simulate");
     let named = quoted(&body);
     let dir = Dir::new().with_line();
     for flags in ["--format json-summary", "--format json", "--seed 1..20"] {
@@ -145,18 +177,26 @@ fn claude_code_can_load_the_plugin() {
     assert_eq!(manifest["name"].as_str(), Some("taktsim"));
     assert!(manifest["description"].as_str().is_some());
 
-    let (header, body) = skill();
-    let header = parse_yaml(&header);
-    // The name of the skill's folder.
-    assert_eq!(header["name"].as_str(), Some("simulate"));
-    // Claude chooses the skill by it, and Claude Code cuts a long one off (at 1,536).
-    let description = header["description"].as_str().unwrap();
-    assert!(description.chars().count() <= 1024, "{description}");
-
     let link = Regex::new(r"\]\(([^)#]+)\)").unwrap();
-    for text in [body, plugin(&["skills", "simulate", "install.md"])] {
-        for found in link.captures_iter(&text) {
-            plugin(&["skills", "simulate", &found[1]]);
+    let links = |skill: &str, text: &str| {
+        for found in link.captures_iter(text) {
+            // Relative to the folder of one skill.
+            let path = found[1]
+                .strip_prefix("../")
+                .map_or_else(|| format!("{skill}/{}", &found[1]), str::to_owned);
+            let parts: Vec<&str> = std::iter::once("skills").chain(path.split('/')).collect();
+            plugin(&parts);
         }
+    };
+    for name in ["simulate", "view"] {
+        let (header, body) = skill(name);
+        let header = parse_yaml(&header);
+        // The name of the skill's folder.
+        assert_eq!(header["name"].as_str(), Some(name));
+        // Claude chooses the skill by it, and Claude Code cuts a long one off (at 1,536).
+        let description = header["description"].as_str().unwrap();
+        assert!(description.chars().count() <= 1024, "{description}");
+        links(name, &body);
     }
+    links("simulate", &plugin(&["skills", "simulate", "install.md"]));
 }

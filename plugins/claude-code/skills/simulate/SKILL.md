@@ -67,6 +67,8 @@ If `describe run` is refused, the program is older than 0.3.0: offer to update i
 
 - Begin with the answer in plain words, then the number with its range and unit.
   Never give a number without its range, or without saying that it is one run.
+- If seeing it would help, offer to show the line moving: the skill
+  [view](../view/SKILL.md) says how.
 - Say what the model leaves out and which values you assumed. A model that was not
   compared with measurements shows what the description implies, not what the plant
   does.

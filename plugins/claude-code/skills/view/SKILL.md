@@ -1,0 +1,70 @@
+---
+name: view
+description: Shows a production line moving, in the browser pane of Claude Code Desktop or in the person's browser, and takes the person to a station at a moment, with the taktsim command. Use when someone wants to see, watch or play a taktsim model or a stored run, asks to be shown what holds the line up or where parts wait, or wants to follow the drawing while the model is changed.
+---
+
+# Show a line with taktsim view
+
+`taktsim view` serves a page on this computer that plays the line, and draws it again
+each time its files are saved. This page says how to bring it before the person. For
+building a model or answering with numbers, use the skill
+[simulate](../simulate/SKILL.md).
+
+## 1. Can this taktsim do it?
+
+```sh
+taktsim describe view
+taktsim describe view focus
+```
+
+They list the flags and what each result means. If they are refused, the program is
+older than 0.4.0: offer to update it. The program must run on the person's own
+computer. In a cloud or SSH session, or from the container image, they can't open the
+page this way: say so.
+
+## 2. Start it
+
+Run `taktsim view line.yaml --no-open --format json`, with the person's model, as a
+background task, because it goes on until it is stopped. Its `view.ready` message, on
+stderr, holds the page's `url`. The port is 8300, or another one if that is taken: use
+the one it says. Read stderr for errors too: a model that doesn't load is named there. A
+page started with one shows no line until the file is mended; if it breaks later, the last
+line that loaded stays.
+
+If you started a viewer for this model before and it still runs, use that one instead of
+starting a second.
+
+## 3. Open the page
+
+- **You have tools for a browser pane,** as in a local session of Claude Code Desktop:
+  open the `url` there. If your tool wants the name of a server instead, it needs the entry
+  `{"name": "line", "url": "<url>"}` in the `configurations` of `.claude/launch.json`,
+  without the `/` at the end of the address. That file belongs to the person's project, so
+  ask before you change it, and keep what else is in it. With only a name and an address,
+  the pane joins the page that runs already. The entry is of no use once the viewer has
+  stopped or has another port: offer to remove or correct it then.
+- **You have none, the person says no, or the pane stays empty:** give the person the
+  `url` to open in their browser. In Claude Code Desktop they can open the pane themselves
+  with the button **Browser**.
+
+## 4. Take the person there
+
+Run `taktsim view focus weld --at 2h`, with the component's `id` and the moment since the
+start of the run. The page goes there and stops. Add `--port` if the port is not 8300,
+and `--format json` to read `pages`: with 0, no open page got it, and the next one that
+is opened or looked at goes there. Then say in a sentence what to look at, and ask what
+they see: you know that the page was told, not what is on the screen.
+
+To show what holds the line up, find it first with the skill simulate. The page plays
+one run, so take the moment from that same run: find it with `taktsim trace query`, and
+show that run with `taktsim view --run <run_id>` in place of the file. A stored run
+stays as it was and doesn't follow the file.
+
+## Care
+
+- One run is one example. What the person sees at a moment explains an answer; the answer
+  itself comes from several seeds.
+- When the page shows a model file and the person moves a station, its place is kept in a
+  layout file beside the model. That file is theirs: leave it, and let it go into
+  version control.
+- Leave the viewer running while the person looks. Stop only one that you started.
