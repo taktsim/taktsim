@@ -776,9 +776,9 @@ it.
 
 ### M34 — Shapes of one's own
 
-Status: under way (owner, 2026-12-23: in this version, not after it). The format
-is decided in ADR-0066 (2026-12-23, PR #290); reading, checking and sending the
-file is done (2026-12-23, PR #296); drawing it follows.
+Status: done (2026-12-23; owner: in this version, not after it): the format in
+ADR-0066 (PR #290), reading, checking and sending the file (PR #296), drawing it
+(PR #300).
 
 **Goal:** a person recognises their line by its machines and products, not only
 by their names, and an agent can draw them.

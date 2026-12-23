@@ -1,7 +1,7 @@
 # ADR-0066: Stations and units can have shapes of their own, from a file beside the model
 
-- Status: accepted (2026-12-23, PR #290); §4 amended when it was built (what may cover a plate, and
-  when a motion rests)
+- Status: accepted (2026-12-23, PR #290); §4 amended in PR #300 (what may cover a plate, and when
+  a motion rests)
 - Changes: ADR-0019 §7, which gains `shapes`; ADR-0063 §2 (kind 7); spec §11 (v0.4, and what comes
   after v1.0) and §14; the roadmap (M34, D9)
 
