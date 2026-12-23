@@ -439,7 +439,7 @@ simcode/
 
 - Shared `Cargo.lock`; workspace-level lint configuration so every crate runs the same `clippy` rules. Python wheels built with maturin as abi3 wheels for Linux and Windows (default).
 - Conventional Commits; changelog generated from them (default: `git-cliff`). A commit that touches `simcode-core` must reference a test.
-- CI pipeline order: rustfmt → clippy → cargo-deny → unit and property tests → analytical and golden tests → schema and stub freshness → coverage gate → Python binding tests → WebAssembly build → viewer type check and tests → mutation (core only) → engine and frame-time benchmarks → docs build. Every step is a required check on `main`.
+- CI pipeline order: rustfmt → clippy → cargo-deny → unit and property tests → analytical and golden tests → schema and stub freshness → coverage gate → Python binding tests → WebAssembly build → viewer type check and tests → mutation (core only) → engine benchmarks and the viewer's work per picture (amended by ADR-0062) → docs build. Every step is a required check on `main`.
 - Releases are cut by tag: crates to crates.io, wheels to PyPI with trusted publishing, docs deployed (default: mdBook plus rustdoc), benchmark report attached to the GitHub release. For v0.1 (ADR-0031, question 1, as amended by ADR-0032): the tag runs the rehearsal and drafts the GitHub release with the changelog and the benchmark report; the owner starts the publishing workflow on the tag and approves it, which publishes the crates from GitHub (the first version with a token kept as a secret of the `crates-io` environment, later versions by trusted publishing), and then publishes the draft; no wheels; the docs deploy from `main` and docs.rs. *Amended by ADR-0048:* from v0.2 the draft release also holds the prebuilt `taktsim` program for each tier-1 target, as `taktsim-<version>-<target>.tar.gz` (`.zip` for Windows), and their `SHA256SUMS`; the rehearsal proves on each target's runner that the program in the archive gives the golden traces' hashes; the programs are not signed yet (owner, 2026-12-08). *Amended by ADR-0059:* after a release, the owner can publish a container image of its Linux programs, for x86-64 and ARM64, to GitHub's registry with a workflow of its own that they start and approve.
 - Nightly jobs: fuzzing, `cargo deny` (in place of `cargo audit`; owner, 2026-12-21), and from v0.5 the full calibration benchmark set.
 
@@ -541,7 +541,7 @@ The glow is the guide: red at plant level means something inside is down, and fo
 - Isometric fine-line drawings in which activity is light: a working machine glows, an idle one is dark, a failed one glows red and is the only one that pulses (amended 2026-12-22, PR #233: a blocked buffer pulsed too). The iso-glow skill (MIT license) is the reference for this style.
 - Every component type has a symbol in the library, drawn once and reused; a component proposal must include its symbol. Symbols scale with the zoom level: a simple glyph from far away, the full drawing up close.
 - Colour is never the only signal: states also differ in pattern and icon, for colour-blind users and for printouts. Light and dark themes. All interface text is translatable from the start; German and English ship with the first viewer release.
-- Layout is computed automatically from the flow graph (default: ELK layered layout) and can be adjusted by hand; positions are stored in a separate `*.layout.json` file so the model itself stays clean.
+- Layout is computed automatically from the flow graph (a layout of our own: ADR-0062) and can be adjusted by hand; positions are stored in a separate `*.layout.json` file so the model itself stays clean.
 
 **What the first viewer shows (v0.4)**
 
@@ -633,11 +633,11 @@ Play, pause, speed, scrub and jump to any event, the same at every zoom level; z
 - A static web app in TypeScript with `strict` mode; its types are generated from the same JSON Schema as everything else.
 - The engine runs in the browser as WebAssembly inside a Web Worker. There is no backend: production data never leaves the machine.
 - Rendering runs on the GPU and is specified under Smoothness below.
-- Quality gates: component tests, visual regression tests on the reference models (default: Playwright screenshots), a test that every registered component type has a symbol, and the frame-time tests specified under Smoothness.
+- Quality gates: component tests, visual regression tests on the reference models (default: Playwright screenshots), a test that every registered component type has a symbol, and the count of the work per picture specified under Smoothness.
 
 **Smoothness**
 
-The viewer must feel fluid at every zoom level and playback speed. "Smooth" is defined by measurable frame times, tested in CI, not by impression.
+The viewer must feel fluid at every zoom level and playback speed. "Smooth" is defined by measurable frame times, not by impression; CI watches the work behind them (amended by ADR-0062).
 
 | Measure | Target (initial) |
 | --- | --- |
@@ -653,7 +653,7 @@ The viewer must feel fluid at every zoom level and playback speed. "Smooth" is d
 - **Simulation and drawing are separate.** The engine runs in a Web Worker and simulates ahead of the playhead with a buffer of at least two seconds of playback. The main thread only draws; it never waits for the simulation. State reaches the renderer as typed-array deltas (shared memory where the browser allows it; the local server sends the required cross-origin isolation headers).
 - **Continuous motion from discrete events.** The engine only knows events, which would make units jump. The renderer interpolates positions between event times, so units glide along conveyors and transport paths at any playback speed.
 - **Instant scrubbing.** The engine stores state snapshots at fixed intervals; jumping in time restores the nearest snapshot and replays only the events after it, instead of rerunning the simulation from the start.
-- **GPU drawing throughout.** Symbols and units are drawn with instancing, the glow with a bloom shader, and labels with signed-distance-field fonts. No SVG or CSS filters during animation, because they are the most common cause of stutter.
+- **GPU drawing throughout.** Symbols and units are drawn with instancing, the glow with a bloom shader. Labels are page elements, only those in view, so that they work by keyboard and screen reader (amended by ADR-0062). No SVG or CSS filters during animation, because they are the most common cause of stutter.
 - **Draw only what is visible.** Off-screen elements are culled with a spatial index. Only the current zoom level is drawn in full; higher levels show units as counts or density. The detail of the next level is prepared in the background as the zoom approaches it, and levels crossfade instead of switching abruptly.
 - **No garbage-collection pauses.** No allocations per frame in the render loop: object pools and preallocated typed arrays.
 - **No work while nothing moves.** A paused view at rest and a hidden one draw no frames; the pulse of a breakdown rests with them. Playing is smooth and still leaves most of the graphics chip idle, so that a laptop stays quiet: M28 measures the load while the line plays, beside the time per frame (added 2026-12-22, after a first drawing made the owner's laptop fan ramp up).
@@ -661,7 +661,7 @@ The viewer must feel fluid at every zoom level and playback speed. "Smooth" is d
 
 **Tests**
 
-- Automated frame-time benchmarks on the reference models in a browser with GPU acceleration, recording p95 and p99 frame times, long tasks and scrub latency; a regression of more than 10 % fails CI.
+- CI has no graphics card, so it counts the work of a picture on the reference models and the reference load: draw calls, boxes, bytes sent to the graphics chip and pixels per pass; more than 10 % above the committed numbers fails. Script time per picture, long tasks and scrub latency are compared with the base commit on the same machine; a regression of more than 10 % fails. Frame times are measured in the manual check below (amended by ADR-0062).
 - Before each release, a manual check on the laptop ADR-0010 names, recorded in the release notes with what it does not cover (amended by ADR-0010, 2026-12-22).
 
 ## 15. Open decisions for the implementing agent
@@ -681,4 +681,4 @@ These choices are left open on purpose. Decide each one in an ADR before the tie
 - [ ] **Project name.** `simcode` is a placeholder; check crates.io, PyPI and trademark availability before the first release.
 - [ ] **Parameter library.** The machine taxonomy, the aggregation threshold and anonymization method (at least five organisations; consider differential privacy), and who operates the service.
 - [ ] **Expression language.** The grammar and type rules for edge conditions and user-defined KPIs, kept small enough to verify exhaustively.
-- [ ] **Viewer rendering stack.** A 2D canvas or WebGL library (for example PixiJS) for the isometric views, or three.js from the start to share one scene graph with a later 3D view. Also WebGL2 as the baseline with WebGPU as an optional faster path, or WebGPU only. Decide by measuring the frame-time targets on the laptop ADR-0010 names, and on bundle size.
+- [ ] **Viewer rendering stack.** *Decided by ADR-0062: three.js on WebGL2.* A 2D canvas or WebGL library (for example PixiJS) for the isometric views, or three.js from the start to share one scene graph with a later 3D view. Also WebGL2 as the baseline with WebGPU as an optional faster path, or WebGPU only. Decide by measuring the frame-time targets on the laptop ADR-0010 names, and on bundle size.
