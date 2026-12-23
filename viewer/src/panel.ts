@@ -167,7 +167,9 @@ export class Panel {
     const sign = makeSign();
     const sentence = element('p', 'why');
     const big = element('div', 'big');
-    const inside = new Rows(words.inside, words.nothingInside);
+    const inside = new Rows(part.leaves === null ? words.byArrival : words.nextToLeave, words.nothingInside);
+    const priority = part.document.type === 'Buffer' && part.document.discipline === 'priority';
+    if (priority) inside.node.append(element('p', 'note', words.byPriority));
     const makes = part.type === 'Assembly' && part.makes >= 0 ? model.materials[part.makes]! : '';
     const trays = new Rows(words.needs(makes));
     const front = new Rows(words.waitingInFront);
@@ -220,12 +222,14 @@ export class Panel {
       put(sentence, this.#sentence(tracks, track, at));
       sentence.hidden = sentence.textContent === '';
       if (isBuffer(part)) {
-        const rows: [string, string][] = [];
-        eachInside(track, at, (i) => {
-          if (rows.length < 20)
-            rows.push([this.#unit(tracks, track.visits.unit[i]!), duration(at - track.visits.arrived[i]!)]);
-        });
-        inside.set(rows);
+        const visits: number[] = [];
+        eachInside(track, at, (i) => visits.push(i));
+        if (part.leaves === 'last') visits.reverse();
+        inside.set(
+          visits
+            .slice(0, 20)
+            .map((i) => [this.#unit(tracks, track.visits.unit[i]!), duration(at - track.visits.arrived[i]!)]),
+        );
       } else inside.set([]);
       inside.node.hidden = !isBuffer(part);
       trays.set(makes === '' ? [] : this.#trays(tracks, track, part, at));

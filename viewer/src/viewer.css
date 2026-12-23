@@ -92,6 +92,8 @@ h1 {
   background: var(--ink);
   color: var(--ground);
   font: 13px/20px var(--mono);
+  max-height: 40vh;
+  overflow: auto;
 }
 #notice p {
   margin: 0;

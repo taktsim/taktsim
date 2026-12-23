@@ -1,0 +1,50 @@
+// The lines above the drawing: what is wrong with the last edit and how to mend it, and what the clock ran into.
+import type { FixStep, LoadError } from './connection.ts';
+import { clock } from './format.ts';
+import type { Playable, Playback } from './playback.ts';
+import type { Words } from './words.ts';
+
+const name = (path: string): string => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+
+/** One error: where it is, what it is, and what mends it. The file is named if it is not the model's own. */
+function describe(words: Words, model: string, error: LoadError): string[] {
+  const { file, line, path, message, found, allowed, example, fix, time } = error;
+  const where = [
+    file === undefined || name(file) === name(model) ? '' : file,
+    line === undefined ? '' : words.inLine(line),
+    path ?? '',
+  ].filter((part) => part !== '');
+  const lines = [where.length === 0 ? message : `${where.join(', ')}: ${message}`];
+  const said = (text: string | undefined): text is string => text === undefined || message.includes(text);
+  const more = [
+    said(found) ? '' : words.found(found!),
+    said(allowed) ? '' : words.allowed(allowed!),
+    said(example) ? '' : words.example(example!),
+    time === undefined ? '' : words.atTime(time),
+  ].filter((part) => part !== '');
+  if (more.length > 0) lines.push(more.join(' '));
+  if (fix !== undefined && fix.length > 0) lines.push(words.fix(fix.map(step)));
+  return lines;
+}
+
+const step = ({ action, path, value }: FixStep): string =>
+  value === undefined ? `${action} ${path}` : `${action} ${path} to ${JSON.stringify(value)}`;
+
+export function noticeLines<R extends Playable>(words: Words, playback: Playback<R>): string[] {
+  const { problem, remark, shown, stale } = playback;
+  const lines: string[] = [];
+  if (problem !== null) {
+    const { file, errors, ofRun } = problem;
+    const runs = errors.some(({ type }) => type !== undefined && /^(run|view)\./.test(type));
+    const heading = !runs
+      ? words.doesNotLoad(file)
+      : ofRun && shown !== null && playback.newest!.end > 0
+        ? words.runStopped(file, clock(playback.newest!.end))
+        : words.cannotRun(file);
+    lines.push(stale ? `${heading} ${words.lastDrawing}` : heading);
+    for (const error of errors) lines.push(...describe(words, file, error));
+  }
+  if (shown !== null && remark === 'ends before') lines.push(words.runEndsBefore(clock(shown.end)));
+  if (shown !== null && remark === 'ends' && problem?.ofRun !== true) lines.push(words.runEnds(clock(shown.end)));
+  return lines;
+}

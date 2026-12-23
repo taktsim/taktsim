@@ -15,16 +15,17 @@ npm run types    # writes src/generated/model.ts again after a change of schemas
 
 The built page is committed, so that `cargo build` needs no Node. Run `npm run build` in every change of `src/`.
 
-| Part                                            | What it does                                                       |
-| ----------------------------------------------- | ------------------------------------------------------------------ |
-| `src/run.ts`                                    | the contract: what the drawing knows about a run                   |
-| `src/recording/`                                | reads the blocks of a recording into it                            |
-| `src/tracks.ts`                                 | finds a moment in it: states, shares, units                        |
-| `src/model.ts`, `src/layout.ts`                 | the model, and where its components stand                          |
-| `src/scene.ts`                                  | everything drawn at a moment, as plain arrays of boxes             |
-| `src/draw.ts`, `src/shaders.ts`                 | the only part that knows three.js                                  |
-| `src/labels.ts`, `src/panel.ts`, `src/words.ts` | names, the panel, and every text of the page                       |
-| `src/connection.ts`                             | the open answer of the local server                                |
-| `src/app.ts`                                    | the clock, the hands, and the change to a new version of the model |
+| Part                                            | What it does                                                                                  |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `src/run.ts`                                    | the contract: what the drawing knows about a run                                              |
+| `src/recording/`                                | reads the blocks of a recording into it                                                       |
+| `src/tracks.ts`                                 | finds a moment in it: states, shares, units                                                   |
+| `src/model.ts`, `src/layout.ts`                 | the model, and where its components stand                                                     |
+| `src/scene.ts`                                  | everything drawn at a moment, as plain arrays of boxes                                        |
+| `src/draw.ts`, `src/shaders.ts`                 | the only part that knows three.js                                                             |
+| `src/labels.ts`, `src/panel.ts`, `src/words.ts` | names, the panel, and every text of the page                                                  |
+| `src/playback.ts`, `src/notice.ts`              | the clock, the change to a new version of the model, what is wrong, and the lines that say so |
+| `src/connection.ts`                             | the open answer of the local server                                                           |
+| `src/app.ts`                                    | the page itself: pictures, hands, and what the parts above say                                |
 
 Colours and fonts come from `website/theme`.

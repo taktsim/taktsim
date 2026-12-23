@@ -18,6 +18,8 @@ export interface Part {
   readonly takt: number;
   /** Index into `Model.materials` of what a Source creates or an Assembly makes, or -1. */
   readonly makes: number;
+  /** Which unit of a Buffer leaves next: the first or the last that came, or `null` where more than that decides. */
+  readonly leaves: 'first' | 'last' | null;
 }
 
 export interface Flow {
@@ -92,6 +94,28 @@ export function readModel(document: ModelDocument, materials: readonly string[])
   for (const component of components)
     if (component.type === 'Line') for (const id of component.stations) lineOf.set(id, at(component.id));
 
+  // Several edges, a split or a choice give units a target of their own; a rule at the station replaces the Buffer's
+  // discipline (ADR-0023); an Assembly of several materials asks for the one it lacks.
+  const leaves = (component: Component): Part['leaves'] => {
+    if (component.type !== 'Buffer' || component.discipline === 'priority') return null;
+    let edgesOut = 0;
+    for (const entry of document.flow ?? []) {
+      const chain = Array.isArray(entry);
+      const from = chain ? entry.slice(0, -1) : ends((entry as { from: string | string[] }).from);
+      if (!from.includes(component.id)) continue;
+      edgesOut++;
+      if (!chain && Object.keys(entry).some((key) => key !== 'from' && key !== 'to')) return null;
+    }
+    if (edgesOut > 1) return null;
+    for (const [from, to] of edges(document)) {
+      if (from !== component.id) continue;
+      const target = components[at(to)];
+      if (document.control?.dispatch?.[to] !== undefined) return null;
+      if (target?.type === 'Assembly' && (products.get(target.produces)?.length ?? 0) > 1) return null;
+    }
+    return component.discipline === 'lifo' ? 'last' : 'first';
+  };
+
   const parts = components.map((component, i): Part => {
     const makes =
       component.type === 'Source' ? component.material : component.type === 'Assembly' ? component.produces : undefined;
@@ -105,6 +129,7 @@ export function readModel(document: ModelDocument, materials: readonly string[])
       stations: component.type === 'Line' ? component.stations.map(at) : [],
       takt: component.type === 'Line' && component.takt !== undefined ? seconds(component.takt) : 0,
       makes: makes === undefined ? -1 : (number.get(makes) ?? -1),
+      leaves: leaves(component),
     };
   });
 

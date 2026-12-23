@@ -1,0 +1,159 @@
+// Everything that can happen to the page, in the orders in which it can happen, with the lines it then shows.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { LoadError } from '../src/connection.ts';
+import { noticeLines } from '../src/notice.ts';
+import { PATIENCE, Playback } from '../src/playback.ts';
+import type { Playable } from '../src/playback.ts';
+import { english } from '../src/words.ts';
+
+const FILE = 'line.yaml';
+const typo: LoadError[] = [{ type: 'model.value', message: 'no such type' }];
+const stalled: LoadError[] = [{ type: 'run.stalled', message: 'nothing moves' }];
+const run = (end: number, complete = false): { end: number; complete: boolean } => ({ end, complete });
+
+/** A page that plays a whole run of 1,000 s and stands at 500 s. */
+function watching(): { play: Playback<Playable>; lines: () => string[] } {
+  const play = new Playback<Playable>();
+  play.start(run(1000, true), 0);
+  play.change(0);
+  play.seek(500);
+  play.play(true);
+  return { play, lines: () => noticeLines(english, play) };
+}
+
+test('an edited version is shown once it holds the moment, which stays', () => {
+  const { play, lines } = watching();
+  const next = run(100);
+  play.start(next, 0);
+  assert.equal(play.change(10), null);
+  next.end = 600;
+  assert.equal(play.change(20), next);
+  assert.deepEqual([play.time, play.playing, lines()], [500, true, []]);
+});
+
+for (const late of [false, true])
+  test(`a new run that ends before the moment: the page goes to its end, ${late ? 'also after it was shown' : 'at once'}`, () => {
+    const { play, lines } = watching();
+    const next = run(100);
+    play.start(next, 0);
+    if (late) {
+      assert.equal(play.change(PATIENCE), next);
+      play.advance(0.1);
+      assert.deepEqual([play.time, lines()], [500, []]);
+    }
+    play.finish([]);
+    play.change(PATIENCE + 1);
+    play.advance(0.1);
+    assert.deepEqual([play.time, play.playing], [100, false]);
+    assert.deepEqual(lines(), ['The new run ends before the moment you were watching, at 00:01:40.']);
+  });
+
+test('a file saved broken while a new version is awaited: the error stays, over a dimmed drawing', () => {
+  const { play, lines } = watching();
+  play.start(run(100), 0);
+  play.report(FILE, typo);
+  play.change(PATIENCE);
+  assert.equal(play.stale, true);
+  assert.deepEqual(lines(), ['line.yaml does not load. You see the last version that did.', 'no such type']);
+  play.report(FILE, []);
+  assert.deepEqual([play.stale, lines()], [false, []]);
+});
+
+test('an edited model whose run fails: the reason stays, and the page does not wait', () => {
+  const { play, lines } = watching();
+  const next = run(0);
+  play.start(next, 0);
+  play.change(PATIENCE);
+  next.end = 60;
+  play.finish(stalled);
+  play.report(FILE, stalled);
+  play.advance(0.1);
+  assert.deepEqual([play.time, play.stale], [60, false]);
+  const reason = ['The run of line.yaml stopped at 00:01:00.', 'nothing moves'];
+  assert.deepEqual(lines(), [...reason, 'The new run ends before the moment you were watching, at 00:01:00.']);
+  play.seek(10);
+  assert.deepEqual(lines(), reason);
+  play.play(true);
+  play.advance(10);
+  assert.deepEqual([play.playing, lines()], [false, reason]);
+});
+
+test('an old drawing that plays to its end keeps the error', () => {
+  const { play, lines } = watching();
+  play.report(FILE, typo);
+  play.advance(100);
+  assert.equal(play.time, 1000);
+  assert.equal(play.stale, true);
+  assert.deepEqual(lines(), [
+    'line.yaml does not load. You see the last version that did.',
+    'no such type',
+    'The run ends here, at 00:16:40.',
+  ]);
+});
+
+test('a model that cannot be run: with a recording it is shown as it stands, without one the old drawing is dimmed', () => {
+  const noSeed: LoadError[] = [{ type: 'run.no_seed', message: 'no seed' }];
+  const { play, lines } = watching();
+  play.report(FILE, noSeed);
+  assert.equal(play.stale, true);
+  assert.deepEqual(lines(), ['line.yaml cannot be run. You see the last version that did.', 'no seed']);
+  play.start(run(0), 0);
+  play.finish(noSeed);
+  play.report(FILE, noSeed);
+  play.change(1);
+  assert.equal(play.stale, false);
+  assert.deepEqual(lines(), ['line.yaml cannot be run.', 'no seed']);
+});
+
+test('an edit taken back shows the errors of the run again', () => {
+  const { play, lines } = watching();
+  play.finish(stalled);
+  play.report(FILE, stalled);
+  play.report(FILE, typo);
+  assert.equal(play.stale, true);
+  play.report(FILE, stalled);
+  assert.equal(play.stale, false);
+  assert.equal(lines()[0], 'The run of line.yaml stopped at 00:16:40.');
+});
+
+test('the clock waits for a run that is still computed, and while a hand holds it', () => {
+  const { play, lines } = watching();
+  const next = run(510);
+  play.start(next, 0);
+  play.change(0);
+  play.advance(1);
+  assert.deepEqual([play.time, play.playing, lines()], [510, true, []]);
+  next.end = 2000;
+  play.held = true;
+  play.advance(1);
+  assert.equal(play.time, 510);
+  play.held = false;
+  play.advance(1);
+  assert.equal(play.time, 570);
+});
+
+test('an error says where it is, what is allowed and how to mend it, and nothing twice', () => {
+  const { play, lines } = watching();
+  play.report(FILE, [
+    {
+      type: 'model.reference',
+      file: 'week/orders.csv',
+      line: 5,
+      path: 'orders[3].product',
+      message: 'no product `frme`',
+      found: 'frme',
+      allowed: 'frame or door',
+      example: 'frame',
+      fix: [{ action: 'set', path: 'orders[3].product', value: 'frame' }],
+    },
+    { file: '/home/me/line.yaml', line: 2, path: 'a', message: 'gone', fix: [{ action: 'remove', path: 'a' }] },
+  ]);
+  assert.deepEqual(lines().slice(1), [
+    'week/orders.csv, line 5, orders[3].product: no product `frme`',
+    'Allowed: frame or door. Example: frame',
+    'Fix: set orders[3].product to "frame"',
+    'line 2, a: gone',
+    'Fix: remove a',
+  ]);
+});

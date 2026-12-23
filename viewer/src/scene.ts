@@ -556,7 +556,11 @@ export class SceneBuilder {
     const p = this.#position;
     let before = 0;
     const last = lastAt(visits.arrived, time);
-    for (let i = lastAt(visits.leftMax, time - glide) + 1; i <= last; i++) {
+    const first = lastAt(visits.leftMax, time - glide) + 1;
+    // Units stand in the order in which they leave, the next one at the exit.
+    const back = part.leaves === 'last';
+    for (let n = first; n <= last; n++) {
+      const i = back ? first + last - n : n;
       const unit = visits.unit[i]!;
       const material = Math.max(0, this.#tracks!.units.material[unit]! - 1);
       const left = visits.left[i]!;
@@ -571,7 +575,8 @@ export class SceneBuilder {
         }
         if (bar && age >= glide) continue;
         this.#placeInBuffer(part, place, bar ? 0 : before, p);
-        before++;
+        // In front of the others comes in what leaves first: they move back meanwhile.
+        before += back && age < glide && !calm ? ease(age / glide) : 1;
       } else if (place.trayOf.has(material) && material !== part.makes) {
         const nth = waiting[material]!;
         waiting[material] = nth + 1 - leaving;

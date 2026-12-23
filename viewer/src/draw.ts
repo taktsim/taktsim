@@ -177,12 +177,20 @@ export class Drawing {
     this.#renderer.autoClear = false;
     this.#renderer.info.autoReset = false;
     this.#renderer.setPixelRatio(1);
-    this.#renderer.setClearColor(0x000000, 0);
+    this.#clear();
+    // The colour to clear with is lost with the context, and three.js does not set it again.
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.#clear();
+    });
     this.#quad.setAttribute('corner', new BufferAttribute(QUAD, 2));
     this.#quad.setIndex(new BufferAttribute(QUAD_INDEX, 1));
     this.#shrink = [0, 1, 2].map(() => this.#pass(shaders.shrink, false));
     this.#grow = [0, 1].map(() => this.#pass(shaders.grow, false));
     this.#halo = this.#pass(shaders.addHalo, true);
+  }
+
+  #clear(): void {
+    this.#renderer.setClearColor(0x000000, 0);
   }
 
   /** The size of the drawing in points, and the pixels per point. */

@@ -40,7 +40,7 @@ export function drag(camera: Camera, dx: number, dy: number, zoom: number): void
 }
 
 export const NEAREST = 160;
-export const FARTHEST = 1;
+export const FARTHEST = 0.2;
 
 /** Zooms around a pixel, which keeps its place in the world. */
 export function zoomAt(camera: Camera, size: Size, x: number, y: number, factor: number): void {

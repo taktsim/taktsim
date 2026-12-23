@@ -1,4 +1,4 @@
-// Every text the page shows, in one place, so that another language is another object of this type.
+// The texts the page shows (units and numbers are in format.ts), in one place, so that another language is another object of this type.
 import type { CalendarState, LineState, StationState } from './run.ts';
 
 export interface Words {
@@ -20,7 +20,9 @@ export interface Words {
   readonly variant: (name: string) => string;
   readonly order: (name: string) => string;
   readonly unitsOf: (count: number, capacity: number) => string;
-  readonly inside: string;
+  readonly nextToLeave: string;
+  readonly byArrival: string;
+  readonly byPriority: string;
   readonly nothingInside: string;
   readonly needs: (product: string) => string;
   readonly has: (count: number, needed: number) => string;
@@ -42,9 +44,17 @@ export interface Words {
   readonly runEndsBefore: (time: string) => string;
   readonly doesNotLoad: (file: string) => string;
   readonly lastDrawing: string;
-  readonly runStopped: (file: string) => string;
+  readonly runStopped: (file: string, time: string) => string;
+  readonly cannotRun: (file: string) => string;
+  readonly inLine: (number: number) => string;
+  readonly found: (what: string) => string;
+  readonly allowed: (what: string) => string;
+  readonly example: (what: string) => string;
+  readonly atTime: (time: string) => string;
+  readonly fix: (steps: readonly string[]) => string;
   readonly connected: (file: string) => string;
   readonly serverGone: string;
+  readonly unreadable: string;
   readonly noWebGl: string;
 }
 
@@ -92,7 +102,9 @@ export const english: Words = {
   variant: (name) => `variant ${name}`,
   order: (name) => `order ${name}`,
   unitsOf: (count, capacity) => `${String(count)} of ${String(capacity)}`,
-  inside: 'In it, next to leave first',
+  nextToLeave: 'In it, next to leave first',
+  byArrival: 'In it, longest there first',
+  byPriority: 'The one of the highest priority leaves next. Priorities are not shown.',
   nothingInside: 'Nothing at the moment.',
   needs: (product) => `On its trays, for one ${product}`,
   has: (count, needed) => `${String(count)}, needs ${String(needed)}`,
@@ -124,8 +136,16 @@ export const english: Words = {
   runEndsBefore: (time) => `The new run ends before the moment you were watching, at ${time}.`,
   doesNotLoad: (file) => `${file} does not load.`,
   lastDrawing: 'You see the last version that did.',
-  runStopped: (file) => `${file} loads, but its run stopped.`,
+  runStopped: (file, time) => `The run of ${file} stopped at ${time}.`,
+  cannotRun: (file) => `${file} cannot be run.`,
+  inLine: (number) => `line ${String(number)}`,
+  found: (what) => `Found: ${what}.`,
+  allowed: (what) => `Allowed: ${what}.`,
+  example: (what) => `Example: ${what}`,
+  atTime: (time) => `At ${time} of the run.`,
+  fix: (steps) => `Fix: ${steps.join(', then ')}`,
   connected: (file) => `follows ${file}`,
+  unreadable: 'this page cannot read what taktsim view sends: reload it',
   serverGone: 'taktsim view is no longer running: changes to the file are not seen',
   noWebGl: 'This browser cannot draw the line: WebGL2 is switched off or not supported.',
 };

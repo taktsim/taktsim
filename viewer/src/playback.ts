@@ -1,0 +1,110 @@
+// What plays: the versions of the model, the moment, and what is wrong with the last edit. It knows no page, so that
+// every order in which things can arrive is tested.
+import type { LoadError } from './connection.ts';
+
+/** How long an edited line waits for the moment that was watched, in milliseconds, before it is shown without it. */
+export const PATIENCE = 800;
+
+/** What playback needs of a recording. */
+export interface Playable {
+  /** Seconds of the run that have arrived. */
+  readonly end: number;
+  /** Nothing more comes. */
+  complete: boolean;
+}
+
+/** What is wrong with the last edit. It holds until the server says otherwise, whatever else happens. */
+export interface Problem {
+  readonly file: string;
+  readonly errors: readonly LoadError[];
+  /** The run of the newest version ran into it: the drawing is of this file. Otherwise it is of the last good one. */
+  readonly ofRun: boolean;
+}
+
+/** Something to say until the person moves on. */
+export type Remark = 'ends' | 'ends before';
+
+export class Playback<R extends Playable> {
+  time = 0;
+  speed = 60;
+  playing = false;
+  /** The clock is held, such as by a hand on the time bar. */
+  held = false;
+  shown: R | null = null;
+  problem: Problem | null = null;
+  remark: Remark | null = null;
+  /** A new version whose moment has not arrived yet, and since when it is waited for. */
+  #next: { recording: R; since: number } | null = null;
+  /** The errors the newest run ended with, as text; none while it goes on. */
+  #failed = '';
+
+  /** The recording that blocks belong to. */
+  get newest(): R | null {
+    return this.#next?.recording ?? this.shown;
+  }
+
+  /** The drawing is of an older version than the file. */
+  get stale(): boolean {
+    return this.problem !== null && !this.problem.ofRun && this.shown !== null;
+  }
+
+  start(recording: R, now: number): void {
+    this.#next = { recording, since: now };
+    this.#failed = '';
+    this.problem = null;
+  }
+
+  /** The newest run has ended, with these errors if it failed. */
+  finish(errors: readonly LoadError[]): void {
+    if (this.newest !== null) this.newest.complete = true;
+    this.#failed = errors.length === 0 ? '' : JSON.stringify(errors);
+  }
+
+  /** What the server says of the last edit; an empty list when all is well. The errors of a run are those it ended with. */
+  report(file: string, errors: readonly LoadError[]): void {
+    this.problem = errors.length === 0 ? null : { file, errors, ofRun: JSON.stringify(errors) === this.#failed };
+  }
+
+  /** The new version, once it is to be shown: when it holds the moment that is watched, so that nothing flickers. */
+  change(now: number): R | null {
+    if (this.#next === null) return null;
+    const { recording, since } = this.#next;
+    const wait = this.shown !== null && recording.end < this.time && !recording.complete;
+    if (wait && now - since < PATIENCE) return null;
+    this.#next = null;
+    this.shown = recording;
+    this.remark = null;
+    return recording;
+  }
+
+  /** Lets the clock run on by so many seconds of the person's time. */
+  advance(seconds: number): void {
+    const run = this.shown;
+    if (run === null) return;
+    if (this.time > run.end) {
+      // An edited run has not reached the moment that was watched. Once it is over, it never will.
+      if (!run.complete) return;
+      this.time = run.end;
+      this.playing = false;
+      this.remark = 'ends before';
+      return;
+    }
+    if (!this.playing || this.held) return;
+    // The run may still be computed: the clock waits at the end of what has arrived.
+    this.time = Math.min(run.end, this.time + seconds * this.speed);
+    if (this.time < run.end || !run.complete) return;
+    this.playing = false;
+    this.remark = 'ends';
+  }
+
+  play(yes: boolean): void {
+    if (yes && this.shown?.complete === true && this.time >= this.shown.end) this.seek(0);
+    this.playing = yes;
+  }
+
+  seek(time: number): void {
+    if (this.shown === null) return;
+    this.time = Math.max(0, Math.min(this.shown.end, time));
+    this.remark = null;
+  }
+}
