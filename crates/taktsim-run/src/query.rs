@@ -52,7 +52,7 @@ const CURSOR_FORMAT: u32 = 1;
 /// ```
 /// assert_eq!(taktsim_run::TRACE_FIELDS[0], "index");
 /// ```
-pub const TRACE_FIELDS: [&str; 11] = [
+pub const TRACE_FIELDS: [&str; 13] = [
     "index",
     "kind",
     "time",
@@ -64,6 +64,8 @@ pub const TRACE_FIELDS: [&str; 11] = [
     "how",
     "message",
     "state",
+    "variant",
+    "order",
 ];
 
 /// The record kinds a filter's `kind` takes.
@@ -118,7 +120,7 @@ pub struct PageRecord {
     pub from: Option<String>,
     /// An event's sequence number.
     pub seq: Option<u64>,
-    /// The item it carries.
+    /// The item it carries, or the one its message names.
     pub item: Option<u64>,
     /// The time since the item was created, when the filter names `age`.
     pub age: Option<SimDuration>,
@@ -128,6 +130,10 @@ pub struct PageRecord {
     pub message: Option<String>,
     /// The state the component is in from now, if the message states one.
     pub state: Option<String>,
+    /// The variant its message states, by name.
+    pub variant: Option<String>,
+    /// The order its message states, by name.
+    pub order: Option<String>,
 }
 
 impl Encode for PageRecord {
@@ -144,6 +150,8 @@ impl Encode for PageRecord {
             .with_optional("how", self.how.as_ref())
             .with_optional("message", self.message.as_ref())
             .with_optional("state", self.state.as_ref())
+            .with_optional("variant", self.variant.as_ref())
+            .with_optional("order", self.order.as_ref())
     }
 }
 
@@ -165,6 +173,8 @@ impl Record for PageRecord {
         let how = fields.optional("how");
         let message = fields.optional("message");
         let state = fields.optional("state");
+        let variant = fields.optional("variant");
+        let order = fields.optional("order");
         fields.describe_key("index", "Its position in the trace, from 0.");
         fields.describe_key(
             "kind",
@@ -179,7 +189,7 @@ impl Record for PageRecord {
         );
         fields.describe_key(
             "item",
-            "The unit it is about, by number. An `offer`, an `accept` or a decision has none.",
+            "The unit it is about, by number: the one an event moves, or the one its message names, such as `cycle_started`. An `offer`, an `accept` and a route decision have none.",
         );
         fields.describe_key("age", "The time since the unit was created. Only there when the filter names `age`; `and age >= 0s` adds it with no limit, but keeps only the records that have an `item`.");
         fields.describe_key(
@@ -194,6 +204,14 @@ impl Record for PageRecord {
             "state",
             "The state `component` is in from now on, where the record states one.",
         );
+        fields.describe_key(
+            "variant",
+            "The variant the record states: of the unit that arrives or, for a `changeover`, the one it changes to. Only in a model with variants.",
+        );
+        fields.describe_key(
+            "order",
+            "The order the record states: of the unit that is `released`. A unit keeps it, and what is made of units is of the orders of all of them; their other records do not repeat it.",
+        );
         Some(Self {
             index: index?,
             kind: kind?,
@@ -206,6 +224,8 @@ impl Record for PageRecord {
             how: how?,
             message: message?,
             state: state?,
+            variant: variant?,
+            order: order?,
         })
     }
 }
@@ -371,7 +391,11 @@ pub fn trace_page_schema() -> Json {
 }
 
 /// The type environment of a filter over the records of a run of `model`.
-fn filter_env<D: Domain>(registry: &Registry<D>, model: &Model) -> Result<TypeEnv, Failure> {
+fn filter_env<D: Domain>(
+    registry: &Registry<D>,
+    model: &Model,
+    names: &Names,
+) -> Result<TypeEnv, Failure> {
     let ids: Vec<&str> = model
         .document()
         .components()
@@ -401,6 +425,14 @@ fn filter_env<D: Domain>(registry: &Registry<D>, model: &Model) -> Result<TypeEn
             env = env
                 .with_enum("state", states.iter().copied())?
                 .with_path("state", Type::Enum("state".into()))?;
+        }
+        // Nor has a model without variants or orders one of these.
+        for (field, known) in [("variant", &names.variants), ("order", &names.orders)] {
+            if !known.is_empty() {
+                env = env
+                    .with_enum(field, known.iter().map(String::as_str))?
+                    .with_path(field, Type::Enum(field.into()))?;
+            }
         }
         Ok(env)
     };
@@ -546,6 +578,8 @@ struct RecordFields<'a> {
     how: Option<&'static str>,
     message: Option<&'static str>,
     state: Option<&'static str>,
+    variant: Option<&'a str>,
+    order: Option<&'a str>,
 }
 
 /// A whole number as a filter's `int`; no trace holds 2^63 records or items.
@@ -567,6 +601,8 @@ impl Values for RecordFields<'_> {
             "how" => self.how.map(Value::Text),
             "message" => self.message.map(Value::Text),
             "state" => self.state.map(Value::Text),
+            "variant" => self.variant.map(Value::Text),
+            "order" => self.order.map(Value::Text),
             _ => None,
         }
     }
@@ -586,6 +622,8 @@ impl RecordFields<'_> {
             how: self.how.map(str::to_owned),
             message: self.message.map(str::to_owned),
             state: self.state.map(str::to_owned),
+            variant: self.variant.map(str::to_owned),
+            order: self.order.map(str::to_owned),
         }
     }
 }
@@ -602,25 +640,85 @@ fn since_zero(time: SimTime) -> SimDuration {
     SimDuration::from_nanos(time.as_nanos())
 }
 
-/// The state a message states, if any (ADR-0025 §1).
-fn state_of<D: Domain>(message: &D::Message) -> Option<&'static str> {
-    let mut state = None;
+/// The dimension of the field `variant`.
+const VARIANT: &str = "variant";
+
+/// The variant of the units of a Source that names none. A model that knows no other has
+/// no variants to tell apart, and its records do not repeat it.
+const UNNAMED: &str = "default";
+
+/// Adds what a message states (ADR-0025 §1): a state, a variant, an order, and the item
+/// it names, if it names one and not several.
+fn say<'a, D: Domain>(fields: &mut RecordFields<'a>, message: &D::Message, names: &'a Names) {
+    fields.message = Some(D::message_name(message));
+    let (mut item, mut others) = (None, false);
+    let mut about = |named: u64| {
+        others |= item.is_some_and(|known| known != named);
+        item = Some(named);
+    };
     D::read_message(message, &mut |fact| match fact {
-        MessageFact::State { name, .. } => state = Some(name),
+        MessageFact::State { name, .. } => fields.state = Some(name),
+        MessageFact::Class {
+            dimension: VARIANT,
+            value,
+        }
+        | MessageFact::ClassName {
+            dimension: VARIANT,
+            value,
+            ..
+        }
+        | MessageFact::Change {
+            dimension: VARIANT,
+            to: value,
+            ..
+        } => fields.variant = names.variants.get(usize::from(value)).map(String::as_str),
+        MessageFact::Grouped { item, group } => {
+            about(item);
+            fields.order = name_of(&names.orders, group);
+        }
+        MessageFact::GroupName { group, .. } => fields.order = name_of(&names.orders, group),
+        MessageFact::Assembled { item, .. }
+        | MessageFact::Outcome { item, .. }
+        | MessageFact::Started { item, .. }
+        | MessageFact::Finished { item } => about(item),
         MessageFact::Class { .. }
         | MessageFact::ClassName { .. }
-        | MessageFact::Outcome { .. }
-        | MessageFact::Assembled { .. }
-        | MessageFact::GroupName { .. }
-        | MessageFact::Grouped { .. }
-        | MessageFact::Started { .. }
-        | MessageFact::TaktStarted
-        | MessageFact::Finished { .. }
         | MessageFact::Change { .. }
+        | MessageFact::TaktStarted
         | MessageFact::Shift { .. }
         | MessageFact::HeldUp { .. } => {}
     });
-    state
+    fields.item = fields.item.or(item.filter(|_| !others));
+}
+
+fn name_of(names: &[String], number: u32) -> Option<&str> {
+    let name = names.get(usize::try_from(number).ok()?)?;
+    Some(name)
+}
+
+/// The names a record's numbers stand for: those of the model's components, and of its
+/// variants and orders if it has any.
+struct Names {
+    components: Vec<String>,
+    variants: Vec<String>,
+    orders: Vec<String>,
+}
+
+impl Names {
+    fn of<D: Domain>(model: &Model) -> Self {
+        let document = model.document();
+        let components = document.components().iter();
+        let mut classes = D::classes(document).into_iter();
+        Self {
+            components: components.map(|c| c.id().to_owned()).collect(),
+            variants: classes
+                .find(|(dimension, _)| *dimension == VARIANT)
+                .map(|(_, names)| names)
+                .filter(|names| names.iter().any(|name| name != UNNAMED))
+                .unwrap_or_default(),
+            orders: D::groups(document).into_iter().map(|g| g.name).collect(),
+        }
+    }
 }
 
 /// The fields of `record` at `index`; `born` holds each living item's creation
@@ -628,11 +726,11 @@ fn state_of<D: Domain>(message: &D::Message) -> Option<&'static str> {
 fn fields_of<'a, D: Domain>(
     record: &'a TraceRecord<D::Message>,
     index: u64,
-    components: &'a [String],
+    names: &'a Names,
     born: Option<&BTreeMap<u64, SimTime>>,
 ) -> RecordFields<'a> {
     let name =
-        |id: taktsim_core::ComponentId| components.get(id.index()).map_or("", String::as_str);
+        |id: taktsim_core::ComponentId| names.components.get(id.index()).map_or("", String::as_str);
     let age = |item: u64, time: SimTime| {
         born.and_then(|born| born.get(&item)).map(|created| {
             SimDuration::from_nanos(time.as_nanos().saturating_sub(created.as_nanos()))
@@ -650,55 +748,47 @@ fn fields_of<'a, D: Domain>(
         how: None,
         message: None,
         state: None,
+        variant: None,
+        order: None,
     };
     match record {
         TraceRecord::Event {
             seq,
-            time,
             target,
             from,
             message,
             item,
+            ..
         } => {
             fields.component = name(*target);
             fields.from = Some(name(*from));
             fields.seq = Some(*seq);
             fields.item = item.map(taktsim_core::ItemId::as_u64);
-            fields.age = item.and_then(|i| age(i.as_u64(), *time));
-            fields.message = Some(D::message_name(message));
-            fields.state = state_of::<D>(message);
+            say::<D>(&mut fields, message, names);
         }
         TraceRecord::ItemCreated { item, by, .. } => {
             fields.kind = "item_created";
             fields.component = name(*by);
             fields.item = Some(item.as_u64());
-            fields.age = born.map(|_| SimDuration::ZERO);
         }
-        TraceRecord::ItemDisposed {
-            time,
-            item,
-            by,
-            how,
-        } => {
+        TraceRecord::ItemDisposed { item, by, how, .. } => {
             fields.kind = "item_disposed";
             fields.component = name(*by);
             fields.item = Some(item.as_u64());
-            fields.age = age(item.as_u64(), *time);
             fields.how = Some(how_name(*how));
         }
         TraceRecord::Note { by, message, .. } => {
             fields.kind = "note";
             fields.component = name(*by);
-            fields.message = Some(D::message_name(message));
-            fields.state = state_of::<D>(message);
+            say::<D>(&mut fields, message, names);
         }
         TraceRecord::Decision { by, message, .. } => {
             fields.kind = "decision";
             fields.component = name(*by);
-            fields.message = Some(D::message_name(message));
-            fields.state = state_of::<D>(message);
+            say::<D>(&mut fields, message, names);
         }
     }
+    fields.age = fields.item.and_then(|item| age(item, record.time()));
     fields
 }
 
@@ -850,7 +940,8 @@ pub fn query_trace<D: Domain>(
     let result = stored_run(store, run)?;
     let model = crate::stored_model(registry, store, run)?;
     crate::check_filed_under(&result, run, &model)?;
-    let env = filter_env(registry, &model)?;
+    let names = Names::of::<D>(&model);
+    let env = filter_env(registry, &model, &names)?;
     let condition: Option<Condition> = query
         .filter
         .map(|text| {
@@ -886,18 +977,12 @@ pub fn query_trace<D: Domain>(
     if !path.is_file() {
         return Err(not_kept(store, run, entry.seed));
     }
-    let ids: Vec<String> = model
-        .document()
-        .components()
-        .iter()
-        .map(|c| c.id().to_owned())
-        .collect();
     let with_age = condition
         .as_ref()
         .is_some_and(|c| c.inputs().keys().any(|input| input.as_str() == "age"));
     let page = scan::<D>(
         &path,
-        &ids,
+        &names,
         condition.as_ref(),
         (start, limit, with_age),
         trace_records,
@@ -932,7 +1017,7 @@ struct Scan {
 /// living item; without, it skips the chunks before `start` unread.
 fn scan<D: Domain>(
     path: &std::path::Path,
-    ids: &[String],
+    names: &Names,
     condition: Option<&Condition>,
     (start, limit, with_age): (u64, u32, bool),
     trace_records: u64,
@@ -940,7 +1025,7 @@ fn scan<D: Domain>(
     let file = File::open(path).map_err(|e| io_failure("store.read", path, &e))?;
     let mut reader = TraceReader::<_, D::Message>::new(BufReader::new(file))
         .map_err(|e| read_failure(path, &e))?;
-    if reader.header().components != ids {
+    if reader.header().components != names.components {
         let mut line = Diagnostic::error(
             "trace.read",
             format!(
@@ -950,7 +1035,7 @@ fn scan<D: Domain>(
         )
         .at("<run-id>")
         .found(reader.header().components.join(", "))
-        .allowed(ids.join(", "));
+        .allowed(names.components.join(", "));
         line.file = Some(path.display().to_string());
         return Err(Failure::one(FailureClass::Io, line));
     }
@@ -968,7 +1053,7 @@ fn scan<D: Domain>(
             born.insert(item.as_u64(), *time);
         }
         if index >= start {
-            let fields = fields_of::<D>(&record, index, ids, born.as_ref());
+            let fields = fields_of::<D>(&record, index, names, born.as_ref());
             let matched = match condition {
                 None => true,
                 Some(condition) => {
