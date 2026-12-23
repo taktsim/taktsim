@@ -1,6 +1,6 @@
 # ADR-0061: taktsim calculates, the viewer plays a recording
 
-- Status: proposed (accepted by review when its pull request merges); where the viewer calculates
+- Status: accepted (2026-12-23, PR #247); where the viewer calculates
   (§1), that D1 falls away, and what D3 promises for long runs (§6), by the owner on 2026-12-23
 - Changes: spec §10, §11 and §14; the roadmap (D1, D3, D4, M29 to M31); ADR-0004 and ADR-0050,
   which name the engine in the browser
@@ -45,8 +45,9 @@ can fall in one instant, so a change also carries the number of its event. The s
 
 M29 may extend this list. The rule: everything spec §14 draws at a moment comes from the block that
 holds the moment, except what looks back. That is the trail on a path (up to about 40 min at 3,600
-times in the prototype), which reads as many blocks before as it needs or is cut short; and the
-strip, for which the states of all stations over the whole run can be read without the rest.
+times in the prototype), which reads as many blocks before as it needs or is cut short; a station's
+light at high speed; and the strip. For these two, the states of all stations and the fill of all
+buffers over the whole run can be read without the rest.
 
 ### 4. Rust interprets, the page looks up
 
@@ -67,7 +68,8 @@ read from the trace, so each of its fields has a check of its own:
   engine sees that today, so M29 adds a small way to read it, in the core or in the tests;
 - states against the engine's check that a noted state is the real one, which machines and Lines
   have, extended to the types that lack it;
-- times, scrap and deliveries against the KPIs at the end of the run;
+- times against the KPIs of the whole run, without a warm-up; scrap and deliveries also against the
+  engine's own counts;
 - the rest against hand-computed cases.
 
 ### 5. The recording is internal
