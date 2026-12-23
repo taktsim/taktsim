@@ -7,8 +7,9 @@ import type { Sign } from './icons.ts';
 import { isBuffer } from './layout.ts';
 import type { Layout } from './layout.ts';
 import type { Model, Part } from './model.ts';
-import type { ComponentTrack, Tracks } from './run.ts';
-import { countInside, delivered, stateIndex } from './tracks.ts';
+import type { Tracks } from './run.ts';
+import { doingAt } from './sentence.ts';
+import { countInside, delivered } from './tracks.ts';
 import type { Words } from './words.ts';
 
 /** Below this zoom the names would cover the line. */
@@ -72,8 +73,7 @@ export class Labels {
       }
       if (!visible) continue;
       label.button.style.transform = `translate(${String(Math.round(x))}px, ${String(Math.round(y + 3))}px) ${this.#anchor(part)}`;
-      const track = tracks?.components[part.index] ?? null;
-      const { sign, detail, tone } = this.#say(part, track, time);
+      const { sign, detail, tone } = this.#say(part, tracks, time);
       setSign(label.sign, sign);
       if (label.detail.textContent !== detail) label.detail.textContent = detail;
       label.button.className = `label ${tone}${selected === part.index ? ' selected' : ''}`;
@@ -119,28 +119,20 @@ export class Labels {
     return this.#layout.places[part.index]!.turned && !isBuffer(part) ? 'translate(-50%, -100%)' : 'translate(-50%, 0)';
   }
 
-  #say(part: Part, track: ComponentTrack | null, time: number): { sign: Sign | null; detail: string; tone: string } {
-    if (track === null) return { sign: null, detail: '', tone: '' };
+  #say(part: Part, tracks: Tracks | null, time: number): { sign: Sign | null; detail: string; tone: string } {
+    if (tracks === null) return { sign: null, detail: '', tone: '' };
+    const track = tracks.components[part.index]!;
     if (isBuffer(part))
       return { sign: null, detail: `${String(countInside(track, time))}/${String(part.capacity)}`, tone: 'always' };
     if (part.type === 'Sink') return { sign: null, detail: String(delivered(track, time)), tone: 'always' };
-    if (track.line !== null) {
-      const state = track.line.state[stateIndex(track.line, time)]!;
-      return { sign: state, detail: this.#words.line[state], tone: state === 'down' ? 'always down' : 'always' };
-    }
-    if (track.calendar !== null) {
-      const state = track.calendar.state[stateIndex(track.calendar, time)]!;
-      return { sign: state, detail: this.#words.calendar[state], tone: 'always' };
-    }
-    if (track.station === null) return { sign: null, detail: '', tone: '' };
-    const i = stateIndex(track.station, time);
-    const state = track.station.state[i]!;
-    const long = state === 'down' || state === 'setup';
-    const words = this.#words.station[state];
+    const doing = doingAt(this.#words, part, tracks, time);
+    if (doing === null) return { sign: null, detail: '', tone: '' };
+    const { sign, brief, since } = doing;
+    const long = track.station !== null && (sign === 'down' || sign === 'setup');
     return {
-      sign: state,
-      detail: long ? `${words} ${duration(time - track.station.since[i]!)}` : words,
-      tone: state === 'down' ? 'always down' : long ? 'always' : '',
+      sign,
+      detail: long ? `${brief} ${duration(time - since)}` : brief,
+      tone: sign === 'down' ? 'always down' : long || track.station === null ? 'always' : '',
     };
   }
 }

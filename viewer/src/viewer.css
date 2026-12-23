@@ -523,6 +523,7 @@ footer {
   padding: 7px 0;
   font-weight: 400;
   text-align: left;
+  white-space: normal;
 }
 .happened time {
   color: var(--ink-muted);

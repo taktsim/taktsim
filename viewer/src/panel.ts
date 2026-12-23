@@ -3,11 +3,11 @@ import { lastStops } from './events.ts';
 import type { Happening } from './events.ts';
 import { clock, duration, parameter, percent } from './format.ts';
 import { makeSign, setSign } from './icons.ts';
-import type { Sign } from './icons.ts';
 import { isBuffer } from './layout.ts';
 import type { Part } from './model.ts';
 import { STATION_STATES } from './run.ts';
 import type { ComponentTrack, Recording, Tracks } from './run.ts';
+import { doingAt, sentence } from './sentence.ts';
 import {
   countInside,
   cycleProgress,
@@ -161,7 +161,7 @@ export class Panel {
       put(down, String(broken));
       for (const { part, sign, share, state, button } of entries) {
         const track = tracks.components[part.index]!;
-        const now = this.#state(track, time);
+        const now = doingAt(words, part, tracks, time);
         if (now === null) continue;
         setSign(sign, now.sign);
         button.classList.toggle('down', now.sign === 'down');
@@ -176,7 +176,7 @@ export class Panel {
     const words = this.#words;
     const { model } = this.#recording;
     const sign = makeSign();
-    const sentence = element('p', 'why');
+    const why = element('p', 'why');
     const big = element('div', 'big');
     const inside = new Rows(part.leaves === null ? words.byArrival : words.nextToLeave, words.nothingInside);
     const priority = part.document.type === 'Buffer' && part.document.discipline === 'priority';
@@ -185,11 +185,12 @@ export class Panel {
     const trays = new Rows(words.needs(makes));
     const front = new Rows(words.waitingInFront);
     const shares = element('div', 'shares');
+    const names = part.line < 0 ? words.station : { ...words.station, ...words.onLine };
     const bars = new Map(
       STATION_STATES.map((state) => {
         const bar = element('i', `bar ${state}`);
         const value = element('span', '');
-        const row = element('div', 'row', element('span', '', words.station[state]), bar, value);
+        const row = element('div', 'row', element('span', '', names[state]), bar, value);
         shares.append(row);
         return [state, { row, bar, value }] as const;
       }),
@@ -211,7 +212,7 @@ export class Panel {
       'view',
       head,
       big,
-      sentence,
+      why,
       trays.node,
       front.node,
       inside.node,
@@ -229,15 +230,15 @@ export class Panel {
       place.update();
       if (tracks === null) return;
       const track = tracks.components[part.index]!;
-      const now = this.#state(track, at);
+      const now = doingAt(words, part, tracks, at);
       setSign(sign, now?.sign ?? null);
       head.classList.toggle('down', now?.sign === 'down');
       big.hidden = !isBuffer(part) && part.type !== 'Sink' && part.type !== 'Inspection';
       if (isBuffer(part)) put(big, words.unitsOf(countInside(track, at), part.capacity));
       else if (part.type === 'Sink') put(big, `${String(delivered(track, at))} ${words.delivered}`);
       else if (part.type === 'Inspection') put(big, `${String(scrapped(track, at))} ${words.scrapped}`);
-      put(sentence, this.#sentence(tracks, track, at));
-      sentence.hidden = sentence.textContent === '';
+      put(why, this.#sentence(part, tracks, track, at));
+      why.hidden = why.textContent === '';
       if (isBuffer(part)) {
         const visits: number[] = [];
         eachInside(track, at, (i) => visits.push(i));
@@ -260,7 +261,7 @@ export class Panel {
       const key = happened.map((one) => String(one.time)).join();
       if (key !== told) {
         told = key;
-        this.#tell(lately, track, happened);
+        this.#tell(lately, part, tracks, happened);
       }
       time.hidden = track.station === null || part.type === 'Source';
       if (!time.hidden) {
@@ -291,15 +292,15 @@ export class Panel {
   }
 
   /** The last stops and waits, each a click away. The one that has the focus keeps it. */
-  #tell(host: HTMLElement, track: ComponentTrack, happened: readonly Happening[]): void {
+  #tell(host: HTMLElement, part: Part, tracks: Tracks, happened: readonly Happening[]): void {
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['time'] : undefined;
     host.replaceChildren();
     if (happened.length === 0) return;
     host.append(element('h2', '', this.#words.stopsAndWaits));
-    const names: Readonly<Record<string, string>> =
-      track.station !== null ? this.#words.station : track.line !== null ? this.#words.line : this.#words.calendar;
-    for (const { time, state } of happened) {
-      const button = element('button', 'happened', element('time', '', clock(time)), names[state] ?? state);
+    for (const { time } of happened) {
+      // What began before the tracks do is told as they begin.
+      const then = doingAt(this.#words, part, tracks, Math.max(time, tracks.from));
+      const button = element('button', 'happened', element('time', '', clock(time)), then?.brief ?? '');
       button.dataset['time'] = String(time);
       button.addEventListener('click', () => {
         this.#actions.seek(time);
@@ -309,37 +310,15 @@ export class Panel {
     }
   }
 
-  #state(track: ComponentTrack, time: number): { sign: Sign; words: string; since: number; quiet: boolean } | null {
-    const { station, line, calendar } = track;
-    if (station !== null) {
-      const i = stateIndex(station, time);
-      const state = station.state[i]!;
-      return { sign: state, words: this.#words.station[state], since: station.since[i]!, quiet: state === 'busy' };
-    }
-    if (line !== null) {
-      const i = stateIndex(line, time);
-      const state = line.state[i]!;
-      return { sign: state, words: this.#words.line[state], since: line.since[i]!, quiet: state === 'running' };
-    }
-    if (calendar !== null) {
-      const i = stateIndex(calendar, time);
-      const state = calendar.state[i]!;
-      return { sign: state, words: this.#words.calendar[state], since: calendar.since[i]!, quiet: false };
-    }
-    return null;
-  }
-
-  #sentence(tracks: Tracks, track: ComponentTrack, time: number): string {
-    const now = this.#state(track, time);
-    if (now === null) return '';
-    const cycle = now.sign === 'busy' ? openCycle(track, time) : -1;
-    if (cycle >= 0)
-      return this.#words.workingOn(
-        this.#unit(tracks, track.cycles.unit[cycle]!),
-        percent(cycleProgress(tracks, track, cycle, time)),
-      );
-    const text = this.#words.since(now.words, duration(time - now.since));
-    return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+  /** What the station does in words, and why it waits. */
+  #sentence(part: Part, tracks: Tracks, track: ComponentTrack, time: number): string {
+    const { parts } = this.#recording.model;
+    const cycle = doingAt(this.#words, part, tracks, time)?.sign === 'busy' ? openCycle(track, time) : -1;
+    if (cycle < 0) return sentence(this.#words, parts, part, tracks, time);
+    return this.#words.workingOn(
+      this.#unit(tracks, track.cycles.unit[cycle]!),
+      percent(cycleProgress(tracks, track, cycle, time)),
+    );
   }
 
   /** What a unit is called: its material, variant and order, as far as it has them. */
@@ -348,7 +327,9 @@ export class Panel {
     const { material, variant, orders } = tracks.units;
     const parts = [
       names.material[material[unit]! - 1] ?? this.#words.unit,
-      variant[unit]! > 0 ? this.#words.variant(names.variant[variant[unit]! - 1] ?? String(variant[unit]!)) : '',
+      this.#recording.model.variants && variant[unit]! > 0
+        ? this.#words.variant(names.variant[variant[unit]! - 1] ?? String(variant[unit]!))
+        : '',
       orders[unit]!.length > 0
         ? this.#words.order(orders[unit]!.map((order) => names.order[order - 1] ?? String(order)).join(', '))
         : '',
