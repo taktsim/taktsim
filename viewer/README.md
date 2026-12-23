@@ -26,7 +26,8 @@ The built page is committed, so that `cargo build` needs no Node. Run `npm run b
 | `src/tracks.ts`                    | finds a moment in it: states, shares, units                                                   |
 | `src/model.ts`, `src/layout.ts`    | the model, and where its components stand                                                     |
 | `src/positions.ts`                 | where a person put them, and keeping it in the file beside the model                          |
-| `src/scene.ts`                     | everything drawn at a moment, as plain arrays of boxes                                        |
+| `src/shapes.ts`                    | shapes of a person's own for stations and units, from the file beside the model, as triangles |
+| `src/scene.ts`                     | everything drawn at a moment, as plain arrays of boxes, and of copies of those shapes         |
 | `src/draw.ts`, `src/shaders.ts`    | the only part that knows three.js                                                             |
 | `src/quality.ts`, `src/timer.ts`   | less for the graphics chip before pictures are dropped, and what it says it needs             |
 | `src/measure.ts`                   | the numbers of a page opened with `?measure`                                                  |

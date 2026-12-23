@@ -1,0 +1,105 @@
+// What stations and units with a shape of their own put into the arrays that are drawn. All else is checked by pictures.
+import assert from 'node:assert/strict';
+import { test } from 'vitest';
+import type { Batch } from '../src/batch.ts';
+import { layOut } from '../src/layout.ts';
+import { batchesFor, SceneBuilder } from '../src/scene.ts';
+import type { Frame } from '../src/scene.ts';
+import { TOP } from '../src/shaders.ts';
+import { Shapes } from '../src/shapes.ts';
+import { THEMES } from '../src/theme.ts';
+import { box } from './models.ts';
+import { run } from './run.ts';
+
+const recording = run();
+const { model } = recording;
+
+const SHAPES = new Shapes({
+  shapes: {
+    saw: {
+      size: [2, 2, 2],
+      work: [0.4, 0.3, 1.5],
+      motions: [{ slide: [0, 0, -1], course: 'swing' }],
+      parts: [{ solids: [box(1, 1, 1)], tone: 0, lit: true, moves: 0 }],
+    },
+  },
+  stations: { cut: 'saw' },
+  units: {},
+  other_units: { parts: [{ solids: [box(0.4, 0.3, 0.2)], tone: 0 }] },
+});
+
+/** What is drawn at a moment of the run: the copies of the saw, its plate, and the units. */
+function drawn(time: number, given: Partial<Frame> = {}): { saw: Batch; plates: Batch; units: Batch } {
+  const layout = layOut(model, new Map(), SHAPES);
+  const batches = batchesFor(model, SHAPES);
+  const { x, z } = layout.places[1]!;
+  new SceneBuilder(model, layout, batches, SHAPES).build(recording.at(time), {
+    time,
+    now: 1e6,
+    speed: 1,
+    paused: false,
+    theme: THEMES.dark,
+    calm: false,
+    camera: { x, z, zoom: 40 },
+    size: { width: 1600, height: 900 },
+    born: model.parts.map(() => 0),
+    ...given,
+  });
+  const [saw, units] = batches.copies.map(({ batch }) => batch) as [Batch, Batch];
+  return { saw, plates: batches.plates, units };
+}
+
+const strength = (colour: number): number => colour >>> 24;
+/** How far the copy is on each course: out and back, out and staying, steadily on. */
+const courses = ({ sizes }: Batch): string[] => [...sizes!.subarray(0, 3)].map((amount) => amount.toFixed(3));
+
+test('a shape is drawn once, with its plate and the eight steps on that', () => {
+  const { saw, plates } = drawn(6);
+  assert.equal(saw.count, 1);
+  assert.equal(plates.count, 10);
+  // 4 of 20 s are 2 steps, the last of them just begun.
+  const lit = [...plates.lights.subarray(2, 10)].filter((light) => strength(light) > 0);
+  assert.equal(lit.length, 2);
+});
+
+test('its parts move with the cycle, and stand still while that is interrupted', () => {
+  assert.deepEqual(courses(drawn(7).saw), ['0.500', '1.000', '0.250']);
+  // Down from 10 s to 15 s, after 8 of 20 s.
+  assert.deepEqual(courses(drawn(11).saw), courses(drawn(14).saw));
+  assert.deepEqual(courses(drawn(11).saw)[2], '0.400');
+  // At the end of the cycle all is back, and without one it rests.
+  assert.deepEqual(courses(drawn(26.999).saw).slice(0, 2), ['0.000', '0.000']);
+  assert.deepEqual(courses(drawn(40).saw), ['0.000', '0.000', '0.000']);
+});
+
+test('nothing moves for who wants less motion, nor when nobody could follow it', () => {
+  const rest = ['0.000', '0.000', '0.000'];
+  assert.deepEqual(courses(drawn(7, { calm: true }).saw), rest);
+  // The cycle is over in a tenth of a second and less.
+  assert.deepEqual(courses(drawn(7, { speed: 200 }).saw), rest);
+  assert.deepEqual(courses(drawn(7, { speed: 100 }).saw), ['0.500', '1.000', '0.250']);
+  assert.deepEqual(courses(drawn(7, { speed: 3600, paused: true }).saw), ['0.500', '1.000', '0.250']);
+});
+
+test('its parts shine only while it works, and the plate shows every state', () => {
+  const at = (time: number): { lit: number; plate: number; kind: number } => {
+    const { saw, plates } = drawn(time, { paused: true });
+    return { lit: strength(saw.lights[0]!), plate: strength(plates.lights[1]!), kind: plates.origins[7]! };
+  };
+  const [works, down, waits] = [at(6), at(12), at(40)];
+  assert.ok(works.lit > 200 && works.plate === works.lit && works.kind === TOP.plain);
+  assert.ok(down.lit === 0 && down.plate > 0 && down.kind === TOP.crossed);
+  assert.ok(waits.lit === 0 && waits.plate === 0);
+});
+
+test('a unit has its shape, and lies where the shape of the station says', () => {
+  const { units } = drawn(9);
+  assert.equal(units.count, 1);
+  const { x, z } = layOut(model, new Map(), SHAPES).places[1]!;
+  const lies = [...units.origins.subarray(0, 3)];
+  [x + 0.4, 1.5, z + 0.3].forEach((where, i) => {
+    assert.ok(Math.abs(lies[i]! - where) < 1e-4, `${lies.join()} is not ${String(where)}`);
+  });
+  // From far away it is a box.
+  assert.equal(drawn(9, { camera: { x, z, zoom: 5 } }).units.count, 0);
+});

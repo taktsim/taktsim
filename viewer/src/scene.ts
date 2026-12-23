@@ -1,15 +1,17 @@
 // What is drawn at a moment, as plain arrays of boxes, beams and lamps. The look is spec §14.
-import { addBox, addLamp } from './batch.ts';
+import { addBox, addCopy, addLamp, makeBatches, makeCopies } from './batch.ts';
 import type { Batch, Batches } from './batch.ts';
 import { project } from './camera.ts';
 import type { Camera, Size } from './camera.ts';
 import type { Colour, LightMap } from './draw.ts';
 import { drawnPlaces, isBuffer, PITCH, PLACES } from './layout.ts';
-import type { Layout, Path, Place } from './layout.ts';
+import type { Layout, Path, Place, Side } from './layout.ts';
 import type { ComponentType, Model, Part } from './model.ts';
 import { pathKey } from './run.ts';
 import type { CalendarState, ComponentTrack, LineState, StationState, Tracks } from './run.ts';
 import { ALL, STEP, TOP } from './shaders.ts';
+import { NO_SHAPES } from './shapes.ts';
+import type { Mesh, Shapes, StationShape, UnitShape } from './shapes.ts';
 import type { Theme } from './theme.ts';
 import {
   countInside,
@@ -143,6 +145,8 @@ interface Light {
   kind: number;
   /** How much the edges take the colour on. */
   edge: number;
+  /** How strong the light of work is: a station that only waits or has failed has none, whatever its surface shows. */
+  works: number;
 }
 
 const DARK_INK: Colour = [0.04, 0.04, 0.04];
@@ -151,6 +155,55 @@ const ON_TRAY = 32;
 /** Units on the pile of a Sink: per row, rows per layer, and the most layers drawn. */
 const PILE = { across: 6, deep: 5, layers: 14 };
 const LAYER = PILE.across * PILE.deep;
+/** How high the plate that shows a state is, and where the steps of the cycle are on its edge. */
+const PLATE = { height: 0.2, rim: 0.13, lamp: 0.03, low: 0.03, step: 0.14 };
+/** Units with a shape are seen as such from this zoom on; below it they are boxes of the same size. */
+const NEAR = 7;
+/** So many units of one shape are drawn as such, and more as boxes. */
+const UNITS = 4000;
+/** A motion that is over in so many seconds of watching is too fast to follow, and rests; from twice as long on it is whole. */
+const TOO_FAST = 0.1;
+
+/** How units lie on a tray: how many along it and across it, how far apart, how high a layer is, and how many at most. */
+interface Stack {
+  readonly along: number;
+  readonly across: number;
+  readonly pitchAlong: number;
+  readonly pitchAcross: number;
+  readonly layer: number;
+  readonly most: number;
+}
+
+function stackOf(shape: number, own: UnitShape | null, side: Side): Stack {
+  if (own === null) {
+    const [width, height] = SHAPES[shape]!;
+    const layer = height + 0.03;
+    return width < 0.4
+      ? { along: 4, across: 2, pitchAlong: 0.38, pitchAcross: 0.34, layer, most: ON_TRAY }
+      : { along: 2, across: 2, pitchAlong: 0.8, pitchAcross: 0.38, layer, most: ON_TRAY };
+  }
+  // The tray is 1.7 long and 0.8 wide, and what lies on it no higher than a person can look over.
+  const [length, breadth] = side === 'left' ? [own.depth, own.width] : [own.width, own.depth];
+  const fit = (room: number, size: number, most: number): number =>
+    Math.max(1, Math.min(most, Math.floor(room / (size + 0.06))));
+  const [along, across] = [fit(1.7, length, 4), fit(0.8, breadth, 2)];
+  const layer = own.height + 0.03;
+  const most = Math.min(ON_TRAY, along * across * Math.max(1, Math.floor(1.3 / layer)));
+  return { along, across, pitchAlong: 1.6 / along, pitchAcross: 0.76 / across, layer, most };
+}
+
+/** The arrays for a model whose stations and units have these shapes. */
+export function batchesFor(model: Model, shapes: Shapes): Batches {
+  const stations = model.parts.flatMap((part) => shapes.station(part)?.mesh ?? []);
+  const times = new Map<Mesh, number>();
+  for (const mesh of stations) times.set(mesh, (times.get(mesh) ?? 0) + 1);
+  const units = new Set(model.materials.flatMap((material) => shapes.unit(material)?.mesh ?? []));
+  const most = Math.min(UNITS, model.parts.length * 60);
+  return makeBatches(model.parts.length, stations.length, [
+    ...[...times].map(([mesh, count]) => makeCopies(mesh, count)),
+    ...[...units].map((mesh) => makeCopies(mesh, most)),
+  ]);
+}
 
 export class SceneBuilder {
   readonly #model: Model;
@@ -160,6 +213,12 @@ export class SceneBuilder {
   readonly #position = new Float64Array(3);
   readonly #start = new Float64Array(3);
   readonly #waiting: Float64Array;
+  readonly #copies: ReadonlyMap<Mesh, Batch>;
+  /** By material: the shape of its units, and how they lie on a tray. */
+  readonly #ofUnits: readonly (UnitShape | null)[];
+  readonly #stacks: Readonly<Record<Side, readonly Stack[]>>;
+  /** How far each course of a motion is: out and back, out and staying, steadily on. */
+  readonly #courses = new Float64Array(3);
 
   // Set for each picture.
   #frame!: Frame;
@@ -173,17 +232,23 @@ export class SceneBuilder {
   #ink = 0;
   #outline = 0;
 
-  constructor(model: Model, layout: Layout, batches: Batches) {
+  /** `batches` are those of `batchesFor` with the same shapes, and `layout` was laid out with them. */
+  constructor(model: Model, layout: Layout, batches: Batches, shapes: Shapes = NO_SHAPES) {
     this.#model = model;
     this.#layout = layout;
     this.#batches = batches;
     this.#waiting = new Float64Array(model.materials.length);
+    this.#copies = new Map(batches.copies.map(({ mesh, batch }) => [mesh, batch]));
+    this.#ofUnits = model.materials.map((material) => shapes.unit(material));
+    const stacks = (side: Side): Stack[] => this.#ofUnits.map((own, i) => stackOf(model.shapes[i]!, own, side));
+    this.#stacks = { left: stacks('left'), back: stacks('back') };
   }
 
   /** Fills the batches with the picture at a moment; without tracks, the line as it stands before the run. */
   build(tracks: Tracks | null, frame: Frame): void {
-    const { boxes, beams, lamps } = this.#batches;
-    boxes.count = beams.count = lamps.count = 0;
+    const { copies, plates, boxes, beams, lamps } = this.#batches;
+    plates.count = boxes.count = beams.count = lamps.count = 0;
+    for (const { batch } of copies) batch.count = 0;
     const { theme, camera, size, now, calm, paused, speed } = frame;
     this.#frame = frame;
     this.#tracks = tracks;
@@ -258,7 +323,7 @@ export class SceneBuilder {
   #light(part: Part, track: ComponentTrack): Light {
     const { theme, time, speed, paused } = this.#frame;
     const station = track.station;
-    const light: Light = { strength: 0, colour: theme.ink, kind: TOP.plain, edge: 0 };
+    const light: Light = { strength: 0, colour: theme.ink, kind: TOP.plain, edge: 0, works: 0 };
     if (station === null) return light;
     const window = Math.max(0.4, speed * 0.09);
     const from = Math.max(this.#tracks!.from, time - (speed >= FAST ? speed * 0.5 : window));
@@ -273,7 +338,7 @@ export class SceneBuilder {
       case 'idle':
       case 'starved':
         light.strength = share.busy * 0.95;
-        light.edge = light.strength;
+        light.edge = light.works = light.strength;
         break;
       case 'waiting':
         light.strength = part.type === 'Source' ? 0.35 : 0;
@@ -317,7 +382,9 @@ export class SceneBuilder {
     const dark = theme.name === 'dark';
     const { x, z } = place;
     const light =
-      track === null ? { strength: 0, colour: theme.ink, kind: TOP.plain, edge: 0 } : this.#light(part, track);
+      track === null
+        ? { strength: 0, colour: theme.ink, kind: TOP.plain, edge: 0, works: 0 }
+        : this.#light(part, track);
     const station = track?.station ?? null;
     const down = station !== null && station.state[stateIndex(station, time)] === 'down';
     if (station !== null && !this.#tooFar()) {
@@ -334,20 +401,31 @@ export class SceneBuilder {
     }
     const edge = packMixed(theme.line, light.colour, light.edge, 0.9);
     const lamp = pack(light.colour, light.strength);
-    for (const p of SYMBOLS[part.type as keyof typeof SYMBOLS]) {
-      const [dx, dz, w, d] = place.turned ? [p.z, p.x, p.depth, p.width] : [p.x, p.z, p.width, p.depth];
-      this.#box(x + dx, p.y * rise, z + dz, w, p.height * rise, d, edge, p.lamp ? lamp : this.#dark, light.kind);
-    }
+    const cycle = track === null ? -1 : openCycle(track, time);
+    const progress = cycle < 0 ? -1 : cycleProgress(this.#tracks!, track!, cycle, time);
+    if (place.shape !== null) {
+      const lasts = cycle < 0 ? 0 : track!.cycles.work[cycle]!;
+      this.#copy(place, place.shape, rise, this.#motion(progress, lasts), edge, light.works);
+      const { dx, dz, width, depth } = place.plate!;
+      const { plates } = this.#batches;
+      const [top, rim] = [PLATE.height * rise, 2 * PLATE.rim];
+      this.#box(x + dx, 0, z + dz, width, top, depth, edge, this.#dark, TOP.plain, plates);
+      this.#box(x + dx, top, z + dz, width - rim, PLATE.lamp * rise, depth - rim, edge, lamp, light.kind, plates);
+    } else
+      for (const p of SYMBOLS[part.type as keyof typeof SYMBOLS]) {
+        const [dx, dz, w, d] = place.turned ? [p.z, p.x, p.depth, p.width] : [p.x, p.z, p.width, p.depth];
+        this.#box(x + dx, p.y * rise, z + dz, w, p.height * rise, d, edge, p.lamp ? lamp : this.#dark, light.kind);
+      }
     for (const tray of place.trays) {
       const [w, d] = tray.side === 'left' ? [0.8, 1.7] : [1.7, 0.8];
       this.#box(x + tray.dx, 0, z + tray.dz, w, 0.5 * rise, d, this.#plain, this.#dark, TOP.plain);
     }
     if (rise < 1) return;
     const working = station !== null && this.#share.busy > 0.3;
-    const cycle = track === null ? -1 : openCycle(track, time);
-    const progress = cycle < 0 ? -1 : cycleProgress(this.#tracks!, track!, cycle, time);
     const tool = pack(theme.ink, working ? 0.9 : 0);
-    if (part.type === 'Machine' || part.type === 'Split') {
+    if (place.shape !== null) {
+      // What moves there is in its shape.
+    } else if (part.type === 'Machine' || part.type === 'Split') {
       const head = progress < 0 ? -0.8 : -0.8 + 1.6 * progress;
       this.#box(x + head, 1.35, z - 0.35, 0.46, 0.5, 0.9, edge, tool, ALL.plain);
       if (working && dark)
@@ -376,13 +454,36 @@ export class SceneBuilder {
     if (part.document.type === 'Inspection' && part.document.scrap_rate !== undefined) this.#scrap(place, track);
   }
 
+  /** One station with a shape of its own; its lit parts shine with its work. */
+  #copy(
+    place: Place,
+    shape: StationShape,
+    rise: number,
+    motion: Float64Array | null,
+    edge: number,
+    works: number,
+  ): void {
+    const light = pack(this.#frame.theme.ink, works);
+    addCopy(this.#copies.get(shape.mesh)!, place.x, 0, place.z, rise, motion, edge, light);
+  }
+
+  /** How far each course of a motion is, at a part of a cycle that lasts so many seconds; `null` at rest. */
+  #motion(progress: number, lasts: number): Float64Array | null {
+    const { calm, paused, speed } = this.#frame;
+    const whole = paused ? 1 : ease(lasts / speed / TOO_FAST - 1);
+    if (progress < 0 || calm || whole === 0) return null;
+    this.#courses[0] = (whole * (1 - Math.cos(progress * 2 * Math.PI))) / 2;
+    this.#courses[1] = whole * ease(Math.min(progress, 1 - progress) * 5);
+    this.#courses[2] = whole * progress;
+    return this.#courses;
+  }
+
   #tooFar(): boolean {
     return this.#frame.camera.zoom < 2;
   }
 
   /** Eight steps on the front show how far the cycle is, or, with room for several units, how many are in work. */
   #progress(part: Part, place: Place, track: ComponentTrack | null, progress: number): void {
-    const z = place.z + 1.2;
     let steps = 8;
     let lit = Math.max(0, progress) * 8;
     if (part.capacity > 1) {
@@ -396,13 +497,25 @@ export class SceneBuilder {
       lit = (inWork / part.capacity) * steps;
     }
     const pitch = 2 / (steps > 1 ? steps - 1 : 1);
+    const long = Math.min(0.5, pitch * 0.7);
+    const { plate } = place;
     for (let i = 0; i < steps; i++) {
-      const x = steps > 1 ? place.x - 1 + i * pitch : place.x;
+      const way = steps > 1 ? i * pitch - 1 : 0;
+      if (plate !== null) {
+        // On the edge that everybody sees, from left to right.
+        const [dx, dz, w, d] = place.turned
+          ? [plate.dx + plate.width / 2, plate.dz - way, 0.05, long]
+          : [plate.dx + way, plate.dz + plate.depth / 2, long, 0.05];
+        const light = i < lit ? this.#ink : this.#dark;
+        const { plates } = this.#batches;
+        this.#box(place.x + dx, PLATE.low, place.z + dz, w, PLATE.step, d, this.#plain, light, ALL.plain, plates);
+        continue;
+      }
       this.#box(
-        x,
+        place.x + way,
         0.13,
-        z,
-        Math.min(0.5, pitch * 0.7),
+        place.z + 1.2,
+        long,
         0.2,
         0.05,
         this.#plain,
@@ -429,15 +542,20 @@ export class SceneBuilder {
     }
   }
 
-  /** Scrap collects behind the station. */
+  /** Where scrap collects: behind the station; behind a shape at its right, where it hides least. */
+  #scrapAt({ x, z, shape }: Place): readonly [x: number, z: number] {
+    return shape === null ? [x, z - 3.1] : [x + shape.width / 2 - 0.65, z - shape.depth / 2 - 1.85];
+  }
+
   #scrap(place: Place, track: ComponentTrack | null): void {
     const { theme, time } = this.#frame;
-    this.#box(place.x, 0, place.z - 3.1, 1.3, 0.1, 1.3, this.#plain, this.#dark, TOP.plain);
+    const [middleX, middleZ] = this.#scrapAt(place);
+    this.#box(middleX, 0, middleZ, 1.3, 0.1, 1.3, this.#plain, this.#dark, TOP.plain);
     if (track === null) return;
     const count = Math.min(54, scrapped(track, time - this.#glide));
     for (let i = 0; i < count; i++) {
-      const x = place.x - 0.4 + (i % 3) * 0.4;
-      const z = place.z - 3.5 + (Math.floor(i / 3) % 3) * 0.4;
+      const x = middleX - 0.4 + (i % 3) * 0.4;
+      const z = middleZ - 0.4 + (Math.floor(i / 3) % 3) * 0.4;
       this.#box(
         x,
         0.1 + Math.floor(i / 9) * 0.24,
@@ -585,7 +703,8 @@ export class SceneBuilder {
         // Of a load of hundreds only so many are drawn that the tray is as full as the load is complete.
         const every = Math.max(
           1,
-          this.#model.needs[part.makes]!.find((need) => need.material === material)!.quantity / ON_TRAY,
+          this.#model.needs[part.makes]!.find((need) => need.material === material)!.quantity /
+            this.#stacks[place.trayOf.get(material)!.side][material]!.most,
         );
         const spot = Math.floor(nth / every);
         if (nth > 0 && Math.floor((nth - 1) / every) === spot) continue;
@@ -594,9 +713,10 @@ export class SceneBuilder {
           // From the tray to the bench, in a small arc.
           const way = ease((time - left) / (glide * 0.85));
           if (way >= 1) continue;
-          p[0]! += (place.x - p[0]!) * way;
-          p[1]! += (place.z - p[1]!) * way;
-          p[2]! += (0.55 - p[2]!) * way + Math.sin(way * Math.PI) * 0.4;
+          const [right, front, up] = place.shape?.work ?? [0, 0, 0.55];
+          p[0]! += (place.x + right - p[0]!) * way;
+          p[1]! += (place.z + front - p[1]!) * way;
+          p[2]! += (up - p[2]!) * way + Math.sin(way * Math.PI) * 0.4;
           this.#unit(unit, material, p);
           continue;
         }
@@ -604,9 +724,10 @@ export class SceneBuilder {
         // What rushes through in one instant must not take the room of the line itself. What is still here stays.
         if (n < last - MOST_GLIDING) continue;
         if (visits.end[i] === 'scrapped' && leaving < 1) {
-          p[0] = place.x;
-          p[1] = place.z - 3.1 * leaving;
-          p[2] = 0.53;
+          const [x, z] = this.#scrapAt(place);
+          this.#atWork(place, p);
+          p[0]! += (x - p[0]!) * leaving;
+          p[1]! += (z - p[1]!) * leaving;
           this.#unit(unit, material, p);
         }
         // What a Sink took in glides to the pile; there the pile shows it.
@@ -638,26 +759,33 @@ export class SceneBuilder {
 
   #placeOnTray(place: Place, material: number, nth: number, out: Float64Array): void {
     const tray = place.trayOf.get(material)!;
-    const shape = SHAPES[this.#model.shapes[material]!]!;
-    const small = shape[0] < 0.4;
-    const across = small ? 4 : 2;
-    const layer = Math.floor(nth / (across * 2));
-    const u = ((nth % across) - (across - 1) / 2) * (small ? 0.38 : 0.8);
-    const v = ((Math.floor(nth / across) % 2) - 0.5) * (small ? 0.34 : 0.38);
+    const { along, across, pitchAlong, pitchAcross, layer } = this.#stacks[tray.side][material]!;
+    const u = ((nth % along) - (along - 1) / 2) * pitchAlong;
+    const v = ((Math.floor(nth / along) % across) - (across - 1) / 2) * pitchAcross;
     const [dx, dz] = tray.side === 'left' ? [v, u] : [u, v];
     out[0] = place.x + tray.dx + dx;
     out[1] = place.z + tray.dz + dz;
-    out[2] = 0.5 + layer * (shape[1] + 0.03);
+    out[2] = 0.5 + Math.floor(nth / (along * across)) * layer;
+  }
+
+  /** Where a unit lies that a station works on. */
+  #atWork(place: Place, out: Float64Array): void {
+    const [right, front, up] = place.shape?.work ?? [0, 0, 0.53];
+    out[0] = place.x + right;
+    out[1] = place.z + front;
+    out[2] = up;
   }
 
   #placeOnBench(part: Part, place: Place, track: ComponentTrack, out: Float64Array): void {
+    this.#atWork(place, out);
+    if (part.type !== 'Source' && part.type !== 'Sink') return;
     const source = part.type === 'Source' ? 0.2 : 0;
     out[0] = place.x + (place.turned ? 0 : source);
     out[1] = place.z + (place.turned ? source : 0);
     if (part.type === 'Sink') {
       const layers = Math.floor(delivered(track, this.#frame.time - this.#glide) / LAYER);
       out[2] = 0.3 + Math.min(PILE.layers, layers) * 0.2;
-    } else out[2] = part.type === 'Source' ? 0.4 : 0.53;
+    } else out[2] = 0.4;
   }
 
   /** Where a unit starts when it leaves a component. */
@@ -665,11 +793,7 @@ export class SceneBuilder {
     const part = this.#model.parts[component]!;
     const place = this.#layout.places[component]!;
     if (isBuffer(part)) this.#placeInBuffer(part, place, 0, this.#start);
-    else {
-      this.#start[0] = place.x;
-      this.#start[1] = place.z;
-      this.#start[2] = 0.53;
-    }
+    else this.#atWork(place, this.#start);
   }
 
   #unit(unit: number, material: number, at: Float64Array): void {
@@ -677,21 +801,25 @@ export class SceneBuilder {
     const z = at[1]!;
     if (!this.#seen(x, z, 1)) return;
     const shape = this.#model.shapes[material]!;
-    const [w, h, d] = SHAPES[shape]!;
-    this.#box(x, at[2]!, z, w, h, d, this.#outline, this.#ink, ALL.plain);
-    if (this.#frame.camera.zoom < 7) return;
+    const own = this.#ofUnits[material] ?? null;
+    const [w, h, d] = own === null ? SHAPES[shape]! : [own.width, own.height, own.depth];
+    const near = this.#frame.camera.zoom >= NEAR;
+    if (own === null || !near || !addCopy(this.#copies.get(own.mesh)!, x, at[2]!, z, 1, null, this.#outline, this.#ink))
+      this.#box(x, at[2]!, z, w, h, d, this.#outline, this.#ink, ALL.plain);
+    if (!near) return;
     const top = at[2]! + h;
     const built = this.#model.needs[material]!.length > 0;
-    if (shape >= 5 && built) {
+    if (own === null && shape >= 5 && built) {
       this.#box(x - 0.08, top, z, 0.34, 0.2, 0.44, this.#outline, this.#ink, ALL.plain);
       if (shape === 6) this.#box(x - 0.08, top + 0.2, z, 0.24, 0.05, 0.3, this.#outline, this.#ink, ALL.plain);
     }
     // One mark for the first variant, two for the second, up to three.
     const variant = this.#tracks!.units.variant[unit]!;
     if (!this.#model.variants || variant === 0 || !(shape === 2 || shape >= 5)) return;
-    const mark = this.#frame.theme.name === 'dark' ? DARK_INK : this.#frame.theme.ground;
+    const mark = pack(this.#frame.theme.name === 'dark' ? DARK_INK : this.#frame.theme.ground, 1);
+    const [right, front, up] = own?.mark ?? [w / 2 - 0.12, -0.02, h];
     for (let i = 0; i < Math.min(3, variant); i++)
-      this.#box(x + w / 2 - 0.12, top, z - 0.2 + i * 0.18, 0.1, 0.02, 0.1, this.#outline, pack(mark, 1), TOP.plain);
+      this.#box(x + right, at[2]! + up, z + front - 0.18 + i * 0.18, 0.1, 0.02, 0.1, this.#outline, mark, TOP.plain);
   }
 }
 

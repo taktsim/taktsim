@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { canMove, layOut, nudged, ownPlace, settle } from '../src/layout.ts';
 import type { Place, Positions } from '../src/layout.ts';
-import { read, referenceModels } from './models.ts';
+import type { Three } from '../src/shapes.ts';
+import { boxes, read, referenceModels } from './models.ts';
 
 const overlap = (a: Place, b: Place): boolean =>
   a.x - a.left < b.x + b.right &&
@@ -166,5 +167,78 @@ for (const [name, model] of referenceModels)
         [0, -1],
       ] as const)
         assert.ok(stands(nudged(model, layout, part.index, dx, dz)), `${part.id} by ${String(dx)}, ${String(dz)}`);
+    }
+  });
+
+/** Much that can stand behind something else: chains that feed the same station, stations side by side, and two lines. */
+const TANGLE = read(`
+materials: [{id: a}, {id: b}, {id: c}, {id: d}, {id: e}]
+model: {name: tangle}
+products:
+  - {id: inner, bom: [{material: a, qty: 1 parts}, {material: b, qty: 2 parts}, {material: c, qty: 1 parts}]}
+  - {id: outer, bom: [{material: inner, qty: 1 parts}, {material: d, qty: 1 parts}, {material: e, qty: 1 parts}]}
+components:
+${['a', 'b', 'c', 'd', 'e'].map((id) => `  - {id: in-${id}, type: Source, material: ${id}}`).join('\n')}
+${['a1', 'a2', 'a3', 'b1', 'b2', 'c1', 'd1', 'd2', 'e1', 'p1', 'p2', 'p3', 'p4', 'q1', 'q2', 'q3', 'q4', 'q5'].map((id) => `  - {id: ${id}, type: Machine, cycle_time: 1min}`).join('\n')}
+  - {id: join, type: Assembly, produces: inner, cycle_time: 1min}
+  - {id: marry, type: Assembly, produces: outer, cycle_time: 1min}
+  - {id: check, type: Inspection, cycle_time: 1min, rework_to: a2}
+  - {id: out, type: Sink}
+  - {id: in-q, type: Source}
+  - {id: out-q, type: Sink}
+flow:
+  - [in-a, a1, a2, a3, join, p1, marry, check, out]
+  - [in-b, b1, b2, join]
+  - [in-c, c1, join]
+  - [in-d, d1, d2, marry]
+  - [in-e, e1, marry]
+  - [join, p2, marry]
+  - [join, p3, marry]
+  - [join, p4, marry]
+  - [in-q, q1, q2, q3, q4, q5, out-q]
+`);
+
+for (const [name, model] of [...referenceModels, ['tangle', TANGLE] as const])
+  test(`${name}: shapes of any size stand free, and nothing hides the plate that shows the state`, () => {
+    let seed = 7;
+    const random = (from: number, to: number): number =>
+      from + ((seed = (seed * 48271) % 2147483647) / 2147483647) * (to - from);
+    const stations = model.parts.filter((part) => part.type !== 'Line');
+    for (let round = 0; round < 60; round++) {
+      // Some keep their symbols, and some are as large as they may be.
+      const size = (): Three => (random(0, 1) < 0.2 ? [8, 4, 4] : [random(0.4, 8), random(0.4, 4), random(0.4, 4)]);
+      const shaped = model.parts.filter(() => random(0, 1) < 0.75);
+      const shapes = boxes(Object.fromEntries(shaped.map(({ id }) => [id, size()])));
+      const { places, paths } = layOut(model, undefined, shapes);
+      const where = `round ${String(round)}`;
+      for (const a of stations)
+        for (const b of stations)
+          if (a.index < b.index)
+            assert.ok(!overlap(places[a.index]!, places[b.index]!), `${where}: ${a.id} and ${b.id} overlap`);
+      for (const path of paths)
+        for (const [x, z] of path.steps)
+          for (const { index, id } of stations)
+            assert.ok(
+              !covers(places[index]!, x, z),
+              `${where}: ${model.parts[path.from]!.id} to ${model.parts[path.to]!.id} crosses ${id}`,
+            );
+      for (const { index, id } of stations) {
+        const { x, z, plate } = places[index]!;
+        if (plate === null) continue;
+        for (const other of stations) {
+          const there = places[other.index]!;
+          const { shape } = there;
+          const [across, deep] = shape === null ? [there.right, there.front] : [shape.width / 2, shape.depth / 2];
+          const high = shape?.height ?? { Buffer: 0.7, Source: 2, Sink: 3.2 }[other.type as string] ?? 2.35;
+          for (const right of [-0.5, 0, 0.5])
+            for (const front of [-0.5, 0, 0.5]) {
+              const [px, pz] = [x + plate.dx + right * plate.width, z + plate.dz + front * plate.depth];
+              // Everybody looks along the diagonal: what is so high hides the floor as far behind it and to its left.
+              const from = Math.max(0, there.x - across - px, there.z - deep - pz);
+              const to = Math.min(high, there.x + across - px, there.z + deep - pz);
+              assert.ok(from >= to - 1e-9, `${where}: ${other.id} hides the plate of ${id}`);
+            }
+        }
+      }
     }
   });
