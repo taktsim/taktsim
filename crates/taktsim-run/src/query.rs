@@ -190,7 +190,7 @@ impl Record for PageRecord {
         );
         fields.describe_key(
             "item",
-            "The unit it is about, by number: the one an event moves, or the one its message names, such as `cycle_started`. An `offer`, an `accept` and a route decision have none.",
+            "The unit it is about, by number: the one an event moves, or the one its message names, such as `cycle_started` or `route_decision`. A message that names several has none: `dispatch_decision`, and `pieces` unless it is one piece. Nor has an `offer` or an `accept`.",
         );
         fields.describe_key("age", "The time since the unit was created. Only there when the filter names `age`; `and age >= 0s` adds it with no limit, but keeps only the records that have an `item`.");
         fields.describe_key(
@@ -207,11 +207,11 @@ impl Record for PageRecord {
         );
         fields.describe_key(
             "variant",
-            "The variant the record states: of the unit that arrives or, for a `changeover`, the one it changes to. Only in a model with variants.",
+            "The variant the record states: of the unit that arrives or, for a `changeover`, the one it changes to. And in the `variant_name` notes at the start, which list all. `offer_of`, `setup_wanted`, `setup_together` and `machine_state` name variants too, which are not given here. Only in a model with variants.",
         );
         fields.describe_key(
             "order",
-            "The order the record states: of the unit that is `released`. A unit keeps it, and what is made of units is of the orders of all of them; their other records do not repeat it.",
+            "The order the record states: of the unit that is `released`. A unit keeps it, and what is made of units is of the orders of all of them; their other records do not repeat it. And in the `order_name` notes at the start, which list all.",
         );
         Some(Self {
             index: index?,
@@ -469,7 +469,7 @@ fn repaired(source: &str, env: &TypeEnv) -> Option<String> {
 
 /// The `trace.filter` failure of `error` in `source`, with its line and column,
 /// counted from 1, the column in characters.
-fn filter_failure(source: &str, error: &ExprError, env: &TypeEnv) -> Failure {
+fn filter_failure(source: &str, error: &ExprError, env: &TypeEnv, fields: &[&str]) -> Failure {
     let start = error.span().start.min(source.len());
     let before = source.get(..start).unwrap_or(source);
     let line = before.matches('\n').count() + 1;
@@ -481,7 +481,7 @@ fn filter_failure(source: &str, error: &ExprError, env: &TypeEnv) -> Failure {
         .found(error.to_string())
         .allowed(format!(
             "a condition over the fields of a trace record: {}",
-            TRACE_FIELDS.join(", ")
+            fields.join(", ")
         ))
         .example(example);
     diagnostic.line = Some(line as u64);
@@ -681,7 +681,8 @@ fn say<'a, D: Domain>(fields: &mut RecordFields<'a>, message: &D::Message, names
         MessageFact::Assembled { item, .. }
         | MessageFact::Outcome { item, .. }
         | MessageFact::Started { item, .. }
-        | MessageFact::Finished { item } => about(item),
+        | MessageFact::Finished { item }
+        | MessageFact::About { item } => about(item),
         MessageFact::Class { .. }
         | MessageFact::ClassName { .. }
         | MessageFact::Change { .. }
@@ -704,10 +705,23 @@ struct Names {
     components: Vec<String>,
     variants: Vec<String>,
     orders: Vec<String>,
+    /// Whether any type of the registry states states.
+    states: bool,
 }
 
 impl Names {
-    fn of<D: Domain>(model: &Model) -> Self {
+    /// The fields a filter on this model can name.
+    fn fields(&self) -> Vec<&'static str> {
+        let known = |field: &&str| match *field {
+            "state" => self.states,
+            "variant" => !self.variants.is_empty(),
+            "order" => !self.orders.is_empty(),
+            _ => true,
+        };
+        TRACE_FIELDS.into_iter().filter(known).collect()
+    }
+
+    fn of<D: Domain>(registry: &Registry<D>, model: &Model) -> Self {
         let document = model.document();
         let components = document.components().iter();
         let mut classes = D::classes(document).into_iter();
@@ -719,6 +733,7 @@ impl Names {
                 .filter(|names| names.iter().any(|name| name != UNNAMED))
                 .unwrap_or_default(),
             orders: D::groups(document).into_iter().map(|g| g.name).collect(),
+            states: !registry.roles().all_states().is_empty(),
         }
     }
 }
@@ -943,12 +958,13 @@ pub fn query_trace<D: Domain>(
     let result = stored_run(store, run)?;
     let model = crate::stored_model(registry, store, run)?;
     crate::check_filed_under(&result, run, &model)?;
-    let names = Names::of::<D>(&model);
+    let names = Names::of(registry, &model);
     let env = filter_env(registry, &model, &names)?;
     let condition: Option<Condition> = query
         .filter
         .map(|text| {
-            taktsim_model::expr::condition(text, &env).map_err(|e| filter_failure(text, &e, &env))
+            taktsim_model::expr::condition(text, &env)
+                .map_err(|e| filter_failure(text, &e, &env, &names.fields()))
         })
         .transpose()?;
     let canonical = condition.as_ref().map(|c| c.expr().to_string());

@@ -526,7 +526,8 @@ impl Reading {
                 class: value,
             },
             // The names are the model's (`Places`).
-            MessageFact::GroupName { .. } => return Ok(()),
+            // Nothing follows from what a message is only about.
+            MessageFact::GroupName { .. } | MessageFact::About { .. } => return Ok(()),
             MessageFact::Grouped { item, group } => return out(Stated::Grouped { item, group }),
             MessageFact::Started { item, work } => {
                 return out(Stated::Started {
