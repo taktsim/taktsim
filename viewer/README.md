@@ -22,6 +22,7 @@ The built page is committed, so that `cargo build` needs no Node. Run `npm run b
 | `src/strip.ts`, `src/events.ts`    | the strip of the run (its data: `src/recording/overview.ts`), and the moments worth a jump    |
 | `src/tracks.ts`                    | finds a moment in it: states, shares, units                                                   |
 | `src/model.ts`, `src/layout.ts`    | the model, and where its components stand                                                     |
+| `src/positions.ts`                 | where a person put them, and keeping it in the file beside the model                          |
 | `src/scene.ts`                     | everything drawn at a moment, as plain arrays of boxes                                        |
 | `src/draw.ts`, `src/shaders.ts`    | the only part that knows three.js                                                             |
 | `src/labels.ts`, `src/panel.ts`    | the names and the panel                                                                       |

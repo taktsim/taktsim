@@ -1,6 +1,6 @@
 // The page: what it shows, and the hands. What plays, and which version, is in playback.ts.
 import { makeBatches } from './batch.ts';
-import { drag, project, toPixels, unproject, zoomAt } from './camera.ts';
+import { drag, project, toFloor, toPixels, unproject, zoomAt } from './camera.ts';
 import type { Camera, Size } from './camera.ts';
 import type { Link, Listener, LoadError } from './connection.ts';
 import { Drawing } from './draw.ts';
@@ -9,12 +9,14 @@ import { canStop, findEvent, stopBeside } from './events.ts';
 import { clock } from './format.ts';
 import { hand } from './icons.ts';
 import { Labels } from './labels.ts';
-import { isBuffer, layOut } from './layout.ts';
+import { canMove, isBuffer, layOut, nudged, settle } from './layout.ts';
 import type { Layout, Place } from './layout.ts';
 import type { Part } from './model.ts';
-import { noticeLines } from './notice.ts';
+import { layoutLines, noticeLines } from './notice.ts';
 import { Panel } from './panel.ts';
 import { Playback } from './playback.ts';
+import { ByHand, save } from './positions.ts';
+import type { LayoutFile } from './positions.ts';
 import { BlockRecording } from './recording/recording.ts';
 import type { Header } from './recording/recording.ts';
 import { lightMap, SceneBuilder } from './scene.ts';
@@ -68,6 +70,14 @@ export class App implements Listener {
   #focused: HTMLElement | null = null;
   /** The build of the program that sent this page. */
   #build: string | undefined;
+  /** Where a person put the stations. */
+  readonly #byHand = new ByHand(save, () => {
+    this.#layOut(true);
+  });
+  /** From the hand to the middle of the component it holds. */
+  #held: { readonly id: string; readonly x: number; readonly z: number } | null = null;
+  /** What a hand is moving, and where it has it. */
+  #dragged: { readonly id: string; readonly x: number; readonly y: number } | null = null;
   /** Where `taktsim view focus` points, until the page has gone there. */
   #pointed: { readonly component: string | null; readonly time: number | null } | null = null;
   /** What was selected and how the view stood before that, and what it pointed to. */
@@ -159,6 +169,11 @@ export class App implements Listener {
     this.#wake();
   }
 
+  layout(file: LayoutFile): void {
+    this.#byHand.heard(file);
+    this.#wake();
+  }
+
   link(state: Link): void {
     this.#link = state;
     // A stored run has no file to follow.
@@ -185,7 +200,7 @@ export class App implements Listener {
     const { model } = recording;
     const old = this.#shown;
     const now = performance.now();
-    const layout = layOut(model);
+    const layout = layOut(model, this.#byHand.positions);
     const batches = makeBatches(model.parts.length);
     const { left, right, back, front } = layout.bounds;
     const span = right - left + (front - back) * 0.4 || 1;
@@ -234,6 +249,18 @@ export class App implements Listener {
       seek: (time: number): void => {
         this.#playback.play(false);
         this.#seek(time);
+      },
+      canMove: (part: number): boolean => this.#byHand.open && canMove(recording.model.parts[part]),
+      moved: (part: number): boolean => {
+        const { positions } = this.#byHand;
+        return part < 0
+          ? recording.model.parts.some(({ id }) => positions.has(id))
+          : positions.has(recording.model.parts[part]!.id);
+      },
+      putBack: (part: number): void => {
+        const { parts } = recording.model;
+        this.#byHand.put(part < 0 ? parts.map(({ id }) => id) : [parts[part]!.id], null);
+        this.#layOut(true);
       },
       wholeLine: (): void => {
         this.#select(-1);
@@ -320,6 +347,55 @@ export class App implements Listener {
     this.#moved = false;
     this.#panelAt = 0;
     this.#wake();
+  }
+
+  // ---------- moved by hand ----------
+
+  /** Lays the line out again, with what a hand has moved and is moving. */
+  #layOut(done: boolean): void {
+    this.#wake();
+    const shown = this.#shown;
+    if (shown === null) return;
+    const { positions } = this.#byHand;
+    const dragged = this.#dragged;
+    const { model } = shown.recording;
+    // Everything that draws holds this one object.
+    Object.assign(
+      shown.layout,
+      layOut(model, dragged === null ? positions : new Map([...positions, [dragged.id, dragged]])),
+    );
+    this.#panelAt = 0;
+    if (!done) return;
+    this.#drawing.light(lightMap(shown.layout));
+    shown.strip.change(this.#selected);
+    if (!this.#moved) this.#fit();
+  }
+
+  /** The selected component, if a hand can move it now. */
+  #movable(): Part | null {
+    const part = this.#shown?.recording.model.parts[this.#selected];
+    return this.#byHand.open && canMove(part) ? part! : null;
+  }
+
+  /** Whether a hand at this point of the picture takes the selected component: on it, or on the floor in its ring. */
+  #grabs(at: [number, number]): boolean {
+    const part = this.#movable();
+    if (part === null) return false;
+    const under = this.#under(at);
+    if (under >= 0) return under === part.index;
+    const [x, z] = toFloor(this.#camera, this.#size, ...at);
+    const [middleX, middleZ, halfX, halfZ] = this.#view.selected;
+    return Math.abs(x - middleX) < halfX && Math.abs(z - middleZ) < halfZ;
+  }
+
+  /** Moves the selected component by some steps. */
+  #nudge(dx: number, dy: number): void {
+    const part = this.#movable();
+    if (part === null) return;
+    const { recording, layout } = this.#shown!;
+    this.#moved = true;
+    this.#byHand.put([part.id], nudged(recording.model, layout, part.index, dx, dy));
+    this.#layOut(true);
   }
 
   // ---------- one picture ----------
@@ -417,7 +493,7 @@ export class App implements Listener {
 
   /** The words that follow from what plays: the lines above the drawing, and the button. */
   #say(): void {
-    const lines = noticeLines(this.#words, this.#playback);
+    const lines = [...noticeLines(this.#words, this.#playback), ...layoutLines(this.#words, this.#byHand)];
     const button = this.#playback.playing ? this.#words.pause : this.#words.play;
     const said = [
       button,
@@ -754,7 +830,16 @@ export class App implements Listener {
   }
 
   #key(event: KeyboardEvent): void {
-    if (event.ctrlKey || event.metaKey || event.altKey || (byId('keys') as HTMLDialogElement).open) return;
+    if ((byId('keys') as HTMLDialogElement).open) return;
+    if (event.ctrlKey && !event.altKey && !event.metaKey) {
+      const by = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+      if (by !== undefined) this.#nudge(by[0]!, by[1]!);
+      else if (event.key.toLowerCase() === 'z' && !event.shiftKey && this.#byHand.undo()) this.#layOut(true);
+      else return;
+      event.preventDefault();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const onButton = event.target instanceof HTMLButtonElement;
     const nth = SPEEDS.findIndex((speed) => speed === this.#playback.speed);
     switch (event.key) {
@@ -792,7 +877,11 @@ export class App implements Listener {
         (byId('keys') as HTMLDialogElement).showModal();
         break;
       case 'Escape':
-        if (document.body.classList.contains('presenting')) this.#present(false);
+        if (this.#dragged !== null) {
+          this.#held = null;
+          this.#dragged = null;
+          this.#layOut(true);
+        } else if (document.body.classList.contains('presenting')) this.#present(false);
         else if (this.#selected >= 0) this.#select(-1);
         else this.#fit();
         break;
@@ -813,18 +902,34 @@ export class App implements Listener {
     };
     const onLabel = (event: Event): boolean =>
       event.target instanceof Element && event.target.closest('.label') !== null;
+    const letGo = (): void => {
+      if (this.#dragged === null) return;
+      this.#dragged = null;
+      this.#layOut(true);
+    };
     stage.addEventListener('pointerdown', (event) => {
       if (onLabel(event)) return;
       fingers.set(event.pointerId, local(event));
       moved = 0;
       apart = 0;
+      const part = this.#movable();
+      this.#held = null;
+      // A second finger zooms, and lets go of what the first has moved.
+      if (fingers.size > 1) letGo();
+      else if (part !== null && this.#grabs(local(event))) {
+        const place = this.#shown!.layout.places[part.index]!;
+        const [x, z] = toFloor(this.#camera, this.#size, ...local(event));
+        this.#held = { id: part.id, x: place.x - x, z: place.z - z };
+      }
       stage.setPointerCapture(event.pointerId);
     });
     stage.addEventListener('pointermove', (event) => {
       const before = fingers.get(event.pointerId);
       const at = local(event);
       if (before === undefined) {
-        stage.classList.toggle('over', !onLabel(event) && this.#under(at) >= 0);
+        const part = onLabel(event) ? -1 : this.#under(at);
+        stage.classList.toggle('over', part >= 0);
+        stage.classList.toggle('movable', !onLabel(event) && this.#grabs(at));
         return;
       }
       const [dx, dy] = [at[0] - before[0], at[1] - before[1]];
@@ -840,6 +945,18 @@ export class App implements Listener {
         apart = distance;
         return;
       }
+      if (this.#held !== null) {
+        // The one that was taken, whatever is selected meanwhile. A new version may not have it any more.
+        const { recording, layout } = this.#shown!;
+        const part = recording.model.byId.get(this.#held.id);
+        if (part === undefined || !this.#byHand.open) return;
+        const [x, z] = toFloor(this.#camera, this.#size, ...at);
+        const to = settle(recording.model, layout, part.index, x + this.#held.x, z + this.#held.z);
+        if (to.x === this.#dragged?.x && to.y === this.#dragged.y) return;
+        this.#dragged = { id: part.id, ...to };
+        this.#layOut(false);
+        return;
+      }
       stage.classList.add('dragging');
       drag(this.#goal, dx, dy, this.#camera.zoom);
       this.#camera.x = this.#goal.x;
@@ -849,6 +966,13 @@ export class App implements Listener {
       if (!fingers.delete(event.pointerId)) return;
       stage.classList.remove('dragging');
       apart = 0;
+      this.#held = null;
+      const dragged = this.#dragged;
+      if (dragged !== null) {
+        this.#dragged = null;
+        if (event.type === 'pointerup') this.#byHand.put([dragged.id], { x: dragged.x, y: dragged.y });
+        this.#layOut(true);
+      }
       if (moved >= 5 || event.type !== 'pointerup') return;
       const part = this.#under(local(event));
       if (part < 0 && this.#selected < 0) this.#fit();

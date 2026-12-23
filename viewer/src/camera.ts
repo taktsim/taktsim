@@ -33,6 +33,12 @@ export function toPixels(camera: Camera, size: Size, x: number, z: number, y = 0
   return [size.width / 2 + (right - middleRight) * camera.zoom, size.height / 2 - (up - middleUp) * camera.zoom];
 }
 
+/** The point of the floor under a pixel. */
+export function toFloor(camera: Camera, size: Size, x: number, y: number): [x: number, z: number] {
+  const [right, up] = project(camera.x, camera.z);
+  return unproject(right + (x - size.width / 2) / camera.zoom, up - (y - size.height / 2) / camera.zoom);
+}
+
 /** Moves the camera so that the floor follows a hand that moved by so many pixels. */
 export function drag(camera: Camera, dx: number, dy: number, zoom: number): void {
   const [right, up] = project(camera.x, camera.z);
