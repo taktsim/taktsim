@@ -74,7 +74,7 @@ measurements.
 | [0057](0057-a-paced-line.md) | A paced line | accepted | M25a |
 | [0058](0058-a-changeover-a-line-makes-together.md) | A changeover a line makes together | accepted | M25b |
 | [0059](0059-a-container-image.md) | A container image, published to GitHub's registry | accepted | after 0.3.0 |
-| [0061](0061-where-the-viewer-calculates.md) | taktsim calculates, the viewer plays a recording | proposed | M29 |
+| [0061](0061-where-the-viewer-calculates.md) | taktsim calculates, the viewer plays a recording | accepted | M29 |
 | [0062](0062-what-draws-the-viewer.md) | What draws the viewer | accepted | M28 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
