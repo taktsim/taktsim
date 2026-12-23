@@ -9,6 +9,7 @@
             "validate",
             "run",
             "render",
+            "view",
             "compare",
             "what-if",
             "trace",
@@ -612,6 +613,114 @@
         }
       ],
       "warning_types": [],
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The model file, `.yaml`, `.yml` or `.json`. The files it includes and the file of its orders are followed too",
+          "name": "<model>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "A value changed each time before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`; the file stays as it is. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file",
+          "name": "--set",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "override"
+        },
+        {
+          "allowed": [],
+          "help": "The port of this machine that the page is on, for a fixed address; otherwise any free one",
+          "name": "--port",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "Only say the page's address, and open no browser",
+          "name": "--no-open",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim view line.yaml",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": [
+            "model.*",
+            "run.*",
+            "set.*",
+            "view.recording_too_long"
+          ]
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "model.*",
+            "set.*"
+          ]
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "model.io",
+            "view.port"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [
+        {
+          "argument": "<model>",
+          "schema_command": "taktsim schema model"
+        }
+      ],
+      "long_running": true,
+      "name": "view",
+      "needs_person": false,
+      "purpose": "Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C",
+      "result_schemas": [],
+      "warning_types": [
+        "run.no_signal_handler"
+      ],
       "writes": "nothing"
     },
     {
@@ -1708,6 +1817,10 @@
         "$ref": "#/$defs/Duration"
       },
       "type": {
+        "type": "string"
+      },
+      "url": {
+        "description": "For view.ready: the address of the page, on this machine only.",
         "type": "string"
       }
     },

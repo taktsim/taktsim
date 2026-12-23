@@ -1,7 +1,7 @@
 # taktsim-cli
 
-The taktsim command line: describe, schema, validate, run, render, compare,
-what-if, trace and store.
+The taktsim command line: describe, schema, validate, run, render, view,
+compare, what-if, trace and store.
 
 **This is the crate to install.** `cargo install --locked taktsim-cli` gives you
 the `taktsim` command. The other taktsim crates are its internal parts: cargo

@@ -4,7 +4,7 @@
 - Changed since by ADR-0024 (items 1, 3, 5 and 9), ADR-0033 (items 5 and 6), ADR-0036 and
   ADR-0038 (item 7), ADR-0044 (item 1), ADR-0047 (item 3), ADR-0049 (item 4), ADR-0050
   (version numbers), the owner on 2026-12-05 (answer 6), and, from v0.3, ADR-0052 (items 1 to
-  3); the text below is what holds now
+  3), and ADR-0063 (item 7); the text below is what holds now
 - Full text, with the options weighed: `git show 33f4d47:docs/adr/0019-cli-agent-interface.md`
 
 Code and other records cite the items, also as "§1" or "§3", and the owner's answers by
@@ -121,6 +121,7 @@ expression language (ADR-0015) over the fields of a record, in three-valued logi
 | `taktsim compare <id> <observations> --checks <file>` | a run or experiment against measured data (ADR-0036 §11) |
 | `taktsim what-if <base> [<other>]` | two runs compared, or the share that reaches a target (ADR-0038) |
 | `taktsim calibrate <model> <observations>`, `optimize <model>`, `experiment <model> <grid>`, `explain <run-id> <metric>` | planned (v0.5, v0.6) |
+| `taktsim view <model>` | shows a model in the browser and follows its files, until it is ended (ADR-0063) |
 | `taktsim view focus <component> --at <time>` | planned (v0.4): talks to a running `taktsim view` on this machine only |
 | `taktsim share --preview <model>` | planned (v0.5) |
 

@@ -107,3 +107,4 @@
   - [0060 Packed traces](adr/0060-packed-traces.md)
   - [0061 taktsim calculates, the viewer plays a recording](adr/0061-where-the-viewer-calculates.md)
   - [0062 What draws the viewer](adr/0062-what-draws-the-viewer.md)
+  - [0063 The local server of taktsim view](adr/0063-the-local-server-of-taktsim-view.md)

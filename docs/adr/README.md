@@ -77,10 +77,11 @@ measurements.
 | [0060](0060-packed-traces.md) | Packed traces | accepted | 0.4.0 |
 | [0061](0061-where-the-viewer-calculates.md) | taktsim calculates, the viewer plays a recording | accepted | M29 |
 | [0062](0062-what-draws-the-viewer.md) | What draws the viewer | accepted | M28 |
+| [0063](0063-the-local-server-of-taktsim-view.md) | `taktsim view` serves one page, to this machine only | proposed | M30b |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
-before the tier that needs them: async boundary (with the viewer,
-v0.4, or the network adapters; roadmap, "Later tiers"),
+before the tier that needs them: async boundary (with the network adapters; roadmap,
+"Later tiers"),
 optimizers (v0.5), benchmark data (v0.5), parameter library
 (v0.5). (The three numbers amended by ADR-0050: Calibrate, v0.3 until
 2026-12-20 and v0.4 until 2026-12-22, is v0.5.)

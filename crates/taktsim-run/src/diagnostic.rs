@@ -239,6 +239,8 @@ pub struct Diagnostic {
     pub recent: Vec<String>,
     /// Where the run store is, for a progress line or an error about what it holds.
     pub store: Option<String>,
+    /// Where the page of `taktsim view` is, for its progress line.
+    pub url: Option<String>,
     /// Whether every run was reused, for a progress line.
     pub reused: Option<bool>,
     /// How many of the runs counted came from the store without running, for a progress
@@ -272,6 +274,7 @@ impl Diagnostic {
             items_alive: None,
             recent: Vec::new(),
             store: None,
+            url: None,
             reused: None,
             runs_reused: None,
             runs_kept: None,
@@ -406,6 +409,7 @@ impl Encode for Diagnostic {
             .with_optional("items_alive", self.items_alive.as_ref())
             .with_optional("recent", recent)
             .with_optional("store", self.store.as_ref())
+            .with_optional("url", self.url.as_ref())
             .with_optional("reused", self.reused.as_ref())
             .with_optional("runs_reused", self.runs_reused.as_ref())
             .with_optional("runs_kept", self.runs_kept.as_ref())
@@ -446,6 +450,11 @@ impl Record for Diagnostic {
         let items_alive = fields.optional("items_alive");
         let recent = fields.optional("recent");
         let store = fields.optional("store");
+        let url = fields.optional("url");
+        fields.describe_key(
+            "url",
+            "For view.ready: the address of the page, on this machine only.",
+        );
         let reused = fields.optional("reused");
         let runs_reused = fields.optional("runs_reused");
         let runs_kept = fields.optional("runs_kept");
@@ -475,6 +484,7 @@ impl Record for Diagnostic {
             items_alive: items_alive?,
             recent: recent?.unwrap_or_default(),
             store: store?,
+            url: url?,
             reused: reused?,
             runs_reused: runs_reused?,
             runs_kept: runs_kept?,

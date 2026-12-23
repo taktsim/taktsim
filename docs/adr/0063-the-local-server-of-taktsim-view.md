@@ -1,0 +1,110 @@
+# ADR-0063: `taktsim view` serves one page, to this machine only
+
+- Status: proposed (accepted by review when its pull request merges)
+- Changes: spec §12, §14 and §15 (async boundary); ADR-0019 §7, which gains `view`; the roadmap (M30, D7, M32)
+
+## Context
+
+`taktsim view model.yaml` shows a line in the browser and follows its file (spec §14). ADR-0061 has
+the local program run the model and send the page a recording. That takes a server on the person's
+machine, which the spec wanted on an async runtime, `tokio` by default. What it sends is production
+data, so who can ask it matters most.
+
+## Decision
+
+### 1. No async runtime
+
+The server is written on the standard library: a thread per connection, one that runs the model, and
+one that looks at the files. It serves a handful of pages, each with one long answer; `tokio` pays
+off with thousands of connections, and would add over a dozen packages to the program. So everything
+stays synchronous. The boundary of spec §15 is drawn when a network adapter needs one.
+
+A run is cancelled by the flag that `run` already uses (ADR-0025 §9): when a newer version of the
+model has loaded, or when the recording reaches its limit (§4).
+
+### 2. One answer that stays open
+
+The page asks once, `GET recording`, and gets frames until the program ends: a length (`u32`, little
+endian, of what follows), a kind (one byte), and the payload.
+
+| Kind | Payload |
+| --- | --- |
+| 0 | a run starts: the recording's header, with its number |
+| 1 | a block, as soon as it is done |
+| 2 | the run has ended: the recording's end |
+| 3 | `{file, errors}`: why the last edit does not load or cannot be run, or why the run stopped, after its end; an empty list once none holds |
+| 4 | nothing; sent after 5 s of silence, so that both sides notice a lost connection |
+
+The payloads of 0 to 2 are ADR-0061's; the messages in 3 are the loader's, in English, under a
+heading in the viewer's language (owner, 2026-12-23). A page that connects late gets the current
+recording from its start, then the errors. A recording begins with its first block. So an edit that
+does not load, or cannot be run (no seed, say), leaves the last one in place; one that changes
+nothing in the model, such as a comment, starts no new one. Like the recording, this is internal:
+page and program ship together, and it may change in any release.
+
+### 3. Who is answered
+
+| Who | Why they get nothing |
+| --- | --- |
+| Another machine | the server listens on 127.0.0.1 alone; no option changes that |
+| A web page whose own name points to 127.0.0.1 (DNS rebinding) | `Host` must be `127.0.0.1` or `localhost` with this port |
+| Any other web page, also one served on this machine | refused by `Origin` and `Sec-Fetch-Site`, for every file; no CORS header is sent; `Cross-Origin-Resource-Policy: same-origin`; no page can frame it. A link to `/` works |
+| Whoever wants to change something | only `GET` exists, and nothing it does changes a file or a run |
+
+Nothing is kept in the browser's cache (`no-store`), so an old page never meets a newer program. The
+page is held to a Content-Security-Policy that allows its own address and no other, so that even a
+mistake in it cannot send data away (D6). An address names one of the files in the program or the
+recording, never a path on the disk.
+
+**Its limit, stated plainly:** other programs on this machine can ask, those of other people signed
+in on it included. A secret in the address would close that. It would cost the fixed address that
+`--port` gives, and on a computer of one's own it protects nothing. If shared machines matter, it
+can be added without changing the page, whose addresses are all relative.
+
+### 4. Following the files
+
+The loader names every file a model is made of, also when it does not load. `view` looks at their
+time and size every 0.1 s and reads the model once two looks in a row agree, so that no half-written
+file is read. That leaves most of the 1 s of D3 for loading, the first block and the drawing.
+
+The recording is kept in memory for pages that open later, up to 512 MiB (six weeks of the brick
+line take 104 MB). A run that would need more is cut there, and the page says so.
+
+### 5. The page is in the program
+
+The built page is committed under `crates/taktsim-cli/viewer/` and compiled in, about 0.7 MB. So the
+program stays one file, and `cargo install` needs no Node. CI builds it again and compares, as with
+the schemas.
+
+### 6. Where it lives, and the command
+
+It is a module of `taktsim-cli`. No engine crate gets network code, and nothing is calculated there:
+reading a model with its files, running and recording it are public functions of `taktsim-run`,
+which another client can call.
+
+`taktsim view <model> [--set <override>]... [--port <port>] [--no-open]` opens the browser and goes
+on until Ctrl+C, which is exit 0. As text it prints the address on stdout; with `--format json` the
+address is `url` in a progress line `view.ready` on stderr, and stdout stays empty. A model that
+does not load is an error line, and `view` waits for the next version; only one that is not there,
+or no model file, ends it. `describe` calls it long-running and states no budget: it ends when the
+person is done.
+
+## Rejected
+
+| Instead of | Rejected | Because |
+| --- | --- | --- |
+| §1 the standard library | `tokio` with `hyper` or `axum` | many packages for one page; the engine is synchronous anyway |
+| §1 the standard library | a small server crate, such as `tiny_http` | the part that matters, who is answered, would still be ours; what it saves is about 100 lines |
+| §2 one open answer | WebSocket | a handshake and masking for messages the page never sends |
+| §2 one open answer | an address per block | more requests, and a race with each edit |
+| §4 looking at the files | the `notify` crate | a package per operating system; silent on network drives |
+| §5 a committed page | building it with `cargo build` | every user would need Node |
+| §6 a module | a crate `taktsim-view` | a new crate on crates.io needs a token by hand (`docs/releasing.md`); it can still be split off |
+
+## Hard to reverse
+
+| Decision | Reversing costs |
+| --- | --- |
+| The command, its flags, `view.ready` with `url`, `view.port`, `view.recording_too_long` | a breaking change for scripts and agents |
+| This machine only | a promise about people's data withdrawn |
+| No runtime, frames, the committed page, the module | nothing outside the program: all internal |
