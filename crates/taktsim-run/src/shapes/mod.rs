@@ -17,10 +17,10 @@ use taktsim_model::{
     Segment, Value, decode_str, record_schema, suggest,
 };
 
-use self::motion::Motion;
+use self::motion::{Motion, on_the_way};
 use self::part::{Part, UnitPart};
 use self::solid::{Point, numbers};
-use self::values::{At, Room};
+use self::values::{At, Lit, Room};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 
 pub(crate) use self::check::shapes_check_schema;
@@ -305,7 +305,7 @@ impl Record for Shape {
         let motions = fields.optional::<Named<Motion>>("motions");
         fields.describe_key(
             "motions",
-            "How parts move in each cycle, by a name that they give as `moves`; at most 8.",
+            "What happens in each cycle, by a name that parts give as `moves` to follow it, or as `lit` to shine with it; at most 8.",
         );
         let parts = fields.required::<Named<Part>>("parts");
         fields.describe_key(
@@ -364,23 +364,50 @@ fn part_of<'n>(fields: &Fields<'n, '_>, name: &str) -> Option<&'n Node> {
     inside(fields.entry("parts")?.value(), name)
 }
 
-/// Whether each part moves by a motion that there is.
+/// What `lit` can be in a shape without motions.
+const LIT_WITHOUT_MOTIONS: &str =
+    "true, false, or the name of a motion under `motions`, which has none yet";
+
+/// Whether each part moves and shines by motions that there are.
 fn all_known(fields: &mut Fields<'_, '_>, parts: &Named<Part>, known: &[&str]) -> bool {
     let mut all = true;
     for (name, part) in &parts.0 {
-        let Some(moves) = &part.moves else { continue };
-        if known.contains(&moves.as_str()) {
-            continue;
-        }
-        all = false;
-        let node = part_of(fields, name).and_then(|part| inside(part, "moves"));
-        let Some(node) = node else { continue };
-        within_part(fields, name, |cx| {
-            cx.within(Segment::Key("moves".to_owned()), |cx| {
-                let described = (known, <Motion as Record>::EXAMPLE);
-                undescribed(node, cx, "motion", "motions", moves, described);
+        let moves = part.moves.iter().map(|motion| ("moves", motion));
+        let lit = match &part.lit {
+            Lit::With(motion) => Some(("lit", motion)),
+            Lit::Never | Lit::Works => None,
+        };
+        for (key, motion) in moves.chain(lit) {
+            if known.contains(&motion.as_str()) {
+                continue;
+            }
+            all = false;
+            let node = part_of(fields, name).and_then(|part| inside(part, key));
+            let Some(node) = node else { continue };
+            within_part(fields, name, |cx| {
+                cx.within(Segment::Key(key.to_owned()), |cx| {
+                    let described = (known, <Motion as Record>::EXAMPLE);
+                    let say = |node: &Node, cx: &mut Decoder| {
+                        // Who writes `lit: red` may not want a motion at all.
+                        if key == "lit" && known.is_empty() {
+                            let found = Json::from(motion.as_str()).to_string();
+                            cx.not_allowed(node, found, LIT_WITHOUT_MOTIONS, "true");
+                        } else {
+                            undescribed(node, cx, "motion", "motions", motion, described);
+                        }
+                    };
+                    // In a list, the name itself is what is wrong.
+                    let Value::List(names) = node.value() else {
+                        return say(node, cx);
+                    };
+                    let is =
+                        |name: &Node| matches!(name.value(), Value::Str(name) if name == motion);
+                    if let Some((at, node)) = names.iter().enumerate().find(|(_, name)| is(name)) {
+                        cx.within(Segment::Index(at), |cx| say(node, cx));
+                    }
+                });
             });
-        });
+        }
     }
     all
 }
@@ -472,11 +499,23 @@ impl Shape {
     fn reach(&self, part: &Part) -> (Reach, Reach) {
         let points: Vec<Point> = part.solids.iter().flat_map(solid::Solid::points).collect();
         let named = |name: &String| self.motions.0.iter().find(|(known, _)| known == name);
-        let moves = part.moves.as_ref().and_then(named);
-        let on_the_way = moves
-            .map(|(_, motion)| Reach::of(points.iter().flat_map(|point| motion.farthest(*point))));
+        let motions = part.moves.iter().filter_map(named);
+        let motions: Vec<&Motion> = motions.map(|(_, motion)| motion).collect();
+        let moving: Vec<Point> = match motions.as_slice() {
+            [] => Vec::new(),
+            [only] => points
+                .iter()
+                .flat_map(|point| only.farthest(*point))
+                .collect(),
+            joints => on_the_way(joints, &points),
+        };
         let rest = Reach::of(points);
-        (rest, on_the_way.unwrap_or(rest))
+        let on_the_way = if moving.is_empty() {
+            rest
+        } else {
+            Reach::of(moving)
+        };
+        (rest, on_the_way)
     }
 
     /// Whether the unit and each part are within the station's room. If a part is not, a

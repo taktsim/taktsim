@@ -145,6 +145,7 @@ fn values_have_limits() {
         (sized("at: {right: \"1\"}"), ".at.right"),
         (sized("tone: dark"), ".tone"),
         (sized("lit: 1"), ".lit"),
+        (sized("tone: net"), ".tone"),
         (sized("row: {count: 1, step: {right: 1}}"), ".row.count"),
         (sized("row: {count: 3}"), ".row.step"),
         (sized("ring: {count: 65}"), ".ring.count"),
@@ -267,6 +268,9 @@ fn a_part_stays_within_the_size_while_it_moves() {
         "{slide: {right: -1}}",
         "{slide: {up: 0.8}, course: hold}",
         "{turn: {axis: up, around: {right: 0.5}, degrees: 360}, course: round}",
+        // As far as its steps go, and no farther.
+        "{slide: {up: 5}, steps: [[0, 0], [0.5, 0.17], [1, 0.1]]}",
+        "{grow: {from: 0, around: {right: 1, up: 2}}}",
     ] {
         assert!(Shapes::read(&moving(inside)).is_ok(), "{inside}");
     }
@@ -274,6 +278,7 @@ fn a_part_stays_within_the_size_while_it_moves() {
         "{slide: {right: 0.1}}",
         "{turn: {axis: up, around: {right: -0.9}, degrees: 90}}",
         "{turn: {axis: front, around: {right: 1, up: 1}, degrees: -200}}",
+        "{slide: {right: 0.1}, steps: [[0, 0.5], [1, 0]]}",
     ] {
         let (path, message) = wrong(&moving(outside)).remove(0);
         assert_eq!(path, "shapes.s.parts.p", "{outside}");
@@ -281,8 +286,51 @@ fn a_part_stays_within_the_size_while_it_moves() {
     }
 }
 
+/// An arm: what hangs on several joints reaches as far as all of them together do, in the course
+/// of a cycle. Each by itself would go farther.
 #[test]
-fn a_motion_is_a_slide_or_a_turn() {
+fn a_part_on_several_joints_stays_within_the_size() {
+    let arm = |elbow: &str, moves: &str| {
+        let hand = "hand: {box: {width: 0.1, depth: 0.1, height: 0.1}, at: {right: 0.8, up: 1}";
+        let motions = format!(
+            "    motions: {{shoulder: {{slide: {{right: -0.5}}, steps: [[0, 0], [0.5, 1], [1, 0]]}}, elbow: {{slide: {{right: 0.5}}, steps: {elbow}}}, base: {{turn: {{axis: up, degrees: 90}}, course: hold}}}}\n"
+        );
+        with(&format!("{hand}, moves: {moves}}}"), &motions)
+    };
+    let together = "[[0, 0], [0.5, 1], [1, 0]]";
+    assert!(Shapes::read(&arm(together, "[elbow, shoulder, base]")).is_ok());
+    assert!(Shapes::read(&arm(together, "[elbow, base]")).is_err());
+    // It goes out before the other comes back.
+    let early = arm("[[0, 0], [0.2, 1], [1, 0]]", "[elbow, shoulder, base]");
+    let (path, message) = wrong(&early).remove(0);
+    assert_eq!(path, "shapes.s.parts.hand");
+    assert!(message.contains("as it moves"), "{message}");
+}
+
+/// The joint named first is the nearest: the farther ones carry it along.
+#[test]
+fn joints_follow_one_after_the_other() {
+    let moved = |moves: &str| {
+        let motions = "    motions: {out: {slide: {right: 0.5}, course: round}, round: {turn: {axis: up, degrees: 90}, course: round}}\n";
+        let part = "p: {box: {width: 0.2, depth: 0.2, height: 0.2}, moves: ";
+        let shapes = Shapes::read(&with(&format!("{part}{moves}}}"), motions)).unwrap();
+        let shape = &shapes.described.0[0].1;
+        shape
+            .reach(&shape.parts.0[0].1)
+            .1
+            .high
+            .map(|n| (n * 1e3).round() / 1e3)
+    };
+    // Out to the right, and then a quarter round to the front.
+    let [right, front, _] = moved("[out, round]");
+    assert!(right < 0.5 && front > 0.59, "{right} {front}");
+    // First round on the spot, and then out to the right.
+    let [right, front, _] = moved("[round, out]");
+    assert!(right > 0.59 && front < 0.2, "{right} {front}");
+}
+
+#[test]
+fn a_motion_is_a_slide_a_turn_or_a_growth() {
     let moving = |motion: &str| paths(&with(TABLE, &format!("    motions: {{m: {motion}}}\n")));
     assert_eq!(moving("{course: swing}"), ["shapes.s.motions.m"]);
     let both = "{slide: {right: 1}, turn: {axis: right, degrees: 9}}";
@@ -295,6 +343,97 @@ fn a_motion_is_a_slide_or_a_turn() {
         moving("{slide: {right: 1}, course: loop}"),
         ["shapes.s.motions.m.course"]
     );
+    let twice = "{slide: {right: 1}, course: hold, steps: [[0, 0], [1, 1]]}";
+    assert_eq!(moving(twice), ["shapes.s.motions.m"]);
+    for (growth, key) in [
+        ("{from: 0}", ".around"),
+        ("{around: {}}", ".from"),
+        ("{from: 1.1, around: {}}", ".from"),
+    ] {
+        let path = format!("shapes.s.motions.m.grow{key}");
+        assert_eq!(moving(&format!("{{grow: {growth}}}")), [path]);
+    }
+}
+
+#[test]
+fn steps_are_pairs_one_later_than_the_other() {
+    let stepping = |steps: &str| {
+        let motions = format!("    motions: {{m: {{slide: {{up: 0.1}}, steps: {steps}}}}}\n");
+        with(TABLE, &motions)
+    };
+    let many = |count: u32| {
+        let step = |at: u32| format!("[{}, 0]", f64::from(at) / 100.0);
+        format!("[{}]", (0..count).map(step).collect::<Vec<_>>().join(", "))
+    };
+    for right in ["[[0.5, 0], [0.55, 1]]", "[[0, 1], [1, 1]]", &many(16)] {
+        assert!(Shapes::read(&stepping(right)).is_ok(), "{right}");
+    }
+    let steps = "shapes.s.motions.m.steps";
+    for (wrong, path) in [
+        ("3", steps),
+        ("[]", steps),
+        ("[[0, 0]]", steps),
+        (&many(17), steps),
+        ("[[0.5, 0], [0.5, 1]]", steps),
+        ("[[0, 0], [0.7, 1], [0.6, 0]]", steps),
+        ("[[0, 0], 1]", "shapes.s.motions.m.steps[1]"),
+        ("[[0, 0], [1]]", "shapes.s.motions.m.steps[1]"),
+        ("[[0, 0], [0.5, 1, 1]]", "shapes.s.motions.m.steps[1]"),
+        ("[[0, 0], [0.5, 1.5]]", "shapes.s.motions.m.steps[1][1]"),
+        ("[[-0.1, 0], [0.5, 1]]", "shapes.s.motions.m.steps[0][0]"),
+    ] {
+        assert_eq!(paths(&stepping(wrong)), [path], "{wrong}");
+    }
+}
+
+/// How far out a motion is, as the page has it too (`viewer/test/motion.test.ts`).
+#[test]
+fn a_motion_glides_from_step_to_step() {
+    let of = |motion: &str| {
+        let text = with(
+            TABLE,
+            &format!("    motions: {{m: {{slide: {{up: 0.1}}, {motion}}}}}\n"),
+        );
+        let shapes = Shapes::read(&text).unwrap();
+        let motion = &shapes.described.0[0].1.motions.0[0].1;
+        [0.0, 0.1, 0.25, 0.5, 0.9, 1.0].map(|share| (motion.out(share) * 1e4).round() / 1e4)
+    };
+    assert_eq!(of("course: swing"), [0.0, 0.0955, 0.5, 1.0, 0.0955, 0.0]);
+    assert_eq!(of("course: hold"), [0.0, 0.5, 1.0, 1.0, 0.5, 0.0]);
+    assert_eq!(of("course: round"), [0.0, 0.1, 0.25, 0.5, 0.9, 1.0]);
+    assert_eq!(
+        of("steps: [[0.2, 1], [0.3, 0], [0.8, 0.5]]"),
+        [1.0, 1.0, 0.5, 0.176, 0.5, 0.5]
+    );
+}
+
+#[test]
+fn a_part_shines_by_itself_with_a_motion_or_with_the_state() {
+    let shining = |more: &str| {
+        with(
+            &format!("p: {{box: {{width: 1, depth: 1, height: 1}}, {more}}}"),
+            "    motions: {dip: {slide: {up: 0.1}}, flash: {slide: {}}}\n",
+        )
+    };
+    let lit = |more: &str| drawn(&shining(more))["parts"].as_array().unwrap()[0]["lit"].to_string();
+    assert_eq!(lit("lit: false"), "false");
+    assert_eq!(lit("lit: true"), "true");
+    assert_eq!(lit("lit: flash"), "1");
+    for (wrong, path) in [
+        ("lit: flsh", ".lit"),
+        ("lit: [flash]", ".lit"),
+        ("signal: red", ".signal"),
+        // Neither value would do.
+        ("lit: true, signal: true", ""),
+        ("moves: []", ".moves"),
+        ("moves: [dip, dip]", ".moves"),
+        ("moves: [dip, flash, dip, flash]", ".moves"),
+        ("moves: [dip, flsh]", ".moves[1]"),
+        ("moves: 3", ".moves"),
+    ] {
+        let found = paths(&shining(wrong));
+        assert_eq!(found, [format!("shapes.s.parts.p{path}")], "{wrong}");
+    }
 }
 
 /// A name that is used is described; the nearest one is named.
@@ -323,7 +462,7 @@ fn pasted(text: &str) -> String {
     // One such as `size: …` says what to write at another key around it.
     let keys = error.path().segments().iter().map(|segment| match segment {
         Segment::Key(key) => key.clone(),
-        Segment::Index(at) => panic!("a list at {at}"),
+        Segment::Index(at) => at.to_string(),
     });
     let mut keys: Vec<String> = keys.collect();
     let mut value = taktsim_model::parse(&example, Format::Yaml)
@@ -346,6 +485,12 @@ fn placed(file: &Json, keys: &[String], value: Json) -> Json {
     let Some((key, others)) = keys.split_first() else {
         return value;
     };
+    if let Json::Array(list) = file {
+        let at: usize = key.parse().unwrap();
+        let mut list = list.clone();
+        list[at] = placed(&list[at], others, value);
+        return Json::Array(list);
+    }
     let mut entries = file.as_object().unwrap().clone();
     let old = entries.get(key).cloned().unwrap_or(Json::Null);
     entries.insert(key.clone(), placed(&old, others, value));
@@ -470,6 +615,38 @@ fn motions_with_an_error() -> Vec<String> {
         "{turn: 3}",
         "{turn: {axis: up}}",
         "{turn: {axis: up, degrees: 400}}",
+        "{grow: 3}",
+        "{grow: {from: 0}}",
+        "{grow: {from: 2, around: {}}}",
+        "{slide: {up: 0.1}, course: hold, steps: [[0, 0], [1, 1]]}",
+        "{slide: {up: 0.1}, steps: 3}",
+        "{slide: {up: 0.1}, steps: [[0, 0]]}",
+        "{slide: {up: 0.1}, steps: [[0, 0], [0, 1]]}",
+        "{slide: {up: 0.1}, steps: [[0, 0], [1]]}",
+        "{slide: {up: 0.1}, steps: [[0, 0], 3]}",
+        "{slide: {up: 0.1}, steps: [[0, 0], [1, 2]]}",
+    ]
+    .map(file)
+    .into()
+}
+
+/// The same for how a part of a station shines and moves.
+fn moving_parts_with_an_error() -> Vec<String> {
+    let file = |more: &str| {
+        let part = format!("p: {{box: {{width: 1, depth: 1, height: 1}}, {more}}}");
+        with(&part, "    motions: {lift: {slide: {up: 0.1}}}\n")
+    };
+    [
+        "tone: net",
+        "tone: 3",
+        "lit: 3",
+        "lit: lft",
+        "signal: 3",
+        "lit: true, signal: true",
+        "moves: 3",
+        "moves: []",
+        "moves: [lift, lift]",
+        "moves: [lft]",
     ]
     .map(file)
     .into()
@@ -482,6 +659,7 @@ fn every_example_can_be_pasted_in() {
         files_with_an_error(),
         parts_with_an_error(),
         motions_with_an_error(),
+        moving_parts_with_an_error(),
     ];
     for text in files.concat() {
         let whole = pasted(&text);
@@ -537,6 +715,7 @@ fn a_unit_is_small_and_plain() {
     assert!(Shapes::read(&boxed("")).is_ok());
     assert_eq!(paths(&boxed(", at: {right: 0.1}")), ["units.a.parts.p"]);
     assert_eq!(paths(&boxed(", lit: true")), ["units.a.parts.p.lit"]);
+    assert_eq!(paths(&boxed(", tone: glass")), ["units.a.parts.p.tone"]);
     assert_eq!(paths(&unit("")), ["units.a.parts"]);
     let small = "box: {width: 0.1, depth: 0.1, height: 0.1}";
     let row = |count: u32| {
@@ -560,8 +739,12 @@ shapes:
     motions:
       up: {slide: {up: 1}}
       spin: {turn: {axis: front, around: {up: 1.5}, degrees: -90}, course: round}
+      burst: {grow: {from: 0.1, around: {up: 1}}, steps: [[0.5, 0], [0.55, 1]]}
     parts:
       a: {box: {width: 1, depth: 1, height: 1, taper: 0.5}, at: {up: 1}, lit: true, moves: spin}
+      c: {box: {width: 0.1, depth: 0.1, height: 0.1}, at: {up: 1}, lit: burst, moves: [burst, up]}
+      d: {box: {width: 0.1, depth: 0.1, height: 0.1}, tone: glass, signal: true}
+      e: {box: {width: 0.1, depth: 0.1, height: 0.1}, tone: mesh}
       b: {cylinder: {width: 0.5, depth: 1, height: 0.5, axis: front}, at: {up: 1}, tone: strong}
 stations: {weld: s}
 units: {part: {parts: {p: {box: {width: 0.2, depth: 0.2, height: 0.2}}}}}
