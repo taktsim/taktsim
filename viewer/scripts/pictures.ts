@@ -245,7 +245,9 @@ await Promise.all(
       }
       const part = onlyWork || before === webp ? 0 : before === null ? 1 : await difference(browser, before, webp);
       const more = dearer(known.get(name) ?? '', work);
-      const said = `${name}: ${(part * 100).toFixed(3)} % of the pixels differ`;
+      const said = onlyWork
+        ? `${name}: only what it costs is compared`
+        : `${name}: ${(part * 100).toFixed(3)} % of the pixels differ`;
       if (update) {
         // One that looks the same stays, so that a commit holds only what has changed.
         if (part > PART) writeFileSync(file, bytes);
