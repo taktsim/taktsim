@@ -12,7 +12,7 @@
 //!    model for the model hash, its system sections for the system hash.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use taktsim_units::SimDuration;
 
@@ -299,6 +299,28 @@ impl Model {
     }
 }
 
+/// What reading a model file gave, from [`Loader::read_file`].
+///
+/// ```
+/// fn is_made_of(read: &taktsim_model::ReadModel) -> usize {
+///     read.files.len()
+/// }
+/// ```
+#[derive(Debug, Clone)]
+pub struct ReadModel {
+    /// The model, or every problem found.
+    pub model: Result<Model, LoadErrors>,
+    /// The files it is made of, once each: the model file, then each include and the CSV
+    /// file of its orders, as far as the reading got. A file that could not be read is
+    /// listed too, since the model may load once it is there; one that an error kept from
+    /// being reached is not, since that error has to be repaired first.
+    ///
+    /// While none of them changes, a model that loaded loads the same, and one that did
+    /// not has the same errors at the same places. Only the fix or the example that an
+    /// error suggests may also depend on a file that is not listed.
+    pub files: Vec<PathBuf>,
+}
+
 /// Loads models with the component types and observables of a catalog.
 ///
 /// ```
@@ -433,7 +455,7 @@ impl<'a> Loader<'a> {
             sha256: None,
             orders: false,
         };
-        self.load(source, format, self.resolver, None)
+        self.load(source, format, self.resolver, None).0
     }
 
     /// Loads the model file at `path`; its format is chosen by its
@@ -454,31 +476,56 @@ impl<'a> Loader<'a> {
     /// assert_eq!(errors.first().file(), Some("missing.yaml"));
     /// ```
     pub fn load_file(&self, path: &Path) -> Result<Model, LoadErrors> {
+        self.read_file(path).model
+    }
+
+    /// Loads the model file at `path` as [`load_file`](Self::load_file) does, and
+    /// says which files that took, whether the model loaded or not. The files are named
+    /// below the directory of `path`, also with a resolver that reads them elsewhere.
+    ///
+    /// ```
+    /// use std::path::Path;
+    /// use taktsim_model::{Catalog, Loader};
+    ///
+    /// let read = Loader::new(&Catalog::new()).read_file(Path::new("missing.yaml"));
+    /// assert!(read.model.is_err());
+    /// // Loading again can only go another way once this file changes.
+    /// assert_eq!(read.files, [Path::new("missing.yaml")]);
+    /// ```
+    #[must_use]
+    pub fn read_file(&self, path: &Path) -> ReadModel {
         let name = path.display().to_string();
-        let single = |kind| {
-            LoadErrors::single(LoadError::new(
+        let dir = path.parent().unwrap_or_else(|| Path::new(""));
+        let refused = |kind| ReadModel {
+            model: Err(LoadErrors::single(LoadError::new(
                 Some(name.clone()),
                 None,
                 FieldPath::default(),
                 kind,
-            ))
+            ))),
+            files: vec![path.to_owned()],
         };
         let Some(format) = Format::from_path(path) else {
-            return Err(single(LoadErrorKind::NotAllowed {
+            return refused(LoadErrorKind::NotAllowed {
                 found: name.clone(),
                 allowed: "a file ending in .yaml, .yml or .json".to_owned(),
                 example: "line-a.yaml".to_owned(),
-            }));
+            });
         };
-        let bytes =
-            std::fs::read(path).map_err(|e| single(LoadErrorKind::Io { error: e.kind() }))?;
-        let text = String::from_utf8(bytes).map_err(|e| {
-            single(LoadErrorKind::NotUtf8 {
-                offset: e.utf8_error().valid_up_to(),
-            })
-        })?;
-        let dir = DirResolver::new(path.parent().unwrap_or_else(|| Path::new("")));
-        let resolver = self.resolver.unwrap_or(&dir);
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(e) => return refused(LoadErrorKind::Io { error: e.kind() }),
+        };
+        let text = match String::from_utf8(bytes) {
+            Ok(text) => text,
+            Err(e) => {
+                return refused(LoadErrorKind::NotUtf8 {
+                    offset: e.utf8_error().valid_up_to(),
+                });
+            }
+        };
+        let own = DirResolver::new(dir);
+        let resolver = self.resolver.unwrap_or(&own);
         let own_name = path.file_name().and_then(|n| n.to_str());
         let source = Source {
             name: Some(name.clone()),
@@ -486,16 +533,26 @@ impl<'a> Loader<'a> {
             sha256: None,
             orders: false,
         };
-        self.load(source, format, Some(resolver), own_name)
+        let (model, named) = self.load(source, format, Some(resolver), own_name);
+        let mut files = vec![path.to_owned()];
+        for name in named {
+            let file = crate::include::under(dir, &name);
+            if !files.contains(&file) {
+                files.push(file);
+            }
+        }
+        ReadModel { model, files }
     }
 
+    /// The model, and the names of the files it asked for beside its own, in the order
+    /// it did, those it could not read among them.
     fn load(
         &self,
         main: Source,
         format: Format,
         resolver: Option<&dyn Resolver>,
         own_name: Option<&str>,
-    ) -> Result<Model, LoadErrors> {
+    ) -> (Result<Model, LoadErrors>, Vec<String>) {
         let attempt = self.attempt(main, format, resolver, own_name, self.overrides, None);
         let Attempt {
             result,
@@ -531,11 +588,13 @@ impl<'a> Loader<'a> {
                 .unwrap_or(usize::MAX)
         };
         errors.sort_by_key(|e| (file_index(e), e.sort_key()));
-        match (result, LoadErrors::from_vec(errors)) {
+        let model = match (result, LoadErrors::from_vec(errors)) {
             (Some(model), None) => Ok(model),
             (_, Some(errors)) => Err(errors),
             (None, None) => Err(LoadErrors::single(empty())),
-        }
+        };
+        let named = sources.into_iter().skip(1).filter_map(|s| s.name);
+        (model, named.collect())
     }
 
     /// Loads once: `given` holds the files as read before, and what to change in them.

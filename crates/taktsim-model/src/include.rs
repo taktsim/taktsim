@@ -83,10 +83,14 @@ impl DirResolver {
 
 impl Resolver for DirResolver {
     fn read(&self, path: &str) -> io::Result<Vec<u8>> {
-        // Join segment by segment, so the platform's separator is used.
-        let full = path.split('/').fold(self.root.clone(), |p, s| p.join(s));
-        std::fs::read(full)
+        std::fs::read(under(&self.root, path))
     }
+}
+
+/// The file at `path`, a checked relative path, below `root`.
+pub(crate) fn under(root: &Path, path: &str) -> PathBuf {
+    // Join segment by segment, so the platform's separator is used.
+    path.split('/').fold(root.to_owned(), |p, s| p.join(s))
 }
 
 /// One entry of `include:`.

@@ -112,7 +112,7 @@ pub use error::{
 pub use hash::{ModelHash, ParseHashError, SYSTEM_SECTIONS, SystemHash};
 pub use include::{DirResolver, Included, Resolver};
 pub use json::{Encode, Json};
-pub use load::{Loader, Model, decode_str, parse};
+pub use load::{Loader, Model, ReadModel, decode_str, parse};
 pub use materials::{BomLine, Material, Product};
 pub use orders::{Order, OrderDate};
 pub use overrides::{Override, OverrideProblem, parse_overrides};

@@ -72,7 +72,7 @@ mod what_if_document;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::num::{NonZeroU64, NonZeroUsize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use taktsim_components::{Domain, Registry, RunFailure, RunOptions, RunReport};
@@ -181,6 +181,51 @@ impl ModelSource<'_> {
             Self::Path(path) => loader.load_file(path),
             Self::Text(text, format) => loader.load_str(text, format),
         }
+    }
+}
+
+/// What [`read_model`] gave.
+///
+/// ```
+/// fn loads(opened: &taktsim_run::OpenedModel) -> bool {
+///     opened.model.is_ok()
+/// }
+/// ```
+#[derive(Debug, Clone)]
+pub struct OpenedModel {
+    /// The model, or the failure with a line for each problem.
+    pub model: Result<Model, Failure>,
+    /// The files to watch: until one of them changes, the model loads the same, or fails
+    /// with the same errors ([`ReadModel::files`](taktsim_model::ReadModel::files)).
+    pub files: Vec<PathBuf>,
+}
+
+/// Loads the model file at `path` with `overrides` applied, and says which files that
+/// took, also when it does not load: for a client that follows a model while it is edited.
+///
+/// ```
+/// use std::path::Path;
+/// use taktsim_run::read_model;
+///
+/// let registry = taktsim_components::standard()?;
+/// let opened = read_model(&registry, Path::new("missing.yaml"), &[]);
+/// let failure = opened.model.err().ok_or("no such file")?;
+/// assert_eq!(failure.diagnostics[0].file.as_deref(), Some("missing.yaml"));
+/// assert_eq!(opened.files, [Path::new("missing.yaml")]);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[must_use]
+pub fn read_model<D: Domain>(
+    registry: &Registry<D>,
+    path: &Path,
+    overrides: &[Override],
+) -> OpenedModel {
+    let read = Loader::new(registry.catalog())
+        .with_overrides(overrides)
+        .read_file(path);
+    OpenedModel {
+        model: read.model.map_err(|errors| Failure::from_load(&errors)),
+        files: read.files,
     }
 }
 
