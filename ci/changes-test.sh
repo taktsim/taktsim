@@ -49,6 +49,10 @@ change() {
 
 change false "docs only" sh -c 'echo more >>docs/roadmap.md; echo x >docs/adr/0001-x.md'
 change false "site only" sh -c 'echo x >website/book.toml'
+change true "the colours, which the viewer's page is built from" sh -c 'mkdir -p website/theme; echo x >website/theme/tokens.json'
+change true "a font, which the viewer's page contains" sh -c 'mkdir -p website/theme/fonts; echo x >website/theme/fonts/a.woff2'
+change false "another file of the theme" sh -c 'mkdir -p website/theme; echo x >website/theme/site.css'
+change true "the version of Node, which the viewer's job uses" sh -c 'echo 24 >.nvmrc'
 change false "top-level Markdown" sh -c 'echo x >CONTRIBUTING.md; echo x >CLAUDE.md'
 change true "the README, which tests read" sh -c 'echo more >>README.md'
 change true "the spec, which tests read" sh -c 'echo more >>docs/spec.md'

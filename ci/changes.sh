@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Decides whether a change can affect the Rust gates (ci.yml) and
-# the instruction-count gate (bench.yml). Prints `rust=true` or `rust=false`
+# Decides whether a change can affect the Rust and viewer gates (ci.yml)
+# and the instruction-count gate (bench.yml). Prints `rust=true` or `rust=false`
 # for $GITHUB_OUTPUT on stdout, and the reason on stderr.
 #
 # The gates are skipped only if every changed file is on the list in
@@ -24,6 +24,9 @@ base=$1 head=$2
 # taktsim-run's compare.rs; ADR-0044). Changing one runs the gates, so
 # a docs-only pull request cannot leave main failing for the next.
 # A test that reads another document adds it here.
+#
+# The viewer's page is built from the colours and fonts in website/theme/,
+# and its job takes the version of Node from .nvmrc.
 skippable() {
   case "$1" in
     README.md | docs/spec.md | docs/introduction.md | docs/concepts/*) return 1 ;;
@@ -31,9 +34,10 @@ skippable() {
     docs/tutorial.md | docs/cli-reference.md) return 1 ;;
     docs/adr/0022-components-source-machine-buffer-sink.md) return 1 ;;
     .github/ISSUE_TEMPLATE/tried-it.yml) return 1 ;;
+    website/theme/tokens.json | website/theme/fonts/* | .nvmrc) return 1 ;;
     docs/* | website/*) return 0 ;;
     CONTRIBUTING.md | CLAUDE.md | CODE_OF_CONDUCT.md | SECURITY.md) return 0 ;;
-    LICENSE-APACHE | LICENSE-MIT | .nvmrc | cliff.toml) return 0 ;;
+    LICENSE-APACHE | LICENSE-MIT | cliff.toml) return 0 ;;
     .github/ISSUE_TEMPLATE/* | .github/pull_request_template.md) return 0 ;;
     .github/CODEOWNERS | .github/dependabot.yml) return 0 ;;
     .github/workflows/site.yml | .github/workflows/pr.yml) return 0 ;;
@@ -42,7 +46,7 @@ skippable() {
 }
 
 run_all() {
-  echo "$1: the Rust gates run" >&2
+  echo "$1: the Rust and viewer gates run" >&2
   echo "rust=true"
   exit 0
 }
@@ -61,5 +65,5 @@ while IFS= read -r f; do
   fi
 done <<<"$files"
 
-echo "only documentation, site or repository files changed: the Rust gates are skipped" >&2
+echo "only documentation, site or repository files changed: the Rust and viewer gates are skipped" >&2
 echo "rust=false"

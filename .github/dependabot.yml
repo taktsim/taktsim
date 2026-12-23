@@ -47,3 +47,21 @@ updates:
     labels: [dependencies]
     commit-message:
       prefix: build
+  - package-ecosystem: npm
+    # The page of `taktsim view`. An update of three.js or Vite changes the
+    # built page: run `npm run build` in viewer/ and commit it, or the check
+    # of the built page fails.
+    directory: /viewer
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      # Tools for building and testing: minor and patch together; a major
+      # release, and every release of three.js, comes on its own.
+      viewer-dev:
+        dependency-type: development
+        update-types: [minor, patch]
+    labels: [dependencies]
+    commit-message:
+      prefix: build

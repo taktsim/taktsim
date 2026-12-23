@@ -16,6 +16,11 @@
 /.github/                @ossScharom
 /ci/                     @ossScharom
 /.cargo/                 @ossScharom
+/viewer/.oxlintrc.json   @ossScharom
+/viewer/.oxfmtrc.json    @ossScharom
+/viewer/tsconfig.json    @ossScharom
+/viewer/vite.config.ts   @ossScharom
+/viewer/.gitignore       @ossScharom
 # What the instruction-count gate measures (ADR-0016).
 /crates/taktsim-bench/   @ossScharom
 # The placeholder crate published under the project's name (ADR-0032 §6).
