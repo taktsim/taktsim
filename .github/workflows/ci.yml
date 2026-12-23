@@ -378,13 +378,13 @@ jobs:
       # As it is released: without optimisation the engine takes several times
       # as long to begin a run, and that time counts when an edit is to show.
       - run: cargo build -p taktsim-cli --locked --release
-      # For the job viewer-pace.
+      # For the job viewer-pace, also when somebody runs only that again some days later.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: taktsim-for-the-viewer
           path: target/release/taktsim
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
       - run: node viewer/scripts/pictures.ts --to "$RUNNER_TEMP/pictures"
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -427,7 +427,9 @@ jobs:
     # Not a required check, as with the benchmarks: it measures time, on a
     # machine that others use too (ADR-0062 §6).
     needs: [changes, viewer-pictures]
-    if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' && github.event_name == 'pull_request' }}
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.rust == 'true' && github.event_name == 'pull_request'
+      && needs.viewer-pictures.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

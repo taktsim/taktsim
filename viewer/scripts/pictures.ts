@@ -113,7 +113,12 @@ async function take(browser: Browser, picture: Picture): Promise<Taken> {
     const stage = page.locator('#stage');
     const fits = async (): Promise<boolean> => {
       const [size, box] = [(await drawn())?.size, await stage.boundingBox()];
-      return at === null || (Math.abs(size!.width - box!.width) < 1 && Math.abs(size!.height - box!.height) < 1);
+      if (at === null) return true;
+      if (Math.abs(size!.width - box!.width) >= 1 || Math.abs(size!.height - box!.height) >= 1) return false;
+      // The strip gets another width when the clock or the names beside it get wider.
+      return page
+        .locator('#time canvas')
+        .evaluate((strip: HTMLCanvasElement) => Math.abs(strip.width - strip.getBoundingClientRect().width) < 1);
     };
     await measured.evaluate((element: HTMLElement) => {
       element.style.visibility = 'hidden';
@@ -228,42 +233,57 @@ if (unknown.length > 0) {
 const kept = [...known.keys(), ...readdirSync(PICTURES).filter((file) => file.endsWith('.webp'))];
 const stale = kept.filter((name) => !ALL.some((picture) => picture.name === name.replace(/\.webp$/, '')));
 if (!update && stale.length > 0) failures.push(`no longer taken, yet kept: ${stale.join(', ')}`);
-const browser = await browse();
+/** Takes one picture and compares it, or keeps it. */
+async function check(browser: Browser, picture: Picture): Promise<void> {
+  const { name } = picture;
+  const { webp, work } = await take(browser, picture);
+  const file = join(PICTURES, `${name}.webp`);
+  const bytes = Buffer.from(webp.slice(DATA.length), 'base64');
+  let before: string | null = null;
+  try {
+    before = DATA + readFileSync(file, 'base64');
+  } catch {
+    // A new picture.
+  }
+  const part = onlyWork || before === webp ? 0 : before === null ? 1 : await difference(browser, before, webp);
+  const more = dearer(known.get(name) ?? '', work);
+  const said = onlyWork
+    ? `${name}: only what it costs is compared`
+    : `${name}: ${(part * 100).toFixed(3)} % of the pixels differ`;
+  if (update) {
+    // One that looks the same stays, so that a commit holds only what has changed.
+    if (part > PART) writeFileSync(file, bytes);
+    known.set(name, work);
+  } else if (part > PART || more.length > 0) {
+    failures.push(before === null ? `${name}: a new picture` : [said, ...more].join('; '));
+    if (to !== null) {
+      mkdirSync(to, { recursive: true });
+      writeFileSync(join(to, `${name}.webp`), bytes);
+    }
+  }
+  console.log(said);
+}
+
 const queue = [...chosen];
+const notTaken: string[] = [];
 await Promise.all(
   Array.from({ length: 4 }, async () => {
     for (let picture = queue.shift(); picture !== undefined; picture = queue.shift()) {
-      const { name } = picture;
-      const { webp, work } = await take(browser, picture);
-      const file = join(PICTURES, `${name}.webp`);
-      const bytes = Buffer.from(webp.slice(DATA.length), 'base64');
-      let before: string | null = null;
+      // A browser each: all pages of one share what draws for them. While the clock of the 500 stations runs, that has
+      // so many pictures to draw without a graphics card that a click on another page waits for half a minute.
+      const browser = await browse();
       try {
-        before = DATA + readFileSync(file, 'base64');
-      } catch {
-        // A new picture.
+        await check(browser, picture);
+      } catch (error) {
+        // The others are still worth taking.
+        notTaken.push(`${picture.name}: ${error instanceof Error ? error.message : String(error)}`);
+        console.log(notTaken.at(-1));
+      } finally {
+        await browser.close();
       }
-      const part = onlyWork || before === webp ? 0 : before === null ? 1 : await difference(browser, before, webp);
-      const more = dearer(known.get(name) ?? '', work);
-      const said = onlyWork
-        ? `${name}: only what it costs is compared`
-        : `${name}: ${(part * 100).toFixed(3)} % of the pixels differ`;
-      if (update) {
-        // One that looks the same stays, so that a commit holds only what has changed.
-        if (part > PART) writeFileSync(file, bytes);
-        known.set(name, work);
-      } else if (part > PART || more.length > 0) {
-        failures.push(before === null ? `${name}: a new picture` : [said, ...more].join('; '));
-        if (to !== null) {
-          mkdirSync(to, { recursive: true });
-          writeFileSync(join(to, `${name}.webp`), bytes);
-        }
-      }
-      console.log(said);
     }
   }),
 );
-await browser.close();
 
 if (update) {
   const lines = ALL.map(({ name }) => `${name} ${known.get(name) ?? ''}`.trimEnd());
@@ -271,5 +291,9 @@ if (update) {
 } else if (failures.length > 0) {
   console.error(`\nNot as in viewer/pictures:\n  ${failures.join('\n  ')}`);
   console.error('If that is meant: npm run pictures -- --update, look at each picture, and commit them.');
+  process.exitCode = 1;
+}
+if (notTaken.length > 0) {
+  console.error(`\nNot taken:\n  ${notTaken.join('\n  ')}`);
   process.exitCode = 1;
 }
