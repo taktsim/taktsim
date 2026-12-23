@@ -862,20 +862,7 @@ impl OneWindow {
 /// 1/(T − w) like the bias itself: so a longer run does not help, a later start does.
 /// A tenth of a steady-state horizon is many relaxation times for any run long enough
 /// to state a steady-state value, and MSER-5 alone often cuts nothing (ADR-0038 §14).
-///
-/// ```
-/// use taktsim_units::SimDuration;
-///
-/// let start = |b: &str, o: &str, h: &str| -> Result<String, Box<dyn std::error::Error>> {
-///     Ok(taktsim_run::paired_window_start(b.parse()?, o.parse()?, h.parse()?).to_string())
-/// };
-/// assert_eq!(start("0s", "0s", "800min")?, "80min");
-/// assert_eq!(start("45s", "525s", "50min")?, "525s");
-/// assert_eq!(start("0s", "2h", "800min")?, "2h");
-/// # Ok::<(), Box<dyn std::error::Error>>(())
-/// ```
-#[must_use]
-pub fn paired_window_start(
+fn paired_window_start(
     base_warm_up: SimDuration,
     other_warm_up: SimDuration,
     horizon: SimDuration,
@@ -2237,4 +2224,20 @@ fn document_of(
         targets,
         taktsim_version: version.to_owned(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::paired_window_start;
+
+    #[test]
+    fn a_pair_starts_at_the_later_warm_up_or_a_tenth_of_the_horizon() {
+        let start = |b: &str, o: &str, h: &str| {
+            paired_window_start(b.parse().unwrap(), o.parse().unwrap(), h.parse().unwrap())
+                .to_string()
+        };
+        assert_eq!(start("0s", "0s", "800min"), "80min");
+        assert_eq!(start("45s", "525s", "50min"), "525s");
+        assert_eq!(start("0s", "2h", "800min"), "2h");
+    }
 }

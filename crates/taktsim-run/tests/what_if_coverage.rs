@@ -11,7 +11,7 @@
 //!
 //! For speed, B11 does not go through the store or `what_if`: it reproduces what
 //! `run` and a paired `what_if` do (each design's pilot and MSER-5 warm-up, both sides
-//! of a pair folded over one window from `paired_window_start`), then calls
+//! of a pair folded over one window, as a paired what-if chooses it), then calls
 //! `paired_difference` and `verdict`. So it tests the statistics, not `what_if`'s
 //! pairing or row selection; `tests/what_if.rs` tests those, and
 //! `a_paired_what_if_uses_one_window` checks that `what_if` gives exactly the
@@ -28,7 +28,7 @@ use taktsim_components::{Flow, Registry, RunOptions, standard};
 use taktsim_model::{Format, Loader, Model, Override, parse_overrides};
 use taktsim_run::{
     ModelSource, RunRequest, Store, StoredId, WhatIfDocument, WhatIfRequest, detect_warm_up,
-    metrics_of_trace, paired_window_start, parse_what_if_args, run, what_if,
+    metrics_of_trace, parse_what_if_args, run, what_if,
 };
 use taktsim_stats::{
     ConfidenceLevel, DifferenceVerdict, Probability, clopper_pearson, paired_difference, verdict,
@@ -300,7 +300,7 @@ fn over(
 }
 
 /// A pair of designs as a paired what-if compares them: both over one window, from
-/// `paired_window_start`, the later of their two warm-ups and no earlier than a tenth
+/// the later of their two warm-ups and no earlier than a tenth
 /// of the horizon (ADR-0038 §3 as amended by PR #120; `a_paired_what_if_uses_one_window`
 /// checks that `what_if` folds them so).
 fn pair_over(
@@ -309,7 +309,8 @@ fn pair_over(
     (base, other): (&Design, &Design),
     bottleneck: &str,
 ) -> (Vec<[f64; 4]>, Vec<[f64; 4]>) {
-    let from = paired_window_start(base.warm_up, other.warm_up, base.horizon.min(other.horizon));
+    let tenth = SimDuration::from_nanos(base.horizon.min(other.horizon).as_nanos() / 10);
+    let from = base.warm_up.max(other.warm_up).max(tenth);
     (
         over(registry, text, base, bottleneck, from),
         over(registry, text, other, bottleneck, from),

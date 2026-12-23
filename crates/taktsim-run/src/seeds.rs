@@ -99,6 +99,14 @@ fn out_of_range(seed: u64) -> Failure {
     )
 }
 
+/// Refuses a seed above the largest.
+pub(crate) fn check_seed(seed: u64) -> Result<(), Failure> {
+    if seed > max_seed() {
+        return Err(out_of_range(seed));
+    }
+    Ok(())
+}
+
 /// The error line of `run.no_budget` for one missing flag.
 fn no_budget(flag: &str, why: &str) -> Diagnostic {
     Diagnostic::error("run.no_budget", format!("{why}, which needs {flag}"))
@@ -185,9 +193,7 @@ fn spec_length(spec: SeedSpec) -> Result<u64, Failure> {
         SeedSpec::One(seed) => (seed, seed),
         SeedSpec::Range { first, last } => (first, last),
     };
-    if last > max_seed() {
-        return Err(out_of_range(last));
-    }
+    check_seed(last)?;
     if first > last {
         return Err(invalid(
             Diagnostic::error(

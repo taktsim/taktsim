@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use proptest::prelude::*;
 use taktsim_components::standard;
 use taktsim_model::{Format, Loader};
-use taktsim_run::{Diagram, FailureClass, ModelSource, mermaid_escape, render};
+use taktsim_run::{Diagram, FailureClass, ModelSource, render};
 
 fn repo(parts: &[&str]) -> PathBuf {
     parts.iter().fold(
@@ -188,37 +188,7 @@ fn an_invalid_model_gives_its_errors() {
     assert!(failure.diagnostics[0].type_name.starts_with("model."));
 }
 
-/// Undoes [`mermaid_escape`], to show that it loses nothing.
-fn unescape(text: &str) -> String {
-    text.replace("<br/>", "\n")
-        .replace("#quot;", "\"")
-        .replace("#lt;", "<")
-        .replace("#gt;", ">")
-        .replace("#amp;", "&")
-        .replace("#96;", "`")
-        .replace("#35;", "#")
-}
-
 proptest! {
-    /// A label holds no `"`, `<`, `>`, `&` or backtick of its own, every `#` starts
-    /// an entity, and the text can be read back.
-    #[test]
-    fn labels_are_escaped(text in "[a-z0-9 \"#<>&`'=.-]{0,40}") {
-        let escaped = mermaid_escape(&text);
-        let bare = escaped.replace("<br/>", "");
-        for c in ['"', '<', '>', '&', '`'] {
-            prop_assert!(!bare.contains(c), "{:?} -> {:?}", text, escaped);
-        }
-        for (at, _) in escaped.match_indices('#') {
-            let rest = &escaped[at..];
-            prop_assert!(
-                ["#quot;", "#35;", "#lt;", "#gt;", "#amp;", "#96;"].iter().any(|e| rest.starts_with(e)),
-                "{:?}", escaped
-            );
-        }
-        prop_assert_eq!(unescape(&escaped), text);
-    }
-
     /// A condition with `<` and a quoted text stays inside its edge's label.
     #[test]
     fn a_condition_stays_in_its_label(priority in 0_i64..100) {

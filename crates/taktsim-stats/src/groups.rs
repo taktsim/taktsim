@@ -52,6 +52,169 @@ impl GroupKpis {
     }
 }
 
+/// A group that an item belongs to from now on, or no longer.
+///
+/// ```
+/// use taktsim_stats::GroupChange;
+///
+/// const fn is_new(change: GroupChange) -> bool {
+///     matches!(change, GroupChange::Joined { .. })
+/// }
+/// assert!(is_new(GroupChange::Joined { item: 3, group: 0 }));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupChange {
+    /// `item` belongs to `group` too.
+    Joined {
+        /// The item.
+        item: u64,
+        /// The group.
+        group: u32,
+    },
+    /// `item` is gone, and with it from `group`.
+    Left {
+        /// The item.
+        item: u64,
+        /// The group.
+        group: u32,
+    },
+}
+
+/// Which groups each item is of (ADR-0056 §3): the one it was released for, and an item
+/// made from others the groups of all of them.
+///
+/// ```
+/// use taktsim_stats::{Fact, GroupChange, ItemGroups};
+///
+/// let mut groups = ItemGroups::new();
+/// let time = "1h".parse()?;
+/// // Item 7 is of group 0. Place 1 makes item 8 and consumes item 7 into it.
+/// groups.join(7, 0, |_| {});
+/// groups.push(&Fact::Created { time, item: 8, by: 1 }, |_| {});
+/// let mut changes = Vec::new();
+/// groups.push(&Fact::Consumed { time, item: 7, by: 1 }, |change| changes.push(change));
+/// let joined = GroupChange::Joined { item: 8, group: 0 };
+/// assert_eq!(changes, [joined, GroupChange::Left { item: 7, group: 0 }]);
+/// assert!(groups.is_of_any(8) && !groups.is_of_any(7));
+/// # Ok::<(), taktsim_units::UnitError>(())
+/// ```
+#[derive(Debug, Clone, Default)]
+pub struct ItemGroups {
+    /// The groups of each item alive that is of any.
+    of: BTreeMap<u64, BTreeSet<u32>>,
+    /// The last item each place created, and when: what it consumes at that instant
+    /// goes into it.
+    made: BTreeMap<u32, (u64, SimTime)>,
+}
+
+impl ItemGroups {
+    /// No item, so none of any group.
+    ///
+    /// ```
+    /// assert!(!taktsim_stats::ItemGroups::new().is_of_any(0));
+    /// ```
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            of: BTreeMap::new(),
+            made: BTreeMap::new(),
+        }
+    }
+
+    /// Whether `item` is of any group.
+    ///
+    /// ```
+    /// let mut groups = taktsim_stats::ItemGroups::new();
+    /// groups.join(4, 1, |_| {});
+    /// assert!(groups.is_of_any(4));
+    /// ```
+    #[must_use]
+    pub fn is_of_any(&self, item: u64) -> bool {
+        self.of.contains_key(&item)
+    }
+
+    /// `item`, just created, is released for `group`. `changed` hears it if it is new.
+    ///
+    /// ```
+    /// let mut groups = taktsim_stats::ItemGroups::new();
+    /// let mut changes = 0;
+    /// groups.join(4, 1, |_| changes += 1);
+    /// groups.join(4, 1, |_| changes += 1);
+    /// assert_eq!(changes, 1);
+    /// ```
+    pub fn join(&mut self, item: u64, group: u32, mut changed: impl FnMut(GroupChange)) {
+        self.enter(item, &BTreeSet::from([group]), &mut changed);
+    }
+
+    /// `item` is of `groups` too.
+    fn enter(&mut self, item: u64, groups: &BTreeSet<u32>, changed: &mut impl FnMut(GroupChange)) {
+        if groups.is_empty() {
+            return;
+        }
+        let known = self.of.entry(item).or_default();
+        for group in groups {
+            if known.insert(*group) {
+                let group = *group;
+                changed(GroupChange::Joined { item, group });
+            }
+        }
+    }
+
+    /// What is made from `from` is of its groups.
+    fn pass_on(&mut self, from: u64, into: u64, changed: &mut impl FnMut(GroupChange)) {
+        let groups = self.of.get(&from).cloned().unwrap_or_default();
+        self.enter(into, &groups, changed);
+    }
+
+    /// `item` is gone.
+    fn leave(&mut self, item: u64, changed: &mut impl FnMut(GroupChange)) {
+        for group in self.of.remove(&item).unwrap_or_default() {
+            changed(GroupChange::Left { item, group });
+        }
+    }
+
+    /// Reads one fact, and tells `changed` what it changes, in order. Facts that say
+    /// nothing about groups are ignored.
+    ///
+    /// ```
+    /// use taktsim_stats::{Fact, ItemGroups};
+    ///
+    /// let mut groups = ItemGroups::new();
+    /// groups.join(4, 1, |_| {});
+    /// groups.push(&Fact::Delivered { time: "1h".parse()?, item: 4, by: 2 }, |_| {});
+    /// assert!(!groups.is_of_any(4));
+    /// # Ok::<(), taktsim_units::UnitError>(())
+    /// ```
+    pub fn push(&mut self, fact: &Fact, mut changed: impl FnMut(GroupChange)) {
+        match *fact {
+            Fact::Created { time, item, by } => {
+                self.made.insert(by, (item, time));
+            }
+            Fact::Assembled { item, main, .. } => self.pass_on(main, item, &mut changed),
+            // Into what its consumer has just made, before it is gone itself, so that no
+            // group seems finished in between.
+            Fact::Consumed { time, item, by } => {
+                if let Some((into, at)) = self.made.get(&by).copied()
+                    && at == time
+                {
+                    self.pass_on(item, into, &mut changed);
+                }
+                self.leave(item, &mut changed);
+            }
+            Fact::Delivered { item, .. } | Fact::Removed { item, .. } => {
+                self.leave(item, &mut changed);
+            }
+            Fact::Moved { .. }
+            | Fact::State { .. }
+            | Fact::Outcome { .. }
+            | Fact::Finished { .. }
+            | Fact::Change { .. }
+            | Fact::HeldUp { .. }
+            | Fact::Class { .. } => {}
+        }
+    }
+}
+
 /// One pass over the facts of a run for its groups. An item made from others belongs to
 /// the groups of all of them.
 ///
@@ -69,11 +232,7 @@ impl GroupKpis {
 #[derive(Debug, Clone)]
 pub struct GroupFold {
     groups: Vec<GroupKpis>,
-    /// The groups of each item alive that is of any.
-    of: BTreeMap<u64, BTreeSet<u32>>,
-    /// The last item each place created, and when: what it consumes at that instant
-    /// goes into it.
-    made: BTreeMap<u32, (u64, SimTime)>,
+    items: ItemGroups,
     /// Items of any group that were removed, each counted once.
     removed: u64,
 }
@@ -88,8 +247,7 @@ impl GroupFold {
     pub fn new(count: usize) -> Self {
         Self {
             groups: vec![GroupKpis::default(); count],
-            of: BTreeMap::new(),
-            made: BTreeMap::new(),
+            items: ItemGroups::new(),
             removed: 0,
         }
     }
@@ -115,33 +273,8 @@ impl GroupFold {
             });
         };
         kpis.released += 1;
-        self.enter(item, &BTreeSet::from([group]));
+        self.items.join(item, group, |_| kpis.inside += 1);
         Ok(())
-    }
-
-    /// `item` is of `groups` too.
-    fn enter(&mut self, item: u64, groups: &BTreeSet<u32>) {
-        if groups.is_empty() {
-            return;
-        }
-        let known = self.of.entry(item).or_default();
-        for group in groups {
-            if known.insert(*group)
-                && let Some(kpis) = self.groups.get_mut(*group as usize)
-            {
-                kpis.inside += 1;
-            }
-        }
-    }
-
-    /// `item` is gone: `count` says what became of it, to each of its groups.
-    fn leave(&mut self, item: u64, mut count: impl FnMut(&mut GroupKpis)) {
-        for group in self.of.remove(&item).unwrap_or_default() {
-            if let Some(kpis) = self.groups.get_mut(group as usize) {
-                kpis.inside = kpis.inside.saturating_sub(1);
-                count(kpis);
-            }
-        }
     }
 
     /// Reads one fact. Facts that say nothing about groups are ignored.
@@ -154,44 +287,39 @@ impl GroupFold {
     /// assert_eq!(fold.finish()[0].inside, 0);
     /// ```
     pub fn push(&mut self, fact: &Fact) {
-        match *fact {
-            Fact::Created { time, item, by } => {
-                self.made.insert(by, (item, time));
-            }
-            Fact::Assembled { item, main, .. } => {
-                let groups = self.of.get(&main).cloned().unwrap_or_default();
-                self.enter(item, &groups);
-            }
-            // Into what its consumer has just made, before it is gone itself, so that no
-            // group seems finished in between.
-            Fact::Consumed { time, item, by } => {
-                if let Some((into, at)) = self.made.get(&by).copied()
-                    && at == time
-                {
-                    let groups = self.of.get(&item).cloned().unwrap_or_default();
-                    self.enter(into, &groups);
-                }
-                self.leave(item, |_| {});
-            }
-            Fact::Delivered { time, item, .. } => self.leave(item, |kpis| {
-                kpis.delivered += 1;
-                kpis.last_left = Some(time);
-            }),
+        let (delivered, removed) = match *fact {
+            Fact::Delivered { time, .. } => (Some(time), None),
             Fact::Removed { time, item, .. } => {
-                self.removed += u64::from(self.of.contains_key(&item));
-                self.leave(item, |kpis| {
-                    kpis.removed += 1;
-                    kpis.last_left = Some(time);
-                });
+                self.removed += u64::from(self.items.is_of_any(item));
+                (None, Some(time))
             }
-            Fact::Moved { .. }
+            Fact::Created { .. }
+            | Fact::Assembled { .. }
+            | Fact::Consumed { .. }
+            | Fact::Moved { .. }
             | Fact::State { .. }
             | Fact::Outcome { .. }
             | Fact::Finished { .. }
             | Fact::Change { .. }
             | Fact::HeldUp { .. }
-            | Fact::Class { .. } => {}
-        }
+            | Fact::Class { .. } => (None, None),
+        };
+        let kpis = &mut self.groups;
+        self.items.push(fact, |change| match change {
+            GroupChange::Joined { group, .. } => {
+                if let Some(kpis) = kpis.get_mut(group as usize) {
+                    kpis.inside += 1;
+                }
+            }
+            GroupChange::Left { group, .. } => {
+                if let Some(kpis) = kpis.get_mut(group as usize) {
+                    kpis.inside = kpis.inside.saturating_sub(1);
+                    kpis.delivered += u64::from(delivered.is_some());
+                    kpis.removed += u64::from(removed.is_some());
+                    kpis.last_left = delivered.or(removed).or(kpis.last_left);
+                }
+            }
+        });
     }
 
     /// Items of any group that were removed so far: one of two groups counts once here,

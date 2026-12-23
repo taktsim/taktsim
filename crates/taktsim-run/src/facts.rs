@@ -8,13 +8,12 @@ use taktsim_components::{
     CalendarShifts, ClassesAt, Creation as ComponentCreation, Domain, IdealTime, ItemGroup,
     MessageFact, PlaceClasses, Registry, TimeRoles,
 };
-use taktsim_core::{ComponentId, Disposal};
+use taktsim_core::{ComponentId, Disposal, TraceRecord};
 use taktsim_model::Document;
 use taktsim_stats::{
     Creation, Fact, GroupFold, GroupKpis, Ideal, KpiFold, KpiReport, PlaceKpis, PlaceSpec,
     StateRoles, StatsError,
 };
-use taktsim_trace::Record;
 use taktsim_units::SimTime;
 
 use crate::metrics::Window;
@@ -248,6 +247,17 @@ pub(crate) enum BridgeError {
     /// The fold refused a fact.
     #[error("{0}")]
     Stats(#[from] StatsError),
+    /// A record names a unit that is not in the system, or a component the model does not
+    /// have.
+    #[error("the record at {time} names {what} {number}, which the run does not have there")]
+    Unknown {
+        /// `unit` or `component`.
+        what: &'static str,
+        /// Its number.
+        number: u64,
+        /// When.
+        time: SimTime,
+    },
     /// A note states a state, or a decision an outcome, its component's type does not
     /// declare.
     #[error(
@@ -275,16 +285,320 @@ fn place(id: ComponentId) -> u32 {
     u32::try_from(id.index()).unwrap_or(u32::MAX)
 }
 
+/// What a record states, by positions: the one reading of a trace, which the KPIs and
+/// the state at a moment (`moment.rs`, ADR-0061 §4) are both made from.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Stated<'m> {
+    /// A fact the KPI fold takes.
+    Fact(Fact),
+    /// The name of a class of a dimension.
+    ClassName {
+        /// The dimension's position.
+        dimension: u16,
+        /// The class.
+        class: u16,
+        /// Its name.
+        name: &'m str,
+    },
+    /// `item`, just created, belongs to this group.
+    Grouped {
+        /// The item.
+        item: u64,
+        /// The group.
+        group: u32,
+    },
+    /// A calendar is in this shift from now on, or in none.
+    Shift {
+        /// The calendar.
+        calendar: u32,
+        /// The shift's number in the run.
+        number: Option<u32>,
+    },
+}
+
+/// Who gets what a record states.
+type Out<'o> = dyn FnMut(Stated<'_>) -> Result<(), BridgeError> + 'o;
+
+/// Reads the records of one run.
+#[derive(Debug, Clone)]
+pub(crate) struct Reading {
+    /// The dimensions, by position: those the model names, then others as they come.
+    pub(crate) dimensions: Vec<&'static str>,
+}
+
+/// Where and when a message was sent or written, and the item it carries.
+#[derive(Clone, Copy)]
+struct Source {
+    time: SimTime,
+    resource: ComponentId,
+    item: Option<u64>,
+}
+
+impl Reading {
+    /// Of a run of the model that `places` is of.
+    pub(crate) fn new(places: &Places) -> Self {
+        Self {
+            dimensions: places.dimensions(),
+        }
+    }
+
+    /// The position of `dimension`, added at its first use.
+    fn dimension(&mut self, dimension: &'static str) -> u16 {
+        let position = self
+            .dimensions
+            .iter()
+            .position(|known| *known == dimension)
+            .unwrap_or_else(|| {
+                self.dimensions.push(dimension);
+                self.dimensions.len() - 1
+            });
+        u16::try_from(position).unwrap_or(u16::MAX)
+    }
+
+    /// Tells `out` what one record states.
+    pub(crate) fn record<D: Domain>(
+        &mut self,
+        places: &Places,
+        record: &TraceRecord<'_, D::Message>,
+        out: &mut Out<'_>,
+    ) -> Result<(), BridgeError> {
+        match record {
+            TraceRecord::Event {
+                time,
+                target,
+                from,
+                message,
+                item,
+                ..
+            } => {
+                let carried = item.map(taktsim_core::ItemId::as_u64);
+                let source = Source {
+                    time: *time,
+                    resource: *target,
+                    item: carried,
+                };
+                self.message::<D>(places, message, source, out)?;
+                if let Some(item) = carried
+                    && from != target
+                {
+                    out(Stated::Fact(Fact::Moved {
+                        time: *time,
+                        item,
+                        from: place(*from),
+                        to: place(*target),
+                    }))?;
+                }
+            }
+            TraceRecord::ItemCreated { time, item, by } => out(Stated::Fact(Fact::Created {
+                time: *time,
+                item: item.as_u64(),
+                by: place(*by),
+            }))?,
+            TraceRecord::ItemDisposed {
+                time,
+                item,
+                by,
+                how,
+            } => {
+                let (time, item, by) = (*time, item.as_u64(), place(*by));
+                out(Stated::Fact(match how {
+                    Disposal::Delivered => Fact::Delivered { time, item, by },
+                    Disposal::Scrapped => Fact::Removed { time, item, by },
+                    Disposal::Consumed => Fact::Consumed { time, item, by },
+                }))?;
+            }
+            // A decision (ADR-0023 §9) is read like a note: the domain says what its
+            // message states, which for Flow's route and dispatch decisions is
+            // nothing, since a decision moves no unit, and for an inspection's its
+            // outcome, with the item it names (ADR-0035 §8).
+            TraceRecord::Note { time, by, message }
+            | TraceRecord::Decision { time, by, message } => {
+                let source = Source {
+                    time: *time,
+                    resource: *by,
+                    item: None,
+                };
+                self.message::<D>(places, message, source, out)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// What a message states, about its resource and the item it carries.
+    fn message<D: Domain>(
+        &mut self,
+        places: &Places,
+        message: &D::Message,
+        source: Source,
+        out: &mut Out<'_>,
+    ) -> Result<(), BridgeError> {
+        let mut result = Ok(());
+        D::read_message(message, &mut |fact: MessageFact<'_>| {
+            if result.is_ok() {
+                result = self.message_fact(places, fact, source, out);
+            }
+        });
+        result
+    }
+
+    fn message_fact(
+        &mut self,
+        places: &Places,
+        fact: MessageFact<'_>,
+        source: Source,
+        out: &mut Out<'_>,
+    ) -> Result<(), BridgeError> {
+        let Source {
+            time,
+            resource,
+            item,
+        } = source;
+        let stated = match fact {
+            MessageFact::State { name, in_progress } => Fact::State {
+                time,
+                resource: place(resource),
+                state: places.declared(Declared::State, name, source)?,
+                in_progress,
+            },
+            MessageFact::Class { dimension, value } => {
+                let dimension = self.dimension(dimension);
+                let Some(item) = item else {
+                    return Ok(());
+                };
+                Fact::Class {
+                    item,
+                    dimension,
+                    class: value,
+                }
+            }
+            MessageFact::ClassName {
+                dimension,
+                value,
+                name,
+            } => {
+                return out(Stated::ClassName {
+                    dimension: self.dimension(dimension),
+                    class: value,
+                    name,
+                });
+            }
+            MessageFact::Outcome { name, item } => Fact::Outcome {
+                time,
+                item,
+                resource: place(resource),
+                outcome: places.declared(Declared::Outcome, name, source)?,
+            },
+            MessageFact::Assembled {
+                item,
+                main,
+                dimension,
+                value,
+            } => Fact::Assembled {
+                time,
+                item,
+                main,
+                dimension: self.dimension(dimension),
+                class: value,
+            },
+            // The names are the model's (`Places`).
+            MessageFact::GroupName { .. } => return Ok(()),
+            MessageFact::Grouped { item, group } => return out(Stated::Grouped { item, group }),
+            MessageFact::Shift { number } => {
+                return out(Stated::Shift {
+                    calendar: place(resource),
+                    number,
+                });
+            }
+            MessageFact::Finished { item } => Fact::Finished {
+                time,
+                item,
+                resource: place(resource),
+            },
+            MessageFact::Change {
+                dimension,
+                from,
+                to,
+            } => Fact::Change {
+                time,
+                resource: place(resource),
+                dimension: self.dimension(dimension),
+                from,
+                to,
+            },
+            MessageFact::HeldUp { by, begins } => Fact::HeldUp {
+                time,
+                resource: place(resource),
+                by,
+                begins,
+            },
+        };
+        out(Stated::Fact(stated))
+    }
+}
+
+/// What a component's type declares by name.
+#[derive(Debug, Clone, Copy)]
+enum Declared {
+    State,
+    Outcome,
+}
+
+impl Places {
+    /// The position of `name` among the states or outcomes that the type of the source's
+    /// resource declares.
+    fn declared(&self, kind: Declared, name: &str, source: Source) -> Result<u16, BridgeError> {
+        let at = self.0.get(source.resource.index());
+        let (kind, names) = match kind {
+            Declared::State => ("state", at.map_or(&[][..], |at| at.states.as_slice())),
+            Declared::Outcome => ("outcome", at.map_or(&[][..], |at| at.outcomes)),
+        };
+        let position = names.iter().position(|known| *known == name);
+        position
+            .map(|position| u16::try_from(position).unwrap_or(u16::MAX))
+            .ok_or_else(|| BridgeError::UndeclaredState {
+                kind,
+                place: source.resource.index(),
+                type_name: at.map_or_else(String::new, |at| at.type_name.clone()),
+                name: name.to_owned(),
+                time: source.time,
+                declared: names.join(", "),
+            })
+    }
+
+    /// The states the component at `index` can be in, in the order of its positions.
+    pub(crate) fn states(&self, index: usize) -> &[&'static str] {
+        self.0.get(index).map_or(&[], |place| &place.states)
+    }
+
+    /// The position of the state in which the component at `index` changes over.
+    pub(crate) fn changeover(&self, index: usize) -> Option<usize> {
+        let place = self.0.get(index)?;
+        let name = place.roles.changeover?;
+        place.states.iter().position(|known| *known == name)
+    }
+
+    /// How many components there are.
+    pub(crate) fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// The name of the class at `class` of the dimension `dimension`, as the model has it.
+    pub(crate) fn class_name(&self, dimension: &str, class: u16) -> Option<&str> {
+        let (_, names) = self.2.iter().find(|(name, _)| *name == dimension)?;
+        names.get(usize::from(class)).map(String::as_str)
+    }
+}
+
 /// One pass over the records of a run.
 #[derive(Debug)]
 pub(crate) struct Bridge<'a> {
     places: &'a Places,
+    reading: Reading,
     fold: KpiFold,
     /// One fold per calendar, over the windows of its shifts.
     shift_folds: Vec<KpiFold>,
     /// What becomes of the orders, over the whole run.
     groups: GroupFold,
-    dimensions: Vec<&'static str>,
     names: BTreeMap<(u16, u16), String>,
 }
 
@@ -293,11 +607,16 @@ impl<'a> Bridge<'a> {
     /// the window asks for it (ADR-0026 §3).
     pub(crate) fn new(places: &'a Places, window: Window) -> Result<Self, BridgeError> {
         let specs = places.specs();
-        let dimensions = places.dimensions();
+        let reading = Reading::new(places);
         let leveled = places
             .3
             .as_ref()
-            .and_then(|there| dimensions.iter().position(|d| *d == there.dimension))
+            .and_then(|there| {
+                reading
+                    .dimensions
+                    .iter()
+                    .position(|d| *d == there.dimension)
+            })
             .and_then(|position| u16::try_from(position).ok());
         let new = || {
             let fold = KpiFold::new(&specs, window.start);
@@ -321,236 +640,51 @@ impl<'a> Bridge<'a> {
             .collect::<Result<_, _>>()?;
         Ok(Self {
             places,
+            reading,
             fold,
             shift_folds,
             groups: GroupFold::new(places.4.len()),
-            dimensions,
             names: BTreeMap::new(),
         })
-    }
-
-    /// The position of `dimension`, added at its first use.
-    fn dimension(&mut self, dimension: &'static str) -> u16 {
-        let position = self
-            .dimensions
-            .iter()
-            .position(|known| *known == dimension)
-            .unwrap_or_else(|| {
-                self.dimensions.push(dimension);
-                self.dimensions.len() - 1
-            });
-        u16::try_from(position).unwrap_or(u16::MAX)
-    }
-
-    /// Adds a fact to the run's fold and to each calendar's.
-    fn fact(&mut self, fact: Fact) -> Result<(), BridgeError> {
-        self.fold.push(fact)?;
-        for fold in &mut self.shift_folds {
-            fold.push(fact)?;
-        }
-        if !self.places.4.is_empty() {
-            self.groups.push(&fact);
-        }
-        Ok(())
-    }
-
-    /// What a message states, about `resource` and the item it carries.
-    fn message<D: Domain>(
-        &mut self,
-        message: &D::Message,
-        time: SimTime,
-        resource: ComponentId,
-        item: Option<u64>,
-    ) -> Result<(), BridgeError> {
-        let mut result = Ok(());
-        D::read_message(message, &mut |fact: MessageFact<'_>| {
-            if result.is_ok() {
-                result = self.message_fact(fact, time, resource, item);
-            }
-        });
-        result
-    }
-
-    /// The state `name` that `resource` is in from now on, by its position in what its type
-    /// declares.
-    fn state(
-        &mut self,
-        (name, in_progress): (&str, u32),
-        time: SimTime,
-        resource: ComponentId,
-    ) -> Result<(), BridgeError> {
-        let at = self.places.0.get(resource.index());
-        let state = at.and_then(|at| at.states.iter().position(|known| *known == name));
-        let Some(state) = state else {
-            return Err(BridgeError::UndeclaredState {
-                kind: "state",
-                place: resource.index(),
-                type_name: at.map_or_else(String::new, |at| at.type_name.clone()),
-                name: name.to_owned(),
-                time,
-                declared: at.map_or_else(String::new, |at| at.states.join(", ")),
-            });
-        };
-        self.fact(Fact::State {
-            time,
-            resource: place(resource),
-            state: u16::try_from(state).unwrap_or(u16::MAX),
-            in_progress,
-        })
-    }
-
-    fn message_fact(
-        &mut self,
-        fact: MessageFact<'_>,
-        time: SimTime,
-        resource: ComponentId,
-        item: Option<u64>,
-    ) -> Result<(), BridgeError> {
-        match fact {
-            MessageFact::State { name, in_progress } => {
-                self.state((name, in_progress), time, resource)?;
-            }
-            MessageFact::Class { dimension, value } => {
-                let dimension = self.dimension(dimension);
-                if let Some(item) = item {
-                    self.fact(Fact::Class {
-                        item,
-                        dimension,
-                        class: value,
-                    })?;
-                }
-            }
-            MessageFact::ClassName {
-                dimension,
-                value,
-                name,
-            } => {
-                let dimension = self.dimension(dimension);
-                self.names.insert((dimension, value), name.to_owned());
-            }
-            MessageFact::Outcome { name, item } => {
-                let at = self.places.0.get(resource.index());
-                let outcome = at.and_then(|at| at.outcomes.iter().position(|known| *known == name));
-                let Some(outcome) = outcome else {
-                    return Err(BridgeError::UndeclaredState {
-                        kind: "outcome",
-                        place: resource.index(),
-                        type_name: at.map_or_else(String::new, |at| at.type_name.clone()),
-                        name: name.to_owned(),
-                        time,
-                        declared: at.map_or_else(String::new, |at| at.outcomes.join(", ")),
-                    });
-                };
-                self.fact(Fact::Outcome {
-                    time,
-                    item,
-                    resource: place(resource),
-                    outcome: u16::try_from(outcome).unwrap_or(u16::MAX),
-                })?;
-            }
-            MessageFact::Assembled {
-                item,
-                main,
-                dimension,
-                value,
-            } => {
-                let dimension = self.dimension(dimension);
-                self.fact(Fact::Assembled {
-                    time,
-                    item,
-                    main,
-                    dimension,
-                    class: value,
-                })?;
-            }
-            // The names are the model's (`Places`).
-            MessageFact::GroupName { .. } => {}
-            MessageFact::Grouped { item, group } => self.groups.join(item, group)?,
-            MessageFact::Finished { item } => self.fact(Fact::Finished {
-                time,
-                item,
-                resource: place(resource),
-            })?,
-            MessageFact::Change {
-                dimension,
-                from,
-                to,
-            } => {
-                let dimension = self.dimension(dimension);
-                self.fact(Fact::Change {
-                    time,
-                    resource: place(resource),
-                    dimension,
-                    from,
-                    to,
-                })?;
-            }
-            // The KPIs of each shift take their windows from the model.
-            MessageFact::Shift { .. } => {}
-            MessageFact::HeldUp { by, begins } => self.fact(Fact::HeldUp {
-                time,
-                resource: place(resource),
-                by,
-                begins,
-            })?,
-        }
-        Ok(())
     }
 
     /// Folds one record.
     pub(crate) fn push<D: Domain>(
         &mut self,
-        record: &Record<D::Message>,
+        record: &TraceRecord<'_, D::Message>,
     ) -> Result<(), BridgeError> {
-        match record {
-            Record::Event {
-                time,
-                target,
-                from,
-                message,
-                item,
-                ..
-            } => {
-                let carried = item.map(taktsim_core::ItemId::as_u64);
-                self.message::<D>(message, *time, *target, carried)?;
-                if let Some(item) = carried
-                    && from != target
-                {
-                    self.fact(Fact::Moved {
-                        time: *time,
-                        item,
-                        from: place(*from),
-                        to: place(*target),
-                    })?;
+        let Self {
+            places,
+            reading,
+            fold,
+            shift_folds,
+            groups,
+            names,
+        } = self;
+        reading.record::<D>(places, record, &mut |stated| {
+            match stated {
+                Stated::Fact(fact) => {
+                    fold.push(fact)?;
+                    for fold in shift_folds.iter_mut() {
+                        fold.push(fact)?;
+                    }
+                    if !places.4.is_empty() {
+                        groups.push(&fact);
+                    }
                 }
+                Stated::ClassName {
+                    dimension,
+                    class,
+                    name,
+                } => {
+                    names.insert((dimension, class), name.to_owned());
+                }
+                Stated::Grouped { item, group } => groups.join(item, group)?,
+                // The shift folds have the shifts' windows from the model.
+                Stated::Shift { .. } => {}
             }
-            Record::ItemCreated { time, item, by } => self.fact(Fact::Created {
-                time: *time,
-                item: item.as_u64(),
-                by: place(*by),
-            })?,
-            Record::ItemDisposed {
-                time,
-                item,
-                by,
-                how,
-            } => {
-                let (time, item, by) = (*time, item.as_u64(), place(*by));
-                self.fact(match how {
-                    Disposal::Delivered => Fact::Delivered { time, item, by },
-                    Disposal::Scrapped => Fact::Removed { time, item, by },
-                    Disposal::Consumed => Fact::Consumed { time, item, by },
-                })?;
-            }
-            // A decision (ADR-0023 §9) is read like a note: the domain says what its
-            // message states, which for Flow's route and dispatch decisions is
-            // nothing, since a decision moves no unit, and for an inspection's its
-            // outcome, with the item it names (ADR-0035 §8).
-            Record::Note { time, by, message } | Record::Decision { time, by, message } => {
-                self.message::<D>(message, *time, *by, None)?;
-            }
-        }
-        Ok(())
+            Ok(())
+        })
     }
 
     /// What the run's records say, over the window from its start to `end`.
@@ -562,7 +696,7 @@ impl<'a> Bridge<'a> {
             .collect::<Result<_, StatsError>>()?;
         Ok(KpiFacts {
             report: self.fold.finish(end)?,
-            dimensions: self.dimensions,
+            dimensions: self.reading.dimensions,
             names: self.names,
             there: self.places.3.clone(),
             shifts,

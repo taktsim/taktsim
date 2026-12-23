@@ -1,0 +1,762 @@
+//! What is happening in a run at one moment (ADR-0061 §4): where each unit is, what each
+//! component does and has done. It is made from what the KPIs are made from
+//! ([`Reading`]), so no client reads the messages of a trace a second way.
+
+use std::collections::BTreeMap;
+use std::marker::PhantomData;
+
+use taktsim_components::{Domain, Registry};
+use taktsim_core::{ComponentId, ItemId, TraceRecord};
+use taktsim_model::Document;
+use taktsim_stats::{Fact, GroupChange, ItemGroups};
+use taktsim_units::{SimDuration, SimTime};
+
+use crate::diagnostic::{Diagnostic, Failure, FailureClass};
+use crate::facts::{BridgeError, Places, Reading, Stated};
+use crate::metrics::bridge_type;
+
+/// The state of a run after the records it has been given, one at a time, in their
+/// order: from a run that goes on, as its trace sink gets them, or from a stored trace.
+///
+/// Components go by their position in the model, as in a trace. Between two events it is
+/// what holds after the first; in the middle of an event's records it may be on its way.
+/// A unit that one event hands on and a later one of the same instant receives is, in
+/// between, still where it was, though that component no longer holds it.
+///
+/// ```
+/// use taktsim_components::{Flow, FlowMessage, RunOptions, standard};
+/// use taktsim_core::{ComponentId, TraceRecord, TraceSink};
+/// use taktsim_model::{Format, Loader};
+/// use taktsim_run::Moment;
+///
+/// /// Reads a run as it goes on.
+/// struct Watching(Moment<Flow>);
+/// impl TraceSink<FlowMessage> for Watching {
+///     fn record(&mut self, record: &TraceRecord<'_, FlowMessage>) {
+///         self.0.push(record).unwrap();
+///     }
+/// }
+///
+/// let registry = standard()?;
+/// let model = Loader::new(registry.catalog()).load_str(
+///     "format: \"1.0\"\nmodel: {name: m, seed: 1}\nexperiment: {type: terminating, horizon: 150s}\n\
+///      components: [{id: source, type: Source}, {id: cut, type: Machine, cycle_time: 1min}, {id: sink, type: Sink}]\n\
+///      flow: [[source, cut, sink]]\n",
+///     Format::Yaml,
+/// )?;
+/// let mut watching = Watching(Moment::new(&registry, model.document()));
+/// registry.prepare(&model, RunOptions::new())?.run(&mut watching)?;
+///
+/// // After two and a half minutes the third unit is in the machine, since minute two.
+/// let moment = watching.0;
+/// let cut = ComponentId::from_index(1);
+/// let state = moment.component(cut).and_then(|c| c.state()).ok_or("a state")?;
+/// assert_eq!((state.name, state.in_progress), ("busy", 1));
+/// let (_, unit) = moment.units_at(cut).next().ok_or("a unit")?;
+/// assert_eq!(unit.arrived().to_string(), "2min");
+/// assert_eq!(unit.before(), Some(ComponentId::from_index(0)));
+/// assert_eq!(moment.component(ComponentId::from_index(2)).map(|c| c.delivered()), Some(2));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Debug)]
+pub struct Moment<D> {
+    places: Places,
+    reading: Reading,
+    now: Now,
+    names: BTreeMap<(u16, u16), String>,
+    domain: PhantomData<fn() -> D>,
+}
+
+/// What holds now, by position.
+#[derive(Debug)]
+struct Now {
+    time: SimTime,
+    components: Vec<ComponentNow>,
+    units: BTreeMap<u64, UnitNow>,
+    /// Per component its units, by the number of their arrival.
+    here: Vec<BTreeMap<u64, u64>>,
+    /// Arrivals so far.
+    arrivals: u64,
+    /// Which groups each unit is of, by the rule the KPIs of the orders take.
+    groups: ItemGroups,
+}
+
+/// One component at a moment.
+///
+/// ```
+/// use taktsim_run::ComponentNow;
+///
+/// fn yield_so_far(component: &ComponentNow) -> (u64, u64) {
+///     (component.delivered(), component.scrapped())
+/// }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComponentNow {
+    names: Vec<&'static str>,
+    state: Option<StateNow>,
+    /// The time in each state, in the order of `names`, up to `state.since`.
+    times: Vec<SimDuration>,
+    /// The position of the state in which it changes over.
+    changeover: Option<usize>,
+    /// What its last changeover was, or is, to: a dimension and a class.
+    last_change: Option<(u16, u16)>,
+    delivered: u64,
+    scrapped: u64,
+    shift: Option<u32>,
+}
+
+/// The state a component is in.
+///
+/// ```
+/// use taktsim_run::StateNow;
+/// use taktsim_units::SimTime;
+///
+/// let state = StateNow { name: "busy", since: SimTime::START, in_progress: 2 };
+/// assert_eq!(state.in_progress, 2);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StateNow {
+    /// Its name, one of those its type declares.
+    pub name: &'static str,
+    /// Since when the component is in it.
+    pub since: SimTime,
+    /// The units on which work goes on: 0 while a cycle is paused.
+    pub in_progress: u32,
+}
+
+/// One unit at a moment.
+///
+/// ```
+/// use taktsim_run::UnitNow;
+///
+/// fn has_moved(unit: &UnitNow) -> bool {
+///     unit.before().is_some()
+/// }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnitNow {
+    component: ComponentId,
+    before: Option<ComponentId>,
+    arrived: SimTime,
+    /// The number of its arrival here among all arrivals.
+    arrival: u64,
+    /// In the order it joined them.
+    groups: Vec<u32>,
+    /// Its class in each dimension in which it has one.
+    classes: Vec<(u16, u16)>,
+}
+
+impl ComponentNow {
+    /// The state it is in: `None` for a type without states, such as a Buffer.
+    ///
+    /// ```
+    /// use taktsim_run::ComponentNow;
+    ///
+    /// fn is_down(component: &ComponentNow) -> bool {
+    ///     component.state().is_some_and(|state| state.name == "down")
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn state(&self) -> Option<&StateNow> {
+        self.state.as_ref()
+    }
+
+    /// The time spent in each of its states from the start of the run to `at`, which is
+    /// not before the last record: in the order its type declares them, none left out.
+    ///
+    /// ```
+    /// use taktsim_run::ComponentNow;
+    /// use taktsim_units::{SimDuration, SimTime};
+    ///
+    /// fn time_down(component: &ComponentNow, now: SimTime) -> Option<SimDuration> {
+    ///     component.times(now).find(|(name, _)| *name == "down").map(|(_, time)| time)
+    /// }
+    /// ```
+    pub fn times(&self, at: SimTime) -> impl Iterator<Item = (&'static str, SimDuration)> + '_ {
+        self.names.iter().zip(&self.times).map(move |(name, time)| {
+            let open = self
+                .state
+                .filter(|state| state.name == *name)
+                .map_or(0, |state| {
+                    at.as_nanos().saturating_sub(state.since.as_nanos())
+                });
+            let time = SimDuration::from_nanos(time.as_nanos().saturating_add(open));
+            (*name, time)
+        })
+    }
+
+    /// The units it has delivered: how many good units left the model here.
+    ///
+    /// ```
+    /// use taktsim_run::ComponentNow;
+    ///
+    /// fn delivered(sinks: &[&ComponentNow]) -> u64 {
+    ///     sinks.iter().map(|sink| sink.delivered()).sum()
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn delivered(&self) -> u64 {
+        self.delivered
+    }
+
+    /// The units it has scrapped.
+    ///
+    /// ```
+    /// use taktsim_run::ComponentNow;
+    ///
+    /// fn scrapped(checks: &[&ComponentNow]) -> u64 {
+    ///     checks.iter().map(|check| check.scrapped()).sum()
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn scrapped(&self) -> u64 {
+        self.scrapped
+    }
+
+    /// For a calendar, the shift it is in, by its number in the run; `None` between
+    /// shifts, and for every other component.
+    ///
+    /// ```
+    /// use taktsim_run::ComponentNow;
+    ///
+    /// fn between_shifts(calendar: &ComponentNow) -> bool {
+    ///     calendar.shift().is_none()
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn shift(&self) -> Option<u32> {
+        self.shift
+    }
+
+    /// Moves on to `state`, the one at `position`.
+    fn enter(&mut self, position: usize, time: SimTime, in_progress: u32) {
+        let Some(name) = self.names.get(position).copied() else {
+            return;
+        };
+        if let Some(state) = self.state.as_mut()
+            && state.name == name
+        {
+            state.in_progress = in_progress;
+            return;
+        }
+        if let Some(before) = self.state {
+            let spent = time.as_nanos().saturating_sub(before.since.as_nanos());
+            let left = self.names.iter().position(|known| *known == before.name);
+            if let Some(total) = left.and_then(|left| self.times.get_mut(left)) {
+                *total = SimDuration::from_nanos(total.as_nanos().saturating_add(spent));
+            }
+        }
+        self.state = Some(StateNow {
+            name,
+            since: time,
+            in_progress,
+        });
+    }
+
+    /// What it changes over to, while it does.
+    fn changing_to(&self) -> Option<(u16, u16)> {
+        let changing = self.names.get(self.changeover?)?;
+        self.state
+            .filter(|state| state.name == *changing)
+            .and(self.last_change)
+    }
+}
+
+impl UnitNow {
+    /// The component that holds it. Between two events of one instant it may have been
+    /// handed on already, and is on its way from here to the next.
+    ///
+    /// ```
+    /// use taktsim_core::ComponentId;
+    /// use taktsim_run::UnitNow;
+    ///
+    /// fn is_at(unit: &UnitNow, component: ComponentId) -> bool {
+    ///     unit.component() == component
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn component(&self) -> ComponentId {
+        self.component
+    }
+
+    /// The component it came from; `None` where it was made.
+    ///
+    /// ```
+    /// use taktsim_run::UnitNow;
+    ///
+    /// fn was_made_here(unit: &UnitNow) -> bool {
+    ///     unit.before().is_none()
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn before(&self) -> Option<ComponentId> {
+        self.before
+    }
+
+    /// When it came to its component, or was made there.
+    ///
+    /// ```
+    /// use taktsim_run::UnitNow;
+    /// use taktsim_units::SimTime;
+    ///
+    /// fn waits_since_the_start(unit: &UnitNow) -> bool {
+    ///     unit.arrived() == SimTime::START
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn arrived(&self) -> SimTime {
+        self.arrived
+    }
+
+    /// Its groups, such as its orders, by their positions in the model's list. A unit
+    /// made from others is of the groups of all of them (ADR-0056 §3): first those of the
+    /// main part, then what each further part adds.
+    ///
+    /// ```
+    /// use taktsim_run::UnitNow;
+    ///
+    /// fn is_of(unit: &UnitNow, order: u32) -> bool {
+    ///     unit.groups().contains(&order)
+    /// }
+    /// ```
+    #[must_use]
+    pub fn groups(&self) -> &[u32] {
+        &self.groups
+    }
+
+    fn classify(&mut self, dimension: u16, class: u16) {
+        match self.classes.iter_mut().find(|(d, _)| *d == dimension) {
+            Some((_, known)) => *known = class,
+            None => self.classes.push((dimension, class)),
+        }
+    }
+}
+
+impl<D: Domain> Moment<D> {
+    /// The start of a run of `document`, before its first record.
+    ///
+    /// ```
+    /// use taktsim_model::{Format, Loader};
+    /// use taktsim_run::Moment;
+    ///
+    /// let registry = taktsim_components::standard()?;
+    /// let model = Loader::new(registry.catalog()).load_str(
+    ///     "format: \"1.0\"\nmodel: {name: m, seed: 1}\nexperiment: {type: terminating, horizon: 1h}\n\
+    ///      components: [{id: source, type: Source, interarrival: 1min}, {id: sink, type: Sink}]\nflow: [[source, sink]]\n",
+    ///     Format::Yaml,
+    /// )?;
+    /// assert_eq!(Moment::new(&registry, model.document()).units().count(), 0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn new(registry: &Registry<D>, document: &Document) -> Self {
+        let places = Places::of(registry, document);
+        let components = (0..places.len())
+            .map(|index| ComponentNow {
+                names: places.states(index).to_vec(),
+                state: None,
+                times: vec![SimDuration::ZERO; places.states(index).len()],
+                changeover: places.changeover(index),
+                last_change: None,
+                delivered: 0,
+                scrapped: 0,
+                shift: None,
+            })
+            .collect();
+        Self {
+            now: Now {
+                time: SimTime::START,
+                components,
+                units: BTreeMap::new(),
+                here: vec![BTreeMap::new(); places.len()],
+                arrivals: 0,
+                groups: ItemGroups::new(),
+            },
+            reading: Reading::new(&places),
+            places,
+            names: BTreeMap::new(),
+            domain: PhantomData,
+        }
+    }
+
+    /// Goes on by one record.
+    ///
+    /// # Errors
+    ///
+    /// A [`Failure`] of class `RunFailed` if the record cannot follow the ones before it
+    /// (`run.kpi_conservation`) or states what its component's type does not declare
+    /// (`run.kpi_undeclared_state`). The moment is of no use after that.
+    ///
+    /// ```
+    /// use taktsim_components::FlowMessage;
+    /// use taktsim_core::{ComponentId, Disposal, ItemId, TraceRecord};
+    /// use taktsim_model::{Format, Loader};
+    /// use taktsim_run::Moment;
+    ///
+    /// let registry = taktsim_components::standard()?;
+    /// let model = Loader::new(registry.catalog()).load_str(
+    ///     "format: \"1.0\"\nmodel: {name: m, seed: 1}\nexperiment: {type: terminating, horizon: 1h}\n\
+    ///      components: [{id: source, type: Source, interarrival: 1min}, {id: sink, type: Sink}]\nflow: [[source, sink]]\n",
+    ///     Format::Yaml,
+    /// )?;
+    /// let mut moment = Moment::new(&registry, model.document());
+    /// let (item, by) = (ItemId::from_raw(0), ComponentId::from_index(0));
+    /// let time = "1s".parse()?;
+    /// moment.push(&TraceRecord::<FlowMessage>::ItemCreated { time, item, by })?;
+    /// assert_eq!(moment.unit(item).map(|unit| unit.component()), Some(by));
+    /// moment.push(&TraceRecord::ItemDisposed { time, item, by, how: Disposal::Scrapped })?;
+    /// assert!(moment.unit(item).is_none());
+    /// // It cannot leave twice.
+    /// assert!(moment.push(&TraceRecord::ItemDisposed { time, item, by, how: Disposal::Scrapped }).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn push(&mut self, record: &TraceRecord<'_, D::Message>) -> Result<(), Failure> {
+        let Self {
+            places,
+            reading,
+            now,
+            names,
+            domain: _,
+        } = self;
+        now.time = match record {
+            TraceRecord::Event { time, .. }
+            | TraceRecord::ItemCreated { time, .. }
+            | TraceRecord::ItemDisposed { time, .. }
+            | TraceRecord::Note { time, .. }
+            | TraceRecord::Decision { time, .. } => *time,
+        };
+        reading
+            .record::<D>(places, record, &mut |stated| match stated {
+                Stated::Fact(fact) => now.fact(fact),
+                Stated::ClassName {
+                    dimension,
+                    class,
+                    name,
+                } => {
+                    names.insert((dimension, class), name.to_owned());
+                    Ok(())
+                }
+                Stated::Grouped { item, group } => {
+                    now.unit(item)?;
+                    now.join(item, group);
+                    Ok(())
+                }
+                Stated::Shift { calendar, number } => {
+                    now.component(calendar)?.shift = number;
+                    Ok(())
+                }
+            })
+            .map_err(|error| {
+                Failure::one(
+                    FailureClass::RunFailed,
+                    Diagnostic::error(bridge_type(&error), error.to_string()).at_time(now.time),
+                )
+            })
+    }
+
+    /// The time of the last record.
+    ///
+    /// ```
+    /// use taktsim_components::Flow;
+    /// use taktsim_run::Moment;
+    /// use taktsim_units::SimTime;
+    ///
+    /// fn has_begun(moment: &Moment<Flow>) -> bool {
+    ///     moment.time() > SimTime::START
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn time(&self) -> SimTime {
+        self.now.time
+    }
+
+    /// The component `id`; `None` for one the model does not have.
+    ///
+    /// ```
+    /// use taktsim_components::Flow;
+    /// use taktsim_core::ComponentId;
+    /// use taktsim_run::Moment;
+    ///
+    /// fn state(moment: &Moment<Flow>, id: ComponentId) -> Option<&'static str> {
+    ///     Some(moment.component(id)?.state()?.name)
+    /// }
+    /// ```
+    #[must_use]
+    pub fn component(&self, id: ComponentId) -> Option<&ComponentNow> {
+        self.now.components.get(id.index())
+    }
+
+    /// The class that the component `id` changes over to, such as a variant, while it
+    /// does: the dimension and the class.
+    ///
+    /// ```
+    /// use taktsim_components::Flow;
+    /// use taktsim_core::ComponentId;
+    /// use taktsim_run::Moment;
+    ///
+    /// fn next_variant(moment: &Moment<Flow>, id: ComponentId) -> Option<&str> {
+    ///     let (dimension, class) = moment.changing_to(id)?;
+    ///     moment.class_name(dimension, class)
+    /// }
+    /// ```
+    #[must_use]
+    pub fn changing_to(&self, id: ComponentId) -> Option<(&'static str, u16)> {
+        let (dimension, class) = self.component(id)?.changing_to()?;
+        let dimension = self.reading.dimensions.get(usize::from(dimension))?;
+        Some((dimension, class))
+    }
+
+    /// The unit `id`; `None` once it has left the model, and before it is made.
+    ///
+    /// ```
+    /// use taktsim_components::Flow;
+    /// use taktsim_core::ItemId;
+    /// use taktsim_run::Moment;
+    ///
+    /// fn is_in_the_model(moment: &Moment<Flow>, id: ItemId) -> bool {
+    ///     moment.unit(id).is_some()
+    /// }
+    /// ```
+    #[must_use]
+    pub fn unit(&self, id: ItemId) -> Option<&UnitNow> {
+        self.now.units.get(&id.as_u64())
+    }
+
+    /// Every unit in the model, in the order they were made.
+    ///
+    /// ```
+    /// use taktsim_components::Flow;
+    /// use taktsim_run::Moment;
+    ///
+    /// fn of_no_order(moment: &Moment<Flow>) -> usize {
+    ///     moment.units().filter(|(_, unit)| unit.groups().is_empty()).count()
+    /// }
+    /// ```
+    pub fn units(&self) -> impl Iterator<Item = (ItemId, &UnitNow)> {
+        self.now
+            .units
+            .iter()
+            .map(|(id, unit)| (ItemId::from_raw(*id), unit))
+    }
+
+    /// The units the component `id` holds, in the order they came, with those on their way
+    /// from it to the next within this instant.
+    ///
+    /// ```
+    /// use taktsim_components::Flow;
+    /// use taktsim_core::ComponentId;
+    /// use taktsim_run::Moment;
+    ///
+    /// fn fill(moment: &Moment<Flow>, buffer: ComponentId) -> usize {
+    ///     moment.units_at(buffer).count()
+    /// }
+    /// ```
+    pub fn units_at(&self, id: ComponentId) -> impl Iterator<Item = (ItemId, &UnitNow)> {
+        self.now
+            .here
+            .get(id.index())
+            .into_iter()
+            .flat_map(BTreeMap::values)
+            .filter_map(|id| Some((ItemId::from_raw(*id), self.now.units.get(id)?)))
+    }
+
+    /// The class of `unit` in `dimension`, such as `variant` or `material`; `None` if it
+    /// has none there, or none is known yet: a part that a Source still holds has its
+    /// classes from its first move on.
+    ///
+    /// ```
+    /// use taktsim_components::Flow;
+    /// use taktsim_run::{Moment, UnitNow};
+    ///
+    /// fn material<'a>(moment: &'a Moment<Flow>, unit: &UnitNow) -> Option<&'a str> {
+    ///     moment.class_name("material", moment.class(unit, "material")?)
+    /// }
+    /// ```
+    #[must_use]
+    pub fn class(&self, unit: &UnitNow, dimension: &str) -> Option<u16> {
+        let position = self.dimension(dimension)?;
+        let (_, class) = unit.classes.iter().find(|(d, _)| *d == position)?;
+        Some(*class)
+    }
+
+    /// The name of `class` in `dimension`.
+    ///
+    /// ```
+    /// use taktsim_components::Flow;
+    /// use taktsim_run::Moment;
+    ///
+    /// fn first_variant(moment: &Moment<Flow>) -> Option<&str> {
+    ///     moment.class_name("variant", 0)
+    /// }
+    /// ```
+    #[must_use]
+    pub fn class_name(&self, dimension: &str, class: u16) -> Option<&str> {
+        self.places.class_name(dimension, class).or_else(|| {
+            let position = self.dimension(dimension)?;
+            self.names.get(&(position, class)).map(String::as_str)
+        })
+    }
+
+    fn dimension(&self, name: &str) -> Option<u16> {
+        let position = self.reading.dimensions.iter().position(|d| *d == name)?;
+        u16::try_from(position).ok()
+    }
+}
+
+impl Now {
+    fn unknown(&self, what: &'static str, number: u64) -> BridgeError {
+        BridgeError::Unknown {
+            what,
+            number,
+            time: self.time,
+        }
+    }
+
+    fn component(&mut self, place: u32) -> Result<&mut ComponentNow, BridgeError> {
+        let unknown = self.unknown("component", place.into());
+        usize::try_from(place)
+            .ok()
+            .and_then(|index| self.components.get_mut(index))
+            .ok_or(unknown)
+    }
+
+    fn unit(&mut self, item: u64) -> Result<&mut UnitNow, BridgeError> {
+        let unknown = self.unknown("unit", item);
+        self.units.get_mut(&item).ok_or(unknown)
+    }
+
+    /// Gives `item` the next place in the row of `place`.
+    fn arrive(&mut self, item: u64, place: u32) -> Result<(ComponentId, u64), BridgeError> {
+        let unknown = self.unknown("component", place.into());
+        let arrival = self.arrivals;
+        let index = usize::try_from(place).unwrap_or(usize::MAX);
+        let here = self.here.get_mut(index).ok_or(unknown)?;
+        here.insert(arrival, item);
+        self.arrivals += 1;
+        Ok((ComponentId::from_index(index), arrival))
+    }
+
+    /// Takes `item` out of the row it stands in, which must be that of `place`.
+    fn leave(&mut self, item: u64, place: u32) -> Result<(), BridgeError> {
+        let unknown = self.unknown("unit", item);
+        let unit = self.units.get(&item).ok_or(unknown.clone())?;
+        if u32::try_from(unit.component.index()) != Ok(place) {
+            return Err(unknown);
+        }
+        if let Some(here) = self.here.get_mut(unit.component.index()) {
+            here.remove(&unit.arrival);
+        }
+        Ok(())
+    }
+
+    /// `item`, just made, was released for `group`.
+    fn join(&mut self, item: u64, group: u32) {
+        let units = &mut self.units;
+        self.groups
+            .join(item, group, |change| joined(units, change));
+    }
+
+    fn fact(&mut self, fact: Fact) -> Result<(), BridgeError> {
+        self.apply(fact)?;
+        let units = &mut self.units;
+        self.groups.push(&fact, |change| joined(units, change));
+        Ok(())
+    }
+
+    /// All that a fact changes but the groups.
+    fn apply(&mut self, fact: Fact) -> Result<(), BridgeError> {
+        match fact {
+            Fact::Created { time, item, by } => {
+                if self.units.contains_key(&item) {
+                    return Err(self.unknown("unit", item));
+                }
+                let (component, arrival) = self.arrive(item, by)?;
+                let unit = UnitNow {
+                    component,
+                    before: None,
+                    arrived: time,
+                    arrival,
+                    groups: Vec::new(),
+                    classes: Vec::new(),
+                };
+                self.units.insert(item, unit);
+            }
+            Fact::Moved {
+                time,
+                item,
+                from,
+                to,
+            } => {
+                self.leave(item, from)?;
+                let (component, arrival) = self.arrive(item, to)?;
+                let unit = self.unit(item)?;
+                unit.before = Some(unit.component);
+                unit.component = component;
+                unit.arrived = time;
+                unit.arrival = arrival;
+            }
+            Fact::Delivered { item, by, .. } => {
+                self.end(item, by)?;
+                self.component(by)?.delivered += 1;
+            }
+            Fact::Removed { item, by, .. } => {
+                self.end(item, by)?;
+                self.component(by)?.scrapped += 1;
+            }
+            Fact::Consumed { item, by, .. } => self.end(item, by)?,
+            Fact::State {
+                time,
+                resource,
+                state,
+                in_progress,
+            } => self
+                .component(resource)?
+                .enter(usize::from(state), time, in_progress),
+            Fact::Change {
+                resource,
+                dimension,
+                to,
+                ..
+            } => self.component(resource)?.last_change = Some((dimension, to)),
+            Fact::Class {
+                item,
+                dimension,
+                class,
+            } => self.unit(item)?.classify(dimension, class),
+            Fact::Assembled {
+                item,
+                main,
+                dimension,
+                class,
+                ..
+            } => {
+                let classes = self.unit(main)?.classes.clone();
+                let unit = self.unit(item)?;
+                unit.classes = classes;
+                unit.classify(dimension, class);
+            }
+            // What they decide or end shows in the states and the units.
+            Fact::Outcome { .. } | Fact::Finished { .. } | Fact::HeldUp { .. } => {}
+        }
+        Ok(())
+    }
+
+    /// `item` leaves the model at `place`.
+    fn end(&mut self, item: u64, place: u32) -> Result<(), BridgeError> {
+        self.leave(item, place)?;
+        self.units.remove(&item);
+        Ok(())
+    }
+}
+
+/// Writes to a unit the group it joined. One that left a group has left the model.
+fn joined(units: &mut BTreeMap<u64, UnitNow>, change: GroupChange) {
+    match change {
+        GroupChange::Joined { item, group } => {
+            if let Some(unit) = units.get_mut(&item) {
+                unit.groups.push(group);
+            }
+        }
+        GroupChange::Left { .. } => {}
+    }
+}

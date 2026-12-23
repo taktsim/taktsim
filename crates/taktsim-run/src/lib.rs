@@ -54,6 +54,7 @@ mod id;
 mod memory;
 mod metric_kinds;
 mod metrics;
+mod moment;
 mod order_metrics;
 mod query;
 mod result;
@@ -63,6 +64,7 @@ mod store;
 mod summary;
 pub mod text;
 mod trace_space;
+mod unstored;
 mod warm_up;
 mod what_if;
 mod what_if_document;
@@ -99,10 +101,11 @@ pub use comparison::{
     Undefined, UnusedGroup, comparison_schema, observations_schema,
 };
 pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass, FixLine};
-pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, mermaid_escape, render, render_with};
+pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, render, render_with};
 pub use experiment::{Budget, Ended, Progress, Spent};
 pub use id::{ExperimentId, ParseIdError, RunId, RunIdInputs, StoredId};
 pub use metric_kinds::{MetricKind, metric_kinds};
+pub use moment::{ComponentNow, Moment, StateNow, UnitNow};
 pub use query::{
     DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, PageRecord, Scanned, TRACE_FIELDS, TRACE_PAGE_FORMAT,
     TracePage, TraceQuery, query_trace, trace_page_schema,
@@ -125,9 +128,10 @@ pub use summary::{
     SummaryVerdictInterval, SummaryWarmUp, WHAT_IF_SUMMARY_FORMAT, WhatIfSummary,
     comparison_summary_schema, document_says, result_summary_schema, what_if_summary_schema,
 };
+pub use unstored::{UnstoredRequest, run_unstored};
 pub use what_if::{
     MetricSelector, SelectorError, Target, TargetOperator, WhatIfRequest, WhatIfResponse,
-    paired_window_start, parse_what_if_args, what_if,
+    parse_what_if_args, what_if,
 };
 pub use what_if_document::{
     ChangeEntry, DifferenceAccuracy, DifferenceEntry, DifferenceInterval, LabelMap, LeftOut,
@@ -622,7 +626,7 @@ fn unreadable_trace(path: &Path, error: &dyn std::fmt::Display) -> Failure {
 /// The failure of a trace that cannot be folded.
 fn from_fold_error(
     error: FoldError,
-    unreadable: impl Fn(&taktsim_trace::ReadError) -> Failure,
+    unreadable: impl FnOnce(&taktsim_trace::ReadError) -> Failure,
 ) -> Failure {
     match error {
         FoldError::Read(error) => unreadable(&error),
@@ -896,10 +900,49 @@ fn check_no_draw_claim<D: Domain>(
         Err(RunFailure::Replay(error)) if matches!(*error, ReplayError::Trace(_)) => {
             Err(unreadable_trace(trace, &error))
         }
-        Err(error) => Err(run_failed(
-            "run.no_draw_claim_false",
+        Err(error) => Err(no_draw_claim_false(&error, fold)),
+    }
+}
+
+/// A run that claims to draw nothing, and does not, as `how` shows.
+fn no_draw_claim_false(how: &dyn std::fmt::Display, fold: &Fold) -> Failure {
+    run_failed(
+        "run.no_draw_claim_false",
+        format!("this model claims to draw nothing, but another seed gives another run: {how}"),
+        fold,
+    )
+}
+
+/// The checks of a run that has ended, however it was read: the trace against the
+/// engine's own counts, and how it ended (ADR-0024 §3): the stop reason, and whether the
+/// run is complete.
+fn checked_ending(
+    document: &Document,
+    report: &RunReport,
+    fold: &Fold,
+) -> Result<(&'static str, bool), Failure> {
+    if let Some((what, sum, counter)) = fold.differs_from(&report.items) {
+        return Err(run_failed(
+            "run.metrics_differ",
+            format!("the trace says {sum} items {what}, the engine counted {counter}"),
+            fold,
+        ));
+    }
+    match ending::ending(
+        report.summary.outcome,
+        fold.items_alive(),
+        report.wait_never_ends,
+        !document.orders().is_empty(),
+    ) {
+        Ending::Ended {
+            stop_reason,
+            complete,
+        } => Ok((stop_reason, complete)),
+        Ending::Stalled => Err(run_failed(
+            "run.stalled",
             format!(
-                "this model claims to draw nothing, but another seed gives another run: {error}"
+                "no event is left and {} items are still in the system: a lost wake-up, or a broken component type",
+                fold.items_alive()
             ),
             fold,
         )),
@@ -913,7 +956,10 @@ struct Finished<'a> {
     stop_reason: &'static str,
     complete: bool,
     report: &'a RunReport,
-    written: &'a Summary,
+    /// How many events and records the run has.
+    counted: (u64, u64),
+    /// Its trace, if it was written: always when it has an id.
+    written: Option<&'a Summary>,
     fold: &'a Fold,
     warm_up: Option<&'a WarmUpReport>,
 }
@@ -930,6 +976,7 @@ fn result_document<D: Domain>(
         stop_reason,
         complete,
         report,
+        counted: (events, records),
         written,
         fold,
         warm_up,
@@ -945,7 +992,7 @@ fn result_document<D: Domain>(
                 Diagnostic::error("internal.experiment_id", e.to_string()),
             )
         })?;
-    let trace = id.map(|id| TraceRef {
+    let trace = id.zip(*written).map(|(id, written)| TraceRef {
         path: format!("runs/{id}/{TRACE_FILE}"),
         bytes: written.bytes,
         trace_format: u32::from(FORMAT_VERSION),
@@ -973,8 +1020,8 @@ fn result_document<D: Domain>(
             complete: *complete,
             stop_reason: (*stop_reason).to_owned(),
             end_time: end,
-            events: written.events,
-            records: written.records,
+            events: *events,
+            records: *records,
             run_id: id.map(|id| (*id).clone()),
             seed: *seed,
             trace,
@@ -1334,41 +1381,15 @@ fn work_one<D: Domain>(
     let (fold, warm_up) = warm_up::own_warm_up(rule, first, |start| {
         fold_trace::<D>(&trace_path, &places, Window::from(start))
     })?;
-    if let Some((what, sum, counter)) = fold.differs_from(&report.items) {
-        return Err(run_failed(
-            "run.metrics_differ",
-            format!("the trace says {sum} items {what}, the engine counted {counter}"),
-            &fold,
-        ));
-    }
-    let (stop_reason, complete) = match ending::ending(
-        report.summary.outcome,
-        fold.items_alive(),
-        report.wait_never_ends,
-        !document.orders().is_empty(),
-    ) {
-        Ending::Ended {
-            stop_reason,
-            complete,
-        } => (stop_reason, complete),
-        Ending::Stalled => {
-            return Err(run_failed(
-                "run.stalled",
-                format!(
-                    "no event is left and {} items are still in the system: a lost wake-up, or a broken component type",
-                    fold.items_alive()
-                ),
-                &fold,
-            ));
-        }
-    };
+    let (stop_reason, complete) = checked_ending(document, &report, &fold)?;
     let finished = |id| Finished {
         id,
         seed,
         stop_reason,
         complete,
         report: &report,
-        written: &written,
+        counted: (written.events, written.records),
+        written: Some(&written),
         fold: &fold,
         warm_up: warm_up.as_ref(),
     };
