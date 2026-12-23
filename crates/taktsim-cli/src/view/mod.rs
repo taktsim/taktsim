@@ -194,7 +194,8 @@ impl Serving {
         if let Some(at) = args.at {
             shown.open_at(at.as_secs_f64(), focus::wish(None, Some(at)).as_bytes());
         }
-        let (pages, layout) = (Arc::clone(&shown), layout.cloned());
+        let pages = Arc::clone(&shown);
+        let layout = layout.map(|layout| (Arc::clone(layout), voice.clone()));
         std::thread::spawn(move || server::serve(&listener, port, &pages, layout.as_ref()));
         Ok(Self {
             name: name.to_owned(),

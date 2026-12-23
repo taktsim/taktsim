@@ -3,7 +3,7 @@
 //! names it.
 
 use std::fs::{self, File};
-use std::hash::{DefaultHasher, Hasher};
+use std::hash::{BuildHasher, Hasher, RandomState};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -19,8 +19,9 @@ use super::{Encoded, file_name};
 /// The largest file, and the largest request to write it, in bytes: some 20000 stations.
 pub(super) const MAX_LAYOUT: usize = 1024 * 1024;
 
-/// The version of a file that is not there.
-const NONE: &str = "none";
+/// How many names are tried for a new file: one may be left from a program that was
+/// stopped while it wrote.
+const NAMES: u32 = 100;
 
 /// What the file said when it was read.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,6 +39,8 @@ pub(super) enum Written {
     Done(String),
     /// Not what this server is asked.
     Malformed(String),
+    /// The request is longer than the file may be.
+    TooLong,
     /// Somebody else changed it since the version that was named.
     Changed,
     /// It could not be written, or must not be.
@@ -56,6 +59,9 @@ pub(super) struct LayoutFile {
     path: PathBuf,
     /// Its name, for a person.
     name: String,
+    /// Makes the versions of this program unlike those of any other: a page that was left
+    /// open may still have one from another model.
+    versions: RandomState,
     /// Held while the file is read or written, so that one write is over before the next.
     state: Mutex<State>,
 }
@@ -67,6 +73,7 @@ impl LayoutFile {
         Self {
             name: file_name(&path),
             path,
+            versions: RandomState::new(),
             state: Mutex::default(),
         }
     }
@@ -86,21 +93,28 @@ impl LayoutFile {
         let read = self.read();
         let files = std::slice::from_ref(&self.path);
         state.watch.after_reading(files, began);
-        if self.tell(&mut state, &read, shown)
-            && let Err(errors) = &read.said
-        {
-            voice.say(errors);
-        }
+        self.tell(&mut state, read, shown, voice);
     }
 
-    /// Tells the pages of `read`; `false` if they know it.
-    fn tell(&self, state: &mut State, read: &Version, shown: &Shown) -> bool {
-        if state.told.as_ref() == Some(read) {
-            return false;
+    /// Tells the pages of `read`, and the terminal of its errors, unless they know it.
+    fn tell(&self, state: &mut State, read: Version, shown: &Shown, voice: &Voice) {
+        if state.told.as_ref() == Some(&read) {
+            return;
         }
-        shown.lay_out(&self.payload(read));
-        state.told = Some(read.clone());
-        true
+        shown.lay_out(&self.payload(&read));
+        if let Err(errors) = &read.said {
+            voice.say(errors);
+        }
+        state.told = Some(read);
+    }
+
+    /// Changes with what is in the file; `None` if it is not there. Only this program
+    /// compares it.
+    fn version_of(&self, bytes: Option<&[u8]>) -> String {
+        let mut hasher = self.versions.build_hasher();
+        hasher.write_u8(u8::from(bytes.is_some()));
+        hasher.write(bytes.unwrap_or_default());
+        format!("{:016x}", hasher.finish())
     }
 
     /// The payload of a layout frame.
@@ -125,7 +139,7 @@ impl LayoutFile {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return Version {
-                    version: NONE.to_owned(),
+                    version: self.version_of(None),
                     said: Ok(Layout::default()),
                 };
             }
@@ -149,7 +163,7 @@ impl LayoutFile {
             errors.map(|line| self.of_the_file(line)).collect()
         };
         Version {
-            version: version_of(&bytes),
+            version: self.version_of(Some(&bytes)),
             said: said.map_err(of_the_file),
         }
     }
@@ -161,7 +175,7 @@ impl LayoutFile {
 
     /// Writes the positions that `body` names, if the file is still the version it names,
     /// and tells every page.
-    pub(super) fn write(&self, body: &[u8], shown: &Shown) -> Written {
+    pub(super) fn write(&self, body: &[u8], shown: &Shown, voice: &Voice) -> Written {
         let (layout, version) = match wanted(body) {
             Ok(wanted) => wanted,
             Err(why) => return Written::Malformed(why),
@@ -170,7 +184,7 @@ impl LayoutFile {
         let mut state = self.lock();
         let there = self.read();
         if there.version != version {
-            self.tell(&mut state, &there, shown);
+            self.tell(&mut state, there, shown, voice);
             return Written::Changed;
         }
         // What is in it would be lost, and may be one missing comma away from right.
@@ -181,17 +195,17 @@ impl LayoutFile {
             ));
         }
         if text.len() > MAX_LAYOUT {
-            return Written::Failed(format!("{} would be over 1 MiB", self.name));
+            return Written::TooLong;
         }
         if let Err(error) = replace(&self.path, text.as_bytes()) {
             return Written::Failed(format!("{} cannot be written: {error}", self.name));
         }
-        let version = version_of(text.as_bytes());
+        let version = self.version_of(Some(text.as_bytes()));
         let now = Version {
             version: version.clone(),
             said: Ok(layout),
         };
-        self.tell(&mut state, &now, shown);
+        self.tell(&mut state, now, shown, voice);
         Written::Done(version)
     }
 }
@@ -210,13 +224,6 @@ fn wanted(body: &[u8]) -> Result<(Layout, String), String> {
         })
     })?;
     Ok((layout, version))
-}
-
-/// Changes with `bytes`; only this process compares it.
-fn version_of(bytes: &[u8]) -> String {
-    let mut hasher = DefaultHasher::new();
-    hasher.write(bytes);
-    format!("{:016x}", hasher.finish())
 }
 
 /// The bytes of the file at `path`, if it is a file and not too large.
@@ -246,11 +253,11 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if before.as_ref().is_some_and(fs::Permissions::readonly) {
         return Err(io::Error::other("it is write-protected"));
     }
-    let mut name = path.file_name().unwrap_or_default().to_owned();
-    name.push(format!(".{}.new", std::process::id()));
-    let new = path.with_file_name(name);
-    // Never one that is there, nor through a link.
-    let mut file = File::options().write(true).create_new(true).open(&new)?;
+    // The same for one that this person may not write, by whatever rule: the system says so.
+    if before.is_some() {
+        File::options().write(true).open(path)?;
+    }
+    let (new, mut file) = create_beside(path)?;
     let written = file
         .write_all(bytes)
         .and_then(|()| before.map_or(Ok(()), |before| file.set_permissions(before)))
@@ -262,6 +269,23 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(&new);
     }
     done
+}
+
+/// A new file beside `path`: never one that is there, nor through a link.
+fn create_beside(path: &Path) -> io::Result<(PathBuf, File)> {
+    let mut number = 1;
+    loop {
+        let mut name = path.file_name().unwrap_or_default().to_owned();
+        name.push(format!(".{}-{number}.new", std::process::id()));
+        let new = path.with_file_name(name);
+        match File::options().write(true).create_new(true).open(&new) {
+            Ok(file) => return Ok((new, file)),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists && number < NAMES => {
+                number += 1;
+            }
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -293,7 +317,7 @@ mod tests {
             let body = format!(
                 "{{\"positions\": {{\"weld\": {{\"x\": {x}, \"y\": 1}}}}, \"version\": \"{version}\"}}"
             );
-            self.file.write(body.as_bytes(), &self.shown)
+            self.file.write(body.as_bytes(), &self.shown, &self.voice)
         }
 
         fn done(&self, x: u32, version: &str) -> String {
@@ -302,6 +326,11 @@ mod tests {
                 panic!("{written:?}")
             };
             version
+        }
+
+        /// The version of a file that is not there.
+        fn none(&self) -> String {
+            self.file.version_of(None)
         }
 
         fn told(&self) -> Version {
@@ -325,13 +354,13 @@ mod tests {
     fn it_is_written_whole_and_only_over_the_version_that_is_named() {
         let beside = Beside::new("version");
         beside.file.look(&beside.shown, &beside.voice);
-        assert_eq!(beside.told().version, NONE);
+        assert_eq!(beside.told().version, beside.none());
         assert_eq!(beside.write(1, "other"), Written::Changed);
         assert_eq!(beside.names(), [""; 0]);
 
-        let first = beside.done(1, NONE);
+        let first = beside.done(1, &beside.none());
         assert_eq!(beside.told().version, first);
-        assert_eq!(beside.write(2, NONE), Written::Changed);
+        assert_eq!(beside.write(2, &beside.none()), Written::Changed);
         let second = beside.done(2, &first);
         assert_ne!(first, second);
         assert_eq!(beside.names(), ["line.layout.json"]);
@@ -340,6 +369,46 @@ mod tests {
         fs::write(&beside.file.path, Layout::default().to_text()).unwrap();
         assert_eq!(beside.write(3, &second), Written::Changed);
         assert_eq!(beside.told().said, Ok(Layout::default()));
+    }
+
+    /// A tab left from another model, or from the program before, has a version that no
+    /// other one gives, also for a file that is not there.
+    #[test]
+    fn a_version_of_another_program_is_none_here() {
+        let (one, other) = (Beside::new("one"), Beside::new("other"));
+        assert_eq!(other.write(1, &one.none()), Written::Changed);
+        let version = one.done(1, &one.none());
+        other.done(1, &other.none());
+        assert_eq!(other.write(2, &version), Written::Changed);
+    }
+
+    /// A program that was stopped while it wrote may have had the same number.
+    #[test]
+    fn a_new_file_that_was_left_behind_stops_nobody() {
+        let beside = Beside::new("left");
+        let left = create_beside(&beside.file.path).unwrap().0;
+        beside.done(1, &beside.none());
+        assert!(left.exists(), "it is not ours to remove");
+        assert_eq!(beside.names().len(), 2);
+    }
+
+    /// Others may write it, but not the person this program runs as.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_of_which_the_system_says_no_stays() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let beside = Beside::new("others");
+        let version = beside.done(1, &beside.none());
+        let path = &beside.file.path;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o464)).unwrap();
+        // Root may write everything.
+        let may = File::options().write(true).open(path).is_ok();
+        let before = fs::read(path).unwrap();
+        let answer = beside.write(2, &version);
+        assert_eq!(matches!(answer, Written::Done(_)), may, "{answer:?}");
+        assert_eq!(fs::read(path).unwrap() == before, !may);
+        assert_eq!(beside.names(), ["line.layout.json"]);
     }
 
     /// One missing comma must not cost the positions of a whole hall.
@@ -368,7 +437,7 @@ mod tests {
     #[test]
     fn a_protected_file_stays_and_nothing_is_left_behind() {
         let beside = Beside::new("protected");
-        let version = beside.done(1, NONE);
+        let version = beside.done(1, &beside.none());
         let protect = |on: bool| {
             let mut mode = fs::metadata(&beside.file.path).unwrap().permissions();
             #[allow(clippy::permissions_set_readonly_false)] // The folder is this test's own.
@@ -383,14 +452,17 @@ mod tests {
         protect(false);
         // The folder is gone.
         fs::remove_dir_all(&beside.dir).unwrap();
-        assert!(matches!(beside.write(2, NONE), Written::Failed(_)));
+        assert!(matches!(
+            beside.write(2, &beside.none()),
+            Written::Failed(_)
+        ));
     }
 
     #[test]
     fn a_request_that_is_not_one_says_what_is_wrong() {
         let beside = Beside::new("request");
         let far = br#"{"positions": {"weld": {"x": 1e9, "y": 1}}, "version": "none"}"#;
-        let Written::Malformed(why) = beside.file.write(far, &beside.shown) else {
+        let Written::Malformed(why) = beside.file.write(far, &beside.shown, &beside.voice) else {
             panic!("it was taken");
         };
         assert!(why.starts_with("positions.weld.x: "), "{why}");
@@ -402,7 +474,7 @@ mod tests {
             br#"{"version": "none"}"#,
             br#"{"positions": {}, "version": 1}"#,
         ] {
-            let answer = beside.file.write(body, &beside.shown);
+            let answer = beside.file.write(body, &beside.shown, &beside.voice);
             assert!(matches!(answer, Written::Malformed(_)), "{answer:?}");
         }
         assert_eq!(beside.names(), [""; 0]);

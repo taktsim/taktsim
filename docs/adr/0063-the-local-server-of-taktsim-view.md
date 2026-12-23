@@ -114,7 +114,7 @@ its language and theme.
 | --- | --- | --- |
 | §1 the standard library | `tokio` with `hyper` or `axum` | many packages for one page; the engine is synchronous anyway |
 | §1 the standard library | a small server crate, such as `tiny_http` | the part that matters, who is answered, would still be ours; what it saves is about 100 lines |
-| §2 one open answer | WebSocket | a handshake and masking for messages the page never sends |
+| §2 one open answer | WebSocket | a handshake and masking for messages that come one way |
 | §2 one open answer | an address per block | more requests, and a race with each edit |
 | §4 looking at the files | the `notify` crate | a package per operating system; silent on network drives |
 | §5 a committed page | building it with `cargo build` | every user would need Node |

@@ -338,7 +338,18 @@ fn a_station_that_is_moved_stays_there() {
     assert_eq!(status, 409);
     assert!(late["message"].as_str().is_some());
 
-    // In an editor: a mistake first.
+    // A mistake in an editor, and a page that has not heard of it: the terminal says it,
+    // whoever read the file first.
+    std::fs::write(&file, "{").unwrap();
+    assert_eq!(put(&view, &own, &first).0, 409);
+    assert_eq!(pages[0].next().0, 5);
+    assert_eq!(view.says(), "model.json");
+    let long = first.replace("cut", &"c".repeat(1 << 21));
+    let (status, why) = put(&view, &own, &long);
+    assert_eq!(status, 413);
+    assert!(why["message"].as_str().unwrap().contains("1 MiB"));
+
+    // Another mistake.
     text = text.replace("12.5", "99999");
     save(&dir, "line.layout.json", &text);
     let (kind, payload) = pages[0].next();

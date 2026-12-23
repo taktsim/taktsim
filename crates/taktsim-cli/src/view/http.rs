@@ -33,6 +33,8 @@ pub(super) struct Request {
     target: String,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
+    /// The body was longer than one may be, and is not kept.
+    too_long: bool,
 }
 
 /// What a request that is answered asks for.
@@ -61,6 +63,8 @@ pub(super) enum Refusal {
     Method(&'static str),
     /// There is nothing at its address.
     NotFound,
+    /// It asks for a layout file that is larger than one may be.
+    TooLong,
 }
 
 impl Refusal {
@@ -71,6 +75,7 @@ impl Refusal {
             Self::OtherHost | Self::OtherPage => "403 Forbidden",
             Self::Method(_) => "405 Method Not Allowed",
             Self::NotFound => "404 Not Found",
+            Self::TooLong => "413 Content Too Large",
         }
     }
 }
@@ -114,6 +119,7 @@ fn parse(head: &str) -> Option<Request> {
         target: target.to_owned(),
         headers,
         body: Vec::new(),
+        too_long: false,
     })
 }
 
@@ -127,12 +133,15 @@ impl Request {
         let length = self.header("content-length").ok()?.unwrap_or("0");
         let length: usize = length.parse().ok()?;
         let missing = length.checked_sub(self.body.len())?;
-        let most = if self.path() == LAYOUT {
-            MAX_LAYOUT_BODY
-        } else {
-            MAX_BODY
-        };
-        if length > most {
+        if self.path() == LAYOUT && length > MAX_LAYOUT_BODY {
+            // A browser hears an answer only once all it sends is taken.
+            let rest = u64::try_from(missing).ok()?;
+            io::copy(&mut stream.take(rest), &mut io::sink()).ok()?;
+            self.body.clear();
+            self.too_long = true;
+            return Some(self);
+        }
+        if self.path() != LAYOUT && length > MAX_BODY {
             return None;
         }
         let read = stream
@@ -219,6 +228,9 @@ impl Request {
         if self.header("content-type")? != Some("application/json") {
             return Err(Refusal::Malformed);
         }
+        if self.too_long {
+            return Err(Refusal::TooLong);
+        }
         Ok(Asked::Layout(&self.body))
     }
 
@@ -276,7 +288,11 @@ pub(super) fn begin_stream(stream: &mut TcpStream) -> io::Result<()> {
 pub(super) fn refuse(stream: &mut impl Write, refusal: Refusal) -> io::Result<()> {
     let allow = match refusal {
         Refusal::Method(allow) => Some(allow),
-        Refusal::Malformed | Refusal::OtherHost | Refusal::OtherPage | Refusal::NotFound => None,
+        Refusal::Malformed
+        | Refusal::OtherHost
+        | Refusal::OtherPage
+        | Refusal::NotFound
+        | Refusal::TooLong => None,
     };
     stream.write_all(head(refusal.status(), "text/plain", Some(0), allow).as_bytes())?;
     stream.flush()
@@ -491,6 +507,22 @@ mod tests {
         for method in ["GET", "POST", "DELETE"] {
             let request = format!("{method} /layout HTTP/1.1\nHost: 127.0.0.1:8300\n{OWN}\n{JSON}");
             assert_eq!(asked(&request), Err(Refusal::Method("PUT")), "{method}");
+        }
+        // Too long: taken whole, so that the page hears why.
+        for (length, answer) in [
+            (MAX_LAYOUT_BODY, Ok(MAX_LAYOUT_BODY)),
+            (MAX_LAYOUT_BODY + 1, Err(Refusal::TooLong)),
+        ] {
+            let head = format!("Host: 127.0.0.1:8300\r\n{OWN}\r\n{JSON}\r\n");
+            let body = " ".repeat(length);
+            let text =
+                format!("PUT /layout HTTP/1.1\r\n{head}Content-Length: {length}\r\n\r\n{body}");
+            let mut rest = text.as_bytes();
+            let request = read_request(&mut rest).unwrap();
+            let asked = request.allowed(8300);
+            let said = answer.map(|n| Asked::Layout(&body.as_bytes()[..n]));
+            assert_eq!(asked, said);
+            assert_eq!(rest, b"");
         }
         let elsewhere = "PUT /line.yaml HTTP/1.1\nHost: 127.0.0.1:8300\n";
         let refused = asked(&format!("{elsewhere}{OWN}\n{JSON}"));
