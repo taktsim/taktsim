@@ -2,7 +2,6 @@
 // (spec §14). The reason comes from the recording; here it only gets its words.
 import { duration } from './format.ts';
 import type { Sign } from './icons.ts';
-import { isBuffer } from './layout.ts';
 import type { Part } from './model.ts';
 import type { StationState, Tracks } from './run.ts';
 import { countInside, lastAt, stateIndex } from './tracks.ts';
@@ -127,18 +126,15 @@ function waitsOn(parts: readonly Part[], part: Part, tracks: Tracks, time: numbe
   return held.filter((on) => on !== part.index && !inTurn(on));
 }
 
-/** A Line without a unit has one waiting in front of it, and only its takt is missing. */
-function onlyTakt(parts: readonly Part[], part: Part, tracks: Tracks, time: number): boolean {
+/**
+ * A Line without a unit has one that can enter, and only its takt is missing: its first station waits for the advance.
+ * What lies in a Buffer in front says nothing by itself, since a condition may send it another way.
+ */
+function onlyTakt(part: Part, tracks: Tracks, time: number): boolean {
   const track = tracks.components[part.index]!;
-  const wait = waitAt(track, time);
-  if (track.line === null || wait?.reason !== 'unit') return false;
-  const first = parts[part.stations[0] ?? -1];
-  return wait.on.some((on) => {
-    // What lies in a Buffer in front can enter, but an Assembly may need more of it, or something else.
-    if (isBuffer(parts[on]!)) return first?.type !== 'Assembly' && countInside(tracks.components[on]!, time) > 0;
-    const waitsFor = waitAt(tracks.components[on]!, time)?.on ?? [];
-    return waitsFor.some((other) => other === part.index || part.stations.includes(other));
-  });
+  if (track.line === null || waitAt(track, time)?.reason !== 'unit') return false;
+  const first = tracks.components[part.stations[0] ?? -1];
+  return first !== undefined && waitAt(first, time)?.reason === 'advance';
 }
 
 function isDown(tracks: Tracks, index: number, time: number): boolean {
@@ -152,7 +148,7 @@ export function sentence(words: Words, parts: readonly Part[], part: Part, track
   if (doing === null) return '';
   const text = words.since(doing.words, lasted(words, doing, time));
   const first = `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
-  if (onlyTakt(parts, part, tracks, time)) return `${first} ${words.nextAdvance}`;
+  if (onlyTakt(part, tracks, time)) return `${first} ${words.nextAdvance}`;
   const others = waitsOn(parts, part, tracks, time);
   return [
     first,

@@ -58,10 +58,26 @@ test('a chip that does not tell is relieved after about a second of late picture
 test('pictures that are late for the script do not get worse', () => {
   const quality = new Quality(ALL);
   for (let i = 0; i < 600; i++)
-    assert.equal(quality.drawn({ passed: i % 3 === 0 ? 16.7 : 33.3, chip: null, work: 14 }), false);
+    assert.equal(quality.drawn({ passed: i % 3 === 0 ? 16.7 : 33.3, chip: null, work: 20 }), false);
   // The same without so much work: it is the drawing.
   let pictures = 0;
   while (!quality.drawn({ passed: pictures % 3 === 0 ? 16.7 : 33.3, chip: null, work: 2 })) assert.ok(++pictures < 200);
+});
+
+test('a script that fits into a picture does not excuse a chip that does not', () => {
+  // Both work at the same time: 9 or 14 ms of script and 20 of a chip that does not tell.
+  for (const work of [9, 14]) {
+    const quality = new Quality(ALL);
+    // Learns what the screen can do, as at the start of a page.
+    for (let i = 0; i < 60; i++) quality.drawn({ passed: 16.7, chip: null, work: 1 });
+    let time = 0;
+    while (!quality.drawn({ passed: 33.3, chip: null, work })) assert.ok((time += 33.3) < 3000);
+    assert.equal(name(quality.step), '2');
+  }
+  // Nor does one that is late itself, if the drawing takes far longer still.
+  const quality = new Quality(ALL);
+  let time = 0;
+  while (!quality.drawn({ passed: 66.7, chip: null, work: 18 })) assert.ok((time += 66.7) < 3000);
 });
 
 test('a very slow machine does not wait a minute for it', () => {

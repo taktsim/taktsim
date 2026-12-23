@@ -133,8 +133,7 @@ export class Quality {
     const usual = middle(times);
     this.#screen = Math.min(this.#screen, usual);
     this.#useless = Math.max(0, this.#useless - took);
-    const late =
-      pictures.filter(({ passed, work = 0 }) => passed - work > this.#screen * LATE).length / times.length > MANY;
+    const late = pictures.filter((picture) => this.#late(picture)).length / times.length > MANY;
     const chips = pictures.flatMap(({ chip }) => (chip === null ? [] : [chip]));
     const busy = middle(chips) / this.#screen;
     // A chip that tells its time is believed: if it has little to do, it is not what is late.
@@ -146,6 +145,12 @@ export class Quality {
     }
     this.#calm += took;
     return this.#more(busy);
+  }
+
+  /** Script and chip work at the same time: the script alone makes a picture late only if it fills the time of one. */
+  #late({ passed, work = 0 }: Picture): boolean {
+    const longest = this.#screen * LATE;
+    return passed > longest && (work < this.#screen || passed - work > longest);
   }
 
   /** Pictures that all take the same longer time are what the screen shows now, such as on battery; 30 a second at least. */
