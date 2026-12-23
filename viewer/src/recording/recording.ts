@@ -58,6 +58,8 @@ export class BlockRecording implements Recording {
   #packed: Uint8Array[] = [];
   #starts: number[] = [];
   #surveyed = 0;
+  /** How many blocks have come since the header came last. */
+  #came = 0;
   #tracks: Building | null = null;
   readonly #states: readonly (readonly string[])[];
 
@@ -72,10 +74,18 @@ export class BlockRecording implements Recording {
     this.overview = new Overview(this.model, header.states, header.horizon);
   }
 
+  /** The same run comes from its start once more: the blocks that are here already are passed over. */
+  again(): void {
+    this.#came = 0;
+  }
+
   add(bytes: Uint8Array): void {
     const { index, start, end } = blocks.peek(bytes);
-    if (index !== this.#packed.length)
-      throw new Error(`block ${String(index)} came as number ${String(this.#packed.length)}`);
+    const known = this.#starts[this.#came];
+    if (index !== this.#came || (known !== undefined && known !== start))
+      throw new Error(`block ${String(index)} came as number ${String(this.#came)}`);
+    this.#came++;
+    if (known !== undefined) return;
     this.#packed.push(bytes);
     this.#starts.push(start);
     this.end = end;

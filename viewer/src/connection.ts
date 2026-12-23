@@ -100,11 +100,42 @@ export function deliver(listener: Listener): (kind: number, payload: Uint8Array)
 /** The server sends something every few seconds; after this long without a word it is gone. */
 const SILENCE = 15_000;
 const AGAIN = 2_000;
+/** A page that is hidden this long lets go of its answer. */
+const LEAVE = 1_000;
+const HIDDEN = 'hidden';
 
-/** Listens for as long as the page is open, or until something comes that the page cannot read. */
-export async function listen(url: string, listener: Listener): Promise<void> {
+/** What `listen` needs of the document: whether anybody can see it. */
+export type Visible = Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'>;
+
+const shown = (page: Visible): Promise<void> =>
+  new Promise((resolve) => {
+    const look = (): void => {
+      if (page.hidden) return;
+      page.removeEventListener('visibilitychange', look);
+      resolve();
+    };
+    page.addEventListener('visibilitychange', look);
+    look();
+  });
+
+/**
+ * Listens for as long as the page is open, or until something comes that the page cannot read. A browser has only about
+ * six answers for one server at a time, and forgotten tabs must not use them up: a hidden page lets go of its answer,
+ * and asks again when it is seen.
+ */
+export async function listen(url: string, listener: Listener, page: Visible = document): Promise<void> {
   for (;;) {
+    await shown(page);
     const stop = new AbortController();
+    let leaving: ReturnType<typeof setTimeout> | undefined;
+    const look = (): void => {
+      clearTimeout(leaving);
+      if (!page.hidden) return;
+      leaving = setTimeout(() => {
+        stop.abort(HIDDEN);
+      }, LEAVE);
+    };
+    page.addEventListener('visibilitychange', look);
     const wait = (): ReturnType<typeof setTimeout> =>
       setTimeout(() => {
         stop.abort();
@@ -127,9 +158,11 @@ export async function listen(url: string, listener: Listener): Promise<void> {
         reading = false;
       }
     } catch (error) {
-      console.warn('taktsim view:', error);
+      if (stop.signal.reason !== HIDDEN) console.warn('taktsim view:', error);
     } finally {
       clearTimeout(quiet);
+      clearTimeout(leaving);
+      page.removeEventListener('visibilitychange', look);
       // Otherwise the answer stays open, and a browser has only a few of them for one server.
       stop.abort();
     }
@@ -138,6 +171,7 @@ export async function listen(url: string, listener: Listener): Promise<void> {
       listener.link('unreadable');
       return;
     }
+    if (stop.signal.reason === HIDDEN) continue;
     listener.link('lost');
     await new Promise((resolve) => setTimeout(resolve, AGAIN));
   }

@@ -37,6 +37,62 @@ test('frames are read however the network cuts them; unknown kinds are skipped',
   assert.deepEqual(heard([bytes.subarray(0, 7), bytes.subarray(7, 200), bytes.subarray(200)]), expected);
 });
 
+/** A document that can be hidden. */
+class Page extends EventTarget {
+  hidden = false;
+  show(yes: boolean): void {
+    this.hidden = !yes;
+    this.dispatchEvent(new Event('visibilitychange'));
+  }
+}
+
+test('a hidden page lets go of its answer, says nothing of it, and asks again when it is seen', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const turn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+  const open = new Set<AbortSignal>();
+  let asked = 0;
+  t.mock.method(globalThis, 'fetch', (_: string, { signal }: { signal: AbortSignal }) => {
+    asked++;
+    open.add(signal);
+    const body = new ReadableStream({
+      start: (to) => {
+        signal.addEventListener('abort', () => {
+          open.delete(signal);
+          to.error(new Error('aborted'));
+        });
+      },
+    });
+    return Promise.resolve(new Response(body));
+  });
+  const page = new Page();
+  page.hidden = true;
+  const links: string[] = [];
+  const nothing = (): void => undefined;
+  void listen('x', { start: nothing, block: nothing, end: nothing, errors: nothing, link: (s) => links.push(s) }, page);
+  await turn();
+  assert.equal(asked, 0, 'hidden from the start');
+  page.show(true);
+  await turn();
+  assert.deepEqual([asked, open.size], [1, 1]);
+  // A glance at another tab changes nothing.
+  page.show(false);
+  t.mock.timers.tick(500);
+  page.show(true);
+  t.mock.timers.tick(5000);
+  await turn();
+  assert.deepEqual([asked, open.size], [1, 1]);
+  page.show(false);
+  t.mock.timers.tick(1000);
+  await turn();
+  await turn();
+  assert.deepEqual([asked, open.size], [1, 0]);
+  page.show(true);
+  await turn();
+  await turn();
+  assert.deepEqual([asked, open.size], [2, 1]);
+  assert.deepEqual(links, ['connected', 'connected']);
+});
+
 test('an answer the page cannot read is closed, said, and not asked for again', async (t) => {
   let cancelled = false;
   let asked = 0;
@@ -56,6 +112,10 @@ test('an answer the page cannot read is closed, said, and not asked for again', 
   const refuse = (): void => {
     throw new Error('no block');
   };
-  await listen('x', { start: nothing, block: refuse, end: nothing, errors: nothing, link: (s) => log.push(s) });
+  await listen(
+    'x',
+    { start: nothing, block: refuse, end: nothing, errors: nothing, link: (s) => log.push(s) },
+    new Page(),
+  );
   assert.deepEqual([log, asked, cancelled], [['connected', 'unreadable'], 1, true]);
 });
