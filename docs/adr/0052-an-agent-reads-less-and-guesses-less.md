@@ -30,7 +30,8 @@ followed.
   orders not on time in every run, and how many more there are (amended by ADR-0056 §5); of
   two order lists that differ, only the first 20 orders that do, matched by id, and
   `more_changed_orders` counts the others; `what: order` there, which the full document
-  leaves to its two whole lists, says that the shared orders stand in another sequence. It has its own `format` name, such as
+  leaves to its two whole lists, says that the shared orders stand in another sequence.
+  `replications` of `run` counts the runs that the full document lists (issue #181). It has its own `format` name, such as
   `taktsim-result-summary/1`. `run`, `compare` and `what-if` have one; the other
   commands print their usual JSON. `store show` keeps printing the stored document; `run`
   again gives a stored result's summary without computing it anew.
@@ -42,7 +43,8 @@ followed.
   no progress.
 - **`describe` alone prints an index**: each command's purpose and example, and the exit
   codes (about 4 KB). `describe <command>` prints one command (3 to 10 KB), `describe all`
-  everything. Result schemas are named, not copied in. The format is
+  everything. Result schemas are named, not copied in. The progress lines a
+  command prints are in its `progress_types`. The format is
   `taktsim-describe/2`, and its field `describes` says `index`, `command` or `all`.
 - `--format json` stays complete, and `--help` lists each exit code with its meaning.
 

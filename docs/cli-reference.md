@@ -193,6 +193,8 @@ Exit codes:
 
 Warnings: `model.unused_calendar`, `run.flag_unused`, `run.large_traces`, `run.seed_unused`, `run.no_signal_handler`.
 
+Progress lines: `run.store`, `run.traces_missing`, `run.traces_kept`, `run.threads`, `run.ended`.
+
 ```sh
 taktsim run line.yaml --seed 1..10 --format json-summary
 ```
@@ -259,6 +261,8 @@ Exit codes:
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
 Warnings: `run.no_signal_handler`, `view.lines_left_out`.
+
+Progress lines: `view.ready`.
 
 ```sh
 taktsim view line.yaml

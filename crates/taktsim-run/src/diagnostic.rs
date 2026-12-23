@@ -177,12 +177,75 @@ impl Record for FixLine {
         let action = fields.required::<Action>("action");
         let path = fields.required("path");
         let value = fields.optional::<AnyJson>("value");
+        crate::result::describe_all(
+            fields,
+            &[
+                (
+                    "action",
+                    "`set`: write `value` at `path`, over what is there, as a new key or as the next item of a list. `remove`: take out what is there.",
+                ),
+                ("path", "Where, in the model."),
+                ("value", "What to write; absent with `remove`."),
+            ],
+        );
         Some(Self {
             action: action?.0,
             path: path?,
             value: value?.map(|v| v.0),
         })
     }
+}
+
+/// Describes the keys of a [`Diagnostic`] that most lines share.
+fn describe_line(fields: &mut Fields<'_, '_>) {
+    crate::result::describe_all(
+        fields,
+        &[
+            ("kind", "`error`, `warning` or `progress`."),
+            (
+                "type",
+                "The stable word for this kind of line, such as `model.missing_field`; `taktsim describe <command>` lists those a command can print.",
+            ),
+            (
+                "message",
+                "One sentence for a person; its words may change in any release.",
+            ),
+            (
+                "path",
+                "Where it is: a path in the model, the checks file or the data file, or the argument it is about.",
+            ),
+            (
+                "file",
+                "The file it is in; `--set[0]` for the first `--set`. `path` is then the place in the model, by position; `--set` itself names a component by its id.",
+            ),
+            ("line", "The line in that file, from 1."),
+            ("column", "The column in that file, from 1."),
+            ("found", "What stands there."),
+            ("allowed", "What may stand there."),
+            ("time", "For a run that failed: the simulation time."),
+            (
+                "items_alive",
+                "For some runs that failed, such as one that stalled: the units in the line at that time.",
+            ),
+            (
+                "recent",
+                "For a run that failed: the last events, oldest first.",
+            ),
+            ("store", "Where the run store is."),
+            (
+                "reused",
+                "For run.store: whether every run counted came from the store. The runs that find a warm-up may still have been computed.",
+            ),
+            (
+                "runs_reused",
+                "For run.store: how many of the runs counted came from the store.",
+            ),
+            (
+                "runs_kept",
+                "For run.store: how many of the runs counted the store now holds.",
+            ),
+        ],
+    );
 }
 
 /// One line of what goes to stderr: an error, a warning or a progress report.
@@ -463,6 +526,7 @@ impl Record for Diagnostic {
             "coverage",
             "For compare.beyond_readings: how far the readings reach across the time compared, and what to do next.",
         );
+        describe_line(fields);
         let check = fields.optional("check");
         fields.describe_key(
             "check",

@@ -128,6 +128,9 @@ fn command_section(out: &mut String, command: &Json, meanings: &[(String, String
         "\nWarnings: {}.\n",
         listed(command["warning_types"].as_array().unwrap())
     );
+    if let Some(progress) = command["progress_types"].as_array() {
+        let _ = writeln!(out, "Progress lines: {}.\n", listed(progress));
+    }
     let _ = writeln!(
         out,
         "```sh\n{}\n```\n",

@@ -129,6 +129,13 @@
         "needs_person": {
           "type": "boolean"
         },
+        "progress_types": {
+          "description": "The progress lines it can print on stderr; `run` prints none with `--format json-summary`. Absent if there are none.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "purpose": {
           "type": "string"
         },

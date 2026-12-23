@@ -64,6 +64,9 @@ macro_rules! record {
 
 pub(crate) use record;
 
+/// What `gaps_beyond_threshold` counts, in a comparison and in its short form.
+pub(crate) const GAPS_BEYOND_THRESHOLD: &str = "How many values have a gap larger than their threshold, whatever their verdict. Alone, such a gap does not make the comparison fail: see `failed_because`.";
+
 /// A number or `null`, in a list of values.
 pub(crate) struct Maybe(pub(crate) Option<f64>);
 
@@ -613,7 +616,8 @@ impl Eq for CheckRef {}
 impl Eq for NextStep {}
 
 /// The comparison of a stored run or experiment with measured data (ADR-0036 §8).
-/// `passed` is the only field a reader uses to decide.
+/// `passed` says whether the comparison failed, which a gap over its threshold that the
+/// data do not settle does not do: `gaps_beyond_threshold` counts those too.
 ///
 /// ```
 /// use taktsim_run::ComparisonDocument;
@@ -641,6 +645,9 @@ pub struct ComparisonDocument {
     pub checks: Vec<CheckEntry>,
     /// The counts of verdicts.
     pub counts: Counts,
+    /// How many values have a gap larger than their threshold, whatever their verdict;
+    /// `None` in a document from before 0.4.
+    pub gaps_beyond_threshold: Option<u32>,
     /// Model rows not asked about.
     pub not_compared: Vec<NotCompared>,
     /// Every unused row, in groups.
@@ -681,6 +688,7 @@ impl Encode for ComparisonDocument {
             .with("error_rate", &self.error_rate)
             .with("checks", &self.checks)
             .with("counts", &self.counts)
+            .with_optional("gaps_beyond_threshold", self.gaps_beyond_threshold.as_ref())
             .with("not_compared", &self.not_compared)
             .with("unused", &self.unused)
             .with("taktsim_version", &self.taktsim_version)
@@ -696,7 +704,7 @@ impl Record for ComparisonDocument {
     const EXAMPLE: &'static str = "{format: taktsim-comparison/2, passed: true}";
     const SCHEMA_NAME: Option<&'static str> = Some("Comparison");
     const DESCRIPTION: Option<&'static str> = Some(
-        "The comparison of a stored run or experiment with measured data. `passed` is the only field a reader uses to decide. Readers ignore unknown keys.",
+        "The comparison of a stored run or experiment with measured data. `passed` is false when something is shown to be wrong or could not be judged; it is true too while a gap larger than its threshold is not shown yet, so read `gaps_beyond_threshold` beside it. Readers ignore unknown keys.",
     );
     const OPEN: bool = true;
 
@@ -721,6 +729,21 @@ impl Record for ComparisonDocument {
         let checks = fields.required("checks");
         fields.describe_key("checks", "One entry per value asked for, in the checks file's order, and within a check by code.");
         let counts = fields.required("counts");
+        let gaps_beyond_threshold = fields.optional("gaps_beyond_threshold");
+        crate::result::describe_all(
+            fields,
+            &[
+                ("compared", "The run or experiment."),
+                ("against", "The measured data."),
+                ("checks_file", "The checks file, by its hash."),
+                (
+                    "error_rate",
+                    "How often, at most, a comparison of a correct model says `differs` for one value or more.",
+                ),
+                ("counts", "How many values have each verdict."),
+                ("gaps_beyond_threshold", GAPS_BEYOND_THRESHOLD),
+            ],
+        );
         let not_compared = fields.required("not_compared");
         fields.describe_key(
             "not_compared",
@@ -729,6 +752,10 @@ impl Record for ComparisonDocument {
         let unused = fields.required("unused");
         fields.describe_key("unused", "Every data row not used, in groups with one reason; `rows` of the observations is `used` plus these counts.");
         let taktsim_version = fields.required("taktsim_version");
+        fields.describe_key(
+            "taktsim_version",
+            "The version of the program that compared.",
+        );
         let warnings = fields.optional::<Vec<Diagnostic>>("warnings");
         fields.describe_key(
             "warnings",
@@ -745,6 +772,7 @@ impl Record for ComparisonDocument {
             error_rate: error_rate?,
             checks: checks?,
             counts: counts?,
+            gaps_beyond_threshold: gaps_beyond_threshold?,
             not_compared: not_compared?,
             unused: unused?,
             taktsim_version: taktsim_version?,

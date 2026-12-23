@@ -95,6 +95,10 @@ fn invalid_invocations_exit_1_with_a_typed_error_and_an_empty_stdout() {
 /// Every key without a description that `schema` gives an object, below `path`.
 fn undescribed(schema: &taktsim_model::Json, path: &str, found: &mut Vec<String>) {
     for (key, property) in schema["properties"].as_object().into_iter().flatten() {
+        // A key that one shape of a record refuses.
+        if *property == taktsim_model::Json::Bool(false) {
+            continue;
+        }
         let path = format!("{path}.{key}");
         if property["description"].as_str().is_none() && property["const"].as_str().is_none() {
             found.push(path.clone());
@@ -109,12 +113,27 @@ fn undescribed(schema: &taktsim_model::Json, path: &str, found: &mut Vec<String>
 #[test]
 fn every_key_an_agent_writes_or_reads_is_described() {
     let dir = Dir::new();
-    for name in ["checks", "trace-page", "what-if"] {
+    for name in [
+        "checks",
+        "trace-page",
+        "what-if",
+        "result",
+        "error",
+        "comparison",
+        "validation",
+        "result-summary",
+        "comparison-summary",
+        "what-if-summary",
+    ] {
         let schema = dir.taktsim(&["schema", name]).json();
         let mut found = Vec::new();
         undescribed(&schema, "", &mut found);
-        for own in ["PageRecord", "Scanned"] {
-            undescribed(&schema["$defs"][own], own, &mut found);
+        // The parts that documents share, wherever they are used.
+        for (part, inner) in schema["$defs"].as_object().into_iter().flatten() {
+            undescribed(inner, part, &mut found);
+            for shape in inner["oneOf"].as_array().into_iter().flatten() {
+                undescribed(shape, part, &mut found);
+            }
         }
         assert!(found.is_empty(), "{name}: {found:?}");
     }

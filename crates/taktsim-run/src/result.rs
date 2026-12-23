@@ -90,6 +90,16 @@ impl Decode for AnyJson {
     }
 }
 
+/// Gives each of `keys` its description in the schema.
+pub(crate) fn describe_all(fields: &mut Fields<'_, '_>, keys: &[(&str, &str)]) {
+    for (key, description) in keys {
+        fields.describe_key(key, description);
+    }
+}
+
+/// What `experiment_id` is, in a result and in its short form.
+pub(crate) const EXPERIMENT_ID: &str = "The name of the result, which `compare`, `what-if` and `store show` take. Absent if a run is not kept. An experiment that was cut short can have one and not be in the store.";
+
 /// A list with at least one entry.
 struct NonEmpty<T>(Vec<T>);
 
@@ -343,6 +353,38 @@ impl Record for ResultDocument {
         let unreported = fields.required("unreported");
         let warm_up = fields.optional("warm_up");
         let shifts = fields.optional("shifts");
+        describe_all(
+            fields,
+            &[
+                (
+                    "complete",
+                    "Whether the run, or the experiment, finished what was asked. If not, the numbers hold only for the time in each `over`; do not compare them with a complete result.",
+                ),
+                ("experiment_id", EXPERIMENT_ID),
+                (
+                    "stop_reason",
+                    "Why it stopped, such as `horizon`, `seeds_finished`, `precision_reached` or `event_limit`. An open word that only explains: decide by `complete`.",
+                ),
+                ("provenance", "What the result came from."),
+                ("runs", "Each run the result counts, by seed."),
+                (
+                    "metrics",
+                    "What the runs measured. Over several runs, each value is the mean over them.",
+                ),
+                (
+                    "unreported",
+                    "What the model declares in `observe` or `experiment.precision` and this result has no value for.",
+                ),
+                (
+                    "warm_up",
+                    "For a steady-state experiment: the time at the start that the KPIs leave out.",
+                ),
+                (
+                    "shifts",
+                    "For a model with a calendar: each shift of it that meets the time the KPIs cover, with its own metrics.",
+                ),
+            ],
+        );
         format?;
         Some(Self {
             complete: complete?,
@@ -474,6 +516,36 @@ impl Record for ShiftEntry {
         let whole = fields.required("whole");
         let metrics = fields.required("metrics");
         let unreported = fields.required("unreported");
+        describe_all(
+            fields,
+            &[
+                ("calendar", "The calendar's id."),
+                ("shift", "The shift's name in the calendar's pattern."),
+                (
+                    "number",
+                    "The shift's number in the run, from 0 in time order for its calendar; shifts in the warm-up count too.",
+                ),
+                ("date", "The local date it starts on, YYYY-MM-DD."),
+                ("from", "Its start, RFC 3339 with the local offset."),
+                ("to", "Its end, RFC 3339 with the local offset."),
+                (
+                    "over",
+                    "Its time from the start of the run, cut to the time the KPIs cover.",
+                ),
+                (
+                    "whole",
+                    "Whether all of the shift lies in the time the KPIs cover; if not, `over` is the part measured.",
+                ),
+                (
+                    "metrics",
+                    "The metrics of the run, over this shift; those of the orders are only over the whole run.",
+                ),
+                (
+                    "unreported",
+                    "What the model declares that has no value in this shift.",
+                ),
+            ],
+        );
         Some(Self {
             calendar: calendar?,
             shift: shift?,
@@ -535,6 +607,20 @@ impl Record for WarmUpReport {
         let rule = fields.required("rule");
         let length = fields.required("length");
         let mser5 = fields.optional("mser5");
+        describe_all(
+            fields,
+            &[
+                (
+                    "rule",
+                    "How its length was chosen: `fixed`, by the model, or `mser5`, found in the runs. An open word.",
+                ),
+                (
+                    "length",
+                    "How long it is: the KPIs count from here. As long as the run if the run ended before the warm-up did or was too short to find it, and then no KPI has a value.",
+                ),
+                ("mser5", "With the rule `mser5`: what it read and found."),
+            ],
+        );
         Some(Self {
             rule: rule?,
             length: length?,
@@ -618,6 +704,31 @@ impl Record for Mser5Report {
         let batches = fields.required("batches");
         let deleted_batches = fields.optional("deleted_batches");
         let at_search_limit = fields.optional("at_search_limit");
+        describe_all(
+            fields,
+            &[
+                (
+                    "series",
+                    "The series it read, as an observable: `wip()`, the units in the line.",
+                ),
+                ("interval", "The time each observation averages over."),
+                ("replications", "How many runs the series is the mean of."),
+                (
+                    "pilot_seeds",
+                    "The seeds of those runs if the experiment does not count them; absent if it read the counted runs.",
+                ),
+                ("observations", "How many observations the series has."),
+                ("batches", "How many batches of 5 observations."),
+                (
+                    "deleted_batches",
+                    "How many batches the warm-up takes; absent if the series was too short.",
+                ),
+                (
+                    "at_search_limit",
+                    "Whether the warm-up found is the longest one looked for, half the run: the true one may be longer. Absent if the series was too short.",
+                ),
+            ],
+        );
         Some(Self {
             series: series?,
             interval: interval?,
@@ -700,6 +811,37 @@ impl Record for Provenance {
         let system_hash = fields.required::<Sha256<SystemHash>>("system_hash");
         let platform = fields.required("platform");
         let seeds = fields.required("seeds");
+        describe_all(
+            fields,
+            &[
+                ("engine", "The engine's name."),
+                ("engine_version", "The engine's version."),
+                (
+                    "package",
+                    "The name of the package the component types come from.",
+                ),
+                (
+                    "package_version",
+                    "That package's version; `package_version` of `taktsim describe` is the program's own.",
+                ),
+                (
+                    "model_hash",
+                    "The SHA-256 of the model as it ran, `--set` values included.",
+                ),
+                (
+                    "system_hash",
+                    "The SHA-256 of the line alone, without `model`, `experiment`, `observe` and `orders`: equal for two results of the same line, also with other orders.",
+                ),
+                (
+                    "platform",
+                    "Where it ran, such as `x86_64-linux`. No number depends on it.",
+                ),
+                (
+                    "seeds",
+                    "The seeds the result counts; empty for a model that draws nothing.",
+                ),
+            ],
+        );
         Some(Self {
             engine: engine?,
             engine_version: engine_version?,
@@ -782,6 +924,28 @@ impl Record for RunEntry {
         let run_id = fields.optional("run_id");
         let seed = fields.optional("seed");
         let trace = fields.optional("trace");
+        describe_all(
+            fields,
+            &[
+                ("complete", "Whether this run reached its end."),
+                (
+                    "stop_reason",
+                    "Why it stopped: `horizon`; `drained`, no unit was left and nothing to happen; `standstill`, in a model with orders: units are left and nothing is left to happen; `event_limit`; `cancelled`. An open word that only explains.",
+                ),
+                ("end_time", "The simulation time at its end."),
+                ("events", "How many events it processed."),
+                ("records", "How many records its trace has."),
+                (
+                    "run_id",
+                    "Its name in the store, which `trace query` takes; absent if it is not kept.",
+                ),
+                ("seed", "Its seed; absent for a model that draws nothing."),
+                (
+                    "trace",
+                    "Where its trace is; absent if the run is not kept. The file may be gone from the store, after `--no-traces` for one.",
+                ),
+            ],
+        );
         Some(Self {
             complete: complete?,
             stop_reason: stop_reason?,
@@ -853,6 +1017,26 @@ impl Record for TraceRef {
         let record_format = fields.required("record_format");
         let message_format = fields.required("message_format");
         let stream_hash = fields.required::<Sha256<ModelHash>>("stream_hash");
+        describe_all(
+            fields,
+            &[
+                (
+                    "path",
+                    "The file, relative to the store, with `/` on every system.",
+                ),
+                ("bytes", "Its size on disk."),
+                ("trace_format", "The version of the file format."),
+                ("record_format", "The version of its records."),
+                (
+                    "message_format",
+                    "The version of the messages in its records.",
+                ),
+                (
+                    "stream_hash",
+                    "The SHA-256 of its records: equal for two runs that went the same way.",
+                ),
+            ],
+        );
         Some(Self {
             path: path?,
             bytes: bytes?,
@@ -950,6 +1134,25 @@ impl Record for Metric {
         let over = fields.required("over");
         let observables = fields.optional::<Vec<String>>("observables");
         let values = fields.required::<NonEmpty<MetricValue>>("values");
+        describe_all(
+            fields,
+            &[
+                (
+                    "name",
+                    "Its name, such as `throughput(sink)`; `taktsim describe compare` lists the kinds.",
+                ),
+                ("unit", "The unit of all its values."),
+                ("over", "The time it covers."),
+                (
+                    "observables",
+                    "The texts of `observe` and `experiment.precision` it answers; absent if none.",
+                ),
+                (
+                    "values",
+                    "Its values: one, or several told apart by their `labels`.",
+                ),
+            ],
+        );
         Some(Self {
             name: name?,
             unit: unit?,
@@ -1043,6 +1246,14 @@ impl Decode for Over {
 
     fn schema(schemas: &mut Schemas) -> Json {
         let duration = schemas.of::<SimDuration>();
+        let time = |key: &str| {
+            let text = match key {
+                "from" => "The start of the time covered, from the start of the run.",
+                "to" => "The end of the time covered, from the start of the run.",
+                _ => "The one moment it was read at, from the start of the run.",
+            };
+            duration.clone().with("description", &text)
+        };
         // Other keys stay open (`Record::OPEN`), but the keys of the other shape
         // are refused, as `decode` refuses any other mix of the three.
         let shape = |keys: &[&str], refused: &[&str]| {
@@ -1056,7 +1267,7 @@ impl Decode for Over {
                     "properties",
                     Json::Object(
                         keys.iter()
-                            .map(|k| ((*k).to_owned(), duration.clone()))
+                            .map(|k| ((*k).to_owned(), time(k)))
                             .chain(refused.iter().map(|k| ((*k).to_owned(), Json::from(false))))
                             .collect(),
                     ),
@@ -1275,6 +1486,21 @@ impl Record for MetricValue {
         let labels = fields.optional::<Labels>("labels");
         let accuracy = fields.required::<NonEmpty<Accuracy>>("accuracy");
         let per_replication = fields.optional("per_replication");
+        describe_all(
+            fields,
+            &[
+                ("value", "The value; over several runs, their mean."),
+                (
+                    "labels",
+                    "What tells this value from the others of its metric, such as `state: busy`; absent on a value for all of it.",
+                ),
+                ("accuracy", "What can be said about the value's error."),
+                (
+                    "per_replication",
+                    "The value in each run; absent in a result of one run.",
+                ),
+            ],
+        );
         Some(Self {
             value: value?,
             labels: labels?.map(|l| l.0),
@@ -1350,6 +1576,19 @@ impl Record for PerReplication {
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let values = fields.required::<Vec<MaybeScalar>>("values");
         let accuracy = fields.required::<NonEmpty<Accuracy>>("accuracy");
+        describe_all(
+            fields,
+            &[
+                (
+                    "values",
+                    "One per entry of `runs`, in the same order; `null` where that run has no such value.",
+                ),
+                (
+                    "accuracy",
+                    "What can be said about the error of each of them.",
+                ),
+            ],
+        );
         Some(Self {
             values: values?.into_iter().map(|v| v.0).collect(),
             accuracy: accuracy?.0,
@@ -1912,6 +2151,26 @@ impl Record for SamplingInterval {
         let replications = fields.required("replications");
         let level = fields.required("level");
         let stopping = fields.optional("stopping");
+        describe_all(
+            fields,
+            &[
+                ("mean", "The middle of the interval."),
+                ("half_width", "The interval is `mean` plus and minus this."),
+                (
+                    "std_dev",
+                    "The standard deviation between the values it is over.",
+                ),
+                (
+                    "replications",
+                    "How many values it is over: one per run, or for measured data one per period.",
+                ),
+                ("level", "The confidence level, such as 0.95."),
+                (
+                    "stopping",
+                    "`sequential` if the number of runs depended on the results: the level is then nominal.",
+                ),
+            ],
+        );
         Some(Self {
             mean: mean?,
             half_width: half_width?,
@@ -1951,8 +2210,13 @@ impl Record for AccuracyTarget {
     const OPEN: bool = true;
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+        let relative = fields.optional("relative");
+        fields.describe_key(
+            "relative",
+            "The half-width asked for, as a fraction of the mean.",
+        );
         Some(Self {
-            relative: fields.optional("relative")?,
+            relative: relative?,
         })
     }
 }
@@ -2068,6 +2332,17 @@ impl Record for AccuracyKeys {
         };
         let target = fields.optional("target");
         let reached = fields.optional("reached");
+        describe_all(
+            fields,
+            &[
+                (
+                    "kind",
+                    "`sampling`: a confidence interval over runs, or over periods of measured data. `none`: no interval, and `reason` says why. `binomial`: the interval of a share of runs. `censored`: units were still inside at the end, and the value would be another had they finished; `detail` says how. `partly_undefined`: some runs have no such value. `ideal_time_not_stated`: performance is about 1 by construction.",
+                ),
+                ("target", "The precision `experiment.precision` asks for."),
+                ("reached", "Whether it was reached."),
+            ],
+        );
         Some(Self {
             kind: kind?,
             interval: interval?,
@@ -2283,6 +2558,16 @@ impl Record for Unreported {
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let observable = fields.required("observable");
         let reason = fields.required("reason");
+        describe_all(
+            fields,
+            &[
+                ("observable", "The text as the model declares it."),
+                (
+                    "reason",
+                    "Why there is no value: `undefined`, nothing happened that it could measure, such as a lead time without a delivered unit. An open word.",
+                ),
+            ],
+        );
         Some(Self {
             observable: observable?,
             reason: reason?,
@@ -2399,6 +2684,28 @@ impl Record for ValidationReport {
         let model_hash = fields.optional::<Sha256<ModelHash>>("model_hash");
         let system_hash = fields.optional::<Sha256<SystemHash>>("system_hash");
         let model = fields.optional::<AnyJson>("model");
+        describe_all(
+            fields,
+            &[
+                (
+                    "valid",
+                    "Whether the model is valid: true exactly when `errors` is empty.",
+                ),
+                ("errors", "Every error found."),
+                (
+                    "model_hash",
+                    "The SHA-256 of the model, `--set` values included; absent if it is not valid.",
+                ),
+                (
+                    "system_hash",
+                    "The SHA-256 of the line alone, without `model`, `experiment`, `observe` and `orders`; absent if the model is not valid.",
+                ),
+                (
+                    "model",
+                    "With `--set`, for a valid model: the new version in full, to save as a file.",
+                ),
+            ],
+        );
         format?;
         Some(Self {
             valid: valid?,
