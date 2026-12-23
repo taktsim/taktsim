@@ -218,6 +218,28 @@ fn items_flow_and_are_conserved() {
 }
 
 #[test]
+fn what_a_component_holds_can_be_read_between_events() {
+    let mut engine = line(None, true);
+    engine
+        .run(RunLimits::until(t("45s")), &mut NoTrace)
+        .unwrap();
+    let held = |index| {
+        let mut held = Vec::new();
+        engine.held_items(ComponentId::from_index(index), &mut |item| {
+            held.push(item.as_u64());
+        });
+        held
+    };
+    // Created at 10, 20, 30 and 40 s; the first left at 35 s, the second at 45 s.
+    assert_eq!(held(1), [2, 3]);
+    assert_eq!(held(0), Vec::<u64>::new());
+    let elsewhere = ComponentId::from_index(2);
+    engine.held_items(elsewhere, &mut |item| {
+        panic!("{item:?} in a component there is not")
+    });
+}
+
+#[test]
 fn same_instant_events_order_by_priority_then_scheduling() {
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
     let log = Arc::clone(&seen);

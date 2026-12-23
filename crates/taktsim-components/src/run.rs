@@ -440,6 +440,12 @@ pub enum MessageFact<'a> {
         /// The group.
         group: u32,
     },
+    /// The calendar is in this shift now, by its number among
+    /// [`Domain::calendars`]' shifts, or in none.
+    Shift {
+        /// The shift's number in the run.
+        number: Option<u32>,
+    },
     /// The resource begins, or ceases, to be held up by one of its members
     /// ([`Domain::members`]), such as a line by a station (ADR-0057 §6).
     HeldUp {

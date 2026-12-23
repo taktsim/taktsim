@@ -1421,6 +1421,16 @@ impl SourceBehaviour {
         } else {
             self.outlet.withdraw(ctx)?;
         }
+        let note = self.note();
+        if self.noted != Some(note) {
+            self.noted = Some(note);
+            ctx.note(&FlowMessage::SourceState(note));
+        }
+        Ok(())
+    }
+
+    /// What it is doing, from what it holds and its calendar.
+    fn note(&self) -> SourceStateNote {
         let state = if self.outside && self.stopped {
             SourceState::Stopped
         } else if self.outside {
@@ -1432,12 +1442,7 @@ impl SourceBehaviour {
         };
         // At most 65,535 parts (`batch`).
         let held = u32::try_from(self.held.len()).unwrap_or(u32::MAX);
-        let note = SourceStateNote { state, held };
-        if self.noted != Some(note) {
-            self.noted = Some(note);
-            ctx.note(&FlowMessage::SourceState(note));
-        }
-        Ok(())
+        SourceStateNote { state, held }
     }
 }
 
@@ -1704,6 +1709,12 @@ impl Component<FlowMessage> for SourceBehaviour {
                 detail: format!("{held} held"),
             });
         }
+        if self.noted.is_some_and(|noted| noted != self.note()) {
+            return Err(Violation {
+                invariant: "the noted state is what the Source holds implies",
+                detail: format!("{held} held, noted {:?}", self.noted),
+            });
+        }
         if self.outside {
             if self.interval.is_running() {
                 return Err(Violation {
@@ -1817,6 +1828,17 @@ mod tests {
         s.created = 1;
         let v = s.check_invariants().unwrap_err();
         assert_eq!(v.invariant, "created = emitted + held");
+
+        let mut s = source(false);
+        s.noted = Some(s.note());
+        assert!(s.check_invariants().is_ok());
+        s.created = 1;
+        hold(&mut s, 0);
+        let v = s.check_invariants().unwrap_err();
+        assert_eq!(
+            v.invariant,
+            "the noted state is what the Source holds implies"
+        );
 
         let mut s = source(false);
         s.created = 2;

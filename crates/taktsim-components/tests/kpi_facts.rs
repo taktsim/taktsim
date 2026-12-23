@@ -223,7 +223,10 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                     vec!["HeldUp { by: 2, begins: true }".to_owned()]
                 }
                 FlowMessage::CalendarState(_) => {
-                    vec!["State { name: \"break\", in_progress: 0 }".to_owned()]
+                    vec![
+                        "State { name: \"break\", in_progress: 0 }".to_owned(),
+                        "Shift { number: Some(1) }".to_owned(),
+                    ]
                 }
                 // A cycle ended, and a changeover begins (ADR-0039 §8).
                 FlowMessage::CycleDone { item } => {
