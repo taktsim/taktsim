@@ -6,11 +6,15 @@ import type { Words } from './words.ts';
 
 const name = (path: string): string => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 
+/** The model's own file: by its name alone, or as an absolute path, since what a model includes is named from it. */
+const isModel = (file: string, model: string): boolean =>
+  file === model || (name(file) === name(model) && /^([/\\]|[A-Za-z]:)/.test(file));
+
 /** One error: where it is, what it is, and what mends it. The file is named if it is not the model's own. */
 function describe(words: Words, model: string, error: LoadError): string[] {
   const { file, line, path, message, found, allowed, example, fix, time } = error;
   const where = [
-    file === undefined || name(file) === name(model) ? '' : file,
+    file === undefined || isModel(file, model) ? '' : file,
     line === undefined ? '' : words.inLine(line),
     path ?? '',
   ].filter((part) => part !== '');
@@ -35,7 +39,8 @@ export function noticeLines<R extends Playable>(words: Words, playback: Playback
   const lines: string[] = [];
   if (problem !== null) {
     const { file, errors, ofRun } = problem;
-    const runs = errors.some(({ type }) => type !== undefined && /^(run|view)\./.test(type));
+    // Errors that a run ended with, or that come from one: the file itself loads.
+    const runs = ofRun || errors.some(({ type }) => type !== undefined && !/^(model|io)\./.test(type));
     const heading = !runs
       ? words.doesNotLoad(file)
       : ofRun && shown !== null && playback.newest!.end > 0

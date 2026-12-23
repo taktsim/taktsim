@@ -23,6 +23,12 @@ export function duration(seconds: number): string {
   return `${String(Math.floor(hours / 24))} d${and(hours % 24, 'h')}`;
 }
 
+const TICKS = [1, 5, 10, 30, 60, 300, 600, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400, 172800, 604800];
+
+/** The least round length of time, in seconds, that is at least this long: the distance of two marks on a clock. */
+export const tick = (least: number): number =>
+  TICKS.find((step) => step >= least) ?? Math.ceil(least / 604800) * 604800;
+
 export const percent = (share: number): string =>
   `${share > 0 && share < 0.005 ? '<1' : String(Math.round(share * 100))} %`;
 

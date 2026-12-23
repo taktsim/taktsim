@@ -32,6 +32,15 @@ const PATHS: Readonly<Record<Sign, string>> = {
   planned_stop: BARS,
 };
 
+/** The hands of the clock: to play, to pause, and to step to the event before and after. */
+const HANDS = {
+  play: 'M3 1l9 6-9 6z',
+  pause: 'M3 1h3v12H3zM8 1h3v12H8z',
+  back: 'M10 2L4 7l6 5zM2 2h1v10H2z',
+  on: 'M4 2l6 5-6 5zM11 2h1v10h-1z',
+};
+export type Hand = keyof typeof HANDS;
+
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** An empty sign; `setSign` says which. */
@@ -50,4 +59,11 @@ export function setSign(svg: SVGSVGElement, sign: Sign | null): void {
   svg.dataset['path'] = path;
   svg.firstElementChild!.setAttribute('d', path);
   svg.classList.toggle('none', path === '');
+}
+
+export function hand(which: Hand): SVGSVGElement {
+  const svg = makeSign();
+  svg.setAttribute('class', 'hand');
+  svg.firstElementChild!.setAttribute('d', HANDS[which]);
+  return svg;
 }

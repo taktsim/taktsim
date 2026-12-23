@@ -49,7 +49,9 @@ export const FULL = {
   cycle: 16,
 } as const;
 
+const PLACES: readonly number[] = [FULL.state, FULL.units, FULL.unit];
 const NANO = 1e-9;
+const NONE = new Float64Array(0);
 
 /** Index, start and end of a block, without unpacking it. */
 export function peek(bytes: Uint8Array): { index: number; start: number; end: number } {
@@ -61,7 +63,8 @@ export function peek(bytes: Uint8Array): { index: number; start: number; end: nu
   };
 }
 
-export function decode(bytes: Uint8Array): Block {
+/** Unpacks a block; with `only`, just these tables and, of the full state, what says where things are and in which state. */
+export function decode(bytes: Uint8Array, only?: readonly number[]): Block {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let at = 0;
   const u32 = (): number => {
@@ -73,8 +76,8 @@ export function decode(bytes: Uint8Array): Block {
     return view.getFloat64(at - 8, true);
   };
   const lengths = (count: number): number[] => Array.from({ length: count }, u32);
-  const column = (length: number): Column => {
-    const values = varints(bytes, at, at + length);
+  const column = (length: number, wanted = true): Column => {
+    const values = wanted ? varints(bytes, at, at + length) : NONE;
     at += length;
     return values;
   };
@@ -84,17 +87,18 @@ export function decode(bytes: Uint8Array): Block {
   at += 16; // the same start as a whole number, and the number of the first event
   u32(); // units
   u32(); // bytes of the full state
-  const full = lengths(STATE_COLUMNS).map(column);
+  const full = lengths(STATE_COLUMNS).map((length, i) => column(length, only === undefined || PLACES.includes(i)));
   addUp(unzigzag(full[FULL.unit]!));
   const end = f64();
   u32(); // events
   const timeBytes = u32();
   const numberBytes = u32();
   const eventTimes = addUp(column(timeBytes));
-  column(numberBytes);
+  column(numberBytes, false);
   const tables = COLUMNS.map((columns, table) => {
     u32(); // rows
-    const read = lengths(columns).map(column);
+    const wanted = only === undefined || only.includes(table);
+    const read = lengths(columns).map((length) => column(length, wanted));
     addUp(read[0]!);
     // The unit, as a difference; states and advances name a component there.
     if (table !== STATE && table !== ADVANCE) addUp(unzigzag(read[1]!));

@@ -1,5 +1,7 @@
 // The panel beside the drawing: the line in words, or the station or Buffer that is selected.
-import { duration, parameter, percent } from './format.ts';
+import { lastStates } from './events.ts';
+import type { Happening } from './events.ts';
+import { clock, duration, parameter, percent } from './format.ts';
 import { makeSign, setSign } from './icons.ts';
 import type { Sign } from './icons.ts';
 import { isBuffer } from './layout.ts';
@@ -21,6 +23,7 @@ import type { Words } from './words.ts';
 export interface PanelActions {
   select(part: number): void;
   goTo(part: number): void;
+  seek(time: number): void;
   wholeLine(): void;
 }
 
@@ -190,6 +193,8 @@ export class Panel {
       this.#actions.wholeLine();
     });
     const time = element('div', '', element('h2', '', words.timeSoFar), shares);
+    const lately = element('div', '');
+    let told = '';
     const note = element('p', 'note', words.noErrorBar);
     const head = element('div', 'head', element('b', '', sign, part.id), back);
     const node = element(
@@ -203,6 +208,7 @@ export class Panel {
       inside.node,
       given.node,
       time,
+      lately,
       note,
     );
     const before = model.flows
@@ -239,6 +245,12 @@ export class Panel {
           words.unitsOf(countInside(tracks.components[buffer.index]!, at), buffer.capacity),
         ]),
       );
+      const happened = part.type === 'Source' ? [] : lastStates(track, at, 8);
+      const key = happened.map((one) => String(one.time)).join();
+      if (key !== told) {
+        told = key;
+        this.#tell(lately, track, happened);
+      }
       time.hidden = track.station === null || part.type === 'Source';
       if (!time.hidden) {
         const so = sharesSoFar(tracks, track, at);
@@ -250,6 +262,25 @@ export class Panel {
       }
     };
     return { node, update };
+  }
+
+  /** The last events, each a click away. The one that has the focus keeps it. */
+  #tell(host: HTMLElement, track: ComponentTrack, happened: readonly Happening[]): void {
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['time'] : undefined;
+    host.replaceChildren();
+    if (happened.length === 0) return;
+    host.append(element('h2', '', this.#words.lastEvents));
+    const names: Readonly<Record<string, string>> =
+      track.station !== null ? this.#words.station : track.line !== null ? this.#words.line : this.#words.calendar;
+    for (const { time, state } of happened) {
+      const button = element('button', 'happened', element('time', '', clock(time)), names[state] ?? state);
+      button.dataset['time'] = String(time);
+      button.addEventListener('click', () => {
+        this.#actions.seek(time);
+      });
+      host.append(button);
+      if (button.dataset['time'] === focused) button.focus();
+    }
   }
 
   #state(track: ComponentTrack, time: number): { sign: Sign; words: string; since: number; quiet: boolean } | null {

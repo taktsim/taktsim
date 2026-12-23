@@ -5,7 +5,9 @@ import type { Camera, Size } from './camera.ts';
 import type { Link, Listener, LoadError } from './connection.ts';
 import { Drawing } from './draw.ts';
 import type { View } from './draw.ts';
-import { clock, duration } from './format.ts';
+import { eventBeside, stopBeside } from './events.ts';
+import { clock } from './format.ts';
+import { hand } from './icons.ts';
 import { Labels } from './labels.ts';
 import { isBuffer, layOut } from './layout.ts';
 import type { Layout, Place } from './layout.ts';
@@ -18,6 +20,7 @@ import type { Header } from './recording/recording.ts';
 import { lightMap, SceneBuilder } from './scene.ts';
 import type { Frame } from './scene.ts';
 import { STEP } from './shaders.ts';
+import { Strip } from './strip.ts';
 import { THEMES } from './theme.ts';
 import type { ThemeName } from './theme.ts';
 import type { Words } from './words.ts';
@@ -37,6 +40,7 @@ interface Shown {
   readonly scene: SceneBuilder;
   readonly labels: Labels;
   readonly panel: Panel;
+  readonly strip: Strip;
   readonly born: number[];
 }
 
@@ -87,6 +91,10 @@ export class App implements Listener {
     this.#drawing = new Drawing(byId('drawing') as HTMLCanvasElement);
     this.#controls();
     this.#hands();
+    // A hidden page gets no turns: what arrived meanwhile is drawn now.
+    document.addEventListener('visibilitychange', () => {
+      this.#wake();
+    });
     byId('drawing').addEventListener('webglcontextrestored', () => {
       this.#wake();
     });
@@ -170,6 +178,10 @@ export class App implements Listener {
       goTo: (part: number): void => {
         this.#goTo(part);
       },
+      seek: (time: number): void => {
+        this.#playback.play(false);
+        this.#seek(time);
+      },
       wholeLine: (): void => {
         this.#select(-1);
         this.#fit();
@@ -183,13 +195,13 @@ export class App implements Listener {
       scene: new SceneBuilder(model, layout, batches),
       labels: new Labels(byId('labels'), model, layout, this.#words, actions),
       panel: new Panel(byId('panel'), recording, this.#words, actions),
+      strip: new Strip(this.#slider, byId('rows'), byId('tip'), recording, layout),
     };
     this.#drawing.use(batches, lightMap(layout));
     this.#select((id === undefined ? undefined : model.byId.get(id)?.index) ?? -1);
     byId('name').textContent = model.name;
     document.title = `${model.name} · taktsim view`;
     byId('run').textContent = this.#words.oneRun(recording.seed);
-    byId('horizon').textContent = duration(recording.horizon);
     this.#slider.setAttribute('aria-valuemax', String(Math.round(recording.horizon)));
     this.link(this.#link);
     if (old === null) {
@@ -215,6 +227,8 @@ export class App implements Listener {
       this.#startAt = Infinity;
       this.#setPlaying(true);
     }
+    // One block in each turn, so that a long run fills the strip while the line plays on.
+    if (this.#shown?.recording.survey() === true) this.#wake(400);
     // A paused view at rest draws nothing.
     if (this.#shown === null || (!this.#playback.playing && now > this.#awake)) {
       this.#say();
@@ -236,7 +250,9 @@ export class App implements Listener {
     const said = [button, String(this.#playback.stale), ...lines].join('\n');
     if (said === this.#said) return;
     this.#said = said;
-    byId('play').textContent = button;
+    byId('play').setAttribute('aria-label', button);
+    byId('play').title = button;
+    byId('play').replaceChildren(hand(this.#playback.playing ? 'pause' : 'play'));
     this.#stage.classList.toggle('stale', this.#playback.stale);
     const notice = byId('notice');
     notice.hidden = lines.length === 0;
@@ -254,7 +270,7 @@ export class App implements Listener {
   picture(now: number, seconds: number): void {
     const shown = this.#shown;
     if (shown === null) return;
-    const { recording, layout, scene, labels, panel, born } = shown;
+    const { recording, layout, scene, labels, panel, strip, born } = shown;
     const calm = this.#calm.matches;
     const camera = this.#camera;
     const follow = calm ? 1 : 1 - Math.exp(-seconds * 9);
@@ -291,9 +307,9 @@ export class App implements Listener {
       this.#slider.setAttribute('aria-valuenow', String(Math.round(this.#playback.time)));
       this.#slider.setAttribute('aria-valuetext', text);
     }
-    const whole = Math.max(recording.horizon, recording.end) || 1;
+    strip.update(now);
+    const whole = recording.horizon || 1;
     this.#slider.style.setProperty('--played', String(this.#playback.time / whole));
-    this.#slider.style.setProperty('--arrived', String(recording.end / whole));
   }
 
   /** Where the drawing looks, and the ring around what is selected. */
@@ -347,6 +363,7 @@ export class App implements Listener {
     this.#size = { width: Math.max(50, width), height: Math.max(50, height) };
     this.#drawing.resize(this.#size.width, this.#size.height, Math.min(devicePixelRatio, RATIOS[this.#quality]!));
     if (!this.#moved) this.#fit();
+    this.#shown?.strip.change(this.#selected);
     this.#wake();
   }
 
@@ -397,6 +414,7 @@ export class App implements Listener {
   #select(part: number): void {
     this.#selected = part;
     this.#shown?.panel.show(part);
+    this.#shown?.strip.change(part);
     this.#panelAt = 0;
     document.body.classList.toggle('selecting', part >= 0);
     this.#wake();
@@ -407,6 +425,7 @@ export class App implements Listener {
     document.documentElement.dataset['theme'] = name;
     byId('theme').textContent = name === 'dark' ? this.#words.toLight : this.#words.toDark;
     this.#drawing.colours(THEMES[name]);
+    this.#shown?.strip.change(this.#selected);
     this.#wake();
   }
 
@@ -432,6 +451,19 @@ export class App implements Listener {
     this.#wake();
   }
 
+  /** To the event before or after, or to the start of the stop before or after: of what is selected, or of anything. */
+  #step(direction: 1 | -1, stops: boolean): void {
+    const recording = this.#shown?.recording;
+    if (recording === undefined) return;
+    const { time } = this.#playback;
+    const found = stops
+      ? stopBeside(recording.overview.stops, time, direction, this.#selected)
+      : eventBeside(recording, time, direction, this.#selected);
+    this.#playback.play(false);
+    if (found !== null) this.#seek(found);
+    this.#wake();
+  }
+
   // ---------- hands ----------
 
   #controls(): void {
@@ -440,6 +472,18 @@ export class App implements Listener {
       this.#startAt = Infinity;
       this.#setPlaying(!this.#playback.playing);
     });
+    for (const [id, direction, text] of [
+      ['back', -1, words.eventBefore],
+      ['on', 1, words.eventAfter],
+    ] as const) {
+      const button = byId(id);
+      button.append(hand(id));
+      button.title = text;
+      button.setAttribute('aria-label', text);
+      button.addEventListener('click', (event) => {
+        this.#step(direction, event.shiftKey);
+      });
+    }
     byId('theme').addEventListener('click', () => {
       this.#setTheme(this.#theme === 'dark' ? 'light' : 'dark');
     });
@@ -459,8 +503,7 @@ export class App implements Listener {
     const to = (event: PointerEvent): void => {
       const { left, width } = slider.getBoundingClientRect();
       const recording = this.#shown?.recording;
-      if (recording !== undefined)
-        this.#seek(((event.clientX - left) / width) * Math.max(recording.horizon, recording.end));
+      if (recording !== undefined) this.#seek(((event.clientX - left) / width) * recording.horizon);
     };
     slider.addEventListener('pointerdown', (event) => {
       this.#playback.held = true;
@@ -469,6 +512,11 @@ export class App implements Listener {
     });
     slider.addEventListener('pointermove', (event) => {
       if (this.#playback.held) to(event);
+      const { left, top } = slider.getBoundingClientRect();
+      this.#shown?.strip.point(event.clientX - left, event.clientY - top);
+    });
+    slider.addEventListener('pointerleave', () => {
+      this.#shown?.strip.leave();
     });
     for (const name of ['pointerup', 'pointercancel'] as const)
       slider.addEventListener(name, () => {
@@ -484,7 +532,6 @@ export class App implements Listener {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const onButton = event.target instanceof HTMLButtonElement;
     const nth = SPEEDS.findIndex((speed) => speed === this.#playback.speed);
-    const step = Math.max(1, this.#playback.speed);
     switch (event.key) {
       case ' ':
         if (onButton) return;
@@ -492,10 +539,10 @@ export class App implements Listener {
         this.#setPlaying(!this.#playback.playing);
         break;
       case 'ArrowRight':
-        this.#seek(this.#playback.time + step);
+        this.#step(1, event.shiftKey);
         break;
       case 'ArrowLeft':
-        this.#seek(this.#playback.time - step);
+        this.#step(-1, event.shiftKey);
         break;
       case '+':
         this.#setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, nth + 1)]!);

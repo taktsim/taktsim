@@ -19,6 +19,7 @@ The built page is committed, so that `cargo build` needs no Node. Run `npm run b
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `src/run.ts`                                    | the contract: what the drawing knows about a run                                              |
 | `src/recording/`                                | reads the blocks of a recording into it                                                       |
+| `src/strip.ts`, `src/events.ts`                 | the strip of the run (its data: `src/recording/overview.ts`), and the moments worth a jump    |
 | `src/tracks.ts`                                 | finds a moment in it: states, shares, units                                                   |
 | `src/model.ts`, `src/layout.ts`                 | the model, and where its components stand                                                     |
 | `src/scene.ts`                                  | everything drawn at a moment, as plain arrays of boxes                                        |
