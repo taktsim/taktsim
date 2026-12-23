@@ -20,18 +20,20 @@ below depends on it.
 The viewer hands the library plain arrays (boxes, beams, lights), the library draws them as
 instances, and nothing else in the viewer imports it. The version is pinned exactly.
 
-Speed does not decide. On the owner's laptop both held the targets of spec §14 (below). These do:
+Speed does not decide. On the owner's laptop both held the target for the time between pictures
+(below), and neither was faster throughout. These do:
 
 | | three.js | PixiJS |
 | --- | --- | --- |
-| Packages it installs, itself included | 1 | 12, two of them only types |
+| Packages in the page, itself included | 1 | 10 |
+| Packages installed, with TypeScript types | 8 | 12 |
 | Download, what the prototype uses (minified, gzip) | 138 KB | 118 KB |
 | Depth, which an isometric drawing needs | its normal case | possible, set by hand |
 | Under a page rule that forbids code from strings | works | needs an extra import |
 | A free 3D view later (not in v1) | the same scene | another library |
 
-Both are MIT, which `deny.toml` allows; three.js alone is no substantial growth of the software
-bill of materials.
+Both are MIT. What reaches the user is one package, no substantial growth of the software bill of
+materials. `deny.toml` checks Rust crates only, so M30 adds a licence check for npm packages.
 
 ### 2. WebGL2; WebGPU not yet
 
@@ -44,7 +46,7 @@ The longest way through the flow is a straight row; what only feeds a station st
 what leaves the row and returns, such as a repair bench or rework, runs in front. The prototype's
 version, about 2 KB (gzip, like the sizes below), drew all 25 models of `benchmarks/models` and the plant with no station over
 another and no path through one. The spec's default, ELK, is not needed. If a flow comes that this
-cannot draw well, dagre (MIT, 17 KB) is next.
+cannot draw well, `@dagrejs/dagre` (MIT, 17 KB) is next.
 
 ### 4. The light is cheap by construction
 
@@ -70,7 +72,10 @@ per pass. More than 10 % above the committed numbers fails.
 
 The script is work for the processor, which CI does have. Script time per picture, long tasks and
 the time of a jump are compared with the base commit, both run in turn on the same machine; more
-than 10 % slower fails, as the spec has it. CI also takes the visual regression pictures. Frame times are measured on the laptop ADR-0010 names, before each release.
+than 10 % slower fails, as the spec has it; how it copes with noise is settled in M30. CI also
+takes the visual regression pictures.
+
+The price: a shader that costs more for the same pixels passes CI and is found only on the laptop. Frame times are measured on the laptop ADR-0010 names, before each release.
 
 ## Results
 
@@ -95,7 +100,10 @@ The owner watched both lines play on this laptop: the look holds, and the fan st
 
 - **How busy the chip is.** The quiet fan says that the two lines do not strain it. The numbers are
   only upper limits: 6 ms of every 11 for the two lines, and all of it for the 500 stations, whose
-  fan nobody judged.
+  fan nobody judged. Spec §14 wanted the load measured in M28; M31, which plays the run in the real
+  viewer, measures it instead.
+- **The other targets of spec §14:** long tasks, input response, scrubbing and live reload were not
+  measured.
 - **A large window.** The drawing area was small; a full screen has several times the pixels.
 - **The exact laptop.** Its processor and memory are not recorded yet, and Firefox reports 12
   threads where ADR-0010's table has 16. ADR-0010 asks for both in each result.
@@ -103,14 +111,15 @@ The owner watched both lines play on this laptop: the look holds, and the fan st
   counts on CI's Windows machine, and the processor slowed four times in Chrome's developer
   tools in the check before a release. Nothing stands in for Intel graphics; the release says so.
 
-None of these changes the choice of library, since both draw the same work. They can change §4,
-and D5 stays open until M31 and M33.
+The choice of library does not rest on these gaps: its reasons in §1 are not about speed. They can
+change §4. Acceptance criterion D5, the smoothness targets, stays open until playback (M31) and the
+release (M33).
 
 ## Rejected
 
 | Instead of | Rejected | Because |
 | --- | --- | --- |
-| §1 three.js | PixiJS | as fast, 20 KB smaller, but more packages, and a dead end for 3D |
+| §1 three.js | PixiJS | 20 KB smaller and as smooth, but ten packages in the page instead of one, and a dead end for 3D |
 | §1 a library | WebGL2 by hand | saves the download, costs the upkeep of what a library does well |
 | §3 our own layout | ELK | EPL-2.0 is not on the project's list, and 479 KB |
 | §5 page elements | drawn text (signed distance fields) | a font to build and a second way to reach every label |
@@ -120,5 +129,5 @@ and D5 stays open until M31 and M33.
 | Decision | Reversing costs |
 | --- | --- |
 | three.js | one module: the layer of §1; the shaders are plain GLSL and move along |
-| WebGL2 | the shaders written again in WGSL |
+| WebGL2 | the shaders written again in WGSL, and the part of the layer that hands them over |
 | Our own layout | drawings change shape; positions set by hand stay (`*.layout.json`, M30) |
