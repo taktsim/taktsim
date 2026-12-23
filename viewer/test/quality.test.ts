@@ -110,6 +110,29 @@ test('a screen that shows fewer pictures than before is found out', () => {
     }
 });
 
+test('one long gap says nothing, but several in a row are a very slow machine', () => {
+  const quality = new Quality(ALL);
+  for (let i = 0; i < 300; i++) assert.equal(quality.drawn({ passed: i % 3 === 0 ? 17 : 700, chip: null }), false);
+  let pictures = 0;
+  while (!quality.drawn({ passed: 700, chip: null })) assert.ok(++pictures < 20);
+  assert.equal(name(quality.step), '2');
+});
+
+test('single long gaps among slow pictures do not keep a slow machine from its relief', () => {
+  for (const pattern of [
+    [400, 700],
+    [200, 200, 200, 600],
+  ]) {
+    const quality = new Quality(ALL);
+    let time = 0;
+    for (let i = 0; name(quality.step) === '2 halo'; i++) {
+      time += pattern[i % pattern.length]!;
+      quality.drawn({ passed: pattern[i % pattern.length]!, chip: null });
+      assert.ok(time < 10_000);
+    }
+  }
+});
+
 test('one hiccup changes nothing, nor does what came before a rest', () => {
   const quality = new Quality(ALL);
   for (let i = 0; i < 200; i++) assert.equal(quality.drawn({ passed: i % 50 === 0 ? 90 : 16.7, chip: null }), false);

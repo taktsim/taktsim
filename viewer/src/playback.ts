@@ -37,6 +37,8 @@ export class Playback<R extends Playable> {
   remark: Remark | null = null;
   /** Where the person was when somebody pointed elsewhere, until they go back or stay. */
   left: { readonly time: number; readonly playing: boolean } | null = null;
+  /** The person has moved the clock since somebody pointed. */
+  movedOn = false;
   /** A new version whose moment has not arrived yet, and since when it is waited for. */
   #next: { recording: R; since: number } | null = null;
   /** The header of the newest run. */
@@ -121,6 +123,7 @@ export class Playback<R extends Playable> {
   play(yes: boolean): void {
     if (yes && this.shown?.complete === true && this.time >= this.shown.end) this.seek(0);
     this.playing = yes;
+    this.movedOn = true;
   }
 
   /**
@@ -129,18 +132,20 @@ export class Playback<R extends Playable> {
    */
   point(time: number | null): void {
     this.left ??= { time: this.time, playing: this.playing };
+    this.movedOn = false;
     if (time === null) return;
     this.playing = false;
     this.time = Math.max(0, time);
     this.remark = null;
   }
 
-  /** Back to where the person was before somebody pointed. */
+  /** Back to where the person was before somebody pointed. An edited run may not have reached it: the clock waits there. */
   back(): void {
     if (this.left === null) return;
     const { time, playing } = this.left;
     this.left = null;
-    this.seek(time);
+    this.time = time;
+    this.remark = null;
     this.playing = playing;
   }
 
@@ -148,5 +153,6 @@ export class Playback<R extends Playable> {
     if (this.shown === null) return;
     this.time = Math.max(0, Math.min(this.shown.end, time));
     this.remark = null;
+    this.movedOn = true;
   }
 }

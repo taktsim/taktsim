@@ -196,6 +196,41 @@ test('who was brought elsewhere can go back, or stay', () => {
   assert.deepEqual([play.time, play.playing], [500, false]);
 });
 
+test('the page learns that the person has moved the clock since somebody pointed', () => {
+  const { play } = watching();
+  play.point(700);
+  play.advance(1);
+  assert.equal(play.movedOn, false);
+  play.seek(710);
+  assert.equal(play.movedOn, true);
+  play.point(800);
+  assert.equal(play.movedOn, false);
+  play.play(true);
+  assert.equal(play.movedOn, true);
+});
+
+test('the way back leads to a moment that an edited run has yet to reach', () => {
+  const back = (): ReturnType<typeof watching> & { next: ReturnType<typeof run> } => {
+    const all = watching();
+    all.play.point(100);
+    const next = run(200);
+    all.play.start(next, 0);
+    all.play.change(0);
+    all.play.back();
+    all.play.advance(1);
+    assert.deepEqual([all.play.time, all.lines()], [500, []]);
+    return { ...all, next };
+  };
+  const reached = back();
+  reached.next.end = 900;
+  reached.play.advance(1);
+  assert.deepEqual([reached.play.time, reached.play.playing], [560, true]);
+  const { play, lines } = back();
+  play.finish([]);
+  play.advance(1);
+  assert.deepEqual([play.time, lines()], [200, ['The run ends at 00:03:20, before the moment you wanted to see.']]);
+});
+
 test('the clock waits for a run that is still computed, and while a hand holds it', () => {
   const { play, lines } = watching();
   const next = run(510);

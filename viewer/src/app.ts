@@ -9,7 +9,7 @@ import { canStop, findEvent, stopBeside } from './events.ts';
 import { clock } from './format.ts';
 import { hand } from './icons.ts';
 import { Labels } from './labels.ts';
-import { canMove, isBuffer, layOut, nudged, settle } from './layout.ts';
+import { canMove, isBuffer, layOut, nudged, ownPlace, settle } from './layout.ts';
 import type { Layout, Place } from './layout.ts';
 import { Measure } from './measure.ts';
 import type { Part } from './model.ts';
@@ -83,6 +83,9 @@ export class App implements Listener {
   /** What was selected and how the view stood before that, and what it pointed to. */
   #left: { readonly selected: string | undefined; readonly camera: Camera; readonly moved: boolean } | null = null;
   #pointedTo = '';
+  /** What was selected and where the view was to go when it had gone there. */
+  #brought = '';
+  readonly #movingLine = this.#moving();
   /** The lines above the drawing, to see when they change. */
   #said = '';
   #theme: ThemeName = 'dark';
@@ -200,6 +203,7 @@ export class App implements Listener {
     const { model } = recording;
     const old = this.#shown;
     const now = performance.now();
+    const untouched = this.#brought === this.#stands();
     const layout = layOut(model, this.#byHand.positions);
     const batches = makeBatches(model.parts.length);
     const { left, right, back, front } = layout.bounds;
@@ -234,6 +238,8 @@ export class App implements Listener {
         this.#startAt = now + START;
       }
     } else if (!this.#moved) this.#fit();
+    // What the edit took away was not the person's own move.
+    if (untouched) this.#brought = this.#stands();
     this.#wake(3000);
   }
 
@@ -259,7 +265,12 @@ export class App implements Listener {
       },
       putBack: (part: number): void => {
         const { parts } = recording.model;
-        this.#byHand.put(part < 0 ? parts.map(({ id }) => id) : [parts[part]!.id], null);
+        if (part < 0)
+          this.#byHand.put(
+            parts.map(({ id }) => id),
+            null,
+          );
+        else this.#byHand.put([parts[part]!.id], ownPlace(recording.model, this.#byHand.positions, part));
         this.#layOut(true);
       },
       wholeLine: (): void => {
@@ -440,6 +451,8 @@ export class App implements Listener {
     if (this.#pointed === null || recording === undefined || recording !== this.#playback.newest) return;
     const { component, time } = this.#pointed;
     this.#pointed = null;
+    // Who has moved on by themselves since the last time wants to come back to here.
+    if (this.#playback.movedOn || this.#brought !== this.#stands()) this.#stay();
     this.#left ??= {
       selected: recording.model.parts[this.#selected]?.id,
       camera: { ...this.#goal },
@@ -454,9 +467,22 @@ export class App implements Listener {
     this.#panelAt = 0;
     this.#wake();
     const part = component === null ? undefined : recording.model.byId.get(component);
-    if (part === undefined) return;
-    this.#select(part.index);
-    this.#goTo(part.index);
+    if (part !== undefined) {
+      this.#select(part.index);
+      this.#goTo(part.index);
+    }
+    this.#brought = this.#stands();
+  }
+
+  /** What is selected, and where a person has put the view. */
+  #stands(): string {
+    return JSON.stringify([this.#shown?.recording.model.parts[this.#selected]?.id, this.#moved ? this.#goal : null]);
+  }
+
+  /** The person stays where `taktsim view focus` has brought them, or has gone on from there. */
+  #stay(): void {
+    this.#left = null;
+    this.#playback.left = null;
   }
 
   /** Back to the moment, the component and the view that the person had before `taktsim view focus` moved them. */
@@ -471,24 +497,22 @@ export class App implements Listener {
     } else this.#fit();
   }
 
-  /** The line that says who moved the view, with the way back. */
+  /** The line that says who moved the view, with the way back. It stays the same one, so that its buttons keep the focus. */
   #moving(): HTMLElement {
     const line = document.createElement('p');
-    const button = (text: string, press: () => void): HTMLElement => {
+    const button = (press: () => void): HTMLElement => {
       const made = document.createElement('button');
-      made.textContent = text;
       made.addEventListener('click', press);
       return made;
     };
     line.className = 'moving';
     line.append(
-      this.#words.movedBy(this.#pointedTo),
-      button(this.#words.goBack, () => {
+      document.createElement('span'),
+      button(() => {
         this.#back();
       }),
-      button(this.#words.stay, () => {
-        this.#left = null;
-        this.#playback.left = null;
+      button(() => {
+        this.#stay();
         this.#wake();
       }),
     );
@@ -512,16 +536,21 @@ export class App implements Listener {
     byId('play').replaceChildren(hand(this.#playback.playing ? 'pause' : 'play'));
     this.#stage.classList.toggle('stale', this.#playback.stale);
     const notice = byId('notice');
-    const moving = this.#left === null ? [] : [this.#moving()];
-    notice.hidden = lines.length === 0 && moving.length === 0;
-    notice.replaceChildren(
-      ...moving,
+    const moving = this.#movingLine;
+    [this.#words.movedBy(this.#pointedTo), this.#words.goBack, this.#words.stay].forEach((text, i) => {
+      moving.children[i]!.textContent = text;
+    });
+    if (this.#left === null) moving.remove();
+    else if (!moving.isConnected) notice.prepend(moving);
+    for (const line of notice.querySelectorAll(':scope > p:not(.moving)')) line.remove();
+    notice.append(
       ...lines.map((line) => {
         const p = document.createElement('p');
         p.textContent = line;
         return p;
       }),
     );
+    notice.hidden = notice.childElementCount === 0;
     if (this.#shown === null) byId('waiting').textContent = lines.length > 0 ? '' : this.#words.waitingForRun;
   }
 
@@ -610,9 +639,7 @@ export class App implements Listener {
   /** After each picture: what it cost, and whether the next ones are to cost less. */
   #judge(now: number, passed: number, script: number): void {
     const picture = { passed, chip: this.#drawing.chip.read() };
-    // The first one after a pause, or after the machine slept.
-    if (passed > 500) this.#quality.rest();
-    else if (this.#quality.drawn(picture)) this.#resize();
+    if (this.#quality.drawn(picture)) this.#resize();
     if (this.#measure === null) return;
     this.#measure.add({ ...picture, script });
     if (now - this.#measuredAt < 1000) return;
