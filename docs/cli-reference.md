@@ -237,7 +237,7 @@ Show a model in the browser, moving, and follow its files while they are edited;
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<model>` | path | no |  |  | The model file, `.yaml`, `.yml` or `.json`. The files it includes and the file of its orders are followed too |
+| `<model>` | path | no |  |  | The model file, `.yaml`, `.yml` or `.json`; it must be given, or else `--run`. The files it includes and the file of its orders are followed too |
 | `--run` | run_id | no |  |  | Show a run of the store as it was, and follow no file: a result's `runs[].run_id`. It must have been kept with its trace |
 | `--at` | duration | no |  |  | The moment at which the page opens, as the time since the start of the run; without it, the start |
 | `--store` | path | no |  |  | The run store of `--run`; otherwise the nearest `.taktsim/` upward, else one here |

@@ -3,14 +3,16 @@
 use taktsim_model::{Decode, Decoder, Encode, Fields, Json, Node, Record, Schemas, record_schema};
 use taktsim_units::SimDuration;
 
+use super::shown::Source;
+
 /// The format of the document.
 pub(crate) const VIEW_FOCUS_FORMAT: &str = "taktsim-view-focus/1";
 
 /// Where the pages of a running `taktsim view` were sent.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Focused {
-    /// The model's file that program shows; `None` for a stored run.
-    pub(super) file: Option<String>,
+    /// The model's file or the stored run that program shows.
+    pub(super) source: Source,
     pub(super) component: String,
     pub(super) at: Option<SimDuration>,
     /// How many pages are open.
@@ -28,14 +30,16 @@ impl Focused {
     /// The same for a person.
     pub(super) fn sentence(&self) -> String {
         let Self {
-            file,
+            source,
             component,
             at,
             pages,
         } = self;
-        let of = file
-            .as_ref()
-            .map_or_else(String::new, |file| format!(" of {file}"));
+        let of = match (&source.file, &source.run) {
+            (Some(file), _) => format!(" of {file}"),
+            (None, Some(run)) => format!(" of run {run}"),
+            (None, None) => String::new(),
+        };
         let at = at.map_or_else(String::new, |at| format!(" at {at}"));
         if *pages == 0 {
             format!("No page{of} is open: the next one opens at `{component}`{at}.\n")
@@ -69,7 +73,8 @@ impl Encode for Focused {
     fn encode(&self) -> Json {
         Json::object([])
             .with("format", &VIEW_FOCUS_FORMAT)
-            .with_optional("file", self.file.as_ref())
+            .with_optional("file", self.source.file.as_ref())
+            .with_optional("run", self.source.run.as_ref())
             .with("component", &self.component)
             .with_optional("at", self.at.as_ref())
             .with("pages", &self.pages)
@@ -91,6 +96,8 @@ impl Record for Focused {
             "file",
             "The name of the model's file that is shown; absent if a stored run is shown.",
         );
+        let run = fields.optional("run");
+        fields.describe_key("run", "The id of the stored run that is shown, if one is.");
         let component = fields.required("component");
         fields.describe_key("component", "The `id` of the component they go to.");
         let at = fields.optional("at");
@@ -105,7 +112,10 @@ impl Record for Focused {
         );
         format?;
         Some(Self {
-            file: file?,
+            source: Source {
+                file: file?,
+                run: run?,
+            },
             component: component?,
             at: at?,
             pages: pages?,
@@ -126,10 +136,17 @@ mod tests {
 
     #[test]
     fn the_document_is_read_as_it_was_written() {
-        let file = Some("line.yaml".to_owned());
-        for (file, at, pages) in [(None, None, 0), (file, Some("2h".parse().unwrap()), 3)] {
+        let file = Source {
+            file: Some("line.yaml".to_owned()),
+            run: None,
+        };
+        let run = Source {
+            file: None,
+            run: Some("core-1".to_owned()),
+        };
+        for (source, at, pages) in [(run, None, 0), (file, Some("2h".parse().unwrap()), 3)] {
             let focused = Focused {
-                file,
+                source,
                 component: "weld".to_owned(),
                 at,
                 pages,

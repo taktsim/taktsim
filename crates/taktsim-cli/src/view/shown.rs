@@ -36,11 +36,19 @@ pub(super) fn frame(kind: Kind, payload: &[u8]) -> Arc<[u8]> {
     bytes.into()
 }
 
+/// What is shown: a model's file, or a stored run.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct Source {
+    /// The file's name.
+    pub(super) file: Option<String>,
+    /// The run's id.
+    pub(super) run: Option<String>,
+}
+
 /// What `view focus` may name of the recording shown.
 #[derive(Debug, Default)]
 pub(super) struct Contents {
-    /// The name of the model's file; `None` for a stored run.
-    pub(super) file: Option<String>,
+    pub(super) source: Source,
     /// The ids of the components.
     pub(super) components: Vec<String>,
     /// How long the run lasts, in seconds: up to its horizon, until it ends earlier.
@@ -68,8 +76,8 @@ struct Goal {
 /// What came of a wish to go somewhere.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Moved {
-    /// This many pages of the file go there; with none open, the next one does.
-    Pages(u64, Option<String>),
+    /// This many pages of what is shown go there; with none open, the next one does.
+    Pages(u64, Source),
     /// No recording is shown yet.
     Nothing,
     /// The model has no such component, but these.
@@ -374,10 +382,10 @@ impl Shown {
         });
         state.waits = state.pages.is_empty();
         let pages = u64::try_from(state.pages.len()).unwrap_or(u64::MAX);
-        let file = state.contents.file.clone();
+        let source = state.contents.source.clone();
         drop(state);
         self.changed.notify_all();
-        Moved::Pages(pages, file)
+        Moved::Pages(pages, source)
     }
 
     fn say(&self, mut state: MutexGuard<'_, State>, errors: Arc<[u8]>) {
@@ -453,16 +461,23 @@ mod tests {
             .collect()
     }
 
+    fn file() -> Source {
+        Source {
+            file: Some("line.yaml".to_owned()),
+            run: None,
+        }
+    }
+
     fn line() -> Contents {
         Contents {
             components: vec!["cut".to_owned(), "weld".to_owned()],
             lasts: 60.0,
-            file: Some("line.yaml".to_owned()),
+            source: file(),
         }
     }
 
     fn to(pages: u64) -> Moved {
-        Moved::Pages(pages, Some("line.yaml".to_owned()))
+        Moved::Pages(pages, file())
     }
 
     /// Where to go comes right after the header, once to each page, and to the next one if

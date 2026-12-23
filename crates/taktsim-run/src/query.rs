@@ -19,6 +19,7 @@ use taktsim_units::{SimDuration, SimTime};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::id::{ExperimentId, RunId};
 use crate::result::format_word;
+use crate::shell;
 use crate::store::{Store, TRACE_FILE, io_failure};
 
 /// The format of a [`TracePage`].
@@ -750,7 +751,7 @@ pub(crate) fn stored_run(
             store,
             run,
             format!(
-                "{run} is an experiment, not a run: its trace is the traces of its runs; query one of its `runs[].run_id`"
+                "{run} is an experiment, not a run: its trace is the traces of its runs; name one of its `runs[].run_id`"
             ),
             example,
         ));
@@ -764,9 +765,7 @@ pub(crate) fn stored_run(
         return Err(unknown_id(
             store,
             run,
-            format!(
-                "{run} is the experiment id of the one run {one}, not a run id: query that run's id"
-            ),
+            format!("{run} is the experiment id of the one run {one}, not a run id: name that run"),
             Some(one.to_string()),
         ));
     }
@@ -797,8 +796,8 @@ pub(crate) fn not_kept(store: &Store, run: &RunId, seed: Option<u64>) -> Failure
         .allowed("a run whose trace is in the store")
         .example(format!(
             "taktsim run {}{seed} --no-reuse --store {}",
-            model_path.display(),
-            store.root().display()
+            shell::word(&model_path),
+            shell::word(store.root())
         )),
     )
 }

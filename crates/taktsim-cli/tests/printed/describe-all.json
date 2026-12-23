@@ -621,7 +621,7 @@
       "arguments": [
         {
           "allowed": [],
-          "help": "The model file, `.yaml`, `.yml` or `.json`. The files it includes and the file of its orders are followed too",
+          "help": "The model file, `.yaml`, `.yml` or `.json`; it must be given, or else `--run`. The files it includes and the file of its orders are followed too",
           "name": "<model>",
           "positional": true,
           "repeatable": false,

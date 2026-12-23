@@ -200,8 +200,8 @@ pub(crate) struct ViewArgs {
     /// What to do with a page that is open already.
     #[command(subcommand)]
     pub(crate) command: Option<ViewCommand>,
-    /// The model file, `.yaml`, `.yml` or `.json`. The files it includes and the file of its
-    /// orders are followed too.
+    /// The model file, `.yaml`, `.yml` or `.json`; it must be given, or else `--run`. The
+    /// files it includes and the file of its orders are followed too.
     #[arg(value_name = "MODEL", required_unless_present = "run")]
     pub(crate) model: Option<PathBuf>,
     /// Show a run of the store as it was, and follow no file: a result's `runs[].run_id`. It
