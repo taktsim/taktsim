@@ -5,10 +5,10 @@
 
 mod support;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use support::plants::drawn;
+use support::plants::{drawn, entrance};
 use taktsim_components::{Flow, FlowMessage, standard};
 use taktsim_core::{ComponentId, TraceRecord, TraceSink};
 use taktsim_model::{Format, Loader, Model};
@@ -270,6 +270,49 @@ fn a_unit_in_a_machine_that_is_down_does_not_come_with_the_advance() {
          flow: [[source, prep, one, two, sink]]\n";
     assert_eq!(at(155, "one", sections), "starved Advance, line running");
     assert_eq!(at(170, "one", sections), "starved Units, prep down");
+
+    // A unit that `test` sent back is at `one` from 205 s on. It comes in with the advance
+    // at 260 s, whatever `prep` does.
+    let back = sections
+        .replace(
+            "- {id: sink",
+            "- {id: test, type: Inspection, inspection_time: 5s, rework_rate: 100%, max_reworks: 1, rework_to: one}\n\
+             - {id: sink",
+        )
+        .replace("two, sink", "two, test, sink");
+    assert_eq!(at(230, "one", &back), "starved Advance, line empty");
+
+    // So does a unit of another supplier, finished at 155 s: a machine that is stuck with it,
+    // one with a second place that works on, or a Buffer.
+    let more = |arrivals: &str, supplier: &str| {
+        sections
+            .replace(
+                "- {id: sink",
+                &format!(
+                    "- {{id: more, type: Source, {arrivals}}}\n- {{id: other, {supplier}}}\n- {{id: sink"
+                ),
+            )
+            .replace("two, sink]]", "two, sink], [more, other, one]]")
+    };
+    for (arrivals, supplier) in [
+        ("interarrival: 145s", "type: Machine, cycle_time: 10s"),
+        (
+            "interarrival: 72500ms",
+            "type: Machine, cycle_time: 82500ms, capacity: 2 parts",
+        ),
+        ("interarrival: 155s", "type: Buffer, capacity: 9 parts"),
+    ] {
+        let sections = more(arrivals, supplier);
+        let told = at(170, "one", &sections);
+        assert!(
+            told.ends_with(" Advance, line running"),
+            "{supplier}: {told}"
+        );
+    }
+    // While the other still works on its unit, both keep `one` waiting.
+    let sections = more("interarrival: 145s", "type: Machine, cycle_time: 40s");
+    let told = at(170, "one", &sections);
+    assert_eq!(told, "starved Units, prep down, other busy");
 }
 
 /// The first station of a Line that changes over as one is down, with units before it: the
@@ -710,6 +753,118 @@ fn the_reasons_of_drawn_plants_say_what_comes_next() {
         .map(|seed| look_ahead(&format!("plant {seed}"), &load(&drawn(seed)), 4_000))
         .sum();
     assert!(held > 50_000, "{held}");
+}
+
+/// Whether the first station of a Line with a takt begins a unit when the Line moves on, set
+/// against the reason it gave until then.
+struct Entrance {
+    moment: Moment<Flow>,
+    one: ComponentId,
+    line: ComponentId,
+    /// Why `one` waited before this instant.
+    waited: Option<Waiting>,
+    /// What happened in this instant: the Line moved on, `one` began a unit, and something
+    /// before it became ready, for which it could not know.
+    moved_on: bool,
+    began: bool,
+    news: bool,
+    /// How often each reason came true.
+    held: BTreeMap<WaitReason, usize>,
+    wrong: Vec<String>,
+}
+
+impl Entrance {
+    fn end_instant(&mut self) {
+        if let Some(waiting) = self.waited.as_ref().filter(|_| self.moved_on) {
+            let agrees = match waiting.reason {
+                WaitReason::Advance => self.began,
+                WaitReason::Units => !self.began || self.news,
+                WaitReason::Room
+                | WaitReason::LateStation
+                | WaitReason::LineEmpty
+                | WaitReason::LineChangeover => true,
+            };
+            if agrees {
+                *self.held.entry(waiting.reason).or_default() += 1;
+            } else {
+                self.wrong
+                    .push(format!("{}: {waiting:?}", self.moment.time()));
+            }
+        }
+        (self.moved_on, self.began, self.news) = (false, false, false);
+        self.waited = self.moment.waiting(self.one);
+        // Its own unit that waits to go on says nothing of the next.
+        self.waited = self
+            .waited
+            .take()
+            .filter(|w| w.state == "starved" || w.state == "idle");
+    }
+}
+
+impl TraceSink<FlowMessage> for Entrance {
+    fn record(&mut self, record: &TraceRecord<'_, FlowMessage>) {
+        if let TraceRecord::Event { time, .. } = record
+            && *time > self.moment.time()
+        {
+            self.end_instant();
+        }
+        match record {
+            TraceRecord::Note { by, message, .. } => {
+                self.moved_on |= matches!(message, FlowMessage::TaktStarted) && *by == self.line;
+                self.began |=
+                    matches!(message, FlowMessage::CycleStarted { .. }) && *by == self.one;
+                self.news |= matches!(message, FlowMessage::CycleDone { .. });
+            }
+            TraceRecord::Event { message, .. } => {
+                self.news |= matches!(
+                    message,
+                    FlowMessage::CycleDone { .. }
+                        | FlowMessage::Repaired
+                        | FlowMessage::NextArrival
+                );
+            }
+            TraceRecord::ItemCreated { .. }
+            | TraceRecord::ItemDisposed { .. }
+            | TraceRecord::Decision { .. } => {}
+        }
+        self.moment.push(record).unwrap();
+    }
+}
+
+/// When a Line with a takt moves on, its first station begins a unit if it said that it
+/// waits for that, and none if it said that it waits for a unit: with breakdowns before it,
+/// several suppliers, units sent back to it, and an Assembly there.
+#[test]
+fn the_advance_brings_what_the_first_station_says() {
+    let mut held = BTreeMap::new();
+    let mut wrong = Vec::new();
+    for seed in 0..240 {
+        let model = load(&entrance(seed));
+        let mut look = Entrance {
+            moment: Moment::new(&standard().unwrap(), model.document()),
+            one: position(&model, "one"),
+            line: position(&model, "line"),
+            waited: None,
+            moved_on: false,
+            began: false,
+            news: false,
+            held: BTreeMap::new(),
+            wrong: Vec::new(),
+        };
+        let request = UnstoredRequest {
+            seed: Some(1),
+            max_events: Some(6_000),
+            cancel: None,
+        };
+        run_unstored(&standard().unwrap(), &model, &request, &mut look).unwrap();
+        for (reason, times) in look.held {
+            *held.entry(reason).or_insert(0) += times;
+        }
+        wrong.extend(look.wrong.iter().map(|w| format!("plant {seed}, {w}")));
+    }
+    assert_eq!(wrong.first(), None, "{} wrong", wrong.len());
+    // Both came true often.
+    assert!(held.values().all(|times| *times > 5_000), "{held:?}");
 }
 
 /// In every reference model, between any two instants: who is in a state in which it waits

@@ -14,7 +14,7 @@ mod support;
 
 use std::path::PathBuf;
 
-use support::plants::drawn;
+use support::plants::{drawn, entrance};
 use taktsim_components::{Flow, FlowMessage, MaterialId, standard};
 use taktsim_core::{ComponentId, Disposal, ItemId, NoTrace, TraceRecord, TraceSink};
 use taktsim_model::{Format, Json, Loader, Model};
@@ -739,9 +739,13 @@ fn the_blocks_of_every_reference_model_say_what_happens() {
 /// the reasons of the others.
 #[test]
 fn the_blocks_of_drawn_plants_say_what_happens() {
-    for seed in 0..60 {
+    for seed in 0..120 {
         let name = format!("plant {seed}");
-        let model = load(&drawn(seed));
+        let model = load(&if seed < 60 {
+            drawn(seed)
+        } else {
+            entrance(seed)
+        });
         let recorded = record(&model, seed, Some(4_000));
         let mut follow = Follow::new(&name, &model, &recorded);
         let request = UnstoredRequest {

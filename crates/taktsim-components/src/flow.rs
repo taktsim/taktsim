@@ -2820,7 +2820,6 @@ fn status_subscribers(
     subscribers
 }
 
-/// The variant and the material of a unit that arrives.
 /// A message about `item` that changes nothing of it.
 const fn about(item: ItemId) -> MessageFact<'static> {
     MessageFact::About {
@@ -2828,6 +2827,7 @@ const fn about(item: ItemId) -> MessageFact<'static> {
     }
 }
 
+/// The variant and the material of a unit that arrives.
 fn read_classes(attrs: &ItemAttrs, facts: &mut dyn FnMut(MessageFact<'_>)) {
     facts(MessageFact::Class {
         dimension: VARIANT,

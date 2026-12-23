@@ -81,3 +81,77 @@ pub fn drawn(seed: u64) -> String {
          - [{second}, after]\n- [after, sink]\n"
     )
 }
+
+/// A Line with a takt drawn from `seed`: one to three ways into its first station, each a
+/// Source, a machine or a machine and a Buffer, with breakdowns or two places; half of them
+/// with an Inspection behind the Line that sends units back to that station, and of the
+/// others half with an Assembly there.
+pub fn entrance(seed: u64) -> String {
+    let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut draw = |of: u64| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 20) % of
+    };
+    let sends_back = draw(2) == 0;
+    let assembles = !sends_back && draw(2) == 0;
+    let (mut parts, mut ways) = (Vec::new(), Vec::new());
+    for way in 1..=1 + draw(3) {
+        let every = match draw(3) {
+            0 => String::new(),
+            _ => format!(
+                ", interarrival: {{dist: exponential, mean: {}s}}",
+                40 + draw(200)
+            ),
+        };
+        parts.push(format!(
+            "{{id: s{way}, type: Source, material: body{every}}}"
+        ));
+        let mut path = vec![format!("s{way}")];
+        if draw(4) > 0 {
+            let mean = 5 + draw(20);
+            let places = 1 + draw(2);
+            parts.push(format!(
+                "{{id: m{way}, type: Machine, cycle_time: {}s, capacity: {places} parts, \
+                 mtbf: {{dist: exponential, mean: {mean}min}}, mttr: 4min}}",
+                5 + draw(90)
+            ));
+            path.push(format!("m{way}"));
+            if draw(3) == 0 {
+                parts.push(format!("{{id: b{way}, type: Buffer, capacity: 2 parts}}"));
+                path.push(format!("b{way}"));
+            }
+        }
+        ways.push(format!("[{}, one]", path.join(", ")));
+    }
+    let mut out = "[one, two, sink]";
+    let mut head = "materials: [{id: body, unit: parts}, {id: screw, unit: parts}]\n".to_owned();
+    let mut first = "type: Machine";
+    if assembles {
+        head += "products: [{id: car, bom: [{material: body, qty: 1 parts}, {material: screw, qty: 1 parts}]}]\n";
+        parts.push(format!(
+            "{{id: screws, type: Source, material: screw, interarrival: {}s}}",
+            20 + draw(60)
+        ));
+        ways.push("[screws, one]".to_owned());
+        first = "type: Assembly, produces: car";
+    }
+    if sends_back {
+        parts.push(
+            "{id: test, type: Inspection, inspection_time: 5s, rework_rate: 40%, \
+             max_reworks: 1, rework_to: one}"
+                .to_owned(),
+        );
+        out = "[one, two, test, sink]";
+    }
+    ways.push(out.to_owned());
+    let (parts, ways) = (parts.join("\n- "), ways.join("\n- "));
+    format!(
+        "format: \"1.0\"\nmodel: {{name: m}}\nexperiment: {{type: terminating, horizon: 40h}}\n{head}\
+         components:\n- {{id: one, {first}, cycle_time: 20s}}\n\
+         - {{id: two, type: Machine, cycle_time: 30s}}\n\
+         - {{id: line, type: Line, stations: [one, two], takt: 60s}}\n\
+         - {{id: sink, type: Sink}}\n- {parts}\nflow:\n- {ways}\n"
+    )
+}

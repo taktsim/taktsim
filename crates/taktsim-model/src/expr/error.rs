@@ -347,8 +347,9 @@ impl fmt::Display for Listing<'_> {
 }
 
 /// The most values of an enum that an error lists: a model can have thousands of orders, and
-/// the closest one is suggested anyway.
-const VALUES: usize = 20;
+/// the closest one is suggested anyway. A list that no model makes longer, such as the names
+/// of messages, is shorter than this: nothing else shows it.
+const VALUES: usize = 100;
 
 /// A comma-separated list of at most so many items, or `none`.
 struct Capped<'a>(&'a [String], char, usize);
