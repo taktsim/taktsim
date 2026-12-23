@@ -4,10 +4,10 @@ import type { Model } from '../model.ts';
 import type { CalendarState, LineState, StationState } from '../run.ts';
 import * as blocks from './blocks.ts';
 
-/** What a state looks like on the strip. The order counts: of two that took equally long, the later one shows. */
+/** What a state looks like on the strip. */
 export const LOOKS = ['dark', 'lit', 'off', 'break', 'stopped', 'held', 'blocked', 'setup', 'down'] as const;
 export type Look = (typeof LOOKS)[number];
-const LIT = LOOKS.indexOf('lit');
+export const LIT = LOOKS.indexOf('lit');
 const DOWN = LOOKS.indexOf('down');
 
 const LOOK_OF: Readonly<Record<StationState | LineState | CalendarState, Look>> = {
@@ -37,12 +37,39 @@ const LOST: readonly number[] = (['down', 'setup', 'blocked'] as const).map((loo
 /** Stretches of the run: more than a wide screen has points. */
 export const STRETCHES = 2048;
 
+/** What rounding can add to a stretch or take from it, as a share of it. */
+const HAIR = 1e-9;
+
 /** One component over the whole run, one entry per stretch. */
 export interface Course {
-  /** The share of working time, or how full the Buffer was at most; 255 is all. */
-  readonly level: Uint8Array;
-  /** Index into `LOOKS`: a breakdown however short, otherwise what took more than half of the stretch, or 0. */
-  readonly look: Uint8Array;
+  /** Per look its share of the time, 255 is all; none for a look that never came. `dark` is what the others leave. */
+  readonly shares: (Uint8Array | undefined)[];
+  /** How full a Buffer was at most; 255 is full. None for anything else. */
+  readonly fill: Uint8Array | null;
+}
+
+/**
+ * What a column of the strip shows that stands for some stretches: a breakdown however short, otherwise what took more
+ * than half of the time. Where nothing did, the look is `dark` or `lit`, and the level is the share of work, 0 to 1.
+ */
+export function column(course: Course, first: number, end: number): { look: Look; level: number } {
+  if (course.fill !== null) {
+    let most = 0;
+    for (let k = first; k < end; k++) most = Math.max(most, course.fill[k]!);
+    return { look: 'dark', level: most / 255 };
+  }
+  const all = (end - first) * 255;
+  let look: Look = 'dark';
+  let level = 0;
+  for (let i = LIT; i < LOOKS.length; i++) {
+    const shares = course.shares[i];
+    if (shares === undefined) continue;
+    let sum = 0;
+    for (let k = first; k < end; k++) sum += shares[k]!;
+    if (i === LIT) level = sum / all;
+    if (sum * 2 > all || (i === DOWN && sum > 0)) look = LOOKS[i]!;
+  }
+  return { look, level };
 }
 
 /** The start of a breakdown, a changeover or a planned stop. */
@@ -72,7 +99,10 @@ export class Overview {
   constructor(model: Model, states: readonly (readonly string[])[], horizon: number) {
     const count = model.parts.length;
     this.#stretch = (horizon > 0 ? horizon : 1) / STRETCHES;
-    this.courses = model.parts.map(() => ({ level: new Uint8Array(STRETCHES), look: new Uint8Array(STRETCHES) }));
+    this.courses = model.parts.map((part) => ({
+      shares: [],
+      fill: part.type === 'Buffer' ? new Uint8Array(STRETCHES) : null,
+    }));
     this.lost = new Float64Array(count);
     this.#looks = model.parts.map((part, i) =>
       states[i]!.map((name) => {
@@ -157,25 +187,25 @@ export class Overview {
 
   /** The stretch a moment is in. A moment that a division puts a hair before its stretch belongs to it. */
   #index(time: number): number {
-    return Math.min(STRETCHES - 1, Math.floor(time / this.#stretch + 1e-6));
+    return Math.min(STRETCHES - 1, Math.floor(time / this.#stretch + HAIR));
   }
 
   #write(component: number, stretch = this.#index(this.#at[component]!)): void {
-    const { level, look } = this.courses[component]!;
+    const { shares, fill } = this.courses[component]!;
     const row = component * LOOKS.length;
-    const places = this.#places[component]!;
-    if (places > 0) {
-      level[stretch] = Math.min(255, Math.ceil((this.#sum[row]! / places) * 255));
+    if (fill !== null) {
+      fill[stretch] = Math.min(255, Math.ceil((this.#sum[row]! / this.#places[component]!) * 255));
       return;
     }
     let all = 0;
-    let most = 0;
-    for (let k = 0; k < LOOKS.length; k++) {
-      all += this.#sum[row + k]!;
-      if (this.#sum[row + k]! >= this.#sum[row + most]!) most = k;
-    }
+    for (let k = 0; k < LOOKS.length; k++) all += this.#sum[row + k]!;
     if (all <= 0) return;
-    level[stretch] = Math.round((this.#sum[row + LIT]! / all) * 255);
-    look[stretch] = this.#sum[row + DOWN]! > 0 ? DOWN : this.#sum[row + most]! * 2 > all ? most : 0;
+    for (let k = LIT; k < LOOKS.length; k++) {
+      const share = this.#sum[row + k]! / all;
+      if (share <= 4 * HAIR && shares[k] === undefined) continue;
+      // A breakdown never rounds to nothing.
+      const least = k === DOWN && share > 4 * HAIR ? 1 : 0;
+      (shares[k] ??= new Uint8Array(STRETCHES))[stretch] = Math.max(least, Math.round(share * 255));
+    }
   }
 }

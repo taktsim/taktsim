@@ -107,6 +107,7 @@ export class BlockRecording implements Recording {
   #begin(index: number): Building {
     const block = blocks.decode(this.#packed[index]!);
     const { full } = block;
+    const moment = blocks.moments(block.origin);
     const column = (name: keyof typeof blocks.FULL): Float64Array => full[blocks.FULL[name]]!;
     const tracks: Building = {
       from: block.start,
@@ -123,7 +124,7 @@ export class BlockRecording implements Recording {
     let cycle = 0;
     this.model.parts.forEach((part, i) => {
       const states = this.#states[i]!;
-      const since = block.start - column('since')[i]! * NANO;
+      const since = moment(-column('since')[i]!);
       const working = column('working')[i]! > 0;
       const state = states[column('state')[i]!];
       const begin = <S extends string>(): StateTrack<S> => ({
@@ -148,7 +149,7 @@ export class BlockRecording implements Recording {
         cycles: { start: [], work: [], done: [], end: [], unit: [] },
         deliveredBefore: column('delivered')[i]!,
         scrappedBefore: column('scrapped')[i]!,
-        advances: advance > 0 ? [block.start - (advance - 1) * NANO] : [],
+        advances: advance > 0 ? [moment(1 - advance)] : [],
       };
       if (state !== undefined && component.line === null && component.calendar === null)
         component.station = { at: [since], state: [this.#station(i, state)], since: [since], working: [working] };
@@ -160,17 +161,11 @@ export class BlockRecording implements Recording {
         tracks.units.order.push(column('order')[row]!);
         const living: Living = { component: i, visit: component.visits.arrived.length, unit, cycle: -1 };
         tracks.living.set(column('unit')[row]!, living);
-        arrive(component, block.start - column('arrived')[row]! * NANO, unit, column('from')[row]! - 1);
+        arrive(component, moment(-column('arrived')[row]!), unit, column('from')[row]! - 1);
         if (column('hasCycle')[row]! > 0) {
           const values = column('cycle');
           living.cycle = component.cycles.start.length;
-          startCycle(
-            component,
-            block.start - values[cycle]! * NANO,
-            values[cycle + 1]! * NANO,
-            values[cycle + 2]! * NANO,
-            unit,
-          );
+          startCycle(component, moment(-values[cycle]!), values[cycle + 1]! * NANO, values[cycle + 2]! * NANO, unit);
           cycle += 3;
         }
       }

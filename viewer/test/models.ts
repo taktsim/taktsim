@@ -7,10 +7,12 @@ import type { Model } from '../src/model.ts';
 
 const folder = new URL('../../benchmarks/models/', import.meta.url);
 
+export const document = (text: string): ModelDocument => parse(text) as ModelDocument;
+
 export function read(text: string): Model {
-  const document = parse(text) as ModelDocument;
-  const named = [...(document.materials ?? []), ...(document.products ?? [])].map((entry) => entry.id);
-  return readModel(document, named);
+  const doc = document(text);
+  const named = [...(doc.materials ?? []), ...(doc.products ?? [])].map((entry) => entry.id);
+  return readModel(doc, named);
 }
 
 export const referenceModels: ReadonlyMap<string, Model> = new Map(

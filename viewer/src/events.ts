@@ -1,12 +1,11 @@
 // Finding the moments worth a jump: the event before or after, the stop before or after, and what a station did last.
+import type { Part } from './model.ts';
 import type { Stop } from './recording/overview.ts';
 import type { ComponentTrack, Recording, StateTrack, Tracks } from './run.ts';
 import { lastAt } from './tracks.ts';
 
 /** Two moments closer than this are one: what a sum of fractions of a second leaves. */
 const SAME = 1e-7;
-/** How many stretches of the recording a search unpacks before it gives up, so that a key never hangs. */
-const PATIENCE = 40;
 
 const stateTrack = (component: ComponentTrack): StateTrack<string> | null =>
   component.station ?? component.line ?? component.calendar;
@@ -35,10 +34,18 @@ function nearest(tracks: Tracks, time: number, direction: 1 | -1, part: number):
   return best;
 }
 
-/** The next moment, or with -1 the one before, at which something changes: at `part`, or with -1 anywhere. */
-export function eventBeside(recording: Recording, time: number, direction: 1 | -1, part: number): number | null {
+/**
+ * Looks for the next moment, or with -1 the one before, at which something changes: at `part`, or with -1 anywhere.
+ * It pauses after each stretch of the recording without one, so that a long quiet time does not hold up the page.
+ */
+export function* findEvent(
+  recording: Recording,
+  time: number,
+  direction: 1 | -1,
+  part: number,
+): Generator<undefined, number | null> {
   let at = time;
-  for (let i = 0; i < PATIENCE; i++) {
+  for (;;) {
     const tracks = recording.at(at);
     if (tracks === null) return null;
     const found = nearest(tracks, time, direction, part);
@@ -46,9 +53,13 @@ export function eventBeside(recording: Recording, time: number, direction: 1 | -
     if (direction > 0 ? Number.isFinite(found) : found >= tracks.from) return found;
     if (direction > 0 ? tracks.till >= recording.end : tracks.from <= 0) return null;
     at = direction > 0 ? Math.min(recording.end, tracks.till + SAME) : tracks.from - SAME;
+    yield;
   }
-  return null;
 }
+
+/** Whether breakdowns, changeovers or planned stops can befall it. */
+export const canStop = (part: Part | undefined): boolean =>
+  part !== undefined && !['Source', 'Sink', 'Buffer'].includes(part.type);
 
 /** The start of the breakdown, changeover or planned stop after `time`, or with -1 before it. */
 export function stopBeside(stops: readonly Stop[], time: number, direction: 1 | -1, part: number): number | null {
@@ -66,19 +77,18 @@ export interface Happening {
   readonly state: string;
 }
 
-/** What a component did last, latest first: its states, without the work that simply follows a wait. */
-export function lastStates(component: ComponentTrack, time: number, most: number): Happening[] {
+const RUNS: readonly string[] = ['busy', 'running', 'working'];
+
+/** The last stops and waits of a component, latest first. */
+export function lastStops(component: ComponentTrack, time: number, most: number): Happening[] {
   const found: Happening[] = [];
   const track = stateTrack(component);
   if (track === null) return found;
   for (let i = lastAt(track.at, time); i >= 0 && found.length < most; i--) {
     const state = track.state[i]!;
-    // An entry can repeat its state, when only the work in it changed; and the first may have begun earlier.
-    if (state === track.state[i - 1]) continue;
-    const before = track.state[i - 1];
-    const follows = state === 'busy' && before !== 'down' && before !== 'setup' && before !== 'stopped';
-    if (follows && i > 0 && found.length > 0) continue;
+    // An entry can repeat its state, when only the work in it changed. One that another follows at once never held.
+    if (RUNS.includes(state) || state === track.state[i - 1] || track.at[i + 1] === track.at[i]) continue;
     found.push({ time: track.since[i]!, state });
   }
-  return found.filter((happening) => happening.time >= 0);
+  return found;
 }

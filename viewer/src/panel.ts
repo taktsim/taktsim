@@ -1,5 +1,5 @@
 // The panel beside the drawing: the line in words, or the station or Buffer that is selected.
-import { lastStates } from './events.ts';
+import { lastStops } from './events.ts';
 import type { Happening } from './events.ts';
 import { clock, duration, parameter, percent } from './format.ts';
 import { makeSign, setSign } from './icons.ts';
@@ -245,7 +245,7 @@ export class Panel {
           words.unitsOf(countInside(tracks.components[buffer.index]!, at), buffer.capacity),
         ]),
       );
-      const happened = part.type === 'Source' ? [] : lastStates(track, at, 8);
+      const happened = part.type === 'Source' ? [] : lastStops(track, at, 8);
       const key = happened.map((one) => String(one.time)).join();
       if (key !== told) {
         told = key;
@@ -264,12 +264,12 @@ export class Panel {
     return { node, update };
   }
 
-  /** The last events, each a click away. The one that has the focus keeps it. */
+  /** The last stops and waits, each a click away. The one that has the focus keeps it. */
   #tell(host: HTMLElement, track: ComponentTrack, happened: readonly Happening[]): void {
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['time'] : undefined;
     host.replaceChildren();
     if (happened.length === 0) return;
-    host.append(element('h2', '', this.#words.lastEvents));
+    host.append(element('h2', '', this.#words.stopsAndWaits));
     const names: Readonly<Record<string, string>> =
       track.station !== null ? this.#words.station : track.line !== null ? this.#words.line : this.#words.calendar;
     for (const { time, state } of happened) {

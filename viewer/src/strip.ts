@@ -3,8 +3,8 @@ import { clock, tick } from './format.ts';
 import type { Layout } from './layout.ts';
 import { isBuffer } from './layout.ts';
 import type { Part } from './model.ts';
-import { LOOKS } from './recording/overview.ts';
-import type { Look, Overview } from './recording/overview.ts';
+import { column, STRETCHES } from './recording/overview.ts';
+import type { Course, Look, Overview } from './recording/overview.ts';
 import type { BlockRecording } from './recording/recording.ts';
 
 /** More rows than this would be too thin to read. */
@@ -14,6 +14,9 @@ const BAND = 6;
 const CLOCK = 18;
 /** The least distance between two times on the clock. */
 const APART = 84;
+
+/** How long the strip of the version before stands until the new one has been read, in milliseconds. */
+const HOLD = 800;
 
 const watched = (part: Part): boolean => !['Source', 'Sink', 'Buffer', 'Line', 'ShiftCalendar'].includes(part.type);
 
@@ -52,8 +55,21 @@ export class Strip {
   #drawn = -1;
   #stale = true;
   #drawnAt = 0;
+  /** After an edit: up to where the strip on the page reaches, and until when it may stand. */
+  readonly #reach: number;
+  readonly #until: number;
 
-  constructor(host: HTMLElement, names: HTMLElement, tip: HTMLElement, recording: BlockRecording, layout: Layout) {
+  constructor(
+    host: HTMLElement,
+    names: HTMLElement,
+    tip: HTMLElement,
+    recording: BlockRecording,
+    layout: Layout,
+    before: BlockRecording | null,
+    now: number,
+  ) {
+    this.#reach = before?.overview.till ?? 0;
+    this.#until = now + HOLD;
     this.#canvas = host.querySelector('canvas')!;
     this.#names = names;
     this.#tip = tip;
@@ -75,6 +91,8 @@ export class Strip {
   update(now: number): void {
     const { overview, complete } = this.#recording;
     const done = complete && overview.till >= this.#recording.end;
+    // An edit must not empty the strip for the moment it takes to read the new run.
+    if (!done && overview.till < this.#reach && now < this.#until) return;
     const grown = overview.till !== this.#drawn;
     // While blocks arrive, a few times a second is enough.
     if (!this.#stale && done === this.#complete && (!grown || now - this.#drawnAt < 200)) return;
@@ -108,6 +126,19 @@ export class Strip {
 
   #draw(): void {
     const canvas = this.#canvas;
+    const { courses, till } = this.#recording.overview;
+    const { parts } = this.#recording.model;
+    const top = this.#top;
+    // The names first: how wide they are decides what is left for the rows.
+    this.#names.style.paddingTop = `${String(top)}px`;
+    this.#names.style.paddingBottom = `${String(CLOCK)}px`;
+    this.#names.replaceChildren(
+      ...this.#rows.map((part) => {
+        const name = document.createElement('div');
+        name.textContent = parts[part]!.id;
+        return name;
+      }),
+    );
     const { width, height } = canvas.getBoundingClientRect();
     if (width === 0) return;
     const ratio = Math.min(2, devicePixelRatio);
@@ -118,58 +149,36 @@ export class Strip {
     const style = getComputedStyle(document.documentElement);
     const colour = (name: string): string => style.getPropertyValue(`--${name}`).trim();
     const paint = new Paint(g, colour, 1 / ratio);
-    const { courses } = this.#recording.overview;
-    const { parts } = this.#recording.model;
-    const top = this.#top;
+    // What has not been read yet stays empty, without the line that a waiting station stands on.
+    const known = width * Math.min(1, till / (this.#recording.horizon || 1));
     const tall = (height - CLOCK - top) / Math.max(1, this.#rows.length);
-    if (this.#calendar >= 0) this.#row(paint, courses[this.#calendar]!, 0, BAND - 3, width, false);
+    if (this.#calendar >= 0) this.#row(paint, courses[this.#calendar]!, 0, BAND - 3, width, known);
     this.#rows.forEach((part, i) => {
       const y = top + i * tall + 1.5;
-      paint.base(y + tall - 4, width);
-      this.#row(paint, courses[part]!, y, tall - 3, width, isBuffer(parts[part]!));
+      paint.base(y + tall - 4, known);
+      this.#row(paint, courses[part]!, y, tall - 3, width, known);
     });
-    this.#names.style.paddingTop = `${String(top)}px`;
-    this.#names.style.paddingBottom = `${String(CLOCK)}px`;
-    this.#names.replaceChildren(
-      ...this.#rows.map((part) => {
-        const name = document.createElement('div');
-        name.textContent = parts[part]!.id;
-        return name;
-      }),
-    );
     this.#clock(g, colour, width, height);
   }
 
   /** One row, a column at a time: work as a bar from below, what holds a station up as a pattern over the whole height. */
-  #row(
-    paint: Paint,
-    course: { level: Uint8Array; look: Uint8Array },
-    y: number,
-    height: number,
-    width: number,
-    buffer: boolean,
-  ): void {
-    const stretches = course.level.length;
+  #row(paint: Paint, course: Course, y: number, height: number, width: number, known: number): void {
+    const buffer = course.fill !== null;
     const step = paint.point;
+    const stretch = (x: number): number => Math.floor((x / width) * STRETCHES + 1e-6);
     let from = 0;
-    let looks = 0;
-    for (let x = 0; x <= width + step; x += step) {
-      const first = Math.min(stretches - 1, Math.floor((x / width) * stretches));
-      const end = Math.max(first + 1, Math.min(stretches, Math.floor(((x + step) / width) * stretches)));
-      let level = 0;
-      let look = 0;
-      for (let k = first; k < end; k++) {
-        level = buffer ? Math.max(level, course.level[k]!) : level + course.level[k]! / (end - first);
-        look = Math.max(look, course.look[k]!);
-      }
-      if (look !== looks || x > width) {
-        paint.look(LOOKS[looks]!, from, y, Math.min(x, width) - from, height);
+    let shown: Look = 'dark';
+    for (let x = 0; x < known; x += step) {
+      const first = Math.min(STRETCHES - 1, stretch(x));
+      const { look, level } = column(course, first, Math.max(first + 1, Math.min(STRETCHES, stretch(x + step))));
+      if (look !== shown) {
+        paint.look(shown, from, y, x - from, height);
         from = x;
-        looks = look;
+        shown = look;
       }
-      const plain = LOOKS[look] === 'dark' || LOOKS[look] === 'lit';
-      if (plain && x < width) paint.level(level / 255, x, y, height, buffer);
+      if (look === 'dark' || look === 'lit') paint.level(level, x, y, height, buffer);
     }
+    paint.look(shown, from, y, known - from, height);
   }
 
   #clock(g: CanvasRenderingContext2D, colour: (name: string) => string, width: number, height: number): void {
