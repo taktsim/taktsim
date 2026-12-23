@@ -718,8 +718,8 @@ drawing's first version merged (PR #253).
 
 **Depends on:** M28 and the owner's verdict on it, M29.
 **ADR:** 0063, the local server: no async runtime, who is answered, how the
-viewer gets into the program, and where it lives. The format of
-`*.layout.json`, with its schema, is still to be settled, with M30a.
+viewer gets into the program, and where it lives. 0065, the format of
+`*.layout.json`, with its schema, and how the server writes it.
 **Proves:** D2, D3 but for the moment shown, D6. **Size:** large.
 **Try it:** `taktsim view` on the Try it's line; then ask an agent to add a
 station and watch it appear.

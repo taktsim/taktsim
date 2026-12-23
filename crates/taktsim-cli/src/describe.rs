@@ -596,7 +596,7 @@ fn facts(command: &Command) -> Facts {
 fn view_facts(args: &ViewArgs) -> Facts {
     match &args.command {
         None => Facts {
-            writes: "nothing",
+            writes: "the layout file beside the model, when a person moves a component in the viewer (`taktsim schema layout`)",
             long_running: true,
             budget: None,
             needs_person: false,

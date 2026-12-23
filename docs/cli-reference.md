@@ -103,7 +103,7 @@ Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`,
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Sink`, `Source`, `Split` | What to print the schema of |
+| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Sink`, `Source`, `Split` | What to print the schema of |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:
@@ -232,7 +232,7 @@ taktsim render line.yaml --format json
 
 Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C.
 
-- Writes: nothing.
+- Writes: the layout file beside the model, when a person moves a component in the viewer (`taktsim schema layout`).
 - Long-running: yes.
 
 | Argument | Type | Required | Default | Allowed | Help |

@@ -151,6 +151,7 @@ impl View {
         Page {
             answer: stream,
             at_first: Vec::new(),
+            layout: Json::Null,
         }
     }
 }
@@ -166,6 +167,8 @@ struct Page {
     answer: BufReader<TcpStream>,
     /// The errors it was told of right after the last header.
     at_first: Vec<String>,
+    /// What it was told of the layout file since; null for a stored run.
+    layout: Json,
 }
 
 #[allow(clippy::unwrap_used)] // test helper
@@ -190,11 +193,16 @@ impl Page {
         let (kind, header) = self.next();
         assert_eq!(kind, 0);
         self.at_first = self.errors();
+        self.layout = Json::Null;
         let mut blocks = 0;
         let end = loop {
             let (kind, payload) = self.next();
             if kind == 2 {
                 break json(&payload);
+            }
+            if kind == 5 && blocks == 0 {
+                self.layout = json(&payload);
+                continue;
             }
             assert_eq!(kind, 1, "only blocks come between a header and an end");
             blocks += 1;
@@ -260,6 +268,98 @@ fn a_page_follows_the_model_while_it_is_edited() {
         &LINE.replace("horizon: 1h", "horizon: 2h"),
     );
     assert_eq!(page.recording().0["run"], Json::from(4));
+}
+
+/// The status and the body of the answer to a wish to write the layout file.
+#[allow(clippy::unwrap_used)] // test helper
+fn put(view: &View, headers: &str, body: &str) -> (u16, Json) {
+    let mut stream = TcpStream::connect(("127.0.0.1", view.port)).unwrap();
+    stream.set_read_timeout(Some(PATIENCE)).unwrap();
+    let request = format!(
+        "PUT /layout HTTP/1.1\r\n{}Content-Type: application/json\r\nContent-Length: {}\r\n{headers}\r\n{body}",
+        view.own(),
+        body.len()
+    );
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+    let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+    let body = if body.is_empty() {
+        Json::Null
+    } else {
+        json(body.as_bytes())
+    };
+    (status, body)
+}
+
+/// A person moves a station (ADR-0065): the file is written, every page hears of it, the
+/// run goes on, and it stands there the next time. An editor can change the file too, and
+/// a page that has not heard of that does not write over it.
+#[test]
+fn a_station_that_is_moved_stays_there() {
+    let dir = dir();
+    let file = dir.path().join("line.layout.json");
+    let (mut view, _) = View::start(&dir);
+    let mut pages = [view.page(), view.page()];
+    for page in &mut pages {
+        page.recording();
+        assert_eq!(page.layout["file"], "line.layout.json");
+        assert_eq!(page.layout["positions"], Json::object([]));
+        assert_eq!(page.layout["errors"], Json::Array(Vec::new()));
+    }
+    assert!(
+        !file.exists(),
+        "nothing is written before anything is moved"
+    );
+    let own = format!("Origin: http://127.0.0.1:{}\r\n", view.port);
+    let ask = |version: &Json| {
+        format!(
+            "{{\"positions\": {{\"cut\": {{\"x\": 12.5, \"y\": -3}}}}, \"version\": {version}}}"
+        )
+    };
+    let first = ask(&pages[0].layout["version"]);
+    // Not the page: nothing is written.
+    let elsewhere = "Origin: http://evil.example\r\n";
+    for headers in ["", elsewhere] {
+        assert_eq!(put(&view, headers, &first), (403, Json::Null));
+    }
+    assert!(!file.exists());
+
+    let (status, said) = put(&view, &own, &first);
+    assert_eq!(status, 200, "{said}");
+    let mut text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("\"cut\""), "{text}");
+    for page in &mut pages {
+        let (kind, payload) = page.next();
+        assert_eq!((kind, &json(&payload)["version"]), (5, &said["version"]));
+    }
+    let (status, late) = put(&view, &own, &first);
+    assert_eq!(status, 409);
+    assert!(late["message"].as_str().is_some());
+
+    // In an editor: a mistake first.
+    text = text.replace("12.5", "99999");
+    save(&dir, "line.layout.json", &text);
+    let (kind, payload) = pages[0].next();
+    let told = json(&payload);
+    assert_eq!(kind, 5);
+    assert_eq!(told["errors"][0]["path"], "positions.cut.x");
+    assert_eq!(told["errors"][0]["file"], "line.layout.json");
+    assert_eq!(view.says(), "model.not_allowed");
+    let (status, why) = put(&view, &own, &ask(&told["version"]));
+    assert_eq!(status, 500);
+    assert!(why["message"].as_str().unwrap().contains("does not load"));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    save(&dir, "line.layout.json", &text.replace("99999", "7"));
+    let (_, payload) = pages[0].next();
+    assert_eq!(json(&payload)["positions"]["cut"]["x"], Json::from(7.0));
+
+    drop(view);
+    let (view, _) = View::start(&dir);
+    let mut page = view.page();
+    assert_eq!(page.recording().0["run"], Json::from(1));
+    assert_eq!(page.layout["positions"]["cut"]["x"], Json::from(7.0));
 }
 
 /// The first version may be broken: the page shows why, and then the line.
@@ -458,7 +558,7 @@ fn an_edit_that_cannot_be_run_does_not_cut_the_run_shown() {
     dir.write("line.yaml", model);
     let (view, _) = View::start(&dir);
     let mut page = view.page();
-    assert_eq!([(); 3].map(|()| page.next().0), [0, 3, 1]);
+    assert_eq!([(); 4].map(|()| page.next().0), [0, 3, 5, 1]);
     save(&dir, "line.yaml", &model.replace(", seed: 7", ""));
     let refused = loop {
         let (kind, payload) = page.next();
@@ -748,6 +848,11 @@ fn a_stored_run_opens_at_a_moment() {
     let mut second = view.page();
     assert_eq!([(); 4].map(|()| second.next().0), [0, 3, 1, 2]);
 
+    // It has no layout file: nothing can be written.
+    let own = format!("Origin: http://127.0.0.1:{}\r\n", view.port);
+    let wish = "{\"positions\": {}, \"version\": \"none\"}";
+    assert_eq!(put(&view, &own, wish).0, 404);
+
     let refused = |args: &[&str]| {
         let said = dir.taktsim(&[&["view", "--format", "json"], args].concat());
         let error = json(said.stderr.as_bytes());
@@ -784,7 +889,7 @@ fn a_model_opens_at_a_moment() {
     let dir = dir();
     let (view, _) = View::showing(&dir, &["line.yaml", "--at", "1h"], Duration::ZERO);
     let mut page = view.page();
-    assert_eq!([(); 3].map(|()| page.next().0), [0, 3, 6]);
+    assert_eq!([(); 4].map(|()| page.next().0), [0, 3, 5, 6]);
     let said = dir.taktsim(&["view", "line.yaml", "--at", "2h", "--format", "json"]);
     let error = json(said.stderr.as_bytes());
     assert_eq!(

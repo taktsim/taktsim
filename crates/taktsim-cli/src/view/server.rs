@@ -7,8 +7,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use taktsim_model::Json;
+
 use super::focus;
 use super::http::{self, Asked, Refusal};
+use super::layout::{LayoutFile, Written};
 use super::page;
 use super::shown::{Kind, Page, Shown, frame};
 
@@ -50,7 +53,12 @@ fn listen_on(port: u16) -> io::Result<(TcpListener, u16)> {
 }
 
 /// Answers whoever connects, until the process ends.
-pub(super) fn serve(listener: &TcpListener, port: u16, shown: &Arc<Shown>) {
+pub(super) fn serve(
+    listener: &TcpListener,
+    port: u16,
+    shown: &Arc<Shown>,
+    layout: Option<&Arc<LayoutFile>>,
+) {
     let open = Arc::new(AtomicUsize::new(0));
     loop {
         let Ok((stream, _)) = listener.accept() else {
@@ -63,9 +71,10 @@ pub(super) fn serve(listener: &TcpListener, port: u16, shown: &Arc<Shown>) {
             continue;
         }
         let (shown, count) = (Arc::clone(shown), Arc::clone(&open));
+        let layout = layout.cloned();
         let answering = std::thread::Builder::new().spawn(move || {
             // An error means that whoever asked is gone.
-            let _ = answer(stream, port, &shown);
+            let _ = answer(stream, port, &shown, layout.as_deref());
             count.fetch_sub(1, Ordering::Relaxed);
         });
         if answering.is_err() {
@@ -74,7 +83,12 @@ pub(super) fn serve(listener: &TcpListener, port: u16, shown: &Arc<Shown>) {
     }
 }
 
-fn answer(mut stream: TcpStream, port: u16, shown: &Shown) -> io::Result<()> {
+fn answer(
+    mut stream: TcpStream,
+    port: u16,
+    shown: &Shown,
+    layout: Option<&LayoutFile>,
+) -> io::Result<()> {
     stream.set_write_timeout(Some(STUCK))?;
     let request = http::read_request(&mut http::Hurried {
         stream: &stream,
@@ -97,12 +111,32 @@ fn answer(mut stream: TcpStream, port: u16, shown: &Shown) -> io::Result<()> {
                 None => http::refuse(&mut stream, Refusal::Malformed),
             }
         }
+        Ok(Asked::Layout(body)) => match layout {
+            Some(layout) => say_written(&mut stream, layout.write(body, shown)),
+            None => http::refuse(&mut stream, Refusal::NotFound),
+        },
         Ok(Asked::File(path)) => match page::file(path) {
             Some((kind, bytes)) => http::send(&mut stream, kind, bytes),
             None => http::refuse(&mut stream, Refusal::NotFound),
         },
         Err(refusal) => http::refuse(&mut stream, refusal),
     }
+}
+
+/// Tells the page what came of its wish to have the layout file written.
+fn say_written(stream: &mut impl io::Write, written: Written) -> io::Result<()> {
+    let (status, key, said) = match written {
+        Written::Done(version) => ("200 OK", "version", version),
+        Written::Malformed(why) => ("400 Bad Request", "message", why),
+        Written::Changed => (
+            "409 Conflict",
+            "message",
+            "the file was changed in the meantime".to_owned(),
+        ),
+        Written::Failed(why) => ("500 Internal Server Error", "message", why),
+    };
+    let body = Json::object([(key, Json::from(said))]).to_string();
+    http::answer(stream, status, "application/json", body.as_bytes())
 }
 
 /// Sends what is shown, and all that follows, until the page is gone. A thread of its own

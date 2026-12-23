@@ -51,6 +51,7 @@ mod ending;
 mod experiment;
 mod facts;
 mod id;
+mod layout;
 mod memory;
 mod metric_kinds;
 mod metrics;
@@ -108,6 +109,7 @@ pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass, FixLine}
 pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, render, render_with};
 pub use experiment::{Budget, Ended, Progress, Spent};
 pub use id::{ExperimentId, ParseIdError, RunId, RunIdInputs, StoredId};
+pub use layout::{LAYOUT_FORMAT, Layout, Position, layout_file};
 pub use metric_kinds::{MetricKind, metric_kinds};
 pub use moment::{ComponentNow, CycleNow, Moment, StateNow, UnitNow};
 pub use query::{

@@ -109,3 +109,4 @@
   - [0062 What draws the viewer](adr/0062-what-draws-the-viewer.md)
   - [0063 The local server of taktsim view](adr/0063-the-local-server-of-taktsim-view.md)
   - [0064 taktsim view focus](adr/0064-view-focus.md)
+  - [0065 Stations moved by hand](adr/0065-the-layout-file.md)
