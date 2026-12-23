@@ -109,8 +109,6 @@ The owner watched both lines play on this laptop: the look holds, and the fan st
 - **The other targets of spec §14:** long tasks, input response, scrubbing and live reload were not
   measured.
 - **A large window.** The drawing area was small; a full screen has several times the pixels.
-- **The exact laptop.** Its processor and memory are not recorded yet, and Firefox reports 12
-  threads where ADR-0010's table has 16. ADR-0010 asks for both in each result.
 - **Windows, Intel graphics, a slower processor, 8 GB of memory.** What stands in: the pictures and
   counts on CI's Windows machine, and the processor slowed four times in Chrome's developer
   tools in the check before a release. Nothing stands in for Intel graphics; the release says so.

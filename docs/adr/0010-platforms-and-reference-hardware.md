@@ -6,7 +6,8 @@
   amended 2026-12-21: Windows tests run on `main`, not on pull requests;
   amended 2026-12-22: macOS is no longer a target (owner, PR #234);
   amended 2026-12-22: the laptop the viewer is measured on (PR #233);
-  amended 2026-12-23: no Python wheels until the bindings are built (owner)
+  amended 2026-12-23: no Python wheels until the bindings are built (owner);
+  amended 2026-12-23: the exact laptop, read from the machine
 - Date: 2026-10-25
 - Blocks: M0 (CI and wheel matrix), M2 (benchmark numbers), M13 (release
   performance report)
@@ -191,18 +192,16 @@ and the wait for machines returns with it.
 The viewer is now v0.4 (ADR-0050), so the physical machine is needed next. The
 owner has no Windows PC and offers their own laptop, a UM3402Y (an ASUS Zenbook
 14, by its model code). The class above stays what the targets are for, because
-it describes the users. The laptop is the machine the viewer is measured on. Its
-exact version and system are not recorded yet; the column below is the unit that
-[Notebookcheck](https://www.notebookcheck.net/Asus-ZenBook-14-UM3402Y.778250.0.html)
-reviewed in 2023:
+it describes the users. The laptop is the machine the viewer is measured on, as
+read from it on 2026-12-23:
 
-| | Class above | UM3402Y, as reviewed | What it means |
+| | Class above | The owner's UM3402Y | What it means |
 | --- | --- | --- | --- |
-| Graphics | integrated, AMD or Intel | integrated, AMD Radeon Vega 8 | comparable; Intel graphics are not covered |
+| Graphics | integrated, AMD or Intel | integrated, AMD Radeon (Barcelo) | comparable; Intel graphics are not covered |
 | Display | not stated | 2880 × 1800 at 90 Hz | more pixels than Full HD: harder, when drawn at full resolution |
-| Processor | 4 cores / 8 threads, around 2021 | Ryzen 7 7730U, 8 cores / 16 threads | faster: long tasks, scrubbing and live reload pass more easily |
-| Memory | 8 GB | 16 GB | a pass says nothing about 8 GB |
-| System | Windows 11 | to be recorded; the owner says it is not a Windows PC | Windows is not covered |
+| Processor | 4 cores / 8 threads, around 2021 | AMD Ryzen 5 5625U, 6 cores / 12 threads | faster: long tasks, scrubbing and live reload pass more easily |
+| Memory | 8 GB | 15 GiB, as the system reports it | a pass says nothing about 8 GB |
+| System | Windows 11 | Linux, Wayland with Hyprland | Windows is not covered |
 
 - **What it settles:** whether the targets of spec §14 are met on this laptop,
   for the viewer's own ADR and in the manual check before each release.
