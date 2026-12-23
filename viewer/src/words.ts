@@ -2,6 +2,9 @@
 import type { CalendarState, LineState, StationState } from './run.ts';
 
 export interface Words {
+  readonly language: 'en' | 'de';
+  /** A number with so many digits after the point. */
+  readonly number: (value: number, digits: number) => string;
   readonly station: Readonly<Record<StationState, string>>;
   readonly line: Readonly<Record<LineState, string>>;
   readonly calendar: Readonly<Record<CalendarState, string>>;
@@ -32,6 +35,9 @@ export interface Words {
   readonly takt: string;
   readonly scrapped: string;
   readonly parameters: Readonly<Record<string, string>>;
+  readonly range: (from: string, to: string) => string;
+  readonly rangeMostly: (from: string, to: string, mostly: string) => string;
+  readonly average: (mean: string) => string;
   readonly eventBefore: string;
   readonly eventAfter: string;
   readonly stopsAndWaits: string;
@@ -41,6 +47,14 @@ export interface Words {
   readonly time: string;
   readonly toLight: string;
   readonly toDark: string;
+  readonly present: string;
+  readonly otherLanguage: string;
+  /** In that language. */
+  readonly otherLanguageName: string;
+  readonly keys: string;
+  readonly close: string;
+  /** What to press or do, and what it does. */
+  readonly keyList: readonly (readonly [string, string])[];
   readonly waitingForRun: string;
   readonly waitingForMoment: (time: string) => string;
   readonly runEnds: (time: string) => string;
@@ -55,6 +69,8 @@ export interface Words {
   readonly example: (what: string) => string;
   readonly atTime: (time: string) => string;
   readonly fix: (steps: readonly string[]) => string;
+  readonly set: (path: string, value: string) => string;
+  readonly remove: (path: string) => string;
   readonly connected: (file: string) => string;
   readonly serverGone: string;
   readonly unreadable: string;
@@ -62,6 +78,8 @@ export interface Words {
 }
 
 export const english: Words = {
+  language: 'en',
+  number: (value, digits) => value.toFixed(digits),
   station: {
     idle: 'idle',
     busy: 'working',
@@ -127,6 +145,9 @@ export const english: Words = {
     scrap_rate: 'Scrap',
     rework_rate: 'Rework',
   },
+  range: (from, to) => `${from} to ${to}`,
+  rangeMostly: (from, to, mostly) => `${from} to ${to}, mostly ${mostly}`,
+  average: (mean) => `${mean} on average`,
   eventBefore: 'To the event before; with Shift, to the stop before',
   eventAfter: 'To the event after; with Shift, to the stop after',
   stopsAndWaits: 'Stops and waits',
@@ -136,6 +157,25 @@ export const english: Words = {
   time: 'Time in the run',
   toLight: 'Light',
   toDark: 'Dark',
+  present: 'Present',
+  otherLanguage: 'DE',
+  otherLanguageName: 'Sprache: Deutsch',
+  keys: 'Keys and clicks',
+  close: 'Close',
+  keyList: [
+    ['Click', 'select a station or a buffer'],
+    ['Double click, Enter', 'go to it'],
+    ['Esc, empty floor', 'clear, then the whole line'],
+    ['Drag, wheel, pinch', 'move and zoom'],
+    ['Space', 'play or pause'],
+    ['← →', 'event before, event after'],
+    ['Shift ← →', 'breakdown, changeover or planned stop before, after'],
+    ['+ −', 'faster, slower'],
+    ['Tab', 'next station'],
+    ['F', 'whole line'],
+    ['P', 'presentation'],
+    ['?', 'this list'],
+  ],
   waitingForRun: 'Waiting for the run…',
   waitingForMoment: (time) => `The new run has not reached ${time} yet.`,
   runEnds: (time) => `The run ends here, at ${time}.`,
@@ -150,6 +190,8 @@ export const english: Words = {
   example: (what) => `Example: ${what}`,
   atTime: (time) => `At ${time} of the run.`,
   fix: (steps) => `Fix: ${steps.join(', then ')}`,
+  set: (path, value) => `set ${path} to ${value}`,
+  remove: (path) => `remove ${path}`,
   connected: (file) => `follows ${file}`,
   unreadable: 'this page cannot read what taktsim view sends: reload it',
   serverGone: 'taktsim view is no longer running: changes to the file are not seen',

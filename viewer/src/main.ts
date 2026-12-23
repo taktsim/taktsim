@@ -1,5 +1,7 @@
 import { App } from './app.ts';
 import { listen } from './connection.ts';
+import { setting } from './settings.ts';
+import { german } from './words.de.ts';
 import { english } from './words.ts';
 
 // The mark of taktsim: sixteen steps, one of them fires.
@@ -14,6 +16,9 @@ document.getElementById('mark')?.replaceChildren(
   }),
 );
 
+const wanted = setting('language') ?? navigator.language;
+const words = wanted.startsWith('de') ? german : english;
+document.documentElement.lang = words.language;
 const canvas = document.createElement('canvas');
-if (canvas.getContext('webgl2') === null) document.getElementById('waiting')!.textContent = english.noWebGl;
-else void listen('recording', new App(english));
+if (canvas.getContext('webgl2') === null) document.getElementById('waiting')!.textContent = words.noWebGl;
+else void listen('recording', new App(words));

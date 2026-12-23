@@ -19,10 +19,14 @@ import { BlockRecording } from './recording/recording.ts';
 import type { Header } from './recording/recording.ts';
 import { lightMap, SceneBuilder } from './scene.ts';
 import type { Frame } from './scene.ts';
+import { keep, setting } from './settings.ts';
 import { STEP } from './shaders.ts';
 import { Strip } from './strip.ts';
 import { THEMES } from './theme.ts';
 import type { ThemeName } from './theme.ts';
+import { delivered } from './tracks.ts';
+import { german } from './words.de.ts';
+import { english } from './words.ts';
 import type { Words } from './words.ts';
 
 export const SPEEDS = [1, 10, 60, 600, 3600] as const;
@@ -38,8 +42,8 @@ interface Shown {
   readonly recording: BlockRecording;
   readonly layout: Layout;
   readonly scene: SceneBuilder;
-  readonly labels: Labels;
-  readonly panel: Panel;
+  labels: Labels;
+  panel: Panel;
   readonly strip: Strip;
   readonly born: number[];
 }
@@ -51,7 +55,7 @@ function byId(id: string): HTMLElement {
 }
 
 export class App implements Listener {
-  readonly #words: Words;
+  #words: Words;
   readonly #drawing: Drawing;
   readonly #stage = byId('stage');
   readonly #slider = byId('time');
@@ -100,7 +104,8 @@ export class App implements Listener {
     byId('drawing').addEventListener('webglcontextrestored', () => {
       this.#wake();
     });
-    this.#setTheme('dark');
+    this.#name();
+    this.#setTheme(setting('theme') === 'light' ? 'light' : 'dark');
     this.#setSpeed(60);
     this.#setPlaying(false);
     byId('waiting').textContent = words.waitingForRun;
@@ -173,30 +178,13 @@ export class App implements Listener {
       const place = layout.places[part.index]!;
       return now + 100 + ((place.x - left + (front - place.z) * 0.4) / span) * RISE;
     });
-    const actions = {
-      select: (part: number): void => {
-        this.#select(part);
-      },
-      goTo: (part: number): void => {
-        this.#goTo(part);
-      },
-      seek: (time: number): void => {
-        this.#playback.play(false);
-        this.#seek(time);
-      },
-      wholeLine: (): void => {
-        this.#select(-1);
-        this.#fit();
-      },
-    };
     const id = old?.recording.model.parts[this.#selected]?.id;
     this.#shown = {
       recording,
       layout,
       born,
       scene: new SceneBuilder(model, layout, batches),
-      labels: new Labels(byId('labels'), model, layout, this.#words, actions),
-      panel: new Panel(byId('panel'), recording, this.#words, actions),
+      ...this.#wordy(recording, layout),
       strip: new Strip(this.#slider, byId('rows'), byId('tip'), recording, layout, old?.recording ?? null, now),
     };
     this.#drawing.use(batches, lightMap(layout));
@@ -217,6 +205,90 @@ export class App implements Listener {
     this.#wake(3000);
   }
 
+  /** The parts of a version that hold words. */
+  #wordy(recording: BlockRecording, layout: Layout): Pick<Shown, 'labels' | 'panel'> {
+    const actions = {
+      select: (part: number): void => {
+        this.#select(part);
+      },
+      goTo: (part: number): void => {
+        this.#goTo(part);
+      },
+      seek: (time: number): void => {
+        this.#playback.play(false);
+        this.#seek(time);
+      },
+      wholeLine: (): void => {
+        this.#select(-1);
+        this.#fit();
+      },
+    };
+    return {
+      labels: new Labels(byId('labels'), recording.model, layout, this.#words, actions),
+      panel: new Panel(byId('panel'), recording, this.#words, actions),
+    };
+  }
+
+  #setLanguage(words: Words): void {
+    this.#words = words;
+    keep('language', words.language);
+    document.documentElement.lang = words.language;
+    this.#name();
+    this.#said = '';
+    this.#setTheme(this.#theme);
+    const shown = this.#shown;
+    if (shown === null) return;
+    Object.assign(shown, this.#wordy(shown.recording, shown.layout));
+    this.#select(this.#selected);
+    byId('run').textContent = words.oneRun(shown.recording.seed);
+    this.link(this.#link);
+  }
+
+  /** The words that never change while the page speaks one language. */
+  #name(): void {
+    const words = this.#words;
+    const say = (id: string, text: string, name = text): void => {
+      byId(id).textContent = text;
+      byId(id).setAttribute('aria-label', name);
+    };
+    say('present', words.present);
+    say('language', words.otherLanguage, words.otherLanguageName);
+    byId('help').setAttribute('aria-label', words.keys);
+    byId('help').title = words.keys;
+    for (const [id, text] of [
+      ['back', words.eventBefore],
+      ['on', words.eventAfter],
+    ] as const) {
+      byId(id).title = text;
+      byId(id).setAttribute('aria-label', text);
+    }
+    byId('speeds').setAttribute('aria-label', words.speed);
+    this.#slider.setAttribute('aria-label', words.time);
+    byId('keys-title').textContent = words.keys;
+    byId('close').textContent = words.close;
+    byId('keys')
+      .querySelector('dl')!
+      .replaceChildren(
+        ...words.keyList.flatMap(([what, does]) => {
+          const dt = document.createElement('dt');
+          const dd = document.createElement('dd');
+          dt.textContent = what;
+          dd.textContent = does;
+          return [dt, dd];
+        }),
+      );
+  }
+
+  /** Hides everything but the line, the clock, what was delivered and the strip. */
+  #present(yes: boolean): void {
+    document.body.classList.toggle('presenting', yes);
+    // What had the focus may be hidden now.
+    if (yes && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    this.#moved = false;
+    this.#panelAt = 0;
+    this.#wake();
+  }
+
   // ---------- one picture ----------
 
   #tick(now: number): void {
@@ -229,9 +301,10 @@ export class App implements Listener {
       this.#startAt = Infinity;
       this.#setPlaying(true);
     }
-    // One block in each turn, so that a long run fills the strip while the line plays on. An edited run is read while it
-    // still waits to be shown.
-    if (this.#playback.newest?.survey() === true) this.#wake(400);
+    // A few milliseconds in each turn, so that a long run fills the strip while the line plays on. An edited run is read
+    // while it still waits to be shown.
+    for (const from = performance.now(); performance.now() - from < 4 && this.#playback.newest?.survey() === true;)
+      this.#wake(400);
     this.#search();
     // A paused view at rest draws nothing.
     if (this.#shown === null || (!this.#playback.playing && now > this.#awake)) {
@@ -308,6 +381,16 @@ export class App implements Listener {
       panel.update(tracks, this.#playback.time);
       const text = clock(this.#playback.time);
       byId('clock').textContent = text;
+      if (tracks !== null && document.body.classList.contains('presenting')) {
+        const sinks = recording.model.parts.filter((part) => part.type === 'Sink');
+        const count = sinks.reduce(
+          (sum, part) => sum + delivered(tracks.components[part.index]!, this.#playback.time),
+          0,
+        );
+        const number = document.createElement('b');
+        number.textContent = String(count);
+        byId('count').replaceChildren(number, ` ${this.#words.delivered}`);
+      }
       this.#slider.setAttribute('aria-valuenow', String(Math.round(this.#playback.time)));
       this.#slider.setAttribute('aria-valuetext', text);
     }
@@ -495,28 +578,38 @@ export class App implements Listener {
   // ---------- hands ----------
 
   #controls(): void {
-    const words = this.#words;
     byId('play').addEventListener('click', () => {
       this.#startAt = Infinity;
       this.#setPlaying(!this.#playback.playing);
     });
-    for (const [id, direction, text] of [
-      ['back', -1, words.eventBefore],
-      ['on', 1, words.eventAfter],
+    for (const [id, direction] of [
+      ['back', -1],
+      ['on', 1],
     ] as const) {
       const button = byId(id);
       button.append(hand(id));
-      button.title = text;
-      button.setAttribute('aria-label', text);
       button.addEventListener('click', (event) => {
         this.#step(direction, event.shiftKey);
       });
     }
     byId('theme').addEventListener('click', () => {
       this.#setTheme(this.#theme === 'dark' ? 'light' : 'dark');
+      keep('theme', this.#theme);
+    });
+    byId('language').addEventListener('click', () => {
+      this.#setLanguage(this.#words.language === 'en' ? german : english);
+    });
+    byId('present').addEventListener('click', () => {
+      this.#present(true);
+    });
+    const keys = byId('keys') as HTMLDialogElement;
+    byId('help').addEventListener('click', () => {
+      keys.showModal();
+    });
+    byId('close').addEventListener('click', () => {
+      keys.close();
     });
     const speeds = byId('speeds');
-    speeds.setAttribute('aria-label', words.speed);
     for (const speed of SPEEDS) {
       const button = document.createElement('button');
       button.value = String(speed);
@@ -527,7 +620,6 @@ export class App implements Listener {
       speeds.append(button);
     }
     const slider = this.#slider;
-    slider.setAttribute('aria-label', words.time);
     const to = (event: PointerEvent): void => {
       const { left, width } = slider.getBoundingClientRect();
       const recording = this.#shown?.recording;
@@ -557,7 +649,7 @@ export class App implements Listener {
   }
 
   #key(event: KeyboardEvent): void {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || (byId('keys') as HTMLDialogElement).open) return;
     const onButton = event.target instanceof HTMLButtonElement;
     const nth = SPEEDS.findIndex((speed) => speed === this.#playback.speed);
     switch (event.key) {
@@ -583,10 +675,19 @@ export class App implements Listener {
         this.#goTo(this.#selected);
         break;
       case 'f':
+      case 'F':
         this.#fit();
         break;
+      case 'p':
+      case 'P':
+        this.#present(!document.body.classList.contains('presenting'));
+        break;
+      case '?':
+        (byId('keys') as HTMLDialogElement).showModal();
+        break;
       case 'Escape':
-        if (this.#selected >= 0) this.#select(-1);
+        if (document.body.classList.contains('presenting')) this.#present(false);
+        else if (this.#selected >= 0) this.#select(-1);
         else this.#fit();
         break;
       default:

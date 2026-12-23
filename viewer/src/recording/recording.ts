@@ -27,6 +27,8 @@ export interface Header {
 export const LOOK_BACK = 13;
 /** Blocks that stay unpacked while the run plays on. */
 const MOST_BLOCKS = 9;
+/** Blocks a jump unpacks before the one it lands in. A run that does very much in few seconds shows a shorter trail. */
+const BLOCKS_BACK = 5;
 const NANO = 1e-9;
 
 /** A unit that is in the line at the end of the tracks. */
@@ -94,10 +96,10 @@ export class BlockRecording implements Recording {
     let tracks = this.#tracks;
     // Playing on adds a block; a jump back, a long one forward, or too many blocks start again.
     const fits = tracks !== null && tracks.last <= last && last - tracks.last <= 1 && last - tracks.first < MOST_BLOCKS;
-    const covered = tracks !== null && tracks.last === last && (tracks.first === 0 || tracks.from <= time - LOOK_BACK);
+    const back = Math.max(0, last - BLOCKS_BACK, lastAt(this.#starts, time - LOOK_BACK));
+    const covered = tracks !== null && tracks.last === last && tracks.first <= back;
     if (tracks === null || (!covered && !(fits && tracks.last < last))) {
-      const first = Math.max(0, lastAt(this.#starts, time - LOOK_BACK));
-      tracks = this.#begin(first);
+      tracks = this.#begin(back);
       this.#tracks = tracks;
     }
     while (tracks.last < last) this.#append(tracks, blocks.decode(this.#packed[tracks.last + 1]!));
