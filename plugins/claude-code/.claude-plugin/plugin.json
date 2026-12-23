@@ -1,6 +1,6 @@
 {
   "name": "taktsim",
-  "description": "Lets Claude answer questions about a production line by simulating it with the taktsim command.",
+  "description": "Lets Claude answer questions about a production line by simulating it with the taktsim command, and show the line moving.",
   "author": { "name": "The taktsim contributors", "url": "https://github.com/taktsim" },
   "homepage": "https://github.com/taktsim/taktsim",
   "repository": "https://github.com/taktsim/taktsim",

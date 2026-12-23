@@ -9,7 +9,8 @@ and how to begin, so you can ask about your production line in your own words:
 **Not released yet.** You can try it from this folder; it is not in any marketplace, and
 it may still change.
 
-It is one skill, a page of instructions. It adds no program, no server and no
+It is two skills, each a page of instructions: `simulate` answers questions, and `view`
+shows the line moving and takes you to a station at a moment. It adds no program, no server and no
 permissions. Claude runs the `taktsim` command as you would, and if the command is
 missing, it asks you before installing it.
 
@@ -42,5 +43,9 @@ To try it for one session without installing it, start Claude Code with
 
 ## Use
 
-Ask your question. Claude finds the skill by itself; `/taktsim:simulate` calls it by
-name.
+Ask your question. Claude finds the right skill by itself; `/taktsim:simulate` and
+`/taktsim:view` call them by name.
+
+To see the line, ask "show me what holds the line up". In a local session of Claude Code
+Desktop it opens in the browser pane, elsewhere in your browser. This needs taktsim 0.4.0
+or newer.

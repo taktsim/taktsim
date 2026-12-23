@@ -818,9 +818,10 @@ no MCP server.
 - **First half, a parallel track:** a skill that tells
   Claude when to use taktsim and to start with `taktsim describe`, and that says
   how to install the program if it is missing. No interface. Small.
-- **Second half, in M32:** a command that opens the viewer in Desktop's browser
-  pane. That the pane opens a local page is documented; it is tried before M32
-  relies on it.
+- **Second half, in M32:** a second skill, `view`, which opens the viewer in
+  Desktop's browser pane, or in the person's browser, and takes them to a station
+  with `taktsim view focus`. That the pane opens the page was tried on Linux on
+  2026-12-23.
 
 It lives in this repository. Listing it in a public marketplace is the owner's
 decision.
