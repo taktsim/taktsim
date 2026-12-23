@@ -25,6 +25,11 @@ export interface PanelActions {
   goTo(part: number): void;
   seek(time: number): void;
   wholeLine(): void;
+  /** Whether a hand can move the component; whether one has, or with -1 any. */
+  canMove(part: number): boolean;
+  moved(part: number): boolean;
+  /** Back to where the layout puts it by itself; with -1 everything. */
+  putBack(part: number): void;
 }
 
 type Child = Node | string;
@@ -108,6 +113,7 @@ export class Panel {
   #whole(): View {
     const words = this.#words;
     const { parts } = this.#recording.model;
+    const place = this.#place(-1);
     const total = element('b', '');
     const rate = element('small', '');
     const inside = element('b', '');
@@ -135,9 +141,11 @@ export class Panel {
       element('div', 'big', total, element('small', '', words.delivered), rate),
       element('div', 'two', element('div', '', inside, words.onTheLine), element('div', '', down, words.brokenDown)),
       element('div', '', element('h2', '', words.stations), list),
+      place.node,
       element('p', 'note', words.noErrorBar),
     );
     const update = (tracks: Tracks | null, time: number): void => {
+      place.update();
       if (tracks === null) return;
       const count = sinks.reduce((sum, part) => sum + delivered(tracks.components[part.index]!, time), 0);
       put(total, String(count));
@@ -196,6 +204,7 @@ export class Panel {
     const lately = element('div', '');
     let told = '';
     const note = element('p', 'note', words.noErrorBar);
+    const place = this.#place(part.index);
     const head = element('div', 'head', element('b', '', sign, part.id), back);
     const node = element(
       'div',
@@ -209,6 +218,7 @@ export class Panel {
       given.node,
       time,
       lately,
+      place.node,
       note,
     );
     const before = model.flows
@@ -216,6 +226,7 @@ export class Panel {
       .map((flow) => model.parts[flow.from]!);
 
     const update = (tracks: Tracks | null, at: number): void => {
+      place.update();
       if (tracks === null) return;
       const track = tracks.components[part.index]!;
       const now = this.#state(track, at);
@@ -262,6 +273,21 @@ export class Panel {
       }
     };
     return { node, update };
+  }
+
+  /** How to move a component, and the way back. */
+  #place(part: number): { node: HTMLElement; update: () => void } {
+    const button = element('button', '', part < 0 ? this.#words.putAllBack : this.#words.putBack);
+    button.addEventListener('click', () => {
+      this.#actions.putBack(part);
+    });
+    const hint = element('p', 'note', this.#words.howToMove);
+    const update = (): void => {
+      button.hidden = !this.#actions.moved(part);
+      hint.hidden = !this.#actions.canMove(part);
+    };
+    update();
+    return { node: element('div', 'place', hint, button), update };
   }
 
   /** The last stops and waits, each a click away. The one that has the focus keeps it. */

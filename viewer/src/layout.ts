@@ -67,8 +67,14 @@ const BENCH = 1.25;
 const WITH_TRAY = 2.35;
 const GAP = 0.15;
 
-/** Lays out a model. The same model always gives the same layout. */
-export function layOut(model: Model): Layout {
+/** Where a person put the middle of a component, by its id: x along the flow, y to the front. */
+export type Positions = ReadonlyMap<string, { readonly x: number; readonly y: number }>;
+
+/** What can be moved by hand. A Line is the frame around its stations and follows them. */
+export const canMove = (part: Part | undefined): boolean => part !== undefined && part.type !== 'Line';
+
+/** Lays out a model. The same model and positions always give the same layout. */
+export function layOut(model: Model, positions: Positions = new Map()): Layout {
   const { parts } = model;
   const key = (from: number, to: number): number => from * parts.length + to;
   const stands = parts
@@ -215,11 +221,29 @@ export function layOut(model: Model): Layout {
     return start + fore - rear + 3;
   }
 
-  const paths = edges.map(([a, b]) => path(a, b, route(places[a]!, places[b]!, lanes.get(key(a, b)))));
+  const moved = new Set<number>();
+  const putByHand = (part: Part): void => {
+    const position = positions.get(part.id);
+    if (position === undefined || !canMove(part)) return;
+    moved.add(part.index);
+    places[part.index]!.x = position.x;
+    places[part.index]!.z = position.y;
+  };
+  for (const part of parts) if (part.type !== 'ShiftCalendar') putByHand(part);
+  // Only what a hand has changed finds a new way; all other paths stay as they were.
+  const obstacles = stands.map((k) => places[k]!);
+  const inTheWay = [...moved].map((k) => places[k]!);
+  const paths = edges.map(([a, b]) => {
+    const [from, to] = [places[a]!, places[b]!];
+    const points = route(from, to, lanes.get(key(a, b)));
+    const keeps = !moved.has(a) && !moved.has(b) && crossings(points, inTheWay) === 0;
+    return path(a, b, keeps ? points : wayAround(parts[a]!, from, parts[b]!, to, obstacles));
+  });
   const pathOf = new Map(paths.map((p) => [key(p.from, p.to), p]));
   for (const part of parts) if (part.type === 'Line') frame(part, places);
   assignTrays(model, places, into, forward);
   placeCalendars(parts, places);
+  for (const part of parts) if (part.type === 'ShiftCalendar') putByHand(part);
   return { places, paths, pathOf, bounds: bounds(places) };
 }
 
@@ -406,6 +430,198 @@ function route(a: Place, b: Place, lane: number | undefined): Points {
     [x, b.z],
     [left, b.z],
   ];
+}
+
+/** How many of the places a path runs through. */
+function crossings(points: Points, places: readonly Place[]): number {
+  let count = 0;
+  for (const place of places)
+    for (let i = 1; i < points.length; i++) {
+      const [ax, az] = points[i - 1]!;
+      const [bx, bz] = points[i]!;
+      const apart =
+        Math.max(ax, bx) <= place.x - place.left ||
+        Math.min(ax, bx) >= place.x + place.right ||
+        Math.max(az, bz) <= place.z - place.back ||
+        Math.min(az, bz) >= place.z + place.front;
+      if (!apart) count++;
+    }
+  return count;
+}
+
+const SIDES = { right: [1, 0], left: [-1, 0], front: [0, 1], back: [0, -1] } as const;
+type SideOf = keyof typeof SIDES;
+/** How far a path goes straight on before its first corner. */
+const STUB = 0.7;
+
+/** The point just outside a side of a place, and the one where a path may turn. */
+function port(place: Place, side: SideOf): [[number, number], [number, number]] {
+  const [dx, dz] = SIDES[side];
+  const x = place.x + dx * ((dx > 0 ? place.right : place.left) + GAP);
+  const z = place.z + dz * ((dz > 0 ? place.front : place.back) + GAP);
+  return [
+    [x, z],
+    [x + dx * STUB, z + dz * STUB],
+  ];
+}
+
+/** Leaves out points that a path passes straight through; `null` for one that turns back on itself. */
+function tidy(points: Points): Points | null {
+  const kept: Points = [];
+  for (const point of points) {
+    const last = kept[kept.length - 1];
+    if (last !== undefined && Math.abs(last[0] - point[0]) < 1e-6 && Math.abs(last[1] - point[1]) < 1e-6) continue;
+    const before = kept[kept.length - 2];
+    if (last !== undefined && before !== undefined) {
+      const [ax, az] = [last[0] - before[0], last[1] - before[1]];
+      const [bx, bz] = [point[0] - last[0], point[1] - last[1]];
+      if (Math.abs(ax * bz - az * bx) < 1e-6) {
+        if (ax * bx + az * bz < 0) return null;
+        kept.pop();
+      }
+    }
+    kept.push(point);
+  }
+  return kept;
+}
+
+/** What a corner, an unusual side and a station in the way cost, in length of path. */
+const CORNER = 1.2;
+const UNUSUAL = 2.5;
+const BLOCKED = 1000;
+
+/** The best way between two places that may stand anywhere: short, with few corners, and through no station. */
+function wayAround(a: Part, from: Place, b: Part, to: Place, obstacles: readonly Place[]): Points {
+  const leaves: SideOf = from.turned ? 'front' : 'right';
+  const behind = from.turned && to.trays.some((tray) => tray.side === 'back');
+  const enters: SideOf = to.turned || behind ? 'back' : 'left';
+  const sides = Object.keys(SIDES) as SideOf[];
+  // A Buffer is passed through from end to end.
+  const outs = isBuffer(a) ? [leaves] : sides;
+  const ins = isBuffer(b) ? [enters] : sides;
+  let best: Points = [];
+  let least = Infinity;
+  for (const out of outs)
+    for (const into of ins) {
+      const [start, first] = port(from, out);
+      const [end, last] = port(to, into);
+      const xs = [
+        first[0],
+        last[0],
+        (first[0] + last[0]) / 2,
+        Math.min(from.x - from.left, to.x - to.left) - 1.2,
+        Math.max(from.x + from.right, to.x + to.right) + 1.2,
+      ];
+      const zs = [
+        first[1],
+        last[1],
+        (first[1] + last[1]) / 2,
+        Math.min(from.z - from.back, to.z - to.back) - 1.2,
+        Math.max(from.z + from.front, to.z + to.front) + 1.2,
+      ];
+      const ways: Points[] = [
+        ...xs.map((x): Points => [
+          [x, first[1]],
+          [x, last[1]],
+        ]),
+        ...zs.map((z): Points => [
+          [first[0], z],
+          [last[0], z],
+        ]),
+      ];
+      for (const way of ways) {
+        const points = tidy([start, first, ...way, last, end]);
+        if (points === null) continue;
+        let cost = (points.length - 2) * CORNER + (out === leaves ? 0 : UNUSUAL) + (into === enters ? 0 : UNUSUAL);
+        for (let i = 1; i < points.length; i++)
+          cost += Math.abs(points[i]![0] - points[i - 1]![0]) + Math.abs(points[i]![1] - points[i - 1]![1]);
+        if (cost >= least) continue;
+        cost += crossings(points, obstacles) * BLOCKED;
+        if (cost >= least) continue;
+        least = cost;
+        best = points;
+      }
+    }
+  return best;
+}
+
+/** Steps between two places on the floor that a hand can choose. */
+const FINE = 0.5;
+
+/** Where a component comes to stand that a hand lets go of: in a row with others if it is near one. */
+export function settle(model: Model, layout: Layout, index: number, x: number, z: number): { x: number; y: number } {
+  const near = (value: number, others: number[]): number => {
+    let best = Math.round(value / FINE) * FINE;
+    let least = FINE;
+    for (const other of others)
+      if (Math.abs(other - value) < least) {
+        least = Math.abs(other - value);
+        best = other;
+      }
+    return Math.round(best * 1000) / 1000;
+  };
+  const others = model.parts
+    .filter((part) => part.index !== index && canMove(part) && part.type !== 'ShiftCalendar')
+    .map((part) => layout.places[part.index]!);
+  const at = {
+    x: near(
+      x,
+      others.map((place) => place.x),
+    ),
+    y: near(
+      z,
+      others.map((place) => place.z),
+    ),
+  };
+  const free = room(model, layout, index);
+  if (free(at.x, at.y)) return at;
+  // Something stands there: the nearest place beside it.
+  const [middleX, middleZ] = [Math.round(x / FINE), Math.round(z / FINE)];
+  let best = Infinity;
+  for (let ring = 1; ring < FAR && ring * FINE <= best; ring++)
+    for (let i = -ring; i <= ring; i++)
+      for (const [a, b] of [
+        [i, -ring],
+        [i, ring],
+        [-ring, i],
+        [ring, i],
+      ] as const) {
+        const [toX, toZ] = [(middleX + a) * FINE, (middleZ + b) * FINE];
+        const distance = Math.hypot(toX - x, toZ - z);
+        if (distance >= best || !free(toX, toZ)) continue;
+        best = distance;
+        [at.x, at.y] = [toX, toZ];
+      }
+  return at;
+}
+
+/** Some steps from where a component stands, and on over whatever stands there. */
+export function nudged(model: Model, layout: Layout, index: number, dx: number, dz: number): { x: number; y: number } {
+  const place = layout.places[index]!;
+  const free = room(model, layout, index);
+  const [x, z] = [Math.round(place.x / FINE), Math.round(place.z / FINE)];
+  let steps = 1;
+  while (steps < FAR && !free((x + dx * steps) * FINE, (z + dz * steps) * FINE)) steps++;
+  return { x: (x + dx * steps) * FINE, y: (z + dz * steps) * FINE };
+}
+
+/** So many steps are looked at for a free place. */
+const FAR = 200;
+
+/** Tells whether a component stands on nothing else at a place. */
+function room(model: Model, layout: Layout, index: number): (x: number, z: number) => boolean {
+  const own = layout.places[index]!;
+  const others = model.parts
+    .filter((part) => part.index !== index && canMove(part))
+    .map((part) => layout.places[part.index]!);
+  return (x, z) =>
+    others.every(
+      (other) =>
+        x - own.left >= other.x + other.right ||
+        x + own.right <= other.x - other.left ||
+        z - own.back >= other.z + other.front ||
+        z + own.front <= other.z - other.back,
+    );
 }
 
 function path(from: number, to: number, points: Points): Path {

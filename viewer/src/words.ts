@@ -59,6 +59,12 @@ export interface Words {
   readonly movedBy: (to: string) => string;
   readonly goBack: string;
   readonly stay: string;
+  readonly putBack: string;
+  readonly putAllBack: string;
+  readonly howToMove: string;
+  readonly layoutNotRead: (file: string) => string;
+  readonly notSaved: (why: string) => string;
+  readonly layoutChanged: string;
   readonly waitingForRun: string;
   readonly waitingForMoment: (time: string) => string;
   readonly runEnds: (time: string) => string;
@@ -172,12 +178,15 @@ export const english: Words = {
     ['Click', 'select a station or a buffer'],
     ['Double click, Enter', 'go to it'],
     ['Esc, empty floor', 'clear, then the whole line'],
+    ['Drag what is selected', 'move it'],
     ['Drag, wheel, pinch', 'move and zoom'],
     ['Space', 'play or pause'],
     ['Arrow left, right', 'event before, event after'],
     ['Shift with an arrow', 'breakdown, changeover or planned stop before, after'],
     ['+ −', 'faster, slower'],
     ['Tab', 'next station'],
+    ['Ctrl with an arrow', 'move what is selected'],
+    ['Ctrl Z', 'take back a move'],
     ['F', 'whole line'],
     ['P', 'presentation'],
     ['?', 'this list'],
@@ -185,6 +194,13 @@ export const english: Words = {
   movedBy: (to) => `taktsim view focus has brought you to ${to}.`,
   goBack: 'Back to where I was',
   stay: 'Stay here',
+  putBack: 'Put it back',
+  putAllBack: 'Put all back',
+  howToMove: 'Drag it to move it.',
+  layoutNotRead: (file) =>
+    `Where the stations stand is not read from ${file}: it does not load. Until it does, nothing can be moved.`,
+  notSaved: (why) => `The move is not saved: ${why}`,
+  layoutChanged: 'The move is not saved: the file with the positions has changed meanwhile. You see the file.',
   waitingForRun: 'Waiting for the run…',
   waitingForMoment: (time) => `The run has not reached ${time} yet.`,
   runEnds: (time) => `The run ends here, at ${time}.`,

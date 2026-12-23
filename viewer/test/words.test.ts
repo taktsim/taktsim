@@ -18,7 +18,7 @@ function texts(value: unknown, path = ''): Map<string, string> {
 }
 
 /** The same in both languages. */
-const ALIKE = new Set(['.takt', '.keyList.7.0', '.keyList.8.0', '.keyList.9.0', '.keyList.10.0', '.keyList.11.0']);
+const ALIKE = new Set(['Takt', '+ −', 'Tab', 'F', 'P', '?']);
 
 test('every text exists in both languages, and says everything it is given', () => {
   const [en, de] = [texts(english), texts(german)];
@@ -27,7 +27,7 @@ test('every text exists in both languages, and says everything it is given', () 
     const other = de.get(path)!;
     assert.notEqual(text.trim(), '', path);
     assert.notEqual(other.trim(), '', path);
-    if (!ALIKE.has(path)) assert.notEqual(other, text, path);
+    if (!ALIKE.has(text)) assert.notEqual(other, text, path);
     assert.deepEqual((other.match(/⟨\d⟩/g) ?? []).sort(), (text.match(/⟨\d⟩/g) ?? []).sort(), path);
   }
   assert.deepEqual([english.number(1234.56, 1), german.number(1234.56, 1)], ['1234.6', '1234,6']);

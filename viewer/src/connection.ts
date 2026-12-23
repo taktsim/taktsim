@@ -1,4 +1,5 @@
 // The one open answer of the local server: frames of a length, a kind and a payload. It starts again when it breaks.
+import type { LayoutFile } from './positions.ts';
 
 /** One step that mends an error: write a value at a path, or take out what is there. */
 export interface FixStep {
@@ -37,6 +38,8 @@ export interface Listener {
   errors(file: string, errors: readonly LoadError[]): void;
   /** `taktsim view focus` points to a component at a moment, in seconds; null leaves that part as it is. */
   focus(component: string | null, time: number | null): void;
+  /** The positions a person gave to stations, at first and whenever their file changes. */
+  layout(file: LayoutFile): void;
   link(state: Link): void;
 }
 
@@ -44,6 +47,7 @@ const HEADER = 0;
 const BLOCK = 1;
 const END = 2;
 const ERRORS = 3;
+const LAYOUT = 5;
 const FOCUS = 6;
 
 /** Cuts a stream of bytes into frames. */
@@ -99,7 +103,8 @@ export function deliver(listener: Listener): (kind: number, payload: Uint8Array)
     else if (kind === ERRORS) {
       const { file, errors } = json(payload) as { file: string; errors: LoadError[] };
       listener.errors(file, errors);
-    } else if (kind === FOCUS) {
+    } else if (kind === LAYOUT) listener.layout(json(payload) as LayoutFile);
+    else if (kind === FOCUS) {
       const { component, time } = json(payload) as { component: string | null; time: number | null };
       listener.focus(component, time);
     }

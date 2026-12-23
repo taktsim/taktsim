@@ -16,6 +16,7 @@ function heard(chunks: Uint8Array[]): string[] {
     end: (errors) => log.push(`end ${String(errors.length)}`),
     errors: (file, errors) => log.push(`errors ${file} ${String(errors.length)}`),
     focus: (component, time) => log.push(`focus ${String(component)} ${String(time)}`),
+    layout: ({ file, version }) => log.push(`layout ${file} ${version}`),
     link: (state) => log.push(state),
   };
   const frames = new Frames(deliver(listener));
@@ -31,9 +32,17 @@ test('frames are read however the network cuts them; unknown kinds are skipped',
     ...frame(9, 'later'),
     ...frame(2, '{"errors":[{"message":"no"}]}'),
     ...frame(3, '{"file":"line.yaml","errors":[{"message":"no"}]}'),
+    ...frame(5, '{"file":"line.layout.json","positions":{},"version":"a","errors":[]}'),
     ...frame(6, '{"component":"weld","time":null}'),
   ]);
-  const expected = ['start {"run":1}', 'block 300', 'end 1', 'errors line.yaml 1', 'focus weld null'];
+  const expected = [
+    'start {"run":1}',
+    'block 300',
+    'end 1',
+    'errors line.yaml 1',
+    'layout line.layout.json a',
+    'focus weld null',
+  ];
   assert.deepEqual(heard([bytes]), expected);
   assert.deepEqual(heard([...bytes].map((byte) => new Uint8Array([byte]))), expected);
   assert.deepEqual(heard([bytes.subarray(0, 7), bytes.subarray(7, 200), bytes.subarray(200)]), expected);
@@ -78,7 +87,15 @@ test('a hidden page lets go of its answer, says nothing of it, and asks again wh
   const nothing = (): void => undefined;
   void listen(
     'x',
-    { start: nothing, block: nothing, end: nothing, errors: nothing, focus: nothing, link: (s) => links.push(s) },
+    {
+      start: nothing,
+      block: nothing,
+      end: nothing,
+      errors: nothing,
+      focus: nothing,
+      layout: nothing,
+      link: (s) => links.push(s),
+    },
     page,
   );
   await turn();
@@ -126,7 +143,15 @@ test('an answer the page cannot read is closed, said, and not asked for again', 
   };
   await listen(
     'x',
-    { start: nothing, block: refuse, end: nothing, errors: nothing, focus: nothing, link: (s) => log.push(s) },
+    {
+      start: nothing,
+      block: refuse,
+      end: nothing,
+      errors: nothing,
+      focus: nothing,
+      layout: nothing,
+      link: (s) => log.push(s),
+    },
     new Page(),
   );
   assert.deepEqual([log, asked, cancelled], [['connected', 'unreadable'], 1, true]);
