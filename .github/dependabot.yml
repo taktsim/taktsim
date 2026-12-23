@@ -64,6 +64,12 @@ updates:
       viewer-dev:
         dependency-type: development
         update-types: [minor, patch]
+    ignore:
+      # The types of Node follow the Node that the viewer supports
+      # (viewer/package.json, `engines`): newer ones would let the type check
+      # accept what that Node does not have. Raise both together.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     labels: [dependencies]
     commit-message:
       prefix: build
