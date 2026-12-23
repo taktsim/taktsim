@@ -540,7 +540,8 @@ to that look on 2026-12-22, for one small line, and judges it again on two
 larger models (M28) before most of the viewer is built. The acceptance criteria are spec §11's row
 "v0.4 Viewer".
 
-Status: M27 is done and M28 decided; the others are planned. The milestones
+Status: M27 and M30b are done and M28 decided; the others are under way or
+planned. The milestones
 continue v0.3's numbers and come one at a time, but for M29, which can run
 beside M28. Each ends with a step on the Try it page; M29
 is tried with M30. Each ADR is written when its milestone starts, from the
@@ -697,6 +698,9 @@ parallel track.
 **Try it:** none of its own; it is tried with M30.
 
 ### M30 — See the line
+
+Status: M30b done (2026-12-23, PR #266), designed in ADR-0063; of M30a, the
+drawing's first version merged (PR #253).
 
 **Goal:** a person sees what an agent builds, while it builds it.
 **Scope:** two pull requests.
