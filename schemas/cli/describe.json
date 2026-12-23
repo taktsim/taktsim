@@ -8,7 +8,7 @@
     {
       "example": "taktsim schema Machine",
       "name": "schema",
-      "purpose": "Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary` or `describe`"
+      "purpose": "Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`"
     },
     {
       "example": "taktsim validate line.yaml --format json",
@@ -29,6 +29,11 @@
       "example": "taktsim view line.yaml",
       "name": "view",
       "purpose": "Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C"
+    },
+    {
+      "example": "taktsim view focus weld --at 2h",
+      "name": "view focus",
+      "purpose": "Point a person to a component at a moment, in the page of a `taktsim view` that is running on this machine"
     },
     {
       "example": "taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json-summary",

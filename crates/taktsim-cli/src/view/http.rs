@@ -4,9 +4,13 @@
 
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
+use std::time::Instant;
 
 /// The longest head of a request, in bytes. A browser's is under 2 KiB.
 const MAX_HEAD: usize = 16 * 1024;
+
+/// The longest body: what `view focus` says is under 1 KiB.
+const MAX_BODY: usize = 16 * 1024;
 
 /// What the page may do: ask its own address, and nothing else (D6). A browser refuses
 /// everything not named here, so a mistake in the page cannot send anything away.
@@ -14,12 +18,24 @@ const PAGE_RULE: &str = "default-src 'none'; script-src 'self'; style-src 'self'
      font-src 'self'; connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; \
      form-action 'none'; frame-ancestors 'none'";
 
-/// The head of a request: what is asked for, and the headers, names in lower case.
+/// A request: what is asked for, the headers, names in lower case, and the body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Request {
     method: String,
     target: String,
     headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+/// What a request that is answered asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Asked<'a> {
+    /// A file of the page, by its path.
+    File(&'a str),
+    /// The recording, and all that follows.
+    Recording,
+    /// That the page moves: `taktsim view focus`, with this body.
+    Focus(&'a [u8]),
 }
 
 /// Why a request is not answered.
@@ -31,8 +47,8 @@ pub(super) enum Refusal {
     OtherHost,
     /// It comes from a page that is not this server's.
     OtherPage,
-    /// It asks for something else than reading.
-    Method,
+    /// Not what one does at its address, with what one does.
+    Method(&'static str),
     /// There is nothing at its address.
     NotFound,
 }
@@ -43,22 +59,23 @@ impl Refusal {
         match self {
             Self::Malformed => "400 Bad Request",
             Self::OtherHost | Self::OtherPage => "403 Forbidden",
-            Self::Method => "405 Method Not Allowed",
+            Self::Method(_) => "405 Method Not Allowed",
             Self::NotFound => "404 Not Found",
         }
     }
 }
 
-/// Reads the head of a request; `None` if it is cut short, too long or no request.
-pub(super) fn read_head(stream: &mut impl Read) -> Option<Request> {
+/// Reads a request; `None` if it is cut short, too long or no request.
+pub(super) fn read_request(stream: &mut impl Read) -> Option<Request> {
     let mut head = Vec::new();
     let mut part = [0_u8; 1024];
     loop {
         let read = stream.read(&mut part).ok().filter(|read| *read > 0)?;
         head.extend_from_slice(part.get(..read)?);
         if let Some(end) = head.windows(4).position(|four| four == b"\r\n\r\n") {
-            head.truncate(end);
-            return parse(std::str::from_utf8(&head).ok()?);
+            let mut request = parse(std::str::from_utf8(head.get(..end)?).ok()?)?;
+            request.body = head.split_off(end + 4);
+            return request.with_body(stream);
         }
         if head.len() > MAX_HEAD {
             return None;
@@ -86,10 +103,30 @@ fn parse(head: &str) -> Option<Request> {
         method: method.to_owned(),
         target: target.to_owned(),
         headers,
+        body: Vec::new(),
     })
 }
 
 impl Request {
+    /// With the rest of its body, as long as it says it is.
+    fn with_body(mut self, stream: &mut impl Read) -> Option<Self> {
+        // Another way to say how long it is: nobody who is answered uses it.
+        if self.header("transfer-encoding") != Ok(None) {
+            return None;
+        }
+        let length = self.header("content-length").ok()?.unwrap_or("0");
+        let length: usize = length.parse().ok()?;
+        let missing = length.checked_sub(self.body.len())?;
+        if length > MAX_BODY {
+            return None;
+        }
+        let read = stream
+            .take(u64::try_from(missing).ok()?)
+            .read_to_end(&mut self.body)
+            .ok()?;
+        (read == missing).then_some(self)
+    }
+
     /// The value of header `name`, if it has one; a request that says it twice is refused.
     fn header(&self, name: &str) -> Result<Option<&str>, Refusal> {
         let mut values = self.headers.iter().filter(|(n, _)| n == name);
@@ -100,14 +137,16 @@ impl Request {
         }
     }
 
-    /// The path asked for, if this server's own page asks, or a person opens the page
-    /// (ADR-0063 §3).
+    /// What is asked for, if this server's own page asks, a person opens the page, or
+    /// `taktsim view focus` asks to move it (ADR-0063 §3, ADR-0064 §3).
     ///
     /// - `Host` must be this server's address. A page elsewhere can point a name of its
     ///   own at 127.0.0.1; its requests then still carry that name.
     /// - A browser says where a request comes from, in `Sec-Fetch-Site` and `Origin`.
     ///   Another page gets nothing, but may link to this one.
-    pub(super) fn allowed(&self, port: u16) -> Result<&str, Refusal> {
+    /// - No page may move it, not even its own: a browser cannot leave out `Origin` where
+    ///   something is sent, nor send JSON to another address without asking first.
+    pub(super) fn allowed(&self, port: u16) -> Result<Asked<'_>, Refusal> {
         let hosts = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
         let ours = |host: &str| {
             hosts.iter().any(|own| {
@@ -120,6 +159,9 @@ impl Request {
             return Err(Refusal::OtherHost);
         }
         let path = self.target.split('?').next().unwrap_or_default();
+        if path == "/focus" {
+            return self.focus();
+        }
         let origin = self.header("origin")?;
         if !origin.is_none_or(|origin| origin.strip_prefix("http://").is_some_and(ours)) {
             return Err(Refusal::OtherPage);
@@ -133,20 +175,33 @@ impl Request {
             return Err(Refusal::OtherPage);
         }
         if self.method != "GET" {
-            return Err(Refusal::Method);
+            return Err(Refusal::Method("GET"));
         }
-        Ok(path)
+        Ok(match path {
+            "/recording" => Asked::Recording,
+            file => Asked::File(file),
+        })
+    }
+
+    fn focus(&self) -> Result<Asked<'_>, Refusal> {
+        let of_a_browser = |name: &str| name == "origin" || name.starts_with("sec-fetch-");
+        if self.headers.iter().any(|(name, _)| of_a_browser(name)) {
+            return Err(Refusal::OtherPage);
+        }
+        if self.method != "POST" {
+            return Err(Refusal::Method("POST"));
+        }
+        if self.header("content-type")? != Some("application/json") {
+            return Err(Refusal::Malformed);
+        }
+        Ok(Asked::Focus(&self.body))
     }
 }
 
 /// The head of an answer. Without a length, it ends when the connection does.
-fn head(status: &str, kind: &str, length: Option<usize>) -> String {
+fn head(status: &str, kind: &str, length: Option<usize>, allow: Option<&str>) -> String {
     let length = length.map_or_else(String::new, |n| format!("Content-Length: {n}\r\n"));
-    let allow = if status.starts_with("405") {
-        "Allow: GET\r\n"
-    } else {
-        ""
-    };
+    let allow = allow.map_or_else(String::new, |method| format!("Allow: {method}\r\n"));
     format!(
         "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\n{length}{allow}Connection: close\r\n\
          Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\
@@ -157,7 +212,7 @@ fn head(status: &str, kind: &str, length: Option<usize>) -> String {
 
 /// Sends a whole file.
 pub(super) fn send(stream: &mut impl Write, kind: &str, body: &[u8]) -> io::Result<()> {
-    stream.write_all(head("200 OK", kind, Some(body.len())).as_bytes())?;
+    stream.write_all(head("200 OK", kind, Some(body.len()), None).as_bytes())?;
     stream.write_all(body)?;
     stream.flush()
 }
@@ -165,13 +220,41 @@ pub(super) fn send(stream: &mut impl Write, kind: &str, body: &[u8]) -> io::Resu
 /// Begins an answer that goes on until the connection ends.
 pub(super) fn begin_stream(stream: &mut TcpStream) -> io::Result<()> {
     stream.set_nodelay(true)?;
-    stream.write_all(head("200 OK", "application/octet-stream", None).as_bytes())
+    stream.write_all(head("200 OK", "application/octet-stream", None, None).as_bytes())
 }
 
 /// Says no, with no reason: whoever is refused needs none.
 pub(super) fn refuse(stream: &mut impl Write, refusal: Refusal) -> io::Result<()> {
-    stream.write_all(head(refusal.status(), "text/plain", Some(0)).as_bytes())?;
+    let allow = match refusal {
+        Refusal::Method(allow) => Some(allow),
+        Refusal::Malformed | Refusal::OtherHost | Refusal::OtherPage | Refusal::NotFound => None,
+    };
+    stream.write_all(head(refusal.status(), "text/plain", Some(0), allow).as_bytes())?;
     stream.flush()
+}
+
+/// Reads until a moment, however slowly the bytes come.
+pub(super) struct Hurried<'a> {
+    pub(super) stream: &'a TcpStream,
+    pub(super) until: Instant,
+}
+
+impl Read for Hurried<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let left = self.until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        self.stream.set_read_timeout(Some(left))?;
+        self.stream.read(buffer).map_err(|error| {
+            // How a system calls it while it waits differs.
+            if error.kind() == io::ErrorKind::WouldBlock {
+                io::ErrorKind::TimedOut.into()
+            } else {
+                error
+            }
+        })
+    }
 }
 
 #[cfg(test)]
@@ -180,8 +263,12 @@ mod tests {
 
     fn asked(lines: &str) -> Result<String, Refusal> {
         let text = format!("{}\r\n\r\n", lines.replace('\n', "\r\n"));
-        let request = read_head(&mut text.as_bytes()).ok_or(Refusal::Malformed)?;
-        request.allowed(8300).map(str::to_owned)
+        let request = read_request(&mut text.as_bytes()).ok_or(Refusal::Malformed)?;
+        request.allowed(8300).map(|asked| match asked {
+            Asked::File(path) => path.to_owned(),
+            Asked::Recording => "/recording".to_owned(),
+            Asked::Focus(body) => format!("focus {}", body.len()),
+        })
     }
 
     #[test]
@@ -258,7 +345,10 @@ mod tests {
                 "GET /recording HTTP/1.1\nHost: 127.0.0.1:8300\nSec-Fetch-Site: cross-site\nSec-Fetch-Mode: navigate\nSec-Fetch-Dest: document",
                 Refusal::OtherPage,
             ),
-            ("POST / HTTP/1.1\nHost: 127.0.0.1:8300", Refusal::Method),
+            (
+                "POST / HTTP/1.1\nHost: 127.0.0.1:8300",
+                Refusal::Method("GET"),
+            ),
             ("GET / HTTP/2\nHost: 127.0.0.1:8300", Refusal::Malformed),
             ("GET /", Refusal::Malformed),
             ("GET / HTTP/1.1\nHost : 127.0.0.1:8300", Refusal::Malformed),
@@ -271,17 +361,65 @@ mod tests {
         }
     }
 
+    /// `taktsim view focus` moves the page; no page in a browser can.
+    #[test]
+    fn only_a_program_of_this_machine_moves_the_page() {
+        let head =
+            "POST /focus HTTP/1.1\r\nHost: 127.0.0.1:8300\r\nContent-Type: application/json\r\n";
+        let ask = |text: String| {
+            let request = read_request(&mut text.as_bytes()).ok_or(Refusal::Malformed)?;
+            request.allowed(8300).map(|asked| match asked {
+                Asked::Focus(body) => body.to_vec(),
+                Asked::File(_) | Asked::Recording => Vec::new(),
+            })
+        };
+        let focus = |more: &str| ask(format!("{head}{more}Content-Length: 2\r\n\r\n{{}}"));
+        assert_eq!(focus(""), Ok(b"{}".to_vec()));
+        for more in [
+            "Origin: http://127.0.0.1:8300\r\n",
+            "Origin: null\r\n",
+            "Sec-Fetch-Site: same-origin\r\n",
+            "Sec-Fetch-Site: none\r\n",
+        ] {
+            assert_eq!(focus(more), Err(Refusal::OtherPage), "{more}");
+        }
+        assert_eq!(focus("Host: 127.0.0.1:8300\r\n"), Err(Refusal::Malformed));
+        assert_eq!(
+            focus("Content-Type: text/plain\r\n"),
+            Err(Refusal::Malformed)
+        );
+        assert_eq!(
+            focus("Transfer-Encoding: chunked\r\n"),
+            Err(Refusal::Malformed)
+        );
+        let elsewhere = focus("").and(ask(format!("{head}\r\n").replace("127.0.0.1", "evil")));
+        assert_eq!(elsewhere, Err(Refusal::OtherHost));
+        assert_eq!(
+            ask(format!("{head}\r\n").replace("POST", "GET")),
+            Err(Refusal::Method("POST"))
+        );
+        // As a form would send it, cut short, longer than it says, and too long.
+        assert_eq!(
+            ask(format!("{head}\r\n").replace("application/json", "text/plain")),
+            Err(Refusal::Malformed)
+        );
+        for (length, body) in [("3", "{}"), ("1", "{}"), ("-1", ""), ("99999999", "{}")] {
+            let text = format!("{head}Content-Length: {length}\r\n\r\n{body}");
+            assert_eq!(ask(text), Err(Refusal::Malformed), "{length}");
+        }
+    }
+
     #[test]
     fn a_head_without_an_end_is_refused() {
-        assert_eq!(read_head(&mut "GET / HTTP/1.1\r\n".as_bytes()), None);
+        assert_eq!(read_request(&mut "GET / HTTP/1.1\r\n".as_bytes()), None);
         let long = format!("GET / HTTP/1.1\r\nX: {}", "a".repeat(2 * MAX_HEAD));
-        assert_eq!(read_head(&mut long.as_bytes()), None);
+        assert_eq!(read_request(&mut long.as_bytes()), None);
     }
 
     #[test]
     fn port_80_is_left_out_of_an_address() {
         let request = parse("GET / HTTP/1.1\r\nHost: localhost").unwrap();
-        assert_eq!(request.allowed(80), Ok("/"));
+        assert_eq!(request.allowed(80), Ok(Asked::File("/")));
         assert_eq!(request.allowed(8300), Err(Refusal::OtherHost));
     }
 
@@ -296,7 +434,7 @@ mod tests {
         assert!(text.contains("default-src 'none'"));
         assert!(text.ends_with("\r\n\r\na{}"));
         let mut sent = Vec::new();
-        refuse(&mut sent, Refusal::Method).unwrap();
+        refuse(&mut sent, Refusal::Method("GET")).unwrap();
         assert!(String::from_utf8(sent).unwrap().contains("Allow: GET"));
     }
 }

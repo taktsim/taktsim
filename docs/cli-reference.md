@@ -54,11 +54,12 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 ## Commands
 
 - [`describe`](#taktsim-describe): Print the list of commands and the exit codes, or all about one command, as one JSON document
-- [`schema`](#taktsim-schema): Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary` or `describe`
+- [`schema`](#taktsim-schema): Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`
 - [`validate`](#taktsim-validate): Check a model without running it; with `--set`, return the new version
 - [`run`](#taktsim-run): Run a model and keep the run in the run store
 - [`render`](#taktsim-render): Draw a model's flow as a Mermaid diagram, for a person to check that it is their line
 - [`view`](#taktsim-view): Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C
+- [`view focus`](#taktsim-view-focus): Point a person to a component at a moment, in the page of a `taktsim view` that is running on this machine
 - [`compare`](#taktsim-compare): Compare a stored run or experiment with measured data, check by check
 - [`what-if`](#taktsim-what-if): Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target
 - [`trace query`](#taktsim-trace-query): Print one page of the records of a stored run's trace that a filter matches, and the cursor of the next page
@@ -76,7 +77,7 @@ Print the list of commands and the exit codes, or all about one command, as one 
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<command> …` | string | no |  | `describe`, `schema`, `validate`, `run`, `render`, `view`, `compare`, `what-if`, `trace`, `trace query`, `store`, `store list`, `store show`, `store remove`, `all` | The command to describe, such as `run` or `trace query`; `trace` or `store` for each of its commands, or `all` for every command and metric. Without it, the list |
+| `<command> …` | string | no |  | `describe`, `schema`, `validate`, `run`, `render`, `view`, `view focus`, `compare`, `what-if`, `trace`, `trace query`, `store`, `store list`, `store show`, `store remove`, `all` | The command to describe, such as `run` or `trace query`; `trace` or `store` for each of its commands, or `all` for every command and metric. Without it, the list |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:
@@ -94,7 +95,7 @@ taktsim describe run
 
 ## `taktsim schema`
 
-Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary` or `describe`.
+Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
 
 - Writes: nothing.
 - Long-running: no.
@@ -102,7 +103,7 @@ Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`,
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `describe`, `Assembly`, `Buffer`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Sink`, `Source`, `Split` | What to print the schema of |
+| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Sink`, `Source`, `Split` | What to print the schema of |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:
@@ -257,6 +258,34 @@ Warnings: `run.no_signal_handler`, `view.lines_left_out`.
 
 ```sh
 taktsim view line.yaml
+```
+
+## `taktsim view focus`
+
+Point a person to a component at a moment, in the page of a `taktsim view` that is running on this machine.
+
+- Writes: nothing.
+- Long-running: no.
+- With `--format json`: `taktsim-view-focus/1` (`taktsim schema view-focus`).
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `<component>` | string | yes |  |  | The `id` of a component in the model that is shown |
+| `--at` | duration | no |  |  | The moment, as the time since the start of the run; the page stops there. Without it, the page stays at the moment it shows |
+| `--port` | integer | no | `8300` |  | The port that `taktsim view` said, if it is not 8300 |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+
+Exit codes:
+
+- **0**: success.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `view.nothing_shown`, `view.past_the_end`, `view.unknown_component`.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `view.not_running`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+
+Warnings: none.
+
+```sh
+taktsim view focus weld --at 2h
 ```
 
 ## `taktsim compare`

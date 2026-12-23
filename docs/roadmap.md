@@ -760,7 +760,7 @@ Claude Code plugin below, which opens the viewer in the browser pane of
 Claude Code Desktop; the presentation view (spec §14); German and English
 complete; states told apart by pattern and icon; use by keyboard; lower quality before dropped frames.
 **Depends on:** M31; the plugin's first half.
-**ADR:** amends 0019 for `view focus`.
+**ADR:** 0064, `view focus`; it amends 0063.
 **Decided (owner, 2026-12-23):** the loader's error messages stay in English,
 under a German heading when the viewer is in German.
 **Proves:** D7, D4 in full. **Size:** medium.

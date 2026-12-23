@@ -29,7 +29,7 @@ use taktsim_run::{
 
 use crate::args::{
     Cli, Command, CompareArgs, Format, RunArgs, StoreCommand, StoreListArgs, StoreRemoveArgs,
-    StoreShowArgs, TraceCommand, TraceQueryArgs, WhatIfArgs,
+    StoreShowArgs, TraceCommand, TraceQueryArgs, ViewCommand, WhatIfArgs,
 };
 use crate::render::{exit_for_failure, exit_for_result};
 
@@ -119,7 +119,19 @@ fn run_command(cli: &Cli) -> u8 {
         Command::Validate { model, set } => validate(model, set, cli.format),
         Command::Run(args) => run(args, cli.format),
         Command::Render { model, set } => render(model, set, cli.format),
-        Command::View(args) => view::view(args, cli.format),
+        Command::View(args) => match (&args.command, &args.model) {
+            (Some(ViewCommand::Focus(focus)), None) if args.is_bare() => {
+                view::focus(focus, cli.format)
+            }
+            (Some(ViewCommand::Focus(_)), _) => {
+                let line = parse_error::stands_apart("focus", "taktsim view focus weld --at 2h");
+                write_stderr(&render::line(&line, cli.format));
+                1
+            }
+            (None, Some(model)) => view::view(model, args, cli.format),
+            // The parser asks for one of the two.
+            (None, None) => INTERNAL,
+        },
         Command::Compare(args) => compare(args, cli.format),
         Command::WhatIf(args) => what_if(args, cli.format),
         Command::Trace {
@@ -392,10 +404,10 @@ fn schema(name: &str, format: Format) -> u8 {
             return INTERNAL;
         }
     };
-    let schema = if name == "describe" {
-        Some(describe::describe_schema())
-    } else {
-        schema_named(&model, name)
+    let schema = match name {
+        "describe" => Some(describe::describe_schema()),
+        "view-focus" => Some(view::view_focus_schema()),
+        _ => schema_named(&model, name),
     };
     if let Some(schema) = schema {
         return print(&schema_text(&schema), format);

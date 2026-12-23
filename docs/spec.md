@@ -259,7 +259,7 @@ Agents use the same `simcode` CLI that people use; there is no separate agent se
 | Command | Input | Output | Notes |
 | --- | --- | --- | --- |
 | `describe` | none, a command, or `all` (from v0.3; amended by ADR-0052 §1) | the CLI's self-description | the starting point for an agent |
-| `schema` | component type or `all`; also `model`, `result`, `validation`, `error` and `describe` (ADR-0024 §10), `trace-page`, `diagram`, `store-listing` and `removal` (ADR-0033 §8), `checks`, `observations` and `comparison` (ADR-0036 §11), `what-if` (ADR-0038 §12), and `result-summary`, `comparison-summary` and `what-if-summary` (ADR-0052 §1) | JSON Schema | lets an agent discover parameters and documents without reading docs (amended 2026-12-08 to record the names those ADRs added) |
+| `schema` | component type or `all`; also `model`, `result`, `validation`, `error` and `describe` (ADR-0024 §10), `trace-page`, `diagram`, `store-listing` and `removal` (ADR-0033 §8), `checks`, `observations` and `comparison` (ADR-0036 §11), `what-if` (ADR-0038 §12), and `result-summary`, `comparison-summary` and `what-if-summary` (ADR-0052 §1), and `view-focus` (ADR-0064) | JSON Schema | lets an agent discover parameters and documents without reading docs (amended 2026-12-08 to record the names those ADRs added) |
 | `validate` | model document, overrides (`--set <path>=<value>`) | list of errors with path, message, fix hint, and of warnings for what a valid model may not mean; with overrides, the new version of the model | always run before `run` (amended by ADR-0038 §7, ADR-0052 §4) |
 | `render` | model document, overrides (`--set <path>=<value>`) | Mermaid or SVG of the flow | agents show the model to people; Mermaid first, SVG later (amended by ADR-0033 §5; overrides by ADR-0038 §7) |
 | `run` | model, seed(s), horizon, observables, overrides (`--set <path>=<value>`) | run id, metrics each with its accuracy (ADR-0024 §4), event trace reference | multiple seeds run in parallel; an override runs a new version of the model, with its own hash (amended by ADR-0038 §7) |
@@ -271,7 +271,7 @@ Agents use the same `simcode` CLI that people use; there is no separate agent se
 | `optimize` | model, decision variables, objective, constraints, budget | Pareto set or best design, run ids for evidence | see section 6 |
 | `experiment` | model, factor grid, budget | results table | design of experiments for what-if questions |
 | `explain` | run id, metric | ranked contributing factors with evidence | bottleneck and root-cause analysis |
-| `view focus` | component id, simulation time, zoom level | acknowledgement that the viewer moved | points a person to what the agent found; see section 14 |
+| `view focus` | component id, simulation time | acknowledgement that the viewer moved, or that the next page opens there (amended by ADR-0064) | points a person to what the agent found; see section 14 |
 | `share --preview` | calibrated model | the exact sharing payload | sending needs a person at an interactive terminal; see section 12 |
 
 **Contracts**

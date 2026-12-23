@@ -45,7 +45,7 @@ pub(crate) enum Command {
         #[arg(value_name = "COMMAND")]
         command: Vec<String>,
     },
-    /// Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary` or `describe`.
+    /// Print a JSON Schema: `all` or `model`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
     Schema {
         /// What to print the schema of.
         #[arg(value_name = "TYPE")]
@@ -195,11 +195,15 @@ pub(crate) struct TraceQueryArgs {
 
 /// The arguments of `view`.
 #[derive(Debug, Args)]
+#[command(subcommand_negates_reqs = true)]
 pub(crate) struct ViewArgs {
+    /// What to do with a page that is open already.
+    #[command(subcommand)]
+    pub(crate) command: Option<ViewCommand>,
     /// The model file, `.yaml`, `.yml` or `.json`. The files it includes and the file of its
     /// orders are followed too.
-    #[arg(value_name = "MODEL")]
-    pub(crate) model: PathBuf,
+    #[arg(value_name = "MODEL", required = true)]
+    pub(crate) model: Option<PathBuf>,
     /// A value changed each time before the model is checked, `<PATH>=<VALUE>`, such as
     /// `components.buffer.capacity=40 parts`; the file stays as it is. Repeat it for more.
     /// `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`,
@@ -213,6 +217,48 @@ pub(crate) struct ViewArgs {
     /// Only say the page's address, and open no browser.
     #[arg(long)]
     pub(crate) no_open: bool,
+}
+
+impl ViewArgs {
+    /// Whether nothing is given that only `view` itself takes, so that its command can
+    /// stand here. The parser would refuse `--format` before the command too.
+    pub(crate) fn is_bare(&self) -> bool {
+        let Self {
+            command: _,
+            model,
+            set,
+            port,
+            no_open,
+        } = self;
+        model.is_none() && set.is_empty() && port.is_none() && !no_open
+    }
+}
+
+/// The commands of `view`.
+#[derive(Debug, Subcommand)]
+pub(crate) enum ViewCommand {
+    /// Point a person to a component at a moment, in the page of a `taktsim view` that is running on this machine.
+    Focus(ViewFocusArgs),
+}
+
+/// The arguments of `view focus`.
+#[derive(Debug, Args)]
+pub(crate) struct ViewFocusArgs {
+    /// The `id` of a component in the model that is shown.
+    #[arg(value_name = "COMPONENT")]
+    pub(crate) component: String,
+    /// The moment, as the time since the start of the run; the page stops there. Without it,
+    /// the page stays at the moment it shows.
+    #[arg(long, value_name = "DURATION")]
+    pub(crate) at: Option<SimDuration>,
+    /// The port that `taktsim view` said, if it is not 8300.
+    #[arg(
+        long,
+        value_name = "PORT",
+        default_value_t = crate::view::USUAL_PORT,
+        value_parser = clap::value_parser!(u16).range(1..)
+    )]
+    pub(crate) port: u16,
 }
 
 /// The arguments of `compare`.
