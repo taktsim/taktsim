@@ -11,8 +11,10 @@ pub(crate) fn word(path: &Path) -> String {
 }
 
 fn word_for(path: &str, windows: bool) -> String {
-    let plain = |c: char| c.is_alphanumeric() || "_-./:+".contains(c) || (windows && c == '\\');
-    if !path.is_empty() && path.chars().all(plain) {
+    // Windows writes short names with `~`, as in `RUNNER~1`; only at the start is it a home.
+    let also = if windows { "\\~" } else { "" };
+    let plain = |c: char| c.is_alphanumeric() || "_-./:+".contains(c) || also.contains(c);
+    if !path.is_empty() && !path.starts_with('~') && path.chars().all(plain) {
         return path.to_owned();
     }
     if windows {
@@ -36,6 +38,8 @@ mod tests {
             ("old stores", "'old stores'", "\"old stores\""),
             ("Müller", "Müller", "Müller"),
             ("$HOME", "'$HOME'", "\"$HOME\""),
+            ("~/runs", "'~/runs'", "\"~/runs\""),
+            (r"C:\RUNNER~1\a", r"'C:\RUNNER~1\a'", r"C:\RUNNER~1\a"),
             ("it's", r"'it'\''s'", "\"it's\""),
             (r"C:\a\", r"'C:\a\'", r"C:\a\"),
             (r"C:\a b\", r"'C:\a b\'", r#""C:\a b\\""#),
