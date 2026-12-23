@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Publishing a container image is the owner's (CLAUDE.md, Roles). This check
 # fails if the workflows or the CI scripts gain a way to do it, except through
-# the one path the owner allowed, .github/workflows/publish-image.yml (ADR-0059).
+# the paths the owner allowed: .github/workflows/publish-image.yml, and the job
+# `image` of publish.yml, whose text ci/publish-jobs.sh fixes (ADR-0059).
 #
 # Everywhere but there: a login to a registry; a push (`docker push`, `buildx
 # build --push`, `type=registry`, `skopeo copy` to `docker://`, `crane`, `oras`,
@@ -34,6 +35,8 @@ name=.github/workflows/publish-image.yml
 file=$root/$name
 
 fail=0
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
 err() { echo "error: $1: $2" >&2; fail=1; }
 
 tool='(^|[^A-Za-z0-9_.-])(docker|podman|buildah|skopeo|crane|oras|regctl)["'\'']?[[:space:]]'
@@ -53,16 +56,21 @@ read_file=0
 for f in "$root"/.github/workflows/*.yml "$root"/.github/workflows/*.yaml "$root"/ci/*.sh; do
   [ -f "$f" ] || continue
   case "$(basename "$f")" in
-    release-guard.sh | release-guard-test.sh | image-guard.sh | image-guard-test.sh) continue ;;
+    release-guard.sh | release-guard-test.sh | image-guard.sh | image-guard-test.sh | publish-jobs.sh) continue ;;
   esac
   [ "$f" != "$file" ] || continue
   read_file=$((read_file + 1))
+  shown=${f#"$root"/}
+  if [ "$shown" = .github/workflows/publish.yml ]; then
+    # Without the jobs `release` and `image`, if their text is the fixed one.
+    if "$(dirname "$0")/publish-jobs.sh" "$f" >"$tmp/publish.yml"; then f=$tmp/publish.yml; else fail=1; fi
+  fi
   while IFS= read -r hit; do
-    err "${f#"$root"/}: $hit" "a way to publish an image (only $name may)"
+    err "$shown: $hit" "a way to publish an image (only $name may)"
   done < <(code "$f" | grep -E -- "$push|$grant" || true)
   case "$f" in *.yml | *.yaml)
     while IFS= read -r hit; do
-      err "${f#"$root"/}: $hit" "a grant for packages, other than 'packages: read'"
+      err "$shown: $hit" "a grant for packages, other than 'packages: read'"
     done < <(code "$f" | grants) ;;
   esac
 done

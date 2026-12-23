@@ -70,7 +70,8 @@ is protected less than the crates (ADR-0032).
 
 `ci/image-guard.sh`, run by the rehearsal and by `verify`, forbids logging in to a registry,
 pushing an image or `packages: write` in every other workflow and CI script, and holds
-the job `publish` to a fixed text. Elsewhere it matches patterns, so it is a second line of
+the job `publish` to a fixed text. It also allows the job `image` of `publish.yml`, whose text
+`ci/publish-jobs.sh` fixes (ADR-0032 §2). Elsewhere it matches patterns, so it is a second line of
 defence, as in ADR-0032 §2.
 
 ## Rejected

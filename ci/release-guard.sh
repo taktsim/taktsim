@@ -7,18 +7,27 @@
 # - `cargo login`, `CARGO_REGISTRIES_*`;
 # - a PyPI upload (`maturin publish`, `twine upload`, the PyPA publish action);
 # - `gh release create` without `--draft`, `gh release edit`, `--draft=false`, or
-#   the releases API called directly;
+#   the releases API called directly (publish.yml's job `release` excepted, below);
 # - in the release workflow: any secret, or `id-token: write` (what trusted
 #   publishing to crates.io and PyPI needs).
 # Everywhere but .github/workflows/publish.yml:
 # - `cargo publish` without `--dry-run`, or CARGO_REGISTRY_TOKEN.
+#
+# After the crates, publish.yml may also make the GitHub release public and publish
+# the container image, only in its jobs `release` and `image`, which are, word for
+# word, the text in ci/publish-jobs.sh: that text needs the job `publish`, so
+# nothing in it runs before the owner's approval. The rest of this script reads
+# publish.yml without those two jobs.
 #
 # .github/workflows/publish.yml may publish crates, and only if all of these hold
 # (ADR-0032 §2); any one missing fails:
 # - its only trigger is `workflow_dispatch` (no push, pull request or schedule);
 # - its top-level permissions are exactly `contents: read`;
 # - its top-level keys are only name, run-name, on, permissions, concurrency, env
-#   and jobs (so no `defaults`);
+#   and jobs (so no `defaults`), and its top-level env only the five names it uses
+#   (so no BASH_ENV, which would run a file beside every step);
+# - a job that does not publish may also read (`actions: read`, `packages: read`),
+#   and no job may write anything else;
 # - a job that publishes (one that mentions `cargo publish`, CARGO_REGISTRY_TOKEN,
 #   a secret, `id-token` or the crates.io auth action) has `environment: crates-io`,
 #   `if: startsWith(github.ref, 'refs/tags/v')`, `needs: verify`, a GitHub-hosted
@@ -73,19 +82,34 @@ root=${1:-$(cd "$(dirname "$0")/.." && pwd)}
 publish_name=.github/workflows/publish.yml
 
 fail=0
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
 err() { echo "error: $1:$2: $3" >&2; fail=1; }
 
 # The files read: every workflow and every CI script but this one and its test.
 files=()
 for f in "$root"/.github/workflows/*.yml "$root"/ci/*.sh; do
   [ -f "$f" ] || continue
-  case "$(basename "$f")" in release-guard.sh | release-guard-test.sh) continue ;; esac
+  case "$(basename "$f")" in release-guard.sh | release-guard-test.sh | publish-jobs.sh) continue ;; esac
   files+=("$f")
 done
+
+# publish.yml without the jobs `release` and `image`, whose text is fixed. If
+# they differ from it, the whole file is read, and they fail as anywhere else.
+publish=$root/$publish_name
+if [ -f "$publish" ]; then
+  if grep -qE '^  (release|image):' "$publish"; then later_jobs=yes; else later_jobs=no; fi
+  if "$(dirname "$0")/publish-jobs.sh" "$publish" >"$tmp/publish.yml"; then
+    publish=$tmp/publish.yml
+  else
+    fail=1
+  fi
+fi
 
 for f in "${files[@]}"; do
   name=${f#"$root"/}
   n=0
+  [ "$name" != "$publish_name" ] || f=$publish
   while IFS= read -r line || [ -n "$line" ]; do
     n=$((n + 1))
     [[ $line =~ ^[[:space:]]*# ]] && continue
@@ -139,6 +163,8 @@ re_key2_value='^  ([a-z-]+):[[:space:]]*([a-z-]+)[[:space:]]*(#.*)?$'
 re_key4='^    ([A-Za-z_-]+):[[:space:]]*([^#]*[^#[:space:]])?[[:space:]]*(#.*)?$'
 re_env_name='^      name:[[:space:]]*crates-io[[:space:]]*(#.*)?$'
 re_job_perm='^      (contents:[[:space:]]+read|id-token:[[:space:]]+write)[[:space:]]*(#.*)?$'
+re_job_read='^      (actions|packages):[[:space:]]+read[[:space:]]*(#.*)?$'
+re_env_key='^  (CARGO_TERM_COLOR|CARGO_INCREMENTAL|CRATES|PLACEHOLDER|USER_AGENT):[[:space:]]'
 re_anchor='^[[:space:]]*(-[[:space:]]+)?([A-Za-z0-9_-]+:[[:space:]]+)?[&*][A-Za-z0-9_-]+[[:space:]]*(#.*)?$'
 re_merge='^[[:space:]]*(-[[:space:]]+)?<<:'
 re_uses='^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*([^[:space:]#]+)'
@@ -226,6 +252,7 @@ check_job() {
   fi
   [ "$job_publishes" = yes ] || return 0
   publishing_jobs=$((publishing_jobs + 1))
+  [ "$job" != publish ] || approved=yes
   local f
   for f in "${job_findings[@]}"; do
     err "$publish_name" "${f%%:*}" "job '$job' publishes, and has ${f#*:}"
@@ -242,7 +269,6 @@ check_job() {
     err "$publish_name" "$job_line" "job '$job' publishes and has '$job_bad_key:', which a publishing job may not"
 }
 
-publish=$root/$publish_name
 if [ -f "$publish" ]; then
   top=""                 # the current top-level key
   on_value="" on_keys="" # the trigger, on one line or as keys under `on:`
@@ -251,6 +277,7 @@ if [ -f "$publish" ]; then
   job_needs=no job_findings=()
   step_action="" step_line=0 step_creds=no step_with_bad="" step_with_any="" in_with=no
   in_job_perms=no in_job_env=no
+  approved=no
   publishing_jobs=0 verify_seen=no verify_publishes=no verify_dry_run=no verify_guard=no
   verify_main=no
   n=0
@@ -344,6 +371,9 @@ if [ -f "$publish" ]; then
           perms+="?;"
         fi ;;
       jobs) ;;
+      env)
+        [[ $line =~ $re_env_key ]] || err "$publish_name" "$n" "a top-level env other than the five this workflow uses"
+        [ "$marks" = no ] || err "$publish_name" "$n" "publishing outside a job" ;;
       *) [ "$marks" = no ] || err "$publish_name" "$n" "publishing outside a job" ;;
     esac
     [ "$top" = jobs ] || continue
@@ -455,7 +485,11 @@ if [ -f "$publish" ]; then
       job_env=yes
     fi
     if [ "$in_job_perms" = yes ] && ! [[ $line =~ $re_job_perm ]]; then
-      err "$publish_name" "$n" "a job permission other than 'contents: read' and 'id-token: write'"
+      if [[ $line =~ $re_job_read ]]; then
+        step_finding "$n" "a permission other than 'contents: read' and 'id-token: write'"
+      else
+        err "$publish_name" "$n" "a job permission other than 'contents: read' and 'id-token: write', or to read"
+      fi
     fi
   done <"$publish"
   check_job
@@ -469,6 +503,10 @@ if [ -f "$publish" ]; then
     err "$publish_name" 0 "its only trigger must be workflow_dispatch (found: '$on_value$on_keys')"
   if [ "$perms_seen" != yes ] || [ "$perms" != "contents: read;" ]; then
     err "$publish_name" 0 "top-level permissions must be exactly 'contents: read'"
+  fi
+  # They need the job `publish`: it must be the one that waits for the owner.
+  if [ "$later_jobs" = yes ] && [ "$approved" != yes ]; then
+    err "$publish_name" 0 "the jobs 'release' and 'image' need a job 'publish' that publishes the crates, in the environment crates-io"
   fi
   if [ "$publishing_jobs" -gt 0 ]; then
     if [ "$verify_seen" != yes ] || [ "$verify_publishes" = yes ]; then

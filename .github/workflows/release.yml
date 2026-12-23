@@ -60,6 +60,7 @@ on:
       - ci/image-check.sh
       - ci/image-guard.sh
       - ci/image-guard-test.sh
+      - ci/publish-jobs.sh
       - ci/perf-baseline.sh
       - ci/model-size.sh
       - ci/min-machine.sh
