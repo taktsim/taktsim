@@ -157,3 +157,13 @@ test('an error says where it is, what is allowed and how to mend it, and nothing
     'Fix: remove a',
   ]);
 });
+
+test('an included file with the name of the model is named, and errors of a run are not called errors of the file', () => {
+  const { play, lines } = watching();
+  play.report(FILE, [{ type: 'model.value', file: 'cell/line.yaml', line: 3, message: 'bad' }]);
+  assert.equal(lines()[1], 'cell/line.yaml, line 3: bad');
+  const full: LoadError[] = [{ type: 'store.write', message: 'no space' }];
+  play.finish(full);
+  play.report(FILE, full);
+  assert.deepEqual(lines(), ['The run of line.yaml stopped at 00:16:40.', 'no space']);
+});

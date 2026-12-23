@@ -6,6 +6,7 @@ import { pathKey } from '../run.ts';
 import type { ComponentTrack, Recording, StateTrack, StationState, Tracks, VisitEnd } from '../run.ts';
 import { lastAt, noTime } from '../tracks.ts';
 import * as blocks from './blocks.ts';
+import { Overview } from './overview.ts';
 
 export interface Header {
   run: number;
@@ -49,10 +50,12 @@ export class BlockRecording implements Recording {
   readonly file: string | null;
   readonly model: Model;
   readonly names: Recording['names'];
+  readonly overview: Overview;
   end = 0;
   complete = false;
   #packed: Uint8Array[] = [];
   #starts: number[] = [];
+  #surveyed = 0;
   #tracks: Building | null = null;
   readonly #states: readonly (readonly string[])[];
 
@@ -64,6 +67,7 @@ export class BlockRecording implements Recording {
     this.model = readModel(header.doc, header.materials);
     this.names = { material: header.materials, variant: header.variants, order: header.orders };
     this.#states = header.states;
+    this.overview = new Overview(this.model, header.states, header.horizon);
   }
 
   add(bytes: Uint8Array): void {
@@ -73,6 +77,15 @@ export class BlockRecording implements Recording {
     this.#packed.push(bytes);
     this.#starts.push(start);
     this.end = end;
+  }
+
+  /** Reads one more block into the overview, if one waits; `false` when there is none. */
+  survey(): boolean {
+    const next = this.#packed[this.#surveyed];
+    if (next === undefined) return false;
+    this.#surveyed++;
+    this.overview.add(next);
+    return true;
   }
 
   at(time: number): Tracks | null {

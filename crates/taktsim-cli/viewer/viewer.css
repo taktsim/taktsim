@@ -363,26 +363,47 @@ ul {
 }
 
 footer {
-  display: flex;
-  gap: 16px;
-  align-items: center;
+  display: grid;
+  grid-template: 'hands strip' auto 'speeds strip' auto / auto minmax(0, 1fr);
+  gap: 8px 24px;
+  align-content: center;
   padding: 10px 16px;
   border-top: 1px solid var(--line);
   background: var(--ground);
 }
-#play {
-  flex: none;
-  min-width: 76px;
-  min-height: 40px;
+#hands {
+  grid-area: hands;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  align-self: end;
+}
+#hands button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 34px;
+  padding: 0;
+}
+#hands #play {
+  width: 46px;
+  height: 40px;
+}
+.hand {
+  width: 14px;
+  height: 14px;
+  fill: currentcolor;
 }
 #clock {
-  flex: none;
+  margin-left: 8px;
   font: 700 22px/40px var(--mono);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 #speeds {
+  grid-area: speeds;
   display: flex;
-  flex: none;
+  align-self: start;
 }
 #speeds button {
   padding: 4px 9px;
@@ -391,44 +412,96 @@ footer {
 #speeds button + button {
   border-left-width: 0;
 }
+#strip {
+  grid-area: strip;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+}
+#rows {
+  display: grid;
+  grid-auto-rows: 1fr;
+  max-width: 120px;
+  color: var(--ink-muted);
+  font: 12px/1 var(--mono);
+  text-align: right;
+}
+#rows div {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  overflow: hidden;
+  white-space: nowrap;
+}
 #time {
   position: relative;
-  flex: 1;
-  height: 32px;
   cursor: ew-resize;
   touch-action: none;
 }
-#time div {
+#time canvas {
   position: absolute;
-  left: 0;
-  top: 13px;
-  height: 6px;
+  inset: 0;
   width: 100%;
-  transform-origin: left;
+  height: 100%;
 }
-#time {
-  background: linear-gradient(var(--unlit) 0 0) 0 13px / 100% 6px no-repeat;
-}
-#time .arrived {
-  background: var(--ink-muted);
-  transform: scaleX(var(--arrived, 0));
-  opacity: 0.6;
-}
-#time .played {
-  background: var(--ink);
-  transform: scaleX(var(--played, 0));
+/* What is not played yet is dimmed; the clock below stays. */
+#time .ahead {
+  position: absolute;
+  inset: 0 0 18px calc(var(--played, 0) * 100%);
+  background: var(--ground);
+  opacity: 0.62;
 }
 #time .head {
-  top: 6px;
-  left: calc(var(--played, 0) * 100% - 5px);
-  width: 10px;
-  height: 20px;
+  position: absolute;
+  top: 0;
+  bottom: 18px;
+  left: calc(var(--played, 0) * 100% - 1px);
+  width: 2px;
   background: var(--acid);
   outline: 1px solid var(--keyline);
 }
-.selecting #time .head {
+#time .head::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  bottom: -8px;
+  width: 10px;
+  height: 10px;
+  background: var(--acid);
+  outline: 1px solid var(--keyline);
+}
+:root[data-theme='dark'] #time .head,
+:root[data-theme='dark'] #time .head::after {
+  outline: 0;
+}
+.selecting #time .head,
+.selecting #time .head::after {
   background: var(--ink);
   outline: 0;
+}
+#tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  background: var(--ground);
+  font: 12px/16px var(--mono);
+  white-space: pre;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.happened {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding: 7px 0;
+  font-weight: 400;
+  text-align: left;
+}
+.happened time {
+  color: var(--ink-muted);
 }
 
 @media (max-width: 900px) {
@@ -440,16 +513,15 @@ footer {
     border-left: 0;
     border-top: 1px solid var(--line);
   }
-  #link,
-  #horizon {
+  #link {
     display: none;
   }
   footer {
-    flex-wrap: wrap;
-    gap: 8px;
+    grid-template: 'hands speeds' auto 'strip strip' auto / auto 1fr;
+    gap: 8px 16px;
   }
-  #time {
-    flex-basis: 100%;
+  #speeds {
+    align-self: center;
   }
 }
 
