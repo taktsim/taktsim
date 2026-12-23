@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-22, PR #217), by review; §5 amended when it was built (PR #221);
   §2, §5 and §6 amended (`release_rule`, on time and in full, three metrics renamed; 2026-12-23,
-  PR #250)
+  PR #250); §2: the warning of a Source that no order reaches (2026-12-23, PR #294)
 - Blocks: M24, M27
 - Amends: spec §4, §11; ADR-0020 §8, §9, §10; ADR-0022 §7; ADR-0023 §4; ADR-0024 §3; ADR-0025 §2, §5;
   ADR-0036 §3; ADR-0037 §8; ADR-0038 §5
@@ -53,7 +53,9 @@ section, and the section needs one.
 - **Which Source:** without materials there is one. With materials, the loader goes down the main
   parts (ADR-0054 §2) from the order's `product` to the first material that such a Source gives. Each
   gives another material, and each product passed has an Assembly. An order may also name that
-  material, and must where a Split comes between: 100 panels, not 800 boards.
+  material, and must where a Split comes between: 100 panels, not 800 boards. A Source that no
+  order reaches makes nothing. That is allowed, since another week's list may reach it; `validate`
+  and `run` warn of it (`model.source_without_orders`).
 - **Which variants:** those its orders name, or those of `variants: [light, heavy]`, here a plain
   list. With it, an order may name no other, nor go without one unless `default` is in it, and the
   stations' times by variant still load in a week without a heavy one.

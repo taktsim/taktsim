@@ -198,6 +198,49 @@ impl<'a> Releases<'a> {
     }
 }
 
+/// The Sources of `document` with `releases: orders` that release no order, each with where
+/// it says so: every order is released by another, so such a Source makes nothing (issue
+/// #292). The list of another week may name what it gives, so the model loads.
+///
+/// ```
+/// use taktsim_model::{Format, Loader};
+///
+/// let registry = taktsim_components::standard()?;
+/// let model = Loader::new(registry.catalog()).load_str(
+///     "format: \"1.0\"\nmodel: {name: m}\n\
+///      experiment: {type: terminating, horizon: 8h, start: \"2026-03-02T06:00:00+01:00\"}\n\
+///      materials: [{id: bottle, unit: parts}, {id: lid, unit: parts}]\n\
+///      products:\n\
+///      - {id: carton, bom: [{material: bottle, qty: 4 parts}, {material: lid, qty: 1 parts}]}\n\
+///      orders:\n\
+///      - {id: a, product: carton, quantity: 10 parts, release: \"2026-03-02\", due: \"2026-03-02\"}\n\
+///      components:\n\
+///      - {id: bottles, type: Source, material: bottle, releases: orders}\n\
+///      - {id: lids, type: Source, material: lid, releases: orders}\n\
+///      - {id: pack, type: Assembly, produces: carton, cycle_time: 1min}\n\
+///      - {id: sink, type: Sink}\n\
+///      flow: [[bottles, pack, sink], [lids, pack]]\n",
+///     Format::Yaml,
+/// )?;
+/// let without = taktsim_components::sources_without_orders(model.document());
+/// let [(source, place)] = without.as_slice() else { panic!("one Source") };
+/// assert_eq!((source.id(), place.location().line()), ("lids", 11));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[must_use]
+pub fn sources_without_orders(document: &Document) -> Vec<(&Entry, Place)> {
+    let releases = Releases::of(document);
+    let orders = document.orders().iter();
+    let used: BTreeSet<&str> = orders
+        .filter_map(|order| releases.source_of(order).ok())
+        .map(|(source, _)| source)
+        .collect();
+    releasing(document)
+        .filter(|(c, _)| !used.contains(c.id()))
+        .map(|(c, source)| (c, releases_at(c, source)))
+        .collect()
+}
+
 /// What each Source with orders releases, by release date, then by place in the list, and
 /// its rule.
 pub(crate) fn plans(document: &Document) -> BTreeMap<String, Plan> {

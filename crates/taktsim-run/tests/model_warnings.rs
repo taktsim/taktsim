@@ -1,12 +1,14 @@
 //! What a valid model says and may not mean is a warning of `validate` and of `run`
-//! (ADR-0052; issue #181, finding 22).
+//! (ADR-0052; issue #181, finding 22; issue #292).
 
 mod support;
 
 use support::TempDir;
 use taktsim_components::standard;
 use taktsim_model::{Format, parse_overrides};
-use taktsim_run::{ModelSource, RunRequest, ValidationReport, run, validate, validate_with};
+use taktsim_run::{
+    ModelSource, RunRequest, RunResponse, ValidationReport, run, validate, validate_with,
+};
 
 /// A line with the calendar `day` and an unused one, `spare`; `shifts` is its section.
 fn line(shifts: &str) -> String {
@@ -53,6 +55,82 @@ fn a_calendar_no_shifts_entry_names_is_a_warning() {
         let response = run(&registry, source, &request, &dir.store()).unwrap();
         assert_eq!(response.warnings[0], *warning);
     }
+}
+
+/// Crates of 2 cartons, each of 4 bottles and 1 lid, and one order for `product`; `lids`
+/// is what the Source of the lids says beyond its material.
+fn cartons(product: &str, lids: &str) -> String {
+    format!(
+        "format: \"1.0\"\nmodel: {{name: cartons}}\n\
+         experiment: {{type: terminating, horizon: 8h, start: \"2026-03-02T06:00:00+01:00\"}}\n\
+         materials: [{{id: bottle, unit: parts}}, {{id: lid, unit: parts}}]\n\
+         products:\n\
+         - {{id: carton, bom: [{{material: bottle, qty: 4 parts}}, {{material: lid, qty: 1 parts}}]}}\n\
+         - {{id: crate, bom: [{{material: carton, qty: 2 parts}}]}}\n\
+         orders:\n\
+         - {{id: a, product: {product}, quantity: 5 parts, release: \"2026-03-02\", due: \"2026-03-02\"}}\n\
+         components:\n\
+         - {{id: bottles, type: Source, material: bottle, releases: orders}}\n\
+         - {{id: lids, type: Source, material: lid{lids}}}\n\
+         - {{id: pack, type: Assembly, produces: carton, cycle_time: 1min}}\n\
+         - {{id: load, type: Assembly, produces: crate, cycle_time: 1min}}\n\
+         - {{id: sink, type: Sink}}\n\
+         flow: [[bottles, pack, load, sink], [lids, pack]]\n"
+    )
+}
+
+/// The lids are not the main part of a carton, so no order reaches their Source and every
+/// carton waits for one: the warning names the Source, where the run says only that nothing
+/// more could move.
+#[test]
+fn a_source_that_releases_no_order_is_a_warning() {
+    let registry = standard().unwrap();
+    let warned = |text: &str| {
+        let report = validate(&registry, ModelSource::Text(text, Format::Yaml));
+        assert!(report.valid, "{:?}", report.errors);
+        report.warnings
+    };
+    let idle = cartons("crate", ", releases: orders");
+    let warnings = warned(&idle);
+    let [warning] = warnings.as_slice() else {
+        panic!("one warning: {warnings:?}");
+    };
+    assert_eq!(warning.type_name, "model.source_without_orders");
+    assert_eq!(warning.path.as_deref(), Some("components[1].releases"));
+    assert_eq!(warning.line, Some(12));
+    assert!(warning.message.contains("`lids`"), "{}", warning.message);
+
+    let dir = TempDir::new();
+    let ran = |text: &str| {
+        let source = ModelSource::Text(text, Format::Yaml);
+        run(&registry, source, &RunRequest::new(), &dir.store()).unwrap()
+    };
+    let delivered = |response: &RunResponse| {
+        let mut metrics = response.result.metrics.iter();
+        let metric = metrics.find(|m| m.name == "delivered(sink)")?;
+        metric.values.first()?.value.as_f64()
+    };
+    let response = ran(&idle);
+    assert_eq!(response.warnings.first(), Some(warning));
+    assert_eq!(delivered(&response), Some(0.0));
+
+    // Both ways out that `allowed` names remove it: no `releases`, with which the crates
+    // are made, and an order for the lid.
+    let made = cartons("crate", "");
+    assert_eq!(warned(&made), []);
+    let response = ran(&made);
+    assert_eq!(response.warnings, []);
+    assert_eq!(delivered(&response), Some(5.0));
+    let second = "- {id: b, product: lid, quantity: 5 parts, release: \"2026-03-02\", due: \"2026-03-02\"}\n";
+    let ordered = idle.replace("components:\n", &format!("{second}components:\n"));
+    assert_eq!(warned(&ordered), []);
+
+    // An order for lids alone leaves the bottles out.
+    let paths: Vec<_> = warned(&cartons("lid", ", releases: orders"))
+        .into_iter()
+        .map(|w| w.path)
+        .collect();
+    assert_eq!(paths, [Some("components[0].releases".to_owned())]);
 }
 
 /// An invalid model has errors and no warnings, and a report without the key, as 0.2

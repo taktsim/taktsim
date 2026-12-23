@@ -2593,7 +2593,8 @@ pub struct ValidationReport {
     /// Every problem found, in reading order.
     pub errors: Vec<Diagnostic>,
     /// What a valid model says and may not mean, such as a calendar that stops nothing
-    /// (`model.unused_calendar`). It is valid all the same.
+    /// (`model.unused_calendar`) or a Source with `releases: orders` that no order reaches
+    /// (`model.source_without_orders`). It is valid all the same.
     pub warnings: Vec<Diagnostic>,
     /// The model hash of a valid model.
     pub model_hash: Option<ModelHash>,
