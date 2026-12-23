@@ -19,7 +19,7 @@ v0.3.0 (2026-12-22, without a macOS build: owner, PR #234) and v0.3.1
 [`docs/releasing.md`](releasing.md). Every milestone of v0.1, v0.2 and v0.3 is
 done.
 
-**Next: v0.4 Viewer** (owner, 2026-12-22), milestones M27 to M33; M27 is done.
+**Next: v0.4 Viewer** (owner, 2026-12-22), milestones M27 to M34; M27 is done.
 
 The review of the architecture is done: no rebuild is needed before v0.4, and
 what it found is under "Before v0.4". Beside it, as a parallel track:
