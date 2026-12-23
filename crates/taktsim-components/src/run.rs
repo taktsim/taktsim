@@ -488,8 +488,8 @@ pub enum MessageFact<'a> {
         /// The working time; `None` past the end of the clock.
         work: Option<taktsim_units::SimDuration>,
     },
-    /// The resource begins a takt: its items move on together, or a changeover it made
-    /// as one has ended.
+    /// The resource begins a takt: its items move on together, one enters it empty, or a
+    /// changeover it made as one has ended.
     TaktStarted,
     /// The resource ended a cycle of `item`: one per finished cycle, never for a
     /// paused cycle's cancelled timer (ADR-0039 §8).

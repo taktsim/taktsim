@@ -916,8 +916,8 @@ pub enum FlowMessage {
         /// clock.
         work: Option<SimDuration>,
     },
-    /// Note: a Line with a takt begins one, as its units move on or its changeover ends
-    /// (ADR-0061 §7).
+    /// Note: a Line with a takt begins one, as its units move on, a unit enters it empty or
+    /// its changeover ends (ADR-0061 §7).
     TaktStarted,
     /// Station → its Line: what changed there (ADR-0057 §7).
     StationReport(StationReport),

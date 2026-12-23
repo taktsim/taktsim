@@ -113,8 +113,8 @@ a matter of statistics, and tested.
 | 37 | `Pieces`, a note once the pieces of one line are created | first item u64, count u32 (the rest follow it), unit they came from u64, material u16 |
 
 A Split writes, for each line that gives any, the new items and tag 37, and then the unit
-consumed. At the start it writes tag 35 for each material it gives. The format stays
-`taktsim-components/3`.
+consumed. At the start it writes tag 35 for each material it gives. This did
+not change the message format.
 
 ### 6. Results
 

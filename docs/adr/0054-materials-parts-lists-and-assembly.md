@@ -138,8 +138,8 @@ A violation ends the run like any broken invariant.
 
 ### 6. Trace
 
-Four tags are new, and the message format stays `taktsim-components/3`, since a model without
-materials keeps every byte.
+Four tags are new. This did not change the message format, since a model without materials keeps
+every byte.
 
 | Tag | Message | Fields |
 | --- | --- | --- |
