@@ -555,7 +555,8 @@ next free number on.
 | M30 | see any model as a drawing that follows the file while an agent edits it | large, two PRs |
 | M31 | play the run: pause, change the speed, jump to any moment | large, two PRs |
 | M32 | be shown a station by an agent, in Claude Code Desktop too; read it in German, in the dark, without colour | medium |
-| M33 | the v0.4 release | small |
+| M34 | give stations and units shapes of their own, so that the drawing looks like the line; a trial | medium |
+| M33 | the v0.4 release, after M34 | small |
 
 **Proposed on 2026-12-22, and decided by the owner's approval of PR #233:**
 playback, M27, the place of the Claude Code plugin, the detail level in v0.5,
@@ -620,6 +621,7 @@ means, fit beside any milestone.
 | D6 | The viewer works with outside network access blocked, asks no other address than its own local server, and that server answers this machine only | M30b |
 | D7 | Every state can be told apart without colour, in the light and the dark theme, and every text of the viewer exists in German and English; an error about a model file stays in English under a heading in the viewer's language (owner, 2026-12-23) | M32 |
 | D8 | With a release rule by priority, of the orders whose release date has come the one with the highest priority starts first, on a hand-computed case; a due order delivered short does not count as on time and in full | M27 |
+| D9 | A line with a file of shapes draws the stations and units named in it; what is not named keeps its symbol, and a file that does not load leaves the last drawing in place and says where the mistake is. Every state can be told apart without colour on every shape. The file changes no result, no run id and no trace | M34 |
 
 ---
 
@@ -772,9 +774,30 @@ under a German heading when the viewer is in German.
 **Try it:** in Claude Code Desktop, ask what holds the line up, and be shown
 it.
 
+### M34 — Shapes of one's own
+
+Status: under way (owner, 2026-12-23: in this version, not after it).
+
+**Goal:** a person recognises their line by its machines and products, not only
+by their names, and an agent can draw them.
+**Scope:** a file `line.shapes.yaml` beside the model, which describes stations
+and units as simple solids that can shine and move with the cycle. `taktsim
+view` draws it and follows it while it is edited, with the viewer's own plate
+for the state in front of each shape; `taktsim shapes` checks it. A guide that
+an agent can work from, and an invented toaster line as the example.
+It is a trial: the file, its errors and its command may change in any release
+until the format is 1.0 (ADR-0066). No colours and no other settings for the
+look.
+**Depends on:** M30, M31a, and the viewer's speed being measured before it, so
+that the cost of the shapes can be told from the rest.
+**ADR:** 0066, the format.
+**Proves:** D9; D2, D5 and D7 again with shapes. **Size:** medium.
+**Try it:** open the toaster line, then ask an agent to draw a machine of your
+own.
+
 ### M33 — v0.4 release
 
-- Acceptance checklist `docs/v0.4-acceptance.md`: each of D2 to D8, linked to
+- Acceptance checklist `docs/v0.4-acceptance.md`: each of D2 to D9, linked to
   its test or report.
 - The smoothness targets measured on the laptop, with what a pass there does
   not cover (ADR-0010).
@@ -805,6 +828,8 @@ decision.
 - comparison views, and editing parameters in the viewer (v0.6); drawing or
   building a model in the viewer (not in v1, spec §1);
 - a free 3D view (not in v1, spec §1); the choice in M28 keeps it possible;
+- colours, themes or materials of one's own, and 3D models from other programs:
+  the shapes of M34 have the viewer's look (owner, 2026-12-23);
 - the plant and area levels, zooming through them, and result charts (v0.7).
   The strip of the run (spec §14) is not one of them: it is the bar to scrub
   on, and part of the look the owner agreed to;

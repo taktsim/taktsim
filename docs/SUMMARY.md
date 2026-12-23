@@ -110,3 +110,4 @@
   - [0063 The local server of taktsim view](adr/0063-the-local-server-of-taktsim-view.md)
   - [0064 taktsim view focus](adr/0064-view-focus.md)
   - [0065 Stations moved by hand](adr/0065-the-layout-file.md)
+  - [0066 Shapes of one's own](adr/0066-shapes-of-ones-own.md)

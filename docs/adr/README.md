@@ -80,6 +80,7 @@ measurements.
 | [0063](0063-the-local-server-of-taktsim-view.md) | `taktsim view` serves one page, to this machine only | accepted | M30b |
 | [0064](0064-view-focus.md) | `taktsim view focus` moves the page of a running `taktsim view`, and `view` shows stored runs | accepted | M32 |
 | [0065](0065-the-layout-file.md) | Stations moved by hand are kept in a layout file beside the model | accepted | M30a |
+| [0066](0066-shapes-of-ones-own.md) | Stations and units can have shapes of their own, from a file beside the model | proposed | M34 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters; roadmap,
