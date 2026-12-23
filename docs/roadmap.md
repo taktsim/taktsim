@@ -699,7 +699,8 @@ parallel track.
 ### M30 — See the line
 
 Status: M30b done (2026-12-23, PR #266), designed in ADR-0063; of M30a, the
-drawing's first version merged (PR #253).
+drawing's first version merged (PR #253), and the layout file done (2026-12-23,
+PR #284), designed in ADR-0065.
 
 **Goal:** a person sees what an agent builds, while it builds it.
 **Scope:** two pull requests.
