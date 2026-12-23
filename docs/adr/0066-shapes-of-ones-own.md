@@ -1,6 +1,6 @@
 # ADR-0066: Stations and units can have shapes of their own, from a file beside the model
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-23, PR #290)
 - Changes: ADR-0019 §7, which gains `shapes`; ADR-0063 §2 (kind 7); spec §11 (v0.4, and what comes
   after v1.0) and §14; the roadmap (M34, D9)
 
