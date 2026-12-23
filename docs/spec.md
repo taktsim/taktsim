@@ -430,6 +430,7 @@ simcode/
     simcode-cli/         `simcode describe | schema | validate | run | trace | store | compare | what-if | calibrate | optimize | experiment | explain | render | view | share` (the run store was listed here before ADR-0024 §1; `store` amended by ADR-0033 §6; `what-if` amended by ADR-0038 §1, written here 2026-12-08)
   python/                PyO3 bindings, generated .pyi stubs, pytest suite
   viewer/                TypeScript web app, component symbols, visual regression tests
+  plugins/               the Claude Code plugin: one skill, instructions only
   benchmarks/            reference models, analytical cases, anonymized datasets
   docs/                  tutorial and guides; rustdoc and Python reference generated
   schemas/               committed JSON Schemas, one per format version

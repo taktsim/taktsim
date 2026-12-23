@@ -1,0 +1,9 @@
+{
+  "name": "taktsim",
+  "description": "Lets Claude answer questions about a production line by simulating it with the taktsim command.",
+  "author": { "name": "The taktsim contributors", "url": "https://github.com/taktsim" },
+  "homepage": "https://github.com/taktsim/taktsim",
+  "repository": "https://github.com/taktsim/taktsim",
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["simulation", "manufacturing", "production-line", "discrete-event"]
+}

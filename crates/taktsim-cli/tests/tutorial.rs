@@ -175,27 +175,7 @@ fn every_tutorial_command_is_in_describe() {
     assert!(commands.len() >= 12, "{commands:?}");
     let mut seen = Vec::new();
     for words in &commands {
-        let two = words.get(1..3).map(|w| w.join(" "));
-        let (command, name) = match two.as_deref().and_then(|n| manual.named(n)) {
-            Some(c) => (c, two.clone().unwrap()),
-            None => (
-                manual
-                    .named(&words[1])
-                    .unwrap_or_else(|| panic!("`{}` is not a command of describe", words[1])),
-                words[1].clone(),
-            ),
-        };
-        for word in words.iter().filter(|w| w.starts_with("--")) {
-            assert!(
-                command["arguments"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|a| a["name"].as_str() == Some(word)),
-                "`{name}` has no flag `{word}`"
-            );
-        }
-        seen.push(name);
+        seen.push(manual.assert_lists(words));
     }
     for needed in [
         "describe",

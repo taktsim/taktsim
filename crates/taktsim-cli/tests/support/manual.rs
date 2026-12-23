@@ -55,6 +55,28 @@ impl Manual {
             .iter()
             .find(|c| c["name"].as_str() == Some(name))
     }
+
+    /// Asserts that `typed`, the words of a command line with `taktsim` first, is a
+    /// command of `describe` with only flags it lists; returns the command's name.
+    pub fn assert_lists(&self, typed: &[String]) -> String {
+        let two = typed.get(1..3).map(|w| w.join(" "));
+        let command = two
+            .and_then(|name| self.named(&name))
+            .or_else(|| self.named(&typed[1]))
+            .unwrap_or_else(|| panic!("`{}` is not a command of describe", typed[1]));
+        let name = command["name"].as_str().unwrap();
+        for word in typed.iter().filter(|w| w.starts_with("--")) {
+            assert!(
+                command["arguments"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|a| a["name"].as_str() == Some(word)),
+                "`{name}` has no flag `{word}`"
+            );
+        }
+        name.to_owned()
+    }
 }
 
 /// The words of `command`'s name, as they are typed.
