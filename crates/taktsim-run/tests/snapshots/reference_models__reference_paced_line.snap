@@ -4,13 +4,13 @@ expression: golden.snapshot()
 ---
 case: reference_paced_line
 records: taktsim-core/3
-messages: taktsim-components/3
+messages: taktsim-components/4
 model hash: 602edee171ec3b7f6db903b1d7cac2b4fdbb88dbf8fb2bcc7ce56a0014f43bc6
 system hash: 4606342216f8fb479b48f9b00474c262bf10be3621a84f54a152f78ae1e728d8
 seed: 42
 components: bodies, trim, wiring, cockpit, marriage, glass, seats, doors, fluids, final, finished
-records: 37205 (24503 events) in 21 chunks
-stream sha256: e14b4d0a941a193bc0a0309424076f5b9678a3565834e279c2b67fbfaecf122c
+records: 41200 (24503 events) in 23 chunks
+stream sha256: 4d18228aae1b1c153f3c12d160c1342993d30d882265b7bbaedfeb0bc264bcd9
 end: 8h (horizon)
 ---
 0s note by bodies VariantName { id: VariantId(0), name: "default" }
@@ -38,8 +38,10 @@ end: 8h (horizon)
 0s event #14 trim -> bodies Accept
 0s item 0 created by bodies
 0s event #16 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+0s note by trim CycleStarted { item: ItemId(0), work: Some(SimDuration(52000000000)) }
 0s note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 0s event #19 trim -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
+0s note by final TaktStarted
 0s note by final LineState(Running)
 0s event #17 bodies -> trim Offer
 0s event #21 trim -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: true })
@@ -47,6 +49,7 @@ end: 8h (horizon)
 52s note by trim MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
 52s event #22 trim -> final StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: true })
 1min event #20 final -> final TaktOver
+1min note by final TaktStarted
 1min event #24 final -> doors Advance
 1min event #25 final -> seats Advance
 1min event #26 final -> glass Advance
@@ -56,12 +59,14 @@ end: 8h (horizon)
 1min event #30 final -> trim Advance
 1min note by trim MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 1min event #31 trim -> wiring Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+1min note by wiring CycleStarted { item: ItemId(0), work: Some(SimDuration(61935640104)) }
 1min note by wiring MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 1min event #33 trim -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 1min event #35 wiring -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 1min event #32 trim -> bodies Accept
 1min item 1 created by bodies
 1min event #36 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+1min note by trim CycleStarted { item: ItemId(1), work: Some(SimDuration(52000000000)) }
 1min note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 1min event #39 trim -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 1min event #37 bodies -> trim Offer
@@ -76,6 +81,7 @@ end: 8h (horizon)
 121.935640104s note by wiring MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
 121.935640104s event #42 wiring -> final StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
 121.935640104s event #43 final -> final TaktOver
+121.935640104s note by final TaktStarted
 121.935640104s event #45 final -> doors Advance
 121.935640104s event #46 final -> seats Advance
 121.935640104s event #47 final -> glass Advance
@@ -86,9 +92,11 @@ end: 8h (horizon)
 121.935640104s event #51 final -> trim Advance
 121.935640104s note by trim MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 121.935640104s event #52 wiring -> cockpit Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+121.935640104s note by cockpit CycleStarted { item: ItemId(0), work: Some(SimDuration(55000000000)) }
 121.935640104s note by cockpit MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 121.935640104s event #53 wiring -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 121.935640104s event #54 trim -> wiring Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+121.935640104s note by wiring CycleStarted { item: ItemId(1), work: Some(SimDuration(48109528367)) }
 121.935640104s note by wiring MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 121.935640104s event #56 trim -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 121.935640104s event #58 cockpit -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -98,6 +106,7 @@ end: 8h (horizon)
 121.935640104s event #55 trim -> bodies Accept
 121.935640104s item 2 created by bodies
 121.935640104s event #61 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+121.935640104s note by trim CycleStarted { item: ItemId(2), work: Some(SimDuration(52000000000)) }
 121.935640104s note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 121.935640104s event #64 trim -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 121.935640104s event #62 bodies -> trim Offer
@@ -112,6 +121,7 @@ end: 8h (horizon)
 176.935640104s note by cockpit MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
 176.935640104s event #68 cockpit -> final StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
 181.935640104s event #44 final -> final TaktOver
+181.935640104s note by final TaktStarted
 181.935640104s event #70 final -> doors Advance
 181.935640104s event #71 final -> seats Advance
 181.935640104s event #72 final -> glass Advance
@@ -123,12 +133,15 @@ end: 8h (horizon)
 181.935640104s event #76 final -> trim Advance
 181.935640104s note by trim MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 181.935640104s event #77 cockpit -> marriage Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+181.935640104s note by marriage CycleStarted { item: ItemId(0), work: Some(SimDuration(56000000000)) }
 181.935640104s note by marriage MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 181.935640104s event #78 cockpit -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 181.935640104s event #79 wiring -> cockpit Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+181.935640104s note by cockpit CycleStarted { item: ItemId(1), work: Some(SimDuration(55000000000)) }
 181.935640104s note by cockpit MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 181.935640104s event #80 wiring -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 181.935640104s event #81 trim -> wiring Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+181.935640104s note by wiring CycleStarted { item: ItemId(2), work: Some(SimDuration(44332872436)) }
 181.935640104s note by wiring MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 181.935640104s event #83 trim -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 181.935640104s event #85 marriage -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -137,6 +150,7 @@ end: 8h (horizon)
 181.935640104s event #82 trim -> bodies Accept
 181.935640104s item 3 created by bodies
 181.935640104s event #90 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+181.935640104s note by trim CycleStarted { item: ItemId(3), work: Some(SimDuration(52000000000)) }
 181.935640104s note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 181.935640104s event #93 trim -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 181.935640104s event #91 bodies -> trim Offer
@@ -154,6 +168,7 @@ end: 8h (horizon)
 237.935640104s note by marriage MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
 237.935640104s event #98 marriage -> final StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
 241.935640104s event #69 final -> final TaktOver
+241.935640104s note by final TaktStarted
 241.935640104s event #100 final -> doors Advance
 241.935640104s event #101 final -> seats Advance
 241.935640104s event #102 final -> glass Advance
@@ -166,15 +181,19 @@ end: 8h (horizon)
 241.935640104s event #106 final -> trim Advance
 241.935640104s note by trim MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 241.935640104s event #107 marriage -> glass Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+241.935640104s note by glass CycleStarted { item: ItemId(0), work: Some(SimDuration(48000000000)) }
 241.935640104s note by glass MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 241.935640104s event #108 marriage -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 241.935640104s event #109 cockpit -> marriage Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+241.935640104s note by marriage CycleStarted { item: ItemId(1), work: Some(SimDuration(56000000000)) }
 241.935640104s note by marriage MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 241.935640104s event #110 cockpit -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 241.935640104s event #111 wiring -> cockpit Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+241.935640104s note by cockpit CycleStarted { item: ItemId(2), work: Some(SimDuration(55000000000)) }
 241.935640104s note by cockpit MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 241.935640104s event #112 wiring -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 241.935640104s event #113 trim -> wiring Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+241.935640104s note by wiring CycleStarted { item: ItemId(3), work: Some(SimDuration(52279280732)) }
 241.935640104s note by wiring MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 241.935640104s event #115 trim -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 241.935640104s event #117 glass -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -184,6 +203,7 @@ end: 8h (horizon)
 241.935640104s event #114 trim -> bodies Accept
 241.935640104s item 4 created by bodies
 241.935640104s event #124 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+241.935640104s note by trim CycleStarted { item: ItemId(4), work: Some(SimDuration(52000000000)) }
 241.935640104s note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 241.935640104s event #127 trim -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 241.935640104s event #125 bodies -> trim Offer
@@ -204,6 +224,7 @@ end: 8h (horizon)
 297.935640104s note by marriage MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
 297.935640104s event #133 marriage -> final StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
 301.935640104s event #99 final -> final TaktOver
+301.935640104s note by final TaktStarted
 301.935640104s event #135 final -> doors Advance
 301.935640104s event #136 final -> seats Advance
 301.935640104s event #137 final -> glass Advance
@@ -217,18 +238,23 @@ end: 8h (horizon)
 301.935640104s event #141 final -> trim Advance
 301.935640104s note by trim MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 301.935640104s event #142 glass -> seats Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+301.935640104s note by seats CycleStarted { item: ItemId(0), work: Some(SimDuration(50000000000)) }
 301.935640104s note by seats MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 301.935640104s event #143 glass -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 301.935640104s event #144 marriage -> glass Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+301.935640104s note by glass CycleStarted { item: ItemId(1), work: Some(SimDuration(48000000000)) }
 301.935640104s note by glass MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 301.935640104s event #145 marriage -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 301.935640104s event #146 cockpit -> marriage Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+301.935640104s note by marriage CycleStarted { item: ItemId(2), work: Some(SimDuration(56000000000)) }
 301.935640104s note by marriage MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 301.935640104s event #147 cockpit -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 301.935640104s event #148 wiring -> cockpit Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+301.935640104s note by cockpit CycleStarted { item: ItemId(3), work: Some(SimDuration(55000000000)) }
 301.935640104s note by cockpit MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 301.935640104s event #149 wiring -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 301.935640104s event #150 trim -> wiring Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+301.935640104s note by wiring CycleStarted { item: ItemId(4), work: Some(SimDuration(54957059940)) }
 301.935640104s note by wiring MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 301.935640104s event #152 trim -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 301.935640104s event #154 seats -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -239,6 +265,7 @@ end: 8h (horizon)
 301.935640104s event #151 trim -> bodies Accept
 301.935640104s item 5 created by bodies
 301.935640104s event #163 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+301.935640104s note by trim CycleStarted { item: ItemId(5), work: Some(SimDuration(52000000000)) }
 301.935640104s note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 301.935640104s event #166 trim -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 301.935640104s event #164 bodies -> trim Offer
@@ -262,6 +289,7 @@ end: 8h (horizon)
 357.935640104s note by marriage MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
 357.935640104s event #173 marriage -> final StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
 361.935640104s event #134 final -> final TaktOver
+361.935640104s note by final TaktStarted
 361.935640104s event #175 final -> doors Advance
 361.935640104s event #176 final -> seats Advance
 361.935640104s note by seats MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
@@ -276,21 +304,27 @@ end: 8h (horizon)
 361.935640104s event #181 final -> trim Advance
 361.935640104s note by trim MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 361.935640104s event #182 seats -> doors Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+361.935640104s note by doors CycleStarted { item: ItemId(0), work: Some(SimDuration(54678671806)) }
 361.935640104s note by doors MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 361.935640104s event #183 seats -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 361.935640104s event #184 glass -> seats Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+361.935640104s note by seats CycleStarted { item: ItemId(1), work: Some(SimDuration(50000000000)) }
 361.935640104s note by seats MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 361.935640104s event #185 glass -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 361.935640104s event #186 marriage -> glass Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+361.935640104s note by glass CycleStarted { item: ItemId(2), work: Some(SimDuration(48000000000)) }
 361.935640104s note by glass MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 361.935640104s event #187 marriage -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 361.935640104s event #188 cockpit -> marriage Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+361.935640104s note by marriage CycleStarted { item: ItemId(3), work: Some(SimDuration(56000000000)) }
 361.935640104s note by marriage MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 361.935640104s event #189 cockpit -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 361.935640104s event #190 wiring -> cockpit Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+361.935640104s note by cockpit CycleStarted { item: ItemId(4), work: Some(SimDuration(55000000000)) }
 361.935640104s note by cockpit MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 361.935640104s event #191 wiring -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 361.935640104s event #192 trim -> wiring Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+361.935640104s note by wiring CycleStarted { item: ItemId(5), work: Some(SimDuration(45644768824)) }
 361.935640104s note by wiring MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 361.935640104s event #194 trim -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 361.935640104s event #196 doors -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -302,6 +336,7 @@ end: 8h (horizon)
 361.935640104s event #193 trim -> bodies Accept
 361.935640104s item 6 created by bodies
 361.935640104s event #207 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+361.935640104s note by trim CycleStarted { item: ItemId(6), work: Some(SimDuration(52000000000)) }
 361.935640104s note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 361.935640104s event #210 trim -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 361.935640104s event #208 bodies -> trim Offer
@@ -328,6 +363,7 @@ end: 8h (horizon)
 417.935640104s note by marriage MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
 417.935640104s event #218 marriage -> final StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
 421.935640104s event #174 final -> final TaktOver
+421.935640104s note by final TaktStarted
 421.935640104s event #220 final -> doors Advance
 421.935640104s note by doors MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 421.935640104s event #221 final -> seats Advance
@@ -343,24 +379,31 @@ end: 8h (horizon)
 421.935640104s event #226 final -> trim Advance
 421.935640104s note by trim MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 421.935640104s event #227 doors -> fluids Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+421.935640104s note by fluids CycleStarted { item: ItemId(0), work: Some(SimDuration(54000000000)) }
 421.935640104s note by fluids MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 421.935640104s event #228 doors -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 421.935640104s event #229 seats -> doors Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+421.935640104s note by doors CycleStarted { item: ItemId(1), work: Some(SimDuration(45219000582)) }
 421.935640104s note by doors MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 421.935640104s event #230 seats -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 421.935640104s event #231 glass -> seats Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+421.935640104s note by seats CycleStarted { item: ItemId(2), work: Some(SimDuration(50000000000)) }
 421.935640104s note by seats MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 421.935640104s event #232 glass -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 421.935640104s event #233 marriage -> glass Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+421.935640104s note by glass CycleStarted { item: ItemId(3), work: Some(SimDuration(48000000000)) }
 421.935640104s note by glass MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 421.935640104s event #234 marriage -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 421.935640104s event #235 cockpit -> marriage Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+421.935640104s note by marriage CycleStarted { item: ItemId(4), work: Some(SimDuration(56000000000)) }
 421.935640104s note by marriage MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 421.935640104s event #236 cockpit -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 421.935640104s event #237 wiring -> cockpit Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+421.935640104s note by cockpit CycleStarted { item: ItemId(5), work: Some(SimDuration(55000000000)) }
 421.935640104s note by cockpit MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 421.935640104s event #238 wiring -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 421.935640104s event #239 trim -> wiring Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+421.935640104s note by wiring CycleStarted { item: ItemId(6), work: Some(SimDuration(47241663334)) }
 421.935640104s note by wiring MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 421.935640104s event #241 trim -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 421.935640104s event #243 fluids -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -370,63 +413,11 @@ end: 8h (horizon)
 421.935640104s event #251 marriage -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 421.935640104s event #253 cockpit -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 421.935640104s event #255 wiring -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
-421.935640104s event #240 trim -> bodies Accept
-421.935640104s item 7 created by bodies
-421.935640104s event #256 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
-421.935640104s note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-421.935640104s event #259 trim -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
-421.935640104s event #257 bodies -> trim Offer
-421.935640104s event #260 trim -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: true })
-467.154640686s event #244 doors -> doors CycleDone { item: ItemId(1) }
-467.154640686s note by doors MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-467.154640686s event #261 doors -> final StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
-469.177303438s event #254 wiring -> wiring CycleDone { item: ItemId(6) }
-469.177303438s note by wiring MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-469.177303438s event #262 wiring -> final StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
-469.935640104s event #248 glass -> glass CycleDone { item: ItemId(3) }
-469.935640104s note by glass MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-469.935640104s event #263 glass -> final StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
-471.935640104s event #246 seats -> seats CycleDone { item: ItemId(2) }
-471.935640104s note by seats MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-471.935640104s event #264 seats -> final StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
-473.935640104s event #258 trim -> trim CycleDone { item: ItemId(7) }
-473.935640104s note by trim MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-473.935640104s event #265 trim -> final StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: true })
-475.935640104s event #242 fluids -> fluids CycleDone { item: ItemId(0) }
-475.935640104s note by fluids MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-475.935640104s event #266 fluids -> final StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
-476.935640104s event #252 cockpit -> cockpit CycleDone { item: ItemId(5) }
-476.935640104s note by cockpit MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-476.935640104s event #267 cockpit -> final StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
-477.935640104s event #250 marriage -> marriage CycleDone { item: ItemId(4) }
-477.935640104s note by marriage MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-477.935640104s event #268 marriage -> final StationReport(StationReport { unit: Finished, down: false, rest: Working, entry: false })
-481.935640104s event #219 final -> final TaktOver
-481.935640104s note by final LineState(Blocked)
-481.935640104s event #269 final -> fluids ExitOpen { open: true }
-481.935640104s event #270 fluids -> finished Offer
-481.935640104s event #271 finished -> fluids Accept
-481.935640104s note by fluids MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
-481.935640104s event #272 fluids -> finished Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
-481.935640104s item 0 delivered by finished
-481.935640104s event #273 fluids -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
-481.935640104s event #275 final -> doors Advance
-481.935640104s note by doors MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
-481.935640104s event #276 final -> seats Advance
-... 36705 records not shown ...
-28706.58239098s note by wiring MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-28706.58239098s event #24455 trim -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
-28706.58239098s event #24457 fluids -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
-28706.58239098s event #24459 doors -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
-28706.58239098s event #24461 seats -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
-28706.58239098s event #24463 glass -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
-28706.58239098s event #24465 marriage -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
-28706.58239098s event #24467 cockpit -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
-28706.58239098s event #24469 wiring -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
-28706.58239098s note by final LineState(Running)
+... 40700 records not shown ...
 28706.58239098s event #24454 trim -> bodies Accept
 28706.58239098s item 445 created by bodies
 28706.58239098s event #24470 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 445
+28706.58239098s note by trim CycleStarted { item: ItemId(445), work: Some(SimDuration(52000000000)) }
 28706.58239098s note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 28706.58239098s event #24473 trim -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 28706.58239098s event #24471 bodies -> trim Offer
@@ -464,6 +455,7 @@ end: 8h (horizon)
 28766.58239098s event #24486 fluids -> finished Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 438
 28766.58239098s item 438 delivered by finished
 28766.58239098s event #24487 fluids -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
+28766.58239098s note by final TaktStarted
 28766.58239098s event #24489 final -> doors Advance
 28766.58239098s note by doors MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 28766.58239098s event #24490 final -> seats Advance
@@ -479,24 +471,31 @@ end: 8h (horizon)
 28766.58239098s event #24495 final -> trim Advance
 28766.58239098s note by trim MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 28766.58239098s event #24496 doors -> fluids Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 439
+28766.58239098s note by fluids CycleStarted { item: ItemId(439), work: Some(SimDuration(54000000000)) }
 28766.58239098s note by fluids MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 28766.58239098s event #24497 doors -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 28766.58239098s event #24498 seats -> doors Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 440
+28766.58239098s note by doors CycleStarted { item: ItemId(440), work: Some(SimDuration(43947276185)) }
 28766.58239098s note by doors MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 28766.58239098s event #24499 seats -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 28766.58239098s event #24500 glass -> seats Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 441
+28766.58239098s note by seats CycleStarted { item: ItemId(441), work: Some(SimDuration(50000000000)) }
 28766.58239098s note by seats MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 28766.58239098s event #24501 glass -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 28766.58239098s event #24502 marriage -> glass Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 442
+28766.58239098s note by glass CycleStarted { item: ItemId(442), work: Some(SimDuration(48000000000)) }
 28766.58239098s note by glass MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 28766.58239098s event #24503 marriage -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 28766.58239098s event #24504 cockpit -> marriage Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 443
+28766.58239098s note by marriage CycleStarted { item: ItemId(443), work: Some(SimDuration(56000000000)) }
 28766.58239098s note by marriage MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 28766.58239098s event #24505 cockpit -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 28766.58239098s event #24506 wiring -> cockpit Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 444
+28766.58239098s note by cockpit CycleStarted { item: ItemId(444), work: Some(SimDuration(55000000000)) }
 28766.58239098s note by cockpit MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 28766.58239098s event #24507 wiring -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 28766.58239098s event #24508 trim -> wiring Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 445
+28766.58239098s note by wiring CycleStarted { item: ItemId(445), work: Some(SimDuration(52769330268)) }
 28766.58239098s note by wiring MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 28766.58239098s event #24510 trim -> final StationReport(StationReport { unit: None, down: false, rest: Working, entry: false })
 28766.58239098s event #24512 fluids -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
@@ -510,6 +509,7 @@ end: 8h (horizon)
 28766.58239098s event #24509 trim -> bodies Accept
 28766.58239098s item 446 created by bodies
 28766.58239098s event #24525 bodies -> trim Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 446
+28766.58239098s note by trim CycleStarted { item: ItemId(446), work: Some(SimDuration(52000000000)) }
 28766.58239098s note by trim MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 28766.58239098s event #24528 trim -> final StationReport(StationReport { unit: Unfinished, down: false, rest: Working, entry: false })
 28766.58239098s event #24526 bodies -> trim Offer

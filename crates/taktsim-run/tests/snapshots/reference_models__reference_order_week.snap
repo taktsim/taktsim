@@ -4,13 +4,13 @@ expression: golden.snapshot()
 ---
 case: reference_order_week
 records: taktsim-core/3
-messages: taktsim-components/3
+messages: taktsim-components/4
 model hash: 7dc8cb16248acf7ed0f7feca739a8907a609bca615fd9640d411ef383e57ac4a
 system hash: a02359fa6a10c22e821c0fd5751cd3e8c94de8b3f6e1e0a138a28a649d27f9be
 seed: 1
 components: day, bottles, sheets, fill, check, belt, pack, dispatch
-records: 104034 (59737 events) in 59 chunks
-stream sha256: d51b19b30ce9f01aa78c30abde34c1a2a8f494af68488c5bd23414bc2b99f3ac
+records: 112531 (59737 events) in 63 chunks
+stream sha256: 8dcfa3b7e516346acb109d32abe07ec3aa047470e24e350858e575bc12d4b942
 end: 102h (horizon)
 ---
 0s note by day ShiftName { entry: 0, name: "day" }
@@ -39,6 +39,7 @@ end: 102h (horizon)
 0s item 0 created by bottles
 0s note by bottles Released { item: ItemId(0), order: 0 }
 0s event #5 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 0
+0s note by fill CycleStarted { item: ItemId(0), work: Some(SimDuration(27073551934)) }
 0s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 0s event #6 bottles -> fill Offer
 27.073551934s event #7 fill -> fill CycleDone { item: ItemId(0) }
@@ -47,11 +48,13 @@ end: 102h (horizon)
 27.073551934s event #9 check -> fill Accept
 27.073551934s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 27.073551934s event #10 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 0
+27.073551934s note by check CycleStarted { item: ItemId(0), work: Some(SimDuration(5000000000)) }
 27.073551934s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 27.073551934s event #11 fill -> bottles Accept
 27.073551934s item 1 created by bottles
 27.073551934s note by bottles Released { item: ItemId(1), order: 0 }
 27.073551934s event #13 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 1
+27.073551934s note by fill CycleStarted { item: ItemId(1), work: Some(SimDuration(24984121280)) }
 27.073551934s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 27.073551934s event #14 bottles -> fill Offer
 32.073551934s event #12 check -> check CycleDone { item: ItemId(0) }
@@ -70,11 +73,13 @@ end: 102h (horizon)
 52.057673214s event #23 check -> fill Accept
 52.057673214s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 52.057673214s event #24 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 1
+52.057673214s note by check CycleStarted { item: ItemId(1), work: Some(SimDuration(5000000000)) }
 52.057673214s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 52.057673214s event #25 fill -> bottles Accept
 52.057673214s item 2 created by bottles
 52.057673214s note by bottles Released { item: ItemId(2), order: 0 }
 52.057673214s event #27 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 2
+52.057673214s note by fill CycleStarted { item: ItemId(2), work: Some(SimDuration(22632853595)) }
 52.057673214s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 52.057673214s event #28 bottles -> fill Offer
 57.057673214s event #26 check -> check CycleDone { item: ItemId(1) }
@@ -93,11 +98,13 @@ end: 102h (horizon)
 74.690526809s event #37 check -> fill Accept
 74.690526809s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 74.690526809s event #38 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 2
+74.690526809s note by check CycleStarted { item: ItemId(2), work: Some(SimDuration(5000000000)) }
 74.690526809s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 74.690526809s event #39 fill -> bottles Accept
 74.690526809s item 3 created by bottles
 74.690526809s note by bottles Released { item: ItemId(3), order: 0 }
 74.690526809s event #41 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 3
+74.690526809s note by fill CycleStarted { item: ItemId(3), work: Some(SimDuration(25561305214)) }
 74.690526809s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 74.690526809s event #42 bottles -> fill Offer
 79.690526809s event #40 check -> check CycleDone { item: ItemId(2) }
@@ -116,11 +123,13 @@ end: 102h (horizon)
 100.251832023s event #51 check -> fill Accept
 100.251832023s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 100.251832023s event #52 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 3
+100.251832023s note by check CycleStarted { item: ItemId(3), work: Some(SimDuration(5000000000)) }
 100.251832023s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 100.251832023s event #53 fill -> bottles Accept
 100.251832023s item 4 created by bottles
 100.251832023s note by bottles Released { item: ItemId(4), order: 0 }
 100.251832023s event #55 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 4
+100.251832023s note by fill CycleStarted { item: ItemId(4), work: Some(SimDuration(24206454017)) }
 100.251832023s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 100.251832023s event #56 bottles -> fill Offer
 105.251832023s event #54 check -> check CycleDone { item: ItemId(3) }
@@ -139,11 +148,13 @@ end: 102h (horizon)
 124.45828604s event #65 check -> fill Accept
 124.45828604s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 124.45828604s event #66 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 4
+124.45828604s note by check CycleStarted { item: ItemId(4), work: Some(SimDuration(5000000000)) }
 124.45828604s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 124.45828604s event #67 fill -> bottles Accept
 124.45828604s item 5 created by bottles
 124.45828604s note by bottles Released { item: ItemId(5), order: 0 }
 124.45828604s event #69 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 5
+124.45828604s note by fill CycleStarted { item: ItemId(5), work: Some(SimDuration(26891569094)) }
 124.45828604s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 124.45828604s event #70 bottles -> fill Offer
 129.45828604s event #68 check -> check CycleDone { item: ItemId(4) }
@@ -162,11 +173,13 @@ end: 102h (horizon)
 151.349855134s event #79 check -> fill Accept
 151.349855134s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 151.349855134s event #80 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 5
+151.349855134s note by check CycleStarted { item: ItemId(5), work: Some(SimDuration(5000000000)) }
 151.349855134s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 151.349855134s event #81 fill -> bottles Accept
 151.349855134s item 6 created by bottles
 151.349855134s note by bottles Released { item: ItemId(6), order: 0 }
 151.349855134s event #83 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 6
+151.349855134s note by fill CycleStarted { item: ItemId(6), work: Some(SimDuration(21901480515)) }
 151.349855134s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 151.349855134s event #84 bottles -> fill Offer
 156.349855134s event #82 check -> check CycleDone { item: ItemId(5) }
@@ -185,11 +198,13 @@ end: 102h (horizon)
 173.251335649s event #93 check -> fill Accept
 173.251335649s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 173.251335649s event #94 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 6
+173.251335649s note by check CycleStarted { item: ItemId(6), work: Some(SimDuration(5000000000)) }
 173.251335649s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 173.251335649s event #95 fill -> bottles Accept
 173.251335649s item 7 created by bottles
 173.251335649s note by bottles Released { item: ItemId(7), order: 0 }
 173.251335649s event #97 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 7
+173.251335649s note by fill CycleStarted { item: ItemId(7), work: Some(SimDuration(26572601752)) }
 173.251335649s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 173.251335649s event #98 bottles -> fill Offer
 178.251335649s event #96 check -> check CycleDone { item: ItemId(6) }
@@ -208,11 +223,13 @@ end: 102h (horizon)
 199.823937401s event #107 check -> fill Accept
 199.823937401s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 199.823937401s event #108 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 7
+199.823937401s note by check CycleStarted { item: ItemId(7), work: Some(SimDuration(5000000000)) }
 199.823937401s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 199.823937401s event #109 fill -> bottles Accept
 199.823937401s item 8 created by bottles
 199.823937401s note by bottles Released { item: ItemId(8), order: 0 }
 199.823937401s event #111 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 8
+199.823937401s note by fill CycleStarted { item: ItemId(8), work: Some(SimDuration(24341276845)) }
 199.823937401s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 199.823937401s event #112 bottles -> fill Offer
 204.823937401s event #110 check -> check CycleDone { item: ItemId(7) }
@@ -231,11 +248,13 @@ end: 102h (horizon)
 224.165214246s event #121 check -> fill Accept
 224.165214246s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 224.165214246s event #122 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 8
+224.165214246s note by check CycleStarted { item: ItemId(8), work: Some(SimDuration(5000000000)) }
 224.165214246s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 224.165214246s event #123 fill -> bottles Accept
 224.165214246s item 9 created by bottles
 224.165214246s note by bottles Released { item: ItemId(9), order: 0 }
 224.165214246s event #125 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 9
+224.165214246s note by fill CycleStarted { item: ItemId(9), work: Some(SimDuration(23484232795)) }
 224.165214246s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 224.165214246s event #126 bottles -> fill Offer
 229.165214246s event #124 check -> check CycleDone { item: ItemId(8) }
@@ -261,11 +280,13 @@ end: 102h (horizon)
 247.649447041s event #139 check -> fill Accept
 247.649447041s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 247.649447041s event #140 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 9
+247.649447041s note by check CycleStarted { item: ItemId(9), work: Some(SimDuration(5000000000)) }
 247.649447041s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 247.649447041s event #141 fill -> bottles Accept
 247.649447041s item 11 created by bottles
 247.649447041s note by bottles Released { item: ItemId(11), order: 0 }
 247.649447041s event #143 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 11
+247.649447041s note by fill CycleStarted { item: ItemId(11), work: Some(SimDuration(26174724915)) }
 247.649447041s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 247.649447041s event #144 bottles -> fill Offer
 252.649447041s event #142 check -> check CycleDone { item: ItemId(9) }
@@ -284,11 +305,13 @@ end: 102h (horizon)
 273.824171956s event #153 check -> fill Accept
 273.824171956s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 273.824171956s event #154 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 11
+273.824171956s note by check CycleStarted { item: ItemId(11), work: Some(SimDuration(5000000000)) }
 273.824171956s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 273.824171956s event #155 fill -> bottles Accept
 273.824171956s item 12 created by bottles
 273.824171956s note by bottles Released { item: ItemId(12), order: 0 }
 273.824171956s event #157 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 12
+273.824171956s note by fill CycleStarted { item: ItemId(12), work: Some(SimDuration(26275068865)) }
 273.824171956s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 273.824171956s event #158 bottles -> fill Offer
 278.824171956s event #156 check -> check CycleDone { item: ItemId(11) }
@@ -307,11 +330,13 @@ end: 102h (horizon)
 300.099240821s event #167 check -> fill Accept
 300.099240821s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 300.099240821s event #168 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 12
+300.099240821s note by check CycleStarted { item: ItemId(12), work: Some(SimDuration(5000000000)) }
 300.099240821s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 300.099240821s event #169 fill -> bottles Accept
 300.099240821s item 13 created by bottles
 300.099240821s note by bottles Released { item: ItemId(13), order: 0 }
 300.099240821s event #171 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 13
+300.099240821s note by fill CycleStarted { item: ItemId(13), work: Some(SimDuration(21374248540)) }
 300.099240821s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 300.099240821s event #172 bottles -> fill Offer
 305.099240821s event #170 check -> check CycleDone { item: ItemId(12) }
@@ -339,6 +364,7 @@ end: 102h (horizon)
 305.099240821s item 11 consumed by pack
 305.099240821s item 12 consumed by pack
 305.099240821s item 10 consumed by pack
+305.099240821s note by pack CycleStarted { item: ItemId(14), work: Some(SimDuration(45000000000)) }
 305.099240821s note by pack MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 321.473489361s event #173 fill -> fill CycleDone { item: ItemId(13) }
 321.473489361s note by fill MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -346,11 +372,13 @@ end: 102h (horizon)
 321.473489361s event #182 check -> fill Accept
 321.473489361s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 321.473489361s event #183 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 13
+321.473489361s note by check CycleStarted { item: ItemId(13), work: Some(SimDuration(5000000000)) }
 321.473489361s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 321.473489361s event #184 fill -> bottles Accept
 321.473489361s item 15 created by bottles
 321.473489361s note by bottles Released { item: ItemId(15), order: 0 }
 321.473489361s event #186 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 15
+321.473489361s note by fill CycleStarted { item: ItemId(15), work: Some(SimDuration(21584890055)) }
 321.473489361s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 321.473489361s event #187 bottles -> fill Offer
 326.473489361s event #185 check -> check CycleDone { item: ItemId(13) }
@@ -369,11 +397,13 @@ end: 102h (horizon)
 343.058379416s event #196 check -> fill Accept
 343.058379416s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 343.058379416s event #197 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 15
+343.058379416s note by check CycleStarted { item: ItemId(15), work: Some(SimDuration(5000000000)) }
 343.058379416s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 343.058379416s event #198 fill -> bottles Accept
 343.058379416s item 16 created by bottles
 343.058379416s note by bottles Released { item: ItemId(16), order: 0 }
 343.058379416s event #200 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 16
+343.058379416s note by fill CycleStarted { item: ItemId(16), work: Some(SimDuration(23653200274)) }
 343.058379416s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 343.058379416s event #201 bottles -> fill Offer
 348.058379416s event #199 check -> check CycleDone { item: ItemId(15) }
@@ -383,40 +413,7 @@ end: 102h (horizon)
 348.058379416s event #204 belt -> check Accept
 348.058379416s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 348.058379416s event #205 check -> belt Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), quality: Quality { state: Passed, reworks: 0 }, material: MaterialId(0) }), item 15
-348.058379416s event #206 belt -> pack Offer
-348.058379416s event #207 pack -> belt Accept
-348.058379416s event #208 belt -> pack Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), quality: Quality { state: Passed, reworks: 0 }, material: MaterialId(0) }), item 15
-350.099240821s event #180 pack -> pack CycleDone { item: ItemId(14) }
-350.099240821s note by pack MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-350.099240821s event #209 pack -> dispatch Offer
-350.099240821s event #210 dispatch -> pack Accept
-350.099240821s note by pack MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
-350.099240821s event #211 pack -> dispatch Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(1) }), item 14
-350.099240821s item 14 delivered by dispatch
-366.71157969s event #202 fill -> fill CycleDone { item: ItemId(16) }
-366.71157969s note by fill MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-366.71157969s event #212 fill -> check Offer
-366.71157969s event #213 check -> fill Accept
-366.71157969s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
-366.71157969s event #214 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 16
-366.71157969s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-366.71157969s event #215 fill -> bottles Accept
-366.71157969s item 17 created by bottles
-366.71157969s note by bottles Released { item: ItemId(17), order: 0 }
-366.71157969s event #217 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), material: MaterialId(0) }), item 17
-366.71157969s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-366.71157969s event #218 bottles -> fill Offer
-371.71157969s event #216 check -> check CycleDone { item: ItemId(16) }
-371.71157969s decision by check InspectionDecision(InspectionDecision { item: ItemId(16), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.01, rework: 0.01 }, draw: Some(0.0420418040730145) })
-371.71157969s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-371.71157969s event #220 check -> belt Offer
-371.71157969s event #221 belt -> check Accept
-371.71157969s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
-371.71157969s event #222 check -> belt Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(43200000000000)), quality: Quality { state: Passed, reworks: 0 }, material: MaterialId(0) }), item 16
-... 103534 records not shown ...
-285851.493022549s event #59706 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(496800000000000)), material: MaterialId(0) }), item 4753
-285851.493022549s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-285851.493022549s event #59707 bottles -> fill Offer
+... 112031 records not shown ...
 285856.493022549s event #59705 check -> check CycleDone { item: ItemId(4752) }
 285856.493022549s decision by check InspectionDecision(InspectionDecision { item: ItemId(4752), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.01, rework: 0.01 }, draw: Some(0.010240320934116531) })
 285856.493022549s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -433,11 +430,13 @@ end: 102h (horizon)
 285872.408886934s event #59716 check -> fill Accept
 285872.408886934s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 285872.408886934s event #59717 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(496800000000000)), material: MaterialId(0) }), item 4753
+285872.408886934s note by check CycleStarted { item: ItemId(4753), work: Some(SimDuration(5000000000)) }
 285872.408886934s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 285872.408886934s event #59718 fill -> bottles Accept
 285872.408886934s item 4754 created by bottles
 285872.408886934s note by bottles Released { item: ItemId(4754), order: 6 }
 285872.408886934s event #59720 bottles -> fill Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(496800000000000)), material: MaterialId(0) }), item 4754
+285872.408886934s note by fill CycleStarted { item: ItemId(4754), work: Some(SimDuration(21844382373)) }
 285872.408886934s note by fill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 285877.408886934s event #59719 check -> check CycleDone { item: ItemId(4753) }
 285877.408886934s decision by check InspectionDecision(InspectionDecision { item: ItemId(4753), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.01, rework: 0.01 }, draw: Some(0.9716577084825558) })
@@ -455,6 +454,7 @@ end: 102h (horizon)
 285894.253269307s event #59730 check -> fill Accept
 285894.253269307s note by fill MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 285894.253269307s event #59731 fill -> check Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: Some(SimTime(496800000000000)), material: MaterialId(0) }), item 4754
+285894.253269307s note by check CycleStarted { item: ItemId(4754), work: Some(SimDuration(5000000000)) }
 285894.253269307s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 285899.253269307s event #59732 check -> check CycleDone { item: ItemId(4754) }
 285899.253269307s decision by check InspectionDecision(InspectionDecision { item: ItemId(4754), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.01, rework: 0.01 }, draw: Some(0.11506156541838364) })

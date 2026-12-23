@@ -4,13 +4,13 @@ expression: golden.snapshot()
 ---
 case: reference_repair_rho80
 records: taktsim-core/3
-messages: taktsim-components/3
+messages: taktsim-components/4
 model hash: 7b34ed9051446c645dd10cd9c10d4b368e0d2e82db6d2aa0caf8c4bc3f6150ed
 system hash: 68746d96e7cea750d28faaed045f82b6b7595dd8023849cf4b9e12b27a328cab
 seed: 1
 components: source, queue, test, repair, sink
-records: 80948 (46992 events) in 45 chunks
-stream sha256: 310b136909f88f1035725c9e6e359806e811deb86f8552b0ac626b6c8a9f1fce
+records: 86218 (46992 events) in 47 chunks
+stream sha256: 56c3364a74d1e743ff00558231f69882918583ec5a584b937101b7a27f8e3b44
 end: 10h (horizon)
 ---
 0s note by source VariantName { id: VariantId(0), name: "default" }
@@ -27,6 +27,7 @@ end: 10h (horizon)
 4.319136706s event #5 queue -> test Offer
 4.319136706s event #6 test -> queue Accept
 4.319136706s event #7 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+4.319136706s note by test CycleStarted { item: ItemId(0), work: Some(SimDuration(539967516)) }
 4.319136706s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 4.859104222s event #8 test -> test CycleDone { item: ItemId(0) }
 4.859104222s decision by test InspectionDecision(InspectionDecision { item: ItemId(0), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.4474195856327482) })
@@ -46,6 +47,7 @@ end: 10h (horizon)
 17.303764703s event #16 queue -> test Offer
 17.303764703s event #17 test -> queue Accept
 17.303764703s event #18 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+17.303764703s note by test CycleStarted { item: ItemId(1), work: Some(SimDuration(4476216599)) }
 17.303764703s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 20.601190904s event #15 source -> source NextArrival
 20.601190904s item 2 created by source
@@ -65,6 +67,7 @@ end: 10h (horizon)
 21.779981302s item 1 delivered by sink
 21.779981302s event #28 test -> queue Accept
 21.779981302s event #29 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+21.779981302s note by test CycleStarted { item: ItemId(2), work: Some(SimDuration(908475139)) }
 21.779981302s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 22.688456441s event #30 test -> test CycleDone { item: ItemId(2) }
 22.688456441s decision by test InspectionDecision(InspectionDecision { item: ItemId(2), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.4630101947348432) })
@@ -84,6 +87,7 @@ end: 10h (horizon)
 42.835743625s event #38 queue -> test Offer
 42.835743625s event #39 test -> queue Accept
 42.835743625s event #40 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+42.835743625s note by test CycleStarted { item: ItemId(3), work: Some(SimDuration(46315662)) }
 42.835743625s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 42.882059287s event #41 test -> test CycleDone { item: ItemId(3) }
 42.882059287s decision by test InspectionDecision(InspectionDecision { item: ItemId(3), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.41097473499233816) })
@@ -103,6 +107,7 @@ end: 10h (horizon)
 48.071513709s event #49 queue -> test Offer
 48.071513709s event #50 test -> queue Accept
 48.071513709s event #51 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+48.071513709s note by test CycleStarted { item: ItemId(4), work: Some(SimDuration(3603331307)) }
 48.071513709s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 51.674845016s event #52 test -> test CycleDone { item: ItemId(4) }
 51.674845016s decision by test InspectionDecision(InspectionDecision { item: ItemId(4), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.5739699318435939) })
@@ -122,12 +127,14 @@ end: 10h (horizon)
 51.878465721s event #60 queue -> test Offer
 51.878465721s event #61 test -> queue Accept
 51.878465721s event #62 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+51.878465721s note by test CycleStarted { item: ItemId(5), work: Some(SimDuration(7122214145)) }
 51.878465721s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 59.000679866s event #63 test -> test CycleDone { item: ItemId(5) }
 59.000679866s decision by test InspectionDecision(InspectionDecision { item: ItemId(5), outcome: Rework, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.040734093945509975) })
 59.000679866s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
 59.000679866s note by test MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 59.000679866s event #64 test -> repair Return(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 5
+59.000679866s note by repair CycleStarted { item: ItemId(5), work: Some(SimDuration(155196863777)) }
 59.000679866s note by repair MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 85.037394303s event #59 source -> source NextArrival
 85.037394303s item 6 created by source
@@ -139,6 +146,7 @@ end: 10h (horizon)
 85.037394303s event #70 queue -> test Offer
 85.037394303s event #71 test -> queue Accept
 85.037394303s event #72 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+85.037394303s note by test CycleStarted { item: ItemId(6), work: Some(SimDuration(299519965)) }
 85.037394303s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 85.336914268s event #73 test -> test CycleDone { item: ItemId(6) }
 85.336914268s decision by test InspectionDecision(InspectionDecision { item: ItemId(6), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.5026188443062992) })
@@ -158,6 +166,7 @@ end: 10h (horizon)
 88.200062974s event #81 queue -> test Offer
 88.200062974s event #82 test -> queue Accept
 88.200062974s event #83 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+88.200062974s note by test CycleStarted { item: ItemId(7), work: Some(SimDuration(396828995)) }
 88.200062974s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 88.596891969s event #84 test -> test CycleDone { item: ItemId(7) }
 88.596891969s decision by test InspectionDecision(InspectionDecision { item: ItemId(7), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.46499676472543705) })
@@ -177,6 +186,7 @@ end: 10h (horizon)
 90.85798521s event #92 queue -> test Offer
 90.85798521s event #93 test -> queue Accept
 90.85798521s event #94 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+90.85798521s note by test CycleStarted { item: ItemId(8), work: Some(SimDuration(2673693239)) }
 90.85798521s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 92.00045069s event #91 source -> source NextArrival
 92.00045069s item 9 created by source
@@ -196,6 +206,7 @@ end: 10h (horizon)
 93.531678449s item 8 delivered by sink
 93.531678449s event #104 test -> queue Accept
 93.531678449s event #105 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+93.531678449s note by test CycleStarted { item: ItemId(9), work: Some(SimDuration(6417932958)) }
 93.531678449s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 99.949611407s event #106 test -> test CycleDone { item: ItemId(9) }
 99.949611407s decision by test InspectionDecision(InspectionDecision { item: ItemId(9), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.6791957845301219) })
@@ -215,6 +226,7 @@ end: 10h (horizon)
 103.765317246s event #114 queue -> test Offer
 103.765317246s event #115 test -> queue Accept
 103.765317246s event #116 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+103.765317246s note by test CycleStarted { item: ItemId(10), work: Some(SimDuration(9466919114)) }
 103.765317246s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 107.105068086s event #113 source -> source NextArrival
 107.105068086s item 11 created by source
@@ -238,6 +250,7 @@ end: 10h (horizon)
 113.23223636s event #127 test -> repair Return(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 10
 113.23223636s event #128 test -> queue Accept
 113.23223636s event #129 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+113.23223636s note by test CycleStarted { item: ItemId(11), work: Some(SimDuration(6235688763)) }
 113.23223636s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 113.23223636s event #130 queue -> test Offer
 119.467925123s event #131 test -> test CycleDone { item: ItemId(11) }
@@ -250,6 +263,7 @@ end: 10h (horizon)
 119.467925123s item 11 delivered by sink
 119.467925123s event #135 test -> queue Accept
 119.467925123s event #136 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+119.467925123s note by test CycleStarted { item: ItemId(12), work: Some(SimDuration(1736163742)) }
 119.467925123s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 121.204088865s event #137 test -> test CycleDone { item: ItemId(12) }
 121.204088865s decision by test InspectionDecision(InspectionDecision { item: ItemId(12), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.6836209705974233) })
@@ -269,6 +283,7 @@ end: 10h (horizon)
 124.096877271s event #145 queue -> test Offer
 124.096877271s event #146 test -> queue Accept
 124.096877271s event #147 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+124.096877271s note by test CycleStarted { item: ItemId(13), work: Some(SimDuration(31957715303)) }
 124.096877271s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 128.823108166s event #144 source -> source NextArrival
 128.823108166s item 14 created by source
@@ -302,6 +317,7 @@ end: 10h (horizon)
 156.054592574s item 13 delivered by sink
 156.054592574s event #165 test -> queue Accept
 156.054592574s event #166 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+156.054592574s note by test CycleStarted { item: ItemId(14), work: Some(SimDuration(6786253844)) }
 156.054592574s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 156.054592574s event #167 queue -> test Offer
 162.840846418s event #168 test -> test CycleDone { item: ItemId(14) }
@@ -314,6 +330,7 @@ end: 10h (horizon)
 162.840846418s item 14 delivered by sink
 162.840846418s event #172 test -> queue Accept
 162.840846418s event #173 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 15
+162.840846418s note by test CycleStarted { item: ItemId(15), work: Some(SimDuration(1520896701)) }
 162.840846418s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 162.840846418s event #174 queue -> test Offer
 163.865761912s event #161 source -> source NextArrival
@@ -330,6 +347,7 @@ end: 10h (horizon)
 164.361743119s event #180 test -> repair Return(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 15
 164.361743119s event #181 test -> queue Accept
 164.361743119s event #182 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 16
+164.361743119s note by test CycleStarted { item: ItemId(16), work: Some(SimDuration(638295032)) }
 164.361743119s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 164.361743119s event #183 queue -> test Offer
 165.000038151s event #184 test -> test CycleDone { item: ItemId(16) }
@@ -342,6 +360,7 @@ end: 10h (horizon)
 165.000038151s item 16 delivered by sink
 165.000038151s event #188 test -> queue Accept
 165.000038151s event #189 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17
+165.000038151s note by test CycleStarted { item: ItemId(17), work: Some(SimDuration(2607375647)) }
 165.000038151s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 167.476045985s event #179 source -> source NextArrival
 167.476045985s item 18 created by source
@@ -361,6 +380,7 @@ end: 10h (horizon)
 167.607413798s item 17 delivered by sink
 167.607413798s event #199 test -> queue Accept
 167.607413798s event #200 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 18
+167.607413798s note by test CycleStarted { item: ItemId(18), work: Some(SimDuration(2046334085)) }
 167.607413798s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 169.653747883s event #201 test -> test CycleDone { item: ItemId(18) }
 169.653747883s decision by test InspectionDecision(InspectionDecision { item: ItemId(18), outcome: Rework, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.02823074111389101) })
@@ -377,6 +397,7 @@ end: 10h (horizon)
 185.127024673s event #207 queue -> test Offer
 185.127024673s event #208 test -> queue Accept
 185.127024673s event #209 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 19
+185.127024673s note by test CycleStarted { item: ItemId(19), work: Some(SimDuration(788247652)) }
 185.127024673s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 185.915272325s event #210 test -> test CycleDone { item: ItemId(19) }
 185.915272325s decision by test InspectionDecision(InspectionDecision { item: ItemId(19), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.3182916206945704) })
@@ -392,34 +413,7 @@ end: 10h (horizon)
 198.442982492s event #214 source -> queue Offer
 198.442982492s event #215 queue -> source Accept
 198.442982492s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
-198.442982492s event #216 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 20
-198.442982492s event #218 queue -> test Offer
-198.442982492s event #219 test -> queue Accept
-198.442982492s event #220 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 20
-198.442982492s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-198.532495224s event #217 source -> source NextArrival
-198.532495224s item 21 created by source
-198.532495224s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
-198.532495224s event #222 source -> queue Offer
-198.532495224s event #223 queue -> source Accept
-198.532495224s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
-198.532495224s event #224 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 21
-198.532495224s event #226 queue -> test Offer
-198.851299435s event #225 source -> source NextArrival
-198.851299435s item 22 created by source
-198.851299435s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
-198.851299435s event #227 source -> queue Offer
-198.851299435s event #228 queue -> source Accept
-198.851299435s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
-198.851299435s event #229 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 22
-202.154908491s event #230 source -> source NextArrival
-... 80448 records not shown ...
-35958.700890593s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
-35958.700890593s event #46936 source -> queue Offer
-35958.700890593s event #46937 queue -> source Accept
-35958.700890593s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
-35958.700890593s event #46938 source -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3579
-35958.700890593s event #46940 queue -> test Offer
+... 85718 records not shown ...
 35961.304727517s event #46935 test -> test CycleDone { item: ItemId(3578) }
 35961.304727517s decision by test InspectionDecision(InspectionDecision { item: ItemId(3578), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.8736210378038548) })
 35961.304727517s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -430,11 +424,13 @@ end: 10h (horizon)
 35961.304727517s item 3578 delivered by sink
 35961.304727517s event #46944 test -> queue Accept
 35961.304727517s event #46945 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3579
+35961.304727517s note by test CycleStarted { item: ItemId(3579), work: Some(SimDuration(3299256273)) }
 35961.304727517s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 35964.155408725s event #46800 repair -> repair CycleDone { item: ItemId(3558) }
 35964.155408725s note by repair MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
 35964.155408725s event #46947 repair -> queue Offer
 35964.155408725s event #46948 queue -> repair Accept
+35964.155408725s note by repair CycleStarted { item: ItemId(3560), work: Some(SimDuration(47336206069)) }
 35964.155408725s note by repair MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 35964.155408725s event #46949 repair -> queue Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 3558
 35964.155408725s event #46951 queue -> test Offer
@@ -448,6 +444,7 @@ end: 10h (horizon)
 35964.60398379s item 3579 delivered by sink
 35964.60398379s event #46955 test -> queue Accept
 35964.60398379s event #46956 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 } }), item 3558
+35964.60398379s note by test CycleStarted { item: ItemId(3558), work: Some(SimDuration(4075395287)) }
 35964.60398379s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 35965.308768918s event #46939 source -> source NextArrival
 35965.308768918s item 3580 created by source
@@ -467,6 +464,7 @@ end: 10h (horizon)
 35968.679379077s item 3558 delivered by sink
 35968.679379077s event #46966 test -> queue Accept
 35968.679379077s event #46967 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3580
+35968.679379077s note by test CycleStarted { item: ItemId(3580), work: Some(SimDuration(11751674244)) }
 35968.679379077s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 35972.977745106s event #46961 source -> source NextArrival
 35972.977745106s item 3581 created by source
@@ -486,6 +484,7 @@ end: 10h (horizon)
 35980.431053321s item 3580 delivered by sink
 35980.431053321s event #46977 test -> queue Accept
 35980.431053321s event #46978 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3581
+35980.431053321s note by test CycleStarted { item: ItemId(3581), work: Some(SimDuration(880824166)) }
 35980.431053321s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 35980.495219755s event #46972 source -> source NextArrival
 35980.495219755s item 3582 created by source
@@ -505,6 +504,7 @@ end: 10h (horizon)
 35981.311877487s item 3581 delivered by sink
 35981.311877487s event #46988 test -> queue Accept
 35981.311877487s event #46989 queue -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3582
+35981.311877487s note by test CycleStarted { item: ItemId(3582), work: Some(SimDuration(12137209492)) }
 35981.311877487s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 35993.449086979s event #46990 test -> test CycleDone { item: ItemId(3582) }
 35993.449086979s decision by test InspectionDecision(InspectionDecision { item: ItemId(3582), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.0, rework: 0.2 }, draw: Some(0.8350985988133196) })

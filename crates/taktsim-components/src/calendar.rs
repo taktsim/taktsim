@@ -2087,6 +2087,8 @@ impl Component<FlowMessage> for CalendarBehaviour {
             | FlowMessage::Pieces { .. }
             | FlowMessage::OrderName { .. }
             | FlowMessage::Released { .. }
+            | FlowMessage::CycleStarted { .. }
+            | FlowMessage::TaktStarted
             | FlowMessage::StationReport(_)
             | FlowMessage::TaktOver
             | FlowMessage::ExitOpen { .. }

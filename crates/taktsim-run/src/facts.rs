@@ -14,7 +14,7 @@ use taktsim_stats::{
     Creation, Fact, GroupFold, GroupKpis, Ideal, KpiFold, KpiReport, PlaceKpis, PlaceSpec,
     StateRoles, StatsError,
 };
-use taktsim_units::SimTime;
+use taktsim_units::{SimDuration, SimTime};
 
 use crate::metrics::Window;
 
@@ -307,6 +307,20 @@ pub(crate) enum Stated<'m> {
         /// The group.
         group: u32,
     },
+    /// `resource` begins a cycle of `item`, which takes `work` without its pauses.
+    Started {
+        /// The resource.
+        resource: u32,
+        /// The item.
+        item: u64,
+        /// The working time; `None` past the end of the clock.
+        work: Option<SimDuration>,
+    },
+    /// A resource begins a takt.
+    TaktStarted {
+        /// The resource.
+        resource: u32,
+    },
     /// A calendar is in this shift from now on, or in none.
     Shift {
         /// The calendar.
@@ -503,6 +517,18 @@ impl Reading {
             // The names are the model's (`Places`).
             MessageFact::GroupName { .. } => return Ok(()),
             MessageFact::Grouped { item, group } => return out(Stated::Grouped { item, group }),
+            MessageFact::Started { item, work } => {
+                return out(Stated::Started {
+                    resource: place(resource),
+                    item,
+                    work,
+                });
+            }
+            MessageFact::TaktStarted => {
+                return out(Stated::TaktStarted {
+                    resource: place(resource),
+                });
+            }
             MessageFact::Shift { number } => {
                 return out(Stated::Shift {
                     calendar: place(resource),
@@ -680,8 +706,9 @@ impl<'a> Bridge<'a> {
                     names.insert((dimension, class), name.to_owned());
                 }
                 Stated::Grouped { item, group } => groups.join(item, group)?,
-                // The shift folds have the shifts' windows from the model.
-                Stated::Shift { .. } => {}
+                // The KPIs count the end of a cycle; the shift folds have the shifts'
+                // windows from the model.
+                Stated::Started { .. } | Stated::TaktStarted { .. } | Stated::Shift { .. } => {}
             }
             Ok(())
         })

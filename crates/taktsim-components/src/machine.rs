@@ -1442,6 +1442,7 @@ impl MachineBehaviour {
             .get(&attrs.variant)
             .unwrap_or(&self.cycle_time);
         let after = clock::draw(distribution, stream)?;
+        ctx.note(&FlowMessage::CycleStarted { item, work: after });
         let timer = Timer::start(after, FlowMessage::CycleDone { item }, &self.clock_end, ctx)?;
         self.cycles
             .insert(item, (attrs, timer, self.started), &mut self.ledger);
@@ -1834,6 +1835,8 @@ impl Component<FlowMessage> for MachineBehaviour {
             | FlowMessage::Pieces { .. }
             | FlowMessage::OrderName { .. }
             | FlowMessage::Released { .. }
+            | FlowMessage::CycleStarted { .. }
+            | FlowMessage::TaktStarted
             | FlowMessage::StationReport(_)
             | FlowMessage::TaktOver
             | FlowMessage::LineState(_)

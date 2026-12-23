@@ -4,13 +4,13 @@ expression: golden.snapshot()
 ---
 case: reference_three_level_assembly
 records: taktsim-core/3
-messages: taktsim-components/3
+messages: taktsim-components/4
 model hash: 6d59555117a0d54c1e5c01010fce7085fdae19e0fd99e8de30307928d66ae70c
 system hash: 0d4e14db088e03408436028cf128ef63cd39d355e1889f11ada09460e2708b06
 seed: 1
 components: frames, plates, bolts, print, join, check, shelf, marry, test, pack, sink
-records: 57176 (29614 events) in 30 chunks
-stream sha256: 021eec5175aa1c32d0b34ca0e1a031a3b5ef64f8301cee72f8205e82294898ff
+records: 59602 (29614 events) in 31 chunks
+stream sha256: 3a8306aa26d5753d6c76d612b9f3bfe341e559c6617d3c33691427017ce13b36
 end: 1d (horizon)
 ---
 0s note by frames VariantName { id: VariantId(1), name: "left" }
@@ -84,6 +84,7 @@ end: 1d (horizon)
 1min item 4 consumed by join
 1min item 5 consumed by join
 1min item 6 consumed by join
+1min note by join CycleStarted { item: ItemId(7), work: Some(SimDuration(80884363638)) }
 1min note by join MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 1min event #31 join -> plates Accept
 1min item 8 created by plates
@@ -137,8 +138,10 @@ end: 1d (horizon)
 140.884363638s item 11 consumed by join
 140.884363638s item 12 consumed by join
 140.884363638s item 13 consumed by join
+140.884363638s note by join CycleStarted { item: ItemId(15), work: Some(SimDuration(70330033152)) }
 140.884363638s note by join MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 140.884363638s event #56 join -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 7
+140.884363638s note by check CycleStarted { item: ItemId(7), work: Some(SimDuration(20000000000)) }
 140.884363638s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 140.884363638s event #58 join -> plates Accept
 140.884363638s item 16 created by plates
@@ -198,8 +201,10 @@ end: 1d (horizon)
 211.21439679s item 18 consumed by join
 211.21439679s item 19 consumed by join
 211.21439679s item 20 consumed by join
+211.21439679s note by join CycleStarted { item: ItemId(22), work: Some(SimDuration(101793616033)) }
 211.21439679s note by join MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 211.21439679s event #89 join -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 15
+211.21439679s note by check CycleStarted { item: ItemId(15), work: Some(SimDuration(20000000000)) }
 211.21439679s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 211.21439679s event #91 join -> plates Accept
 211.21439679s item 23 created by plates
@@ -259,8 +264,10 @@ end: 1d (horizon)
 313.008012823s item 25 consumed by join
 313.008012823s item 26 consumed by join
 313.008012823s item 27 consumed by join
+313.008012823s note by join CycleStarted { item: ItemId(29), work: Some(SimDuration(64826725581)) }
 313.008012823s note by join MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 313.008012823s event #122 join -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 22
+313.008012823s note by check CycleStarted { item: ItemId(22), work: Some(SimDuration(20000000000)) }
 313.008012823s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 313.008012823s event #124 join -> plates Accept
 313.008012823s item 30 created by plates
@@ -314,8 +321,10 @@ end: 1d (horizon)
 377.834738404s note by join MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
 377.834738404s event #152 join -> check Offer
 377.834738404s event #153 check -> join Accept
+377.834738404s note by join CycleStarted { item: ItemId(22), work: Some(SimDuration(57463311657)) }
 377.834738404s note by join MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 377.834738404s event #154 join -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 29
+377.834738404s note by check CycleStarted { item: ItemId(29), work: Some(SimDuration(20000000000)) }
 377.834738404s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 397.834738404s event #156 check -> check CycleDone { item: ItemId(29) }
 397.834738404s decision by check InspectionDecision(InspectionDecision { item: ItemId(29), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.05, rework: 0.15000000000000002 }, draw: Some(0.8919087509523832) })
@@ -333,6 +342,7 @@ end: 1d (horizon)
 397.834738404s item 7 consumed by marry
 397.834738404s item 15 consumed by marry
 397.834738404s item 29 consumed by marry
+397.834738404s note by marry CycleStarted { item: ItemId(37), work: Some(SimDuration(240000000000)) }
 397.834738404s note by marry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 427.158730778s event #137 frames -> frames NextArrival
 427.158730778s item 38 created by frames
@@ -353,8 +363,10 @@ end: 1d (horizon)
 435.298050061s item 33 consumed by join
 435.298050061s item 34 consumed by join
 435.298050061s item 35 consumed by join
+435.298050061s note by join CycleStarted { item: ItemId(39), work: Some(SimDuration(69291213022)) }
 435.298050061s note by join MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 435.298050061s event #170 join -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Rework, reworks: 1 }, material: MaterialId(2) }), item 22
+435.298050061s note by check CycleStarted { item: ItemId(22), work: Some(SimDuration(20000000000)) }
 435.298050061s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 435.298050061s event #172 join -> plates Accept
 435.298050061s item 40 created by plates
@@ -401,23 +413,7 @@ end: 1d (horizon)
 480.298050061s note by bolts SourceState(SourceStateNote { state: Waiting, held: 0 })
 480.298050061s event #199 bolts -> join Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 44
 495.298050061s event #200 bolts -> bolts NextArrival
-495.298050061s item 45 created by bolts
-495.298050061s note by bolts SourceState(SourceStateNote { state: Blocked, held: 1 })
-495.298050061s event #201 bolts -> join Offer
-504.589263083s event #171 join -> join CycleDone { item: ItemId(39) }
-504.589263083s note by join MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-504.589263083s event #202 join -> check Offer
-504.589263083s event #203 check -> join Accept
-504.589263083s item 46 created by join
-504.589263083s note by join Assembled { item: ItemId(46), main: ItemId(40), material: MaterialId(2) }
-504.589263083s item 40 consumed by join
-504.589263083s item 41 consumed by join
-504.589263083s item 36 consumed by join
-... 56676 records not shown ...
-86258.918818833s event #29580 bolts -> join Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 6135
-86262.672574248s event #29568 check -> check CycleDone { item: ItemId(6123) }
-86262.672574248s decision by check InspectionDecision(InspectionDecision { item: ItemId(6123), outcome: Scrap, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.05, rework: 0.15000000000000002 }, draw: Some(0.011644748242732539) })
-86262.672574248s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+... 59102 records not shown ...
 86262.672574248s item 6123 scrapped by check
 86262.672574248s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
 86273.918818833s event #29581 bolts -> bolts NextArrival
@@ -450,8 +446,10 @@ end: 1d (horizon)
 86354.052376602s item 6135 consumed by join
 86354.052376602s item 6136 consumed by join
 86354.052376602s item 6137 consumed by join
+86354.052376602s note by join CycleStarted { item: ItemId(6139), work: Some(SimDuration(79138856814)) }
 86354.052376602s note by join MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 86354.052376602s event #29593 join -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 6131
+86354.052376602s note by check CycleStarted { item: ItemId(6131), work: Some(SimDuration(20000000000)) }
 86354.052376602s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 86354.052376602s event #29595 join -> plates Accept
 86354.052376602s item 6140 created by plates
@@ -474,8 +472,10 @@ end: 1d (horizon)
 86365.852286207s item 6058 consumed by marry
 86365.852286207s item 6064 consumed by marry
 86365.852286207s item 6082 consumed by marry
+86365.852286207s note by marry CycleStarted { item: ItemId(6142), work: Some(SimDuration(240000000000)) }
 86365.852286207s note by marry MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 86365.852286207s event #29607 marry -> test Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None, material: MaterialId(6) }), item 6118
+86365.852286207s note by test CycleStarted { item: ItemId(6118), work: Some(SimDuration(60000000000)) }
 86365.852286207s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 86365.852286207s event #29609 marry -> shelf Accept
 86365.852286207s event #29611 shelf -> marry Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 1 }, material: MaterialId(2) }), item 6073

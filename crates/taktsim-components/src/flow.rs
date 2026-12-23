@@ -2325,11 +2325,7 @@ impl Domain for Flow {
     fn read_message(message: &FlowMessage, facts: &mut dyn FnMut(MessageFact<'_>)) {
         match message {
             FlowMessage::Arrive(attrs) | FlowMessage::Return(attrs) => read_classes(attrs, facts),
-            FlowMessage::MaterialName { id, name } => facts(MessageFact::ClassName {
-                dimension: MATERIAL,
-                value: id.get(),
-                name,
-            }),
+            FlowMessage::MaterialName { id, name } => facts(class_name(MATERIAL, id.get(), name)),
             FlowMessage::Assembled {
                 item,
                 main,
@@ -2366,11 +2362,7 @@ impl Domain for Flow {
                 in_progress: note.units_in_cycle,
             }),
             FlowMessage::SourceState(note) => facts(resting(note.state.as_str())),
-            FlowMessage::VariantName { id, name } => facts(MessageFact::ClassName {
-                dimension: VARIANT,
-                value: id.get(),
-                name,
-            }),
+            FlowMessage::VariantName { id, name } => facts(class_name(VARIANT, id.get(), name)),
             FlowMessage::InspectionDecision(record) => facts(MessageFact::Outcome {
                 name: record.outcome.as_str(),
                 item: record.item.as_u64(),
@@ -2381,6 +2373,11 @@ impl Domain for Flow {
                 by: u32::try_from(station.index()).unwrap_or(u32::MAX),
                 begins: *begins,
             }),
+            FlowMessage::CycleStarted { item, work } => facts(MessageFact::Started {
+                item: item.as_u64(),
+                work: *work,
+            }),
+            FlowMessage::TaktStarted => facts(MessageFact::TaktStarted),
             FlowMessage::CycleDone { item } => facts(MessageFact::Finished {
                 item: item.as_u64(),
             }),
@@ -2469,6 +2466,8 @@ impl Domain for Flow {
         "setup_together",
         "setup_over",
         "start_work",
+        "cycle_started",
+        "takt_started",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -2510,6 +2509,8 @@ impl Domain for Flow {
             FlowMessage::Pieces { .. } => "pieces",
             FlowMessage::OrderName { .. } => "order_name",
             FlowMessage::Released { .. } => "released",
+            FlowMessage::CycleStarted { .. } => "cycle_started",
+            FlowMessage::TaktStarted => "takt_started",
             FlowMessage::StationReport(_) => "station_report",
             FlowMessage::TaktOver => "takt_over",
             FlowMessage::ExitOpen { .. } => "exit_open",
@@ -2932,6 +2933,14 @@ pub fn standard_schema() -> Result<Json, CatalogError> {
         types.join(", ")
     );
     Ok(model_schema(catalog).with("description", &description.as_str()))
+}
+
+const fn class_name<'a>(dimension: &'static str, value: u16, name: &'a str) -> MessageFact<'a> {
+    MessageFact::ClassName {
+        dimension,
+        value,
+        name,
+    }
 }
 
 /// What a calendar's note states: its state, and the shift it is in.

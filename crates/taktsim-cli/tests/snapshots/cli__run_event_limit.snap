@@ -667,7 +667,7 @@ exit: 3
       "complete": false,
       "end_time": "46.355978034s",
       "events": 5,
-      "records": 12,
+      "records": 13,
       "seed": 42,
       "stop_reason": "event_limit"
     }

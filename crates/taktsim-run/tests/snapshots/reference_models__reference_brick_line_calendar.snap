@@ -4,13 +4,13 @@ expression: golden.snapshot()
 ---
 case: reference_brick_line_calendar
 records: taktsim-core/3
-messages: taktsim-components/3
+messages: taktsim-components/4
 model hash: 77d14ea5be61fb088c955466b1d1ffd774dad998de3b003063a3e15a5417e247
 system hash: 380f6ce993cd95f40f9d40539597bac5fd23add3edb3ad3976d9c1fcceead911
 seed: 1
 components: one-shift, source, extruder, sink
-records: 80222 (42760 events) in 40 chunks
-stream sha256: dfc5876063eec1745cfb479ad35effe952860fb1000b3727b357318f74c039fe
+records: 85558 (42760 events) in 43 chunks
+stream sha256: 9638d8ccc41c019945e17864ffde787ddb2a719922e6c402ccf858494bf0724f
 end: 7d (horizon)
 ---
 0s note by one-shift ShiftName { entry: 0, name: "day" }
@@ -43,6 +43,7 @@ end: 7d (horizon)
 435min event #7 extruder -> source Accept
 435min note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 435min event #8 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+435min note by extruder CycleStarted { item: ItemId(0), work: Some(SimDuration(23735817125)) }
 435min note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26120s event #9 source -> source NextArrival
 26120s item 1 created by source
@@ -58,6 +59,7 @@ end: 7d (horizon)
 26123.735817125s event #15 extruder -> source Accept
 26123.735817125s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26123.735817125s event #16 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+26123.735817125s note by extruder CycleStarted { item: ItemId(1), work: Some(SimDuration(23292790801)) }
 26123.735817125s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26143.735817125s event #17 source -> source NextArrival
 26143.735817125s item 2 created by source
@@ -73,6 +75,7 @@ end: 7d (horizon)
 26147.028607926s event #23 extruder -> source Accept
 26147.028607926s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26147.028607926s event #24 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+26147.028607926s note by extruder CycleStarted { item: ItemId(2), work: Some(SimDuration(21896339853)) }
 26147.028607926s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26167.028607926s event #25 source -> source NextArrival
 26167.028607926s item 3 created by source
@@ -88,6 +91,7 @@ end: 7d (horizon)
 26168.924947779s event #31 extruder -> source Accept
 26168.924947779s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26168.924947779s event #32 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+26168.924947779s note by extruder CycleStarted { item: ItemId(3), work: Some(SimDuration(22853713921)) }
 26168.924947779s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26188.924947779s event #33 source -> source NextArrival
 26188.924947779s item 4 created by source
@@ -103,6 +107,7 @@ end: 7d (horizon)
 26191.7786617s event #39 extruder -> source Accept
 26191.7786617s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26191.7786617s event #40 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+26191.7786617s note by extruder CycleStarted { item: ItemId(4), work: Some(SimDuration(24549936247)) }
 26191.7786617s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26211.7786617s event #41 source -> source NextArrival
 26211.7786617s item 5 created by source
@@ -118,6 +123,7 @@ end: 7d (horizon)
 26216.328597947s event #47 extruder -> source Accept
 26216.328597947s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26216.328597947s event #48 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+26216.328597947s note by extruder CycleStarted { item: ItemId(5), work: Some(SimDuration(22790266611)) }
 26216.328597947s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26236.328597947s event #49 source -> source NextArrival
 26236.328597947s item 6 created by source
@@ -133,6 +139,7 @@ end: 7d (horizon)
 26239.118864558s event #55 extruder -> source Accept
 26239.118864558s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26239.118864558s event #56 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+26239.118864558s note by extruder CycleStarted { item: ItemId(6), work: Some(SimDuration(27538057784)) }
 26239.118864558s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26259.118864558s event #57 source -> source NextArrival
 26259.118864558s item 7 created by source
@@ -148,6 +155,7 @@ end: 7d (horizon)
 26266.656922342s event #63 extruder -> source Accept
 26266.656922342s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26266.656922342s event #64 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+26266.656922342s note by extruder CycleStarted { item: ItemId(7), work: Some(SimDuration(23765677848)) }
 26266.656922342s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26286.656922342s event #65 source -> source NextArrival
 26286.656922342s item 8 created by source
@@ -163,6 +171,7 @@ end: 7d (horizon)
 26290.42260019s event #71 extruder -> source Accept
 26290.42260019s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26290.42260019s event #72 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+26290.42260019s note by extruder CycleStarted { item: ItemId(8), work: Some(SimDuration(25016435018)) }
 26290.42260019s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26310.42260019s event #73 source -> source NextArrival
 26310.42260019s item 9 created by source
@@ -178,6 +187,7 @@ end: 7d (horizon)
 26315.439035208s event #79 extruder -> source Accept
 26315.439035208s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26315.439035208s event #80 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+26315.439035208s note by extruder CycleStarted { item: ItemId(9), work: Some(SimDuration(21055884810)) }
 26315.439035208s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26335.439035208s event #81 source -> source NextArrival
 26335.439035208s item 10 created by source
@@ -193,6 +203,7 @@ end: 7d (horizon)
 26336.494920018s event #87 extruder -> source Accept
 26336.494920018s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26336.494920018s event #88 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+26336.494920018s note by extruder CycleStarted { item: ItemId(10), work: Some(SimDuration(25040511628)) }
 26336.494920018s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26356.494920018s event #89 source -> source NextArrival
 26356.494920018s item 11 created by source
@@ -208,6 +219,7 @@ end: 7d (horizon)
 26361.535431646s event #95 extruder -> source Accept
 26361.535431646s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26361.535431646s event #96 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+26361.535431646s note by extruder CycleStarted { item: ItemId(11), work: Some(SimDuration(22737426342)) }
 26361.535431646s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26365.160626439s event #5 one-shift -> one-shift CalendarTick
 26365.160626439s note by one-shift PlannedStopEdge { entry: 0, stop: 0, begins: true }
@@ -233,6 +245,7 @@ end: 7d (horizon)
 26622.00601272s event #109 extruder -> source Accept
 26622.00601272s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26622.00601272s event #110 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+26622.00601272s note by extruder CycleStarted { item: ItemId(12), work: Some(SimDuration(22840470104)) }
 26622.00601272s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26642.00601272s event #111 source -> source NextArrival
 26642.00601272s item 13 created by source
@@ -248,6 +261,7 @@ end: 7d (horizon)
 26644.846482824s event #117 extruder -> source Accept
 26644.846482824s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26644.846482824s event #118 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+26644.846482824s note by extruder CycleStarted { item: ItemId(13), work: Some(SimDuration(25272132557)) }
 26644.846482824s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26664.846482824s event #119 source -> source NextArrival
 26664.846482824s item 14 created by source
@@ -263,6 +277,7 @@ end: 7d (horizon)
 26670.118615381s event #125 extruder -> source Accept
 26670.118615381s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26670.118615381s event #126 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+26670.118615381s note by extruder CycleStarted { item: ItemId(14), work: Some(SimDuration(26558010100)) }
 26670.118615381s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26690.118615381s event #127 source -> source NextArrival
 26690.118615381s item 15 created by source
@@ -278,6 +293,7 @@ end: 7d (horizon)
 26696.676625481s event #133 extruder -> source Accept
 26696.676625481s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26696.676625481s event #134 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 15
+26696.676625481s note by extruder CycleStarted { item: ItemId(15), work: Some(SimDuration(23840499896)) }
 26696.676625481s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26716.676625481s event #135 source -> source NextArrival
 26716.676625481s item 16 created by source
@@ -293,6 +309,7 @@ end: 7d (horizon)
 26720.517125377s event #141 extruder -> source Accept
 26720.517125377s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26720.517125377s event #142 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 16
+26720.517125377s note by extruder CycleStarted { item: ItemId(16), work: Some(SimDuration(19899228763)) }
 26720.517125377s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26740.41635414s event #144 extruder -> extruder CycleDone { item: ItemId(16) }
 26740.41635414s note by extruder MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -308,6 +325,7 @@ end: 7d (horizon)
 26740.517125377s event #149 extruder -> source Accept
 26740.517125377s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26740.517125377s event #150 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 17
+26740.517125377s note by extruder CycleStarted { item: ItemId(17), work: Some(SimDuration(23457210219)) }
 26740.517125377s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26760.517125377s event #151 source -> source NextArrival
 26760.517125377s item 18 created by source
@@ -323,6 +341,7 @@ end: 7d (horizon)
 26763.974335596s event #157 extruder -> source Accept
 26763.974335596s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26763.974335596s event #158 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 18
+26763.974335596s note by extruder CycleStarted { item: ItemId(18), work: Some(SimDuration(24998370470)) }
 26763.974335596s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26783.974335596s event #159 source -> source NextArrival
 26783.974335596s item 19 created by source
@@ -338,6 +357,7 @@ end: 7d (horizon)
 26788.972706066s event #165 extruder -> source Accept
 26788.972706066s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26788.972706066s event #166 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 19
+26788.972706066s note by extruder CycleStarted { item: ItemId(19), work: Some(SimDuration(21743688298)) }
 26788.972706066s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26808.972706066s event #167 source -> source NextArrival
 26808.972706066s item 20 created by source
@@ -353,6 +373,7 @@ end: 7d (horizon)
 26810.716394364s event #173 extruder -> source Accept
 26810.716394364s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26810.716394364s event #174 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 20
+26810.716394364s note by extruder CycleStarted { item: ItemId(20), work: Some(SimDuration(29915950548)) }
 26810.716394364s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26830.716394364s event #175 source -> source NextArrival
 26830.716394364s item 21 created by source
@@ -368,6 +389,7 @@ end: 7d (horizon)
 26840.632344912s event #181 extruder -> source Accept
 26840.632344912s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26840.632344912s event #182 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 21
+26840.632344912s note by extruder CycleStarted { item: ItemId(21), work: Some(SimDuration(25111792989)) }
 26840.632344912s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26860.632344912s event #183 source -> source NextArrival
 26860.632344912s item 22 created by source
@@ -383,6 +405,7 @@ end: 7d (horizon)
 26865.744137901s event #189 extruder -> source Accept
 26865.744137901s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 26865.744137901s event #190 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 22
+26865.744137901s note by extruder CycleStarted { item: ItemId(22), work: Some(SimDuration(25796661855)) }
 26865.744137901s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 26885.744137901s event #191 source -> source NextArrival
 26885.744137901s item 23 created by source
@@ -390,36 +413,7 @@ end: 7d (horizon)
 26885.744137901s event #193 source -> extruder Offer
 26891.540799756s event #192 extruder -> extruder CycleDone { item: ItemId(22) }
 26891.540799756s note by extruder MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-26891.540799756s event #194 extruder -> sink Offer
-26891.540799756s event #195 sink -> extruder Accept
-26891.540799756s note by extruder MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
-26891.540799756s event #196 extruder -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 22
-26891.540799756s item 22 delivered by sink
-26891.540799756s event #197 extruder -> source Accept
-26891.540799756s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
-26891.540799756s event #198 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 23
-26891.540799756s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-26911.540799756s event #199 source -> source NextArrival
-26911.540799756s item 24 created by source
-26911.540799756s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
-26911.540799756s event #201 source -> extruder Offer
-26917.528938537s event #200 extruder -> extruder CycleDone { item: ItemId(23) }
-26917.528938537s note by extruder MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-26917.528938537s event #202 extruder -> sink Offer
-26917.528938537s event #203 sink -> extruder Accept
-26917.528938537s note by extruder MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
-26917.528938537s event #204 extruder -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 23
-26917.528938537s item 23 delivered by sink
-26917.528938537s event #205 extruder -> source Accept
-26917.528938537s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
-26917.528938537s event #206 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 24
-... 79722 records not shown ...
-399441.134038002s event #42742 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5329
-399441.134038002s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-399461.134038002s event #42743 source -> source NextArrival
-399461.134038002s item 5330 created by source
-399461.134038002s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
-399461.134038002s event #42745 source -> extruder Offer
+... 85058 records not shown ...
 399464.712951897s event #42744 extruder -> extruder CycleDone { item: ItemId(5329) }
 399464.712951897s note by extruder MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
 399464.712951897s event #42746 extruder -> sink Offer
@@ -430,6 +424,7 @@ end: 7d (horizon)
 399464.712951897s event #42749 extruder -> source Accept
 399464.712951897s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 399464.712951897s event #42750 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5330
+399464.712951897s note by extruder CycleStarted { item: ItemId(5330), work: Some(SimDuration(25120350827)) }
 399464.712951897s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 399484.712951897s event #42751 source -> source NextArrival
 399484.712951897s item 5331 created by source
@@ -445,6 +440,7 @@ end: 7d (horizon)
 399489.833302724s event #42757 extruder -> source Accept
 399489.833302724s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 399489.833302724s event #42758 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5331
+399489.833302724s note by extruder CycleStarted { item: ItemId(5331), work: Some(SimDuration(22757267225)) }
 399489.833302724s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 399509.833302724s event #42759 source -> source NextArrival
 399509.833302724s item 5332 created by source
@@ -460,6 +456,7 @@ end: 7d (horizon)
 399512.590569949s event #42765 extruder -> source Accept
 399512.590569949s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 399512.590569949s event #42766 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5332
+399512.590569949s note by extruder CycleStarted { item: ItemId(5332), work: Some(SimDuration(25878498667)) }
 399512.590569949s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 399532.590569949s event #42767 source -> source NextArrival
 399532.590569949s item 5333 created by source
@@ -475,6 +472,7 @@ end: 7d (horizon)
 399538.469068616s event #42773 extruder -> source Accept
 399538.469068616s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 399538.469068616s event #42774 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5333
+399538.469068616s note by extruder CycleStarted { item: ItemId(5333), work: Some(SimDuration(28572736255)) }
 399538.469068616s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 399558.469068616s event #42775 source -> source NextArrival
 399558.469068616s item 5334 created by source
@@ -490,6 +488,7 @@ end: 7d (horizon)
 399567.041804871s event #42781 extruder -> source Accept
 399567.041804871s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 399567.041804871s event #42782 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5334
+399567.041804871s note by extruder CycleStarted { item: ItemId(5334), work: Some(SimDuration(26940370177)) }
 399567.041804871s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 399587.041804871s event #42783 source -> source NextArrival
 399587.041804871s item 5335 created by source
@@ -505,6 +504,7 @@ end: 7d (horizon)
 399593.982175048s event #42789 extruder -> source Accept
 399593.982175048s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 399593.982175048s event #42790 source -> extruder Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5335
+399593.982175048s note by extruder CycleStarted { item: ItemId(5335), work: Some(SimDuration(27476506187)) }
 399593.982175048s note by extruder MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 111h event #40892 one-shift -> one-shift CalendarTick
 111h note by one-shift CalendarState(CalendarStateNote { state: Off, shift: None })

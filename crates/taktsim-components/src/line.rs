@@ -706,6 +706,7 @@ impl LineBehaviour {
             }
         }
         self.advanced = Some(Advanced { at: now, stood: 0 });
+        ctx.note(&FlowMessage::TaktStarted);
         let mut timer = Timer::start(Some(takt), FlowMessage::TaktOver, &self.clock_end, ctx)?;
         if self.standing.is_some() {
             // A station stands as the changeover ends: so does the new takt, from now.
@@ -975,6 +976,8 @@ impl Component<FlowMessage> for LineBehaviour {
             | FlowMessage::Pieces { .. }
             | FlowMessage::OrderName { .. }
             | FlowMessage::Released { .. }
+            | FlowMessage::CycleStarted { .. }
+            | FlowMessage::TaktStarted
             | FlowMessage::ExitOpen { .. }
             | FlowMessage::Advance
             | FlowMessage::LineState(_)

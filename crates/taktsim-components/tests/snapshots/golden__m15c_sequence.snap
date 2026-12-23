@@ -4,13 +4,13 @@ expression: golden.snapshot()
 ---
 case: m15c_sequence
 records: taktsim-core/3
-messages: taktsim-components/3
+messages: taktsim-components/4
 model hash: 88c481f9f3260893ad0062eb2cd0b7b6e8eb590ca5d162640008978546c87065
 system hash: 8ce3943959c8297d9edf8d80ba1d6ad5851c96af79e8874c77141c4bdb1ce90a
 seed: 34
 components: source, buf, weld, paint, sink
-records: 1774 (991 events) in 1 chunks
-stream sha256: 94993ada31067198681887f5a415b0775befda6e8232be92328d52c8e7966bf5
+records: 1874 (991 events) in 1 chunks
+stream sha256: 96d32223afecacfab26b1bbf334a433e24f70630b3edf9e551e3b17e7755d5b3
 end: 2h (horizon)
 ---
 0s note by source VariantName { id: VariantId(0), name: "large" }
@@ -30,6 +30,7 @@ end: 2h (horizon)
 8.712646024s event #5 buf -> weld Offer
 8.712646024s event #6 weld -> buf Accept
 8.712646024s event #7 buf -> weld Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+8.712646024s note by weld CycleStarted { item: ItemId(0), work: Some(SimDuration(36668005396)) }
 8.712646024s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 17.757856451s event #4 source -> source NextArrival
 17.757856451s item 1 created by source
@@ -46,6 +47,7 @@ end: 2h (horizon)
 45.38065142s decision by weld RouteDecision(RouteDecision { rule: When, item: ItemId(0), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 1 }] })
 45.38065142s note by weld MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 45.38065142s event #16 weld -> paint Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+45.38065142s note by paint CycleStarted { item: ItemId(0), work: Some(SimDuration(40000000000)) }
 45.38065142s note by paint MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 45.38065142s event #17 weld -> buf Accept
 45.38065142s event #19 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 1, due: None }), item 1
@@ -59,6 +61,7 @@ end: 2h (horizon)
 85.38065142s event #23 paint -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
 85.38065142s item 0 delivered by sink
 105.38065142s event #20 weld -> weld SetupDone
+105.38065142s note by weld CycleStarted { item: ItemId(1), work: Some(SimDuration(44729123071)) }
 105.38065142s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 150.109774491s event #24 weld -> weld CycleDone { item: ItemId(1) }
 150.109774491s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -78,6 +81,7 @@ end: 2h (horizon)
 245.311889008s event #32 buf -> weld Offer
 245.311889008s event #33 weld -> buf Accept
 245.311889008s event #34 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 2
+245.311889008s note by weld CycleStarted { item: ItemId(2), work: Some(SimDuration(47783367720)) }
 245.311889008s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 293.095256728s event #35 weld -> weld CycleDone { item: ItemId(2) }
 293.095256728s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -100,6 +104,7 @@ end: 2h (horizon)
 305.339632917s note by weld Changeover { from: VariantId(2), to: VariantId(0) }
 305.339632917s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(0)) })
 365.339632917s event #46 weld -> weld SetupDone
+365.339632917s note by weld CycleStarted { item: ItemId(3), work: Some(SimDuration(42746486947)) }
 365.339632917s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 408.086119864s event #47 weld -> weld CycleDone { item: ItemId(3) }
 408.086119864s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -108,6 +113,7 @@ end: 2h (horizon)
 408.086119864s decision by weld RouteDecision(RouteDecision { rule: When, item: ItemId(3), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 1 }] })
 408.086119864s note by weld MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 408.086119864s event #50 weld -> paint Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+408.086119864s note by paint CycleStarted { item: ItemId(3), work: Some(SimDuration(40000000000)) }
 408.086119864s note by paint MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 448.086119864s event #51 paint -> paint CycleDone { item: ItemId(3) }
 448.086119864s note by paint MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -129,6 +135,7 @@ end: 2h (horizon)
 484.507494547s note by weld Changeover { from: VariantId(0), to: VariantId(2) }
 484.507494547s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(2)) })
 544.507494547s event #62 weld -> weld SetupDone
+544.507494547s note by weld CycleStarted { item: ItemId(4), work: Some(SimDuration(39784736028)) }
 544.507494547s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 584.292230575s event #63 weld -> weld CycleDone { item: ItemId(4) }
 584.292230575s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -148,6 +155,7 @@ end: 2h (horizon)
 627.247314069s event #71 buf -> weld Offer
 627.247314069s event #72 weld -> buf Accept
 627.247314069s event #73 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 5
+627.247314069s note by weld CycleStarted { item: ItemId(5), work: Some(SimDuration(37036550152)) }
 627.247314069s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 659.583046186s event #70 source -> source NextArrival
 659.583046186s item 6 created by source
@@ -170,6 +178,7 @@ end: 2h (horizon)
 664.283864221s note by weld Changeover { from: VariantId(2), to: VariantId(0) }
 664.283864221s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(0)) })
 724.283864221s event #85 weld -> weld SetupDone
+724.283864221s note by weld CycleStarted { item: ItemId(6), work: Some(SimDuration(38648649944)) }
 724.283864221s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 748.888177094s event #78 source -> source NextArrival
 748.888177094s item 7 created by source
@@ -186,6 +195,7 @@ end: 2h (horizon)
 762.932514165s decision by weld RouteDecision(RouteDecision { rule: When, item: ItemId(6), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 1 }] })
 762.932514165s note by weld MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 762.932514165s event #94 weld -> paint Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+762.932514165s note by paint CycleStarted { item: ItemId(6), work: Some(SimDuration(40000000000)) }
 762.932514165s note by paint MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 762.932514165s event #95 weld -> buf Accept
 762.932514165s event #97 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 7
@@ -207,6 +217,7 @@ end: 2h (horizon)
 802.932514165s event #106 paint -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
 802.932514165s item 6 delivered by sink
 822.932514165s event #98 weld -> weld SetupDone
+822.932514165s note by weld CycleStarted { item: ItemId(7), work: Some(SimDuration(31924653944)) }
 822.932514165s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 854.857168109s event #107 weld -> weld CycleDone { item: ItemId(7) }
 854.857168109s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -218,6 +229,7 @@ end: 2h (horizon)
 854.857168109s item 7 delivered by sink
 854.857168109s event #111 weld -> buf Accept
 854.857168109s event #112 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 8
+854.857168109s note by weld CycleStarted { item: ItemId(8), work: Some(SimDuration(42630629673)) }
 854.857168109s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 897.487797782s event #113 weld -> weld CycleDone { item: ItemId(8) }
 897.487797782s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -237,6 +249,7 @@ end: 2h (horizon)
 936.95689524s event #121 buf -> weld Offer
 936.95689524s event #122 weld -> buf Accept
 936.95689524s event #123 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 1, due: None }), item 9
+936.95689524s note by weld CycleStarted { item: ItemId(9), work: Some(SimDuration(48690388338)) }
 936.95689524s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 985.647283578s event #124 weld -> weld CycleDone { item: ItemId(9) }
 985.647283578s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -256,6 +269,7 @@ end: 2h (horizon)
 1217.02157767s event #132 buf -> weld Offer
 1217.02157767s event #133 weld -> buf Accept
 1217.02157767s event #134 buf -> weld Arrive(ItemAttrs { variant: VariantId(1), priority: 0, due: None }), item 10
+1217.02157767s note by weld CycleStarted { item: ItemId(10), work: Some(SimDuration(48480859011)) }
 1217.02157767s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 1253.181233582s event #131 source -> source NextArrival
 1253.181233582s item 11 created by source
@@ -293,6 +307,7 @@ end: 2h (horizon)
 1318.654538235s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
 1318.654538235s event #154 source -> buf Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 13
 1325.502436681s event #151 weld -> weld SetupDone
+1325.502436681s note by weld CycleStarted { item: ItemId(11), work: Some(SimDuration(48044827851)) }
 1325.502436681s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 1373.547264532s event #156 weld -> weld CycleDone { item: ItemId(11) }
 1373.547264532s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -301,6 +316,7 @@ end: 2h (horizon)
 1373.547264532s decision by weld RouteDecision(RouteDecision { rule: When, item: ItemId(11), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 1 }] })
 1373.547264532s note by weld MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 1373.547264532s event #159 weld -> paint Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+1373.547264532s note by paint CycleStarted { item: ItemId(11), work: Some(SimDuration(40000000000)) }
 1373.547264532s note by paint MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 1373.547264532s event #160 weld -> buf Accept
 1373.547264532s event #162 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 12
@@ -322,6 +338,7 @@ end: 2h (horizon)
 1413.547264532s event #171 paint -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
 1413.547264532s item 11 delivered by sink
 1433.547264532s event #164 weld -> weld SetupDone
+1433.547264532s note by weld CycleStarted { item: ItemId(12), work: Some(SimDuration(37107581325)) }
 1433.547264532s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 1457.946066501s event #168 source -> source NextArrival
 1457.946066501s item 15 created by source
@@ -340,6 +357,7 @@ end: 2h (horizon)
 1470.654845857s item 12 delivered by sink
 1470.654845857s event #180 weld -> buf Accept
 1470.654845857s event #181 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 13
+1470.654845857s note by weld CycleStarted { item: ItemId(13), work: Some(SimDuration(30297211528)) }
 1470.654845857s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 1470.654845857s event #182 buf -> weld Offer
 1500.952057385s event #183 weld -> weld CycleDone { item: ItemId(13) }
@@ -356,6 +374,7 @@ end: 2h (horizon)
 1500.952057385s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(0)) })
 1500.952057385s event #189 buf -> weld Offer
 1560.952057385s event #190 weld -> weld SetupDone
+1560.952057385s note by weld CycleStarted { item: ItemId(14), work: Some(SimDuration(37710591739)) }
 1560.952057385s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 1564.202300261s event #176 source -> source NextArrival
 1564.202300261s item 16 created by source
@@ -371,6 +390,7 @@ end: 2h (horizon)
 1598.662649124s decision by weld RouteDecision(RouteDecision { rule: When, item: ItemId(14), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 1 }] })
 1598.662649124s note by weld MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 1598.662649124s event #198 weld -> paint Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+1598.662649124s note by paint CycleStarted { item: ItemId(14), work: Some(SimDuration(40000000000)) }
 1598.662649124s note by paint MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 1598.662649124s event #199 weld -> buf Accept
 1598.662649124s event #201 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 15
@@ -392,33 +412,8 @@ end: 2h (horizon)
 1638.662649124s event #210 paint -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
 1638.662649124s item 14 delivered by sink
 1658.662649124s event #203 weld -> weld SetupDone
-1658.662649124s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-1675.675599659s event #207 source -> source NextArrival
-1675.675599659s item 18 created by source
-1675.675599659s note by source SourceState(SourceStateNote { state: Blocked, held: 1 })
-1675.675599659s event #212 source -> buf Offer
-1675.675599659s event #213 buf -> source Accept
-1675.675599659s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
-1675.675599659s event #214 source -> buf Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 18
-1692.955303015s event #211 weld -> weld CycleDone { item: ItemId(15) }
-1692.955303015s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-1692.955303015s event #216 weld -> sink Offer
-1692.955303015s event #217 sink -> weld Accept
-1692.955303015s decision by weld RouteDecision(RouteDecision { rule: When, item: ItemId(15), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
-1692.955303015s note by weld MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
-1692.955303015s event #218 weld -> sink Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 15
-1692.955303015s item 15 delivered by sink
-1692.955303015s event #219 weld -> buf Accept
-1692.955303015s event #220 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 16
-1692.955303015s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-1692.955303015s event #221 buf -> weld Offer
-1701.553982135s event #215 source -> source NextArrival
-... 1274 records not shown ...
-6131.342378969s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
-6161.607233119s event #936 weld -> weld CycleDone { item: ItemId(73) }
-6161.607233119s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
-6161.607233119s event #937 weld -> sink Offer
-6161.607233119s event #938 sink -> weld Accept
+1658.662649124s note by weld CycleStarted { item: ItemId(15), work: Some(SimDuration(34292653891)) }
+... 1374 records not shown ...
 6161.607233119s decision by weld RouteDecision(RouteDecision { rule: When, item: ItemId(73), edge: 1, chosen: 1, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 0 }, RouteCandidate { id: 1, room: None, key: 1 }] })
 6161.607233119s note by weld MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 6161.607233119s event #939 weld -> sink Arrive(ItemAttrs { variant: VariantId(2), priority: 1, due: None }), item 73
@@ -433,6 +428,7 @@ end: 2h (horizon)
 6184.915839135s event #944 buf -> weld Offer
 6184.915839135s event #945 weld -> buf Accept
 6184.915839135s event #946 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 74
+6184.915839135s note by weld CycleStarted { item: ItemId(74), work: Some(SimDuration(42737143198)) }
 6184.915839135s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 6227.652982333s event #947 weld -> weld CycleDone { item: ItemId(74) }
 6227.652982333s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -452,6 +448,7 @@ end: 2h (horizon)
 6602.811859516s event #955 buf -> weld Offer
 6602.811859516s event #956 weld -> buf Accept
 6602.811859516s event #957 buf -> weld Arrive(ItemAttrs { variant: VariantId(2), priority: 0, due: None }), item 75
+6602.811859516s note by weld CycleStarted { item: ItemId(75), work: Some(SimDuration(37729788194)) }
 6602.811859516s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 6640.54164771s event #958 weld -> weld CycleDone { item: ItemId(75) }
 6640.54164771s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -471,6 +468,7 @@ end: 2h (horizon)
 6881.616178397s event #966 buf -> weld Offer
 6881.616178397s event #967 weld -> buf Accept
 6881.616178397s event #968 buf -> weld Arrive(ItemAttrs { variant: VariantId(1), priority: 1, due: None }), item 76
+6881.616178397s note by weld CycleStarted { item: ItemId(76), work: Some(SimDuration(49938564084)) }
 6881.616178397s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 6931.554742481s event #969 weld -> weld CycleDone { item: ItemId(76) }
 6931.554742481s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -493,6 +491,7 @@ end: 2h (horizon)
 7073.921643147s note by weld Changeover { from: VariantId(1), to: VariantId(0) }
 7073.921643147s note by weld MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(0)) })
 7133.921643147s event #980 weld -> weld SetupDone
+7133.921643147s note by weld CycleStarted { item: ItemId(77), work: Some(SimDuration(31308527374)) }
 7133.921643147s note by weld MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7165.230170521s event #981 weld -> weld CycleDone { item: ItemId(77) }
 7165.230170521s note by weld MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
@@ -501,6 +500,7 @@ end: 2h (horizon)
 7165.230170521s decision by weld RouteDecision(RouteDecision { rule: When, item: ItemId(77), edge: 0, chosen: 0, crossed: false, detail: 0, candidates: [RouteCandidate { id: 0, room: None, key: 1 }] })
 7165.230170521s note by weld MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
 7165.230170521s event #984 weld -> paint Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 77
+7165.230170521s note by paint CycleStarted { item: ItemId(77), work: Some(SimDuration(40000000000)) }
 7165.230170521s note by paint MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
 7189.194410898s event #976 source -> source NextArrival
 7189.194410898s item 78 created by source

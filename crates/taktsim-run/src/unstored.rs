@@ -45,9 +45,9 @@ pub struct UnstoredRequest<'a> {
 /// kept has: `experiment_id`, `run_id` and `trace`.
 ///
 /// `trace` gets one run from its start to its end. A model whose warm-up MSER-5 finds, and
-/// one that draws nothing, are then run a second time for the result alone: the first is
-/// folded from the end of its warm-up, the second shows that another seed changes nothing
-/// (ADR-0024 §5, ADR-0026 §4).
+/// one that draws nothing, are then run again for the result alone: the first is folded
+/// from the end of its warm-up, the second shows that another seed changes nothing
+/// (ADR-0024 §5, ADR-0026 §4). A model that is both is run three times.
 ///
 /// Three more differences: the model is run once even if it asks for a precision target,
 /// what `run` warns of beside its result is not said, and a [`Failure`] does not have the

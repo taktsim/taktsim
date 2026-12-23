@@ -163,8 +163,8 @@ taktsim trace query <run id> --filter "component == 'press' and state == 'down'"
 ```
 
 ```text
-#1219 3142.574444487s note press, message machine_state, state down
-#1791 5608.347818892s note press, message machine_state, state down
+#1316 3142.574444487s note press, message machine_state, state down
+#1934 5608.347818892s note press, message machine_state, state down
 ```
 
 The first breakdown came 3,142 s after the start, at 06:52. `--cursor` with the
