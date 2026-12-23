@@ -78,9 +78,9 @@ shift levels differ from the plant's. The message gives both numbers and points 
 When the model draws nothing, or at least two replications agree in every shift, and the plant
 varies over at least two shifts, the value is judged on the plant's spread alone:
 SE² = s²_e / columns, on columns − 1, `method` `measured_only`. The warning of §3 always comes with
-it, and `assumes` states the error rate when shifts are correlated: up to 25 % at 0.5 and 53 % at
-0.8 from 3 to 16 shifts, 8 % and 20 % from 17. With two shifts it is not measured, and the text
-says so.
+it, and `assumes` states the error rate when shifts are correlated: up to 9 % at 0.5 and 15 % at
+0.8 with 2 shifts, 26 % and 54 % from 3 to 16, 10 % and 25 % from 17 (measured 2026-12-23,
+`benchmarks/statistics/adr-0043/simulate.py rates`).
 
 Still `not_judged`: one shift, one replication of a model that draws, and a plant constant at
 another value. Equal on both sides everywhere is `agrees`, `no_variation_observed`.

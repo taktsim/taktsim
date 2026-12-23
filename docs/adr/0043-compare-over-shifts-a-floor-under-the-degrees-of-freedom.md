@@ -1,6 +1,8 @@
 # ADR-0043: `compare` over shifts: a floor under the degrees of freedom
 
-- Status: accepted (2026-12-08, PR #146), by review; condensed 2026-12-21
+- Status: accepted (2026-12-08, PR #146), by review; condensed 2026-12-21;
+  the rates measured again over more shift counts and sizes of extra variation 2026-12-23
+  (PR #285)
 - Amends ADR-0042 §2, which states the whole rule; this record says why the floor is there and
   holds the error rates
 - Full text, with the candidates and tests:
@@ -27,22 +29,25 @@ hides real gaps.
 
 ## The amended table
 
-False `differs` at a stated 5 %, threshold 0, one value, the worst over n = 10 and 30:
+False `differs` at a stated 5 %, threshold 0, one value. Each number is the worst found over 2 to
+60 shifts, 10 and 30 replications, and extra variation of 1 to 20 times the model's own spread
+between shifts (from 0.4 times where a rate peaks near 1), rounded, mostly up. In the columns with
+correlated extra variation, the model's shifts are correlated −0.5, 0 or 0.5.
 
-| Compared shifts | Extra variation independent | correlated 0.5 | correlated 0.8 | The model's shifts offsetting (−0.5) |
-| --- | --- | --- | --- | --- |
-| 2 | up to 13 % | up to 26 % | not measured | up to 18 % |
-| 3 | up to 7.4 % | up to 21 % | not measured | up to 8.8 % |
-| 4 to 16 | up to 6.2 % | up to 24 % | up to 52 % (at 9) | up to 9 % |
-| 17 or more | up to 5.4 % | up to 8.9 % | up to 20 % (at 29) | up to 6.7 % |
+| Compared shifts | Extra variation independent | correlated 0.5 | correlated 0.8 | The model's shifts offsetting (−0.5) | offsetting (−0.8) |
+| --- | --- | --- | --- | --- | --- |
+| 2 | up to 13 % | up to 29 % | up to 37 % | up to 20 % | up to 28 % |
+| 3 | up to 7.4 % | up to 21 % | up to 35 % | up to 13 % | up to 15 % |
+| 4 to 16 | up to 6.2 % | up to 26 % | up to 54 % | up to 11 % | up to 18 % |
+| 17 or more | up to 5.5 % | up to 11 % | up to 25 % | up to 7 % | up to 10 % |
 
-Stronger offsetting gives more: 13 % at −0.8 with 9 shifts.
+The worst cells of each column: `simulate.py rates` and the end of `results.txt`.
 
 ## How the rule was chosen
 
 Seven candidates, with cells and bounds fixed before any run. None met every bound. This one
 (Fc) fixes the width, loses less power than ADR-0042's rule in every cell, and pays with up to
-9 % false calls where the model's shifts offset each other.
+11 % false calls where the model's shifts offset each other.
 
 | Rejected | Because |
 | --- | --- |
@@ -50,8 +55,11 @@ Seven candidates, with cells and bounds fixed before any run. None met every bou
 | ν at least n − 1 (Fn) | campaigns beyond the stated rates |
 | Per-shift differences (D, Dr) | about 1.7 times wider on correct models, and the most power lost |
 
-Graybill and Wang's modified large-sample interval (1980) is the known better answer, left for
-later.
+Graybill and Wang's modified large-sample bound (1980) was measured later and rejected (issue
+#143, which has the numbers). The textbook bound makes intervals about twice as wide from 5 shifts,
+wider still with fewer, where the plant varies more than the model. Scaled to be exact for a single
+spread, it lowers the rates for offsetting (−0.5) by less than 2 points; used also at c ≤ 0 it keeps
+them within 7 %, but finds a real gap up to 7 points less often.
 
 ## Hard to reverse
 

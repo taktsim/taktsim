@@ -84,6 +84,13 @@ cells and the low-ν case beside them: n ∈ {10, 30}; m ∈ {2, 3, 4, 5} with �
 0, 0.8} and the plant as the model, or δ = 3.5 with ρ_d ∈ {0, 0.5}; m ∈ {9, 29} with
 ρ ∈ {−0.5, 0, 0.5} and the plant as the model, or δ ∈ {1, 3.5} with ρ_d ∈ {0, 0.5,
 0.8}; 4,000 cases a cell, seeds from 50,000.
+
+**The stated rates** (``rates``, added for issue #143; it chooses nothing). The table
+above has few shift counts and values of δ, and most rates peak between them. A scan of
+m from 2 to 60, n ∈ {10, 30} and δ from 1 to 20 (from 0.4 where a rate peaks near 1)
+found the worst cell of each rate that ``error_rate.assumes`` states; ``RATES`` lists
+those cells, and this runs them again, 20,000 cases a cell, seeds from 51,000. A
+constant model is ADR-0042 §4's.
 """
 
 from __future__ import annotations
@@ -320,7 +327,59 @@ def table(cases: int, workers: int) -> None:
                 for delta in (1.0, 3.5):
                     for rho_d in (0.0, 0.5, 0.8):
                         cells.append(a42.Case(n, m, rho, 0.0, delta, rho_d))
-    jobs = [(c, cases, 50_000 + i) for i, c in enumerate(cells)]
+    _table(cells, cases, 50_000, workers)
+
+
+# (n, m, ρ, δ, ρ_d): the worst cells of the scan, by the columns of ADR-0043's table.
+RATES = {
+    "extra variation independent": (
+        (30, 2, 0.0, 2.25, 0.0),
+        (30, 3, 0.0, 1.5, 0.0),
+        (30, 4, 0.0, 2.0, 0.0),
+        (30, 25, 0.0, 2.0, 0.0),
+    ),
+    "extra variation correlated 0.5": (
+        (30, 2, -0.5, 2.25, 0.5),
+        (30, 3, -0.5, 1.5, 0.5),
+        (30, 16, -0.5, 8.0, 0.5),
+        (30, 17, -0.5, 1.0, 0.5),
+    ),
+    "extra variation correlated 0.8": (
+        (30, 2, -0.5, 2.75, 0.8),
+        (30, 3, -0.5, 2.75, 0.8),
+        (30, 16, 0.0, 20.0, 0.8),
+        (10, 17, -0.5, 5.0, 0.8),
+    ),
+    "the model's shifts offsetting (-0.5)": (
+        (30, 2, -0.5, 2.25, 0.0),
+        (30, 3, -0.5, 1.5, 0.0),
+        (30, 4, -0.5, 1.5, 0.0),
+        (30, 17, -0.5, 1.0, 0.0),
+    ),
+    "the model's shifts offsetting (-0.8)": (
+        (30, 2, -0.8, 1.5, 0.0),
+        (30, 3, -0.8, 1.5, 0.0),
+        (30, 4, -0.8, 1.0, 0.0),
+        (30, 17, -0.8, 0.75, 0.0),
+    ),
+}
+
+
+def rates(cases: int, workers: int) -> None:
+    """The worst cells behind the rates that ``error_rate.assumes`` states (#143)."""
+    base = 51_000
+    for title, cells in RATES.items():
+        print(f"# {title}")
+        found = [a42.Case(n, m, rho, 0.0, d, rho_d) for n, m, rho, d, rho_d in cells]
+        _table(found, cases, base, workers)
+        base += len(found)
+    print("# a constant model, the plant's shifts correlated ρ")
+    found = [a42.Case(10, m, r, constant=True) for m in (2, 16, 17) for r in (0.5, 0.8)]
+    _table(found, cases, base, workers)
+
+
+def _table(cells: list[a42.Case], cases: int, base: int, workers: int) -> None:
+    jobs = [(c, cases, base + i) for i, c in enumerate(cells)]
     with ProcessPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(_table_cell, jobs))
     for c, res in zip(cells, results, strict=True):
@@ -329,9 +388,9 @@ def table(cases: int, workers: int) -> None:
 
 
 def main() -> None:
-    """Run the choice, or the table after it."""
+    """Run the choice, or one of the tables after it."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("table", choices=("choose", "table"))
+    parser.add_argument("table", choices=("choose", "table", "rates"))
     parser.add_argument("--line", help="the_line.py's directory of runs (ADR-0042)")
     parser.add_argument("--packing", help="packing_line.py's directory of runs")
     parser.add_argument("--cases", type=int, default=4000)
@@ -340,6 +399,10 @@ def main() -> None:
     if args.table == "table":
         print(f"# table, {args.cases} cases a cell (after the choice)")
         table(args.cases, args.workers)
+        return
+    if args.table == "rates":
+        print(f"# rates, {args.cases} cases a cell (after the choice)")
+        rates(args.cases, args.workers)
         return
     print(f"# choose, {args.cases} cases a cell")
     choose(args.cases, args.workers, args.line, args.packing)

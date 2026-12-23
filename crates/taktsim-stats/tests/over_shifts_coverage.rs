@@ -128,8 +128,8 @@ fn run(cell: Cell, purpose: &str, seed: u64, judged: u32) -> (u32, u32, u32, u32
 /// 2,000 cases a cell, n = 10, threshold 0, k = 1 (ADR-0042, "Tests"). At most 140
 /// fail (7 %) in the asserted cells; 140 at m = 3 and 320 at m = 2 with extra sd 3.5;
 /// the correlated cells are printed. So is ADR-0043's cell of shifts that offset each
-/// other within a run (AR(1) −0.5) with extra sd 1: ADR-0043's rule states about 9 %
-/// there ("Choice"), so the cell is printed, not held to 7 %.
+/// other within a run (AR(1) −0.5) with extra sd 1: ADR-0043's rule gives about 9 %
+/// there, so the cell is printed, not held to 7 %.
 #[test]
 fn both_spreads_keep_the_error_rate() {
     let asserted: [(&str, Cell, u32); 12] = [
