@@ -1,0 +1,118 @@
+// What the drawing knows about a run: the contract between the reader of the recording (src/recording) and everything
+// that draws. Times are seconds since the start of the run. Components are numbered as in the model file.
+import type { Model } from './model.ts';
+
+/** What a station can do. The names are those of the trace, except `held`: finished, waits for its Line to move. */
+export const STATION_STATES = [
+  'idle',
+  'busy',
+  'blocked',
+  'starved',
+  'down',
+  'setup',
+  'stopped',
+  'off',
+  'waiting',
+  'held',
+] as const;
+export type StationState = (typeof STATION_STATES)[number];
+
+export type LineState = 'empty' | 'running' | 'overrun' | 'blocked' | 'down' | 'setup' | 'stopped' | 'off';
+export type CalendarState = 'working' | 'break' | 'off' | 'planned_stop';
+
+/** The states of one component, oldest first. The first entry may begin before the window. */
+export interface StateTrack<S extends string> {
+  at: number[];
+  state: S[];
+  /** When the component came into this state: earlier than `at` where only the work in it changed. */
+  since: number[];
+  /** Whether work goes on: false while a breakdown or a break interrupts a cycle. */
+  working: boolean[];
+}
+
+/** How a visit ended: `null` while the unit is there. */
+export type VisitEnd = 'moved' | 'delivered' | 'scrapped' | 'consumed' | null;
+
+/** The units that were at one component, in the order they came. */
+export interface Visits {
+  arrived: number[];
+  /** `Infinity` while the unit is there. */
+  left: number[];
+  /** The largest `left` up to here, so that a search finds the first unit that may still be there. */
+  leftMax: number[];
+  /** Index into `Units`. */
+  unit: number[];
+  /** The component the unit came from; -1 if it was made here. */
+  from: number[];
+  end: VisitEnd[];
+}
+
+/** The cycles of one station, oldest first. */
+export interface Cycles {
+  start: number[];
+  /** The planned working time. */
+  work: number[];
+  /** How much of it was done when the window began. */
+  done: number[];
+  /** `Infinity` while it goes on. */
+  end: number[];
+  unit: number[];
+}
+
+export interface ComponentTrack {
+  /** `null` for a Buffer and a Sink, which have no state, and for a Line and a ShiftCalendar. */
+  station: StateTrack<StationState> | null;
+  line: StateTrack<LineState> | null;
+  calendar: StateTrack<CalendarState> | null;
+  /** Seconds in each state from the start of the run to the start of the window. */
+  before: Record<StationState, number>;
+  visits: Visits;
+  cycles: Cycles;
+  /** Units that ended here before the window. */
+  deliveredBefore: number;
+  scrappedBefore: number;
+  /** When a Line moved its units on. */
+  advances: number[];
+}
+
+/** One entry per unit in the window. Numbers count from 1 in the recording's lists of names; 0 is none. */
+export interface Units {
+  material: number[];
+  variant: number[];
+  order: number[];
+}
+
+/** A stretch of the run, as the drawing reads it. It grows at its end while the run plays. */
+export interface Tracks {
+  from: number;
+  till: number;
+  components: ComponentTrack[];
+  units: Units;
+  /** When units arrived over a path, by `pathKey`. */
+  passes: Map<string, number[]>;
+}
+
+export const pathKey = (from: number, to: number): string => `${String(from)}>${String(to)}`;
+
+/** One run that arrives in blocks. */
+export interface Recording {
+  readonly run: number;
+  /** `null` for a model that draws nothing by chance. */
+  readonly seed: number | null;
+  /** The name of the model file, if there is one. */
+  readonly file: string | null;
+  /** Seconds the run is to last. */
+  readonly horizon: number;
+  readonly model: Model;
+  /** The names behind the numbers of `Units`: number n is entry n - 1. */
+  readonly names: {
+    readonly material: readonly string[];
+    readonly variant: readonly string[];
+    readonly order: readonly string[];
+  };
+  /** Seconds that have arrived so far. */
+  readonly end: number;
+  readonly complete: boolean;
+  /** The tracks that hold the moment and the short time before it that a gliding unit needs; `null` until it has arrived. */
+  at(time: number): Tracks | null;
+}
