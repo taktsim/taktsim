@@ -26,9 +26,8 @@ import {
   WebGLRenderTarget,
 } from 'three';
 import type { Material, Texture } from 'three';
-import type { Batch, Batches } from './batch.ts';
+import type { Batch, Batches, Copies } from './batch.ts';
 import * as shaders from './shaders.ts';
-import type { Mesh as Triangles } from './shapes.ts';
 import { ChipTimer } from './timer.ts';
 
 export type Colour = readonly [number, number, number];
@@ -97,31 +96,38 @@ class Instances {
   readonly #attributes: [attribute: InstancedBufferAttribute, perBox: number][] = [];
 
   /** Of a box or a light, or of a shape's own triangles. */
-  constructor(batch: Batch, triangles?: Triangles) {
+  constructor(batch: Batch, copies?: Copies) {
     this.#batch = batch;
-    if (batch.sizes === null) {
+    if (copies !== undefined) {
+      const { mesh: triangles, moments } = copies;
+      for (const [name, each] of [
+        ['corner', 3],
+        ['normal', 3],
+        ['inside', 4],
+        ['look', 4],
+        ['moves', 3],
+      ] as const)
+        this.geometry.setAttribute(name, new BufferAttribute(triangles[name], each));
+      this.geometry.setIndex(new BufferAttribute(triangles.index, 1));
+      if (moments !== null) {
+        const { outs, glows, states } = moments;
+        this.#add('out1', outs[0], 4, false);
+        this.#add('out2', outs[1], 4, false);
+        this.#add('glow1', glows[0], 4, true);
+        this.#add('glow2', glows[1], 4, true);
+        this.#add('state', new Uint8Array(states.buffer), 4, true);
+      }
+    } else if (batch.sizes === null) {
       this.geometry.setAttribute('corner', new BufferAttribute(QUAD, 2));
       this.geometry.setIndex(new BufferAttribute(QUAD_INDEX, 1));
     } else {
-      if (triangles === undefined) {
-        const { corners, faces, index } = visibleFaces();
-        this.geometry.setAttribute('corner', new BufferAttribute(corners, 3));
-        this.geometry.setAttribute('face', new BufferAttribute(faces, 1));
-        this.geometry.setIndex(new BufferAttribute(index, 1));
-      } else {
-        for (const [name, each] of [
-          ['corner', 3],
-          ['normal', 3],
-          ['inside', 4],
-          ['way', 4],
-          ['look', 3],
-        ] as const)
-          this.geometry.setAttribute(name, new BufferAttribute(triangles[name], each));
-        this.geometry.setIndex(new BufferAttribute(triangles.index, 1));
-      }
+      const { corners, faces, index } = visibleFaces();
+      this.geometry.setAttribute('corner', new BufferAttribute(corners, 3));
+      this.geometry.setAttribute('face', new BufferAttribute(faces, 1));
+      this.geometry.setIndex(new BufferAttribute(index, 1));
       this.#add('size', batch.sizes, 3, false);
-      this.#add('edge', new Uint8Array(batch.edges.buffer), 4, true);
     }
+    if (batch.edges.length > 0) this.#add('edge', new Uint8Array(batch.edges.buffer), 4, true);
     this.#add('origin', batch.origins, 4, false);
     this.#add('light', new Uint8Array(batch.lights.buffer), 4, true);
   }
@@ -248,7 +254,7 @@ export class Drawing {
       scene.traverse((object) => {
         if (object instanceof Mesh) (object.material as Material).dispose();
       });
-    const copies = batches.copies.map(({ mesh: triangles, batch }) => new Instances(batch, triangles));
+    const copies = batches.copies.map((each) => new Instances(each.batch, each));
     const standing = new Instances(batches.standing);
     const plates = new Instances(batches.plates);
     const boxes = new Instances(batches.boxes);
@@ -257,22 +263,22 @@ export class Drawing {
     this.#instances = [...copies, standing, plates, boxes, beams, lamps];
     const range = `#define depthRange ${((map.width + map.depth) * 4).toFixed(1)}\n`;
     const depth = { ...shaders.box, vertex: range + shaders.box.vertex };
-    const shape = this.#material(
-      { ...shaders.shape, vertex: range + shaders.shape.vertex },
-      this.#uniforms,
-      true,
-      false,
-    );
+    const shape = ({ mesh: { kinds, ways }, moments }: Copies): RawShaderMaterial => {
+      const vertex = (moments === null ? '' : '#define STATION\n') + range + shaders.shape.vertex;
+      const uniforms = { ...this.#uniforms, kinds: { value: kinds }, ways: { value: ways } };
+      const material = this.#material({ ...shaders.shape, vertex }, uniforms, true, false);
+      // What nobody sees of a shape is not drawn.
+      material.side = FrontSide;
+      return material;
+    };
     const box = this.#material(depth, this.#uniforms, true, false);
-    // What nobody sees of a shape is not drawn.
-    shape.side = FrontSide;
     // A plate is drawn over all that stands, wherever it lies, and is where it lies for the units that come after.
     const plate = this.#material(depth, this.#uniforms, true, false);
     plate.depthFunc = AlwaysDepth;
     this.#floor = mesh(this.#quad, this.#material(shaders.floor, this.#uniforms, false, false), 0);
     this.#main = still(
       this.#floor,
-      ...copies.map(({ geometry }) => mesh(geometry, shape, 1)),
+      ...copies.map(({ geometry }, i) => mesh(geometry, shape(batches.copies[i]!), 1)),
       mesh(standing.geometry, box, 1),
       mesh(plates.geometry, plate, 2),
       mesh(boxes.geometry, box, 3),

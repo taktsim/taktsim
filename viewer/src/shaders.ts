@@ -67,20 +67,26 @@ void main() {
   colour = vec4(mix(c, edgeColour.rgb, line * edgeColour.a), 1.);
 }`;
 
-// A shape of a person's own (shapes.ts). `way` and `how` say what a part does in a cycle: how = 0 stands still, else its
-// course (1 out and back, 2 out, stays and back, 3 steadily on) and 4 times the axis it turns around (0 slides).
+// A shape of a person's own (shapes.ts). What a motion does is one of its `kinds`: 0 slides, 1 to 3 turn around an axis,
+// 4 grows. Its way is how far it slides, or a place, and the angle or the size at the start. Units do not move.
 const shapeVertex = `${PRECISION}${VIEW}
 in vec3 corner, normal;
 in vec4 inside;      // how far from up to four edges, as a part of the farthest corner
-in vec4 way;         // the slide, or a place on the axis and the angle
-in vec3 look;        // how, tone, share of the light
+in vec4 look;        // tone, share of the light, what the light follows, and 1 for glass or 2 for mesh
+in vec3 moves;       // the motions that it follows, one after the other, or -1
 in vec4 origin;      // x, y, z, and how far it has risen
-in vec3 size;        // how far each course is
 in vec4 edge, light;
+#ifdef STATION
+in vec4 out1, out2;  // how far out each motion is
+in vec4 glow1, glow2; // how bright what shines with each motion is
+in vec4 state;       // the light of a signal lamp
+uniform float kinds[8];
+uniform vec4 ways[8];
+#endif
 uniform vec4 camera;
-out vec3 facing;
+out vec3 facing, onPart;
 out vec4 toEdge;
-flat out vec2 tone;
+flat out vec3 tone;
 flat out vec4 edgeColour, lightColour;
 vec3 turned(vec3 p, float axis, float angle) {
   float c = cos(angle), s = sin(angle);
@@ -91,16 +97,28 @@ vec3 turned(vec3 p, float axis, float angle) {
 void main() {
   vec3 p = corner;
   facing = normal;
-  float axis = floor(look.x / 4.), course = look.x - axis * 4.;
-  float far = course < .5 ? 0. : course < 1.5 ? size.x : course < 2.5 ? size.y : size.z;
-  if (axis > .5) {
-    p = turned(p - way.xyz, axis, way.w * far) + way.xyz;
-    facing = turned(normal, axis, way.w * far);
-  } else p += way.xyz * far;
+  onPart = corner;
   toEdge = inside;
-  tone = look.yz;
+  tone = look.xyw;
   edgeColour = edge;
   lightColour = light;
+#ifdef STATION
+  for (int joint = 0; joint < 3; joint++) {
+    int i = int(moves[joint]);
+    if (i < 0) break;
+    float far = i < 4 ? out1[i] : out2[i - 4], kind = kinds[i];
+    vec4 way = ways[i];
+    if (kind < .5) p += way.xyz * far;
+    else if (kind > 3.5) p = way.xyz + (p - way.xyz) * mix(way.w, 1., far);
+    else {
+      p = way.xyz + turned(p - way.xyz, kind, way.w * far);
+      facing = turned(facing, kind, way.w * far);
+    }
+  }
+  int follows = int(look.z);
+  if (follows >= 0) tone.y *= follows < 4 ? glow1[follows] : glow2[follows - 4];
+  else if (follows == -2) lightColour = state;
+#endif
   vec3 w = vec3(p.x, p.y * origin.w, p.z) + origin.xyz;
   gl_Position = vec4(((w.x - w.z) * SIDE - camera.x) * camera.z,
                      (w.y * UP - (w.x + w.z) * DOWN - camera.y) * camera.w,
@@ -108,29 +126,50 @@ void main() {
 }`;
 
 const shapeFragment = `${PRECISION}
-in vec3 facing;
+in vec3 facing, onPart;
 in vec4 toEdge;
-flat in vec2 tone;
+flat in vec3 tone;
 flat in vec4 edgeColour, lightColour;
 uniform vec3 top, front, side, ink;
 uniform float hairline, glowPass;
 out vec4 colour;
+float drawn(float away) { return 1. - smoothstep(hairline - .5, hairline + .5, away); }
 void main() {
+  vec4 perPixel = max(fwidth(toEdge), 1e-6), away = toEdge / perPixel;
+  vec4 lines = (1. - smoothstep(hairline - .5, hairline + .5, away)) * smoothstep(1.5, 5., 1. / perPixel);
+  float line = max(max(lines.x, lines.y), max(lines.z, lines.w)), lit = lightColour.a * tone.y;
   // What looks up, to the front and to the side has the look of a box there, and what is between them one between.
   vec3 m = max(facing, 0.);
   m *= m;
   m /= max(m.x + m.y + m.z, 1e-4);
-  float lit = lightColour.a * tone.y * dot(m, vec3(.5, 1., .72));
+  // The rim of what is round is where it turns away.
+  float turn = dot(facing, vec3(.57735027)), each = max(fwidth(turn), 1e-6);
+  float rim = drawn(turn / each) * smoothstep(1.5, 5., 15. / each);
+  vec2 on = m.y > .5 ? onPart.xz : m.z > .5 ? onPart.xy : onPart.zy, across = max(fwidth(on), 1e-6);
+  if (tone.z > .5) {
+    // One looks through glass and mesh: nothing is drawn but their edges and a few lines on them.
+    float within;
+    if (tone.z < 1.5) {
+      float slant = (on.x + on.y) * .6, wide = max(fwidth(slant), 1e-6), at = fract(slant);
+      // From so far away that the two would run together, there are none.
+      within = drawn(min(abs(at - .42), abs(at - .5)) / wide) * .4 * smoothstep(1.5, 3.5, .08 / wide);
+    } else {
+      // Its wires are never nearer to each other than a few pixels.
+      vec2 pitch = .16 * exp2(ceil(max(log2(across * 5. / .16), 0.)));
+      vec2 wire = (.5 - abs(fract(on / pitch) - .5)) * pitch / across;
+      within = drawn(min(wire.x, wire.y)) * .5;
+    }
+    float all = max(max(line, rim), within);
+    if (all < .2) discard;
+    vec3 seen = mix(mix(front, edgeColour.rgb, all * edgeColour.a), lightColour.rgb, lit * all);
+    colour = glowPass > .5 ? vec4(lightColour.rgb * lit * lit * all, 1.) : vec4(seen, 1.);
+    return;
+  }
+  lit *= dot(m, vec3(.5, 1., .72));
   if (glowPass > .5) { colour = vec4(lightColour.rgb * lit * lit, 1.); return; }
   vec3 c = mix(m.x * side + m.y * top + m.z * front, ink, tone.x * dot(m, vec3(.55, 1., .75)));
   c = mix(c, lightColour.rgb, lit);
-  vec4 perPixel = max(fwidth(toEdge), 1e-6), away = toEdge / perPixel;
-  vec4 lines = (1. - smoothstep(hairline - .5, hairline + .5, away)) * smoothstep(1.5, 5., 1. / perPixel);
-  float line = max(max(lines.x, lines.y), max(lines.z, lines.w));
-  // The rim of what is round is where it turns away.
-  float turn = dot(facing, vec3(.57735027)), each = max(fwidth(turn), 1e-6);
-  line = max(line, (1. - smoothstep(hairline - .5, hairline + .5, turn / each)) * smoothstep(1.5, 5., 15. / each));
-  colour = vec4(mix(c, edgeColour.rgb, line * edgeColour.a), 1.);
+  colour = vec4(mix(c, edgeColour.rgb, max(line, rim) * edgeColour.a), 1.);
 }`;
 
 const beamFragment = `${PRECISION}

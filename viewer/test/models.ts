@@ -4,8 +4,9 @@ import { parse } from 'yaml';
 import type { ModelDocument } from '../src/generated/model.ts';
 import { readModel } from '../src/model.ts';
 import type { Model } from '../src/model.ts';
+import type { Three } from '../src/motion.ts';
 import { Shapes } from '../src/shapes.ts';
-import type { Solid, Three } from '../src/shapes.ts';
+import type { Solid } from '../src/shapes.ts';
 
 const folder = new URL('../../benchmarks/models/', import.meta.url);
 

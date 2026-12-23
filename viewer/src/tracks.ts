@@ -87,6 +87,18 @@ export function openCycle(component: ComponentTrack, time: number): number {
   return found;
 }
 
+/**
+ * How far the cycle was when the last unit before it was ready, or 0: with several units in work, the way from there to
+ * its end is that from one unit to the next.
+ */
+export function progressAtLast(tracks: Tracks, component: ComponentTrack, cycle: number, time: number): number {
+  const { start, end } = component.cycles;
+  let last = -Infinity;
+  for (let i = lastAt(start, time), looked = 0; i >= 0 && looked < 64; i--, looked++)
+    if (end[i]! <= time) last = Math.max(last, end[i]!);
+  return last <= start[cycle]! ? 0 : cycleProgress(tracks, component, cycle, last);
+}
+
 /** Calls `visit` for every unit that is at the component at `time`, in the order they came. */
 export function eachInside(component: ComponentTrack, time: number, visit: (index: number) => void): void {
   const { arrived, left, leftMax } = component.visits;

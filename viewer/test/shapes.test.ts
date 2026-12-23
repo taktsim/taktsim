@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { toFloor, toPixels } from '../src/camera.ts';
 import { layOut, shapeUnder } from '../src/layout.ts';
+import type { Motion } from '../src/motion.ts';
 import { shapesLines } from '../src/notice.ts';
 import { Shapes, triangles } from '../src/shapes.ts';
-import type { Mesh, Motion, Piece, Solid } from '../src/shapes.ts';
+import type { Mesh, Piece, ShapesFile, Solid } from '../src/shapes.ts';
 import { german } from '../src/words.de.ts';
 import { english } from '../src/words.ts';
 import { box, boxes, read } from './models.ts';
@@ -21,7 +22,7 @@ const cross = (a: Point, b: Point): Point => [
 const at = (numbers: Float32Array, i: number): Point => [numbers[i * 3]!, numbers[i * 3 + 1]!, numbers[i * 3 + 2]!];
 
 const draw = (solid: Solid, motions: readonly Motion[] = []): Mesh => {
-  const part: Piece = { solids: [solid], tone: 0, ...(motions.length > 0 && { moves: 0 }) };
+  const part: Piece = { solids: [solid], tone: 0, ...(motions.length > 0 && { moves: motions.map((_, i) => i) }) };
   return triangles([part], motions, () => [0, 0]);
 };
 
@@ -42,6 +43,8 @@ test('only the three sides of a box that anybody sees are drawn, unless it turns
   assert.deepEqual(looks(draw(box(1, 2, 3))), ['0,0,1', '0,1,0', '1,0,0']);
   assert.equal(looks(draw(box(1, 2, 3), [{ slide: [1, 0, 0], course: 'swing' }])).length, 3);
   assert.equal(looks(draw(box(1, 2, 3), [TURN])).length, 6);
+  // One turn among its joints is enough.
+  assert.equal(looks(draw(box(1, 2, 3), [{ slide: [1, 0, 0], course: 'swing' }, TURN])).length, 6);
 });
 
 test('every triangle looks out of its solid, the way that its corners say', () => {
@@ -97,20 +100,39 @@ test('the outline runs where two sides meet, not where two triangles of one side
   }
 });
 
-test('a part keeps its tone, its light and its motion', () => {
-  const parts: Piece[] = [
-    { solids: [box(1, 1, 1)], tone: 2 },
-    { solids: [box(1, 1, 1)], tone: 0, lit: true, moves: 1 },
-  ];
+test('a part keeps its tone, its light and its motions', () => {
+  const cube = { solids: [box(1, 1, 1)] };
   const slide: Motion = { slide: [1, 2, 3], course: 'hold' };
-  const mesh = triangles(parts, [TURN, slide], (part) => [part.tone, part.lit === true ? 1 : 0]);
-  assert.deepEqual([...mesh.look.subarray(0, 3)], [0, 2, 0]);
-  assert.deepEqual([...mesh.look.subarray(-3)], [2, 0, 1]);
+  const grow: Motion = { grow: 0.25, around: [1, 2, 3], steps: [0, 0, 1, 1] };
+  const looks = (part: Partial<Piece>): { look: number[]; moves: number[] } => {
+    const file: Omit<ShapesFile, 'file' | 'errors'> = {
+      shapes: {
+        s: { size: [2, 2, 2], work: [0, 0, 1], motions: [TURN, slide, grow], parts: [{ ...cube, tone: 0, ...part }] },
+      },
+      stations: { cut: 's' },
+      units: {},
+    };
+    const { mesh } = new Shapes(file).station({ id: 'cut', type: 'Machine' })!;
+    // Every corner of the part says the same.
+    const same = (numbers: Float32Array, each: number): number[] => {
+      for (let i = 0; i < numbers.length; i++) assert.equal(numbers[i], numbers[i % each]);
+      return [...numbers.subarray(0, each)].map((n) => Math.round(n * 100) / 100);
+    };
+    return { look: same(mesh.look, 4), moves: same(mesh.moves, 3) };
+  };
+  // Its tone, whether it shines, what its light follows, and what one looks through.
+  assert.deepEqual(looks({ tone: 2 }), { look: [0.2, 0, -1, 0], moves: [-1, -1, -1] });
+  assert.deepEqual(looks({ lit: true, moves: [1] }), { look: [0, 1, -1, 0], moves: [1, -1, -1] });
+  assert.deepEqual(looks({ lit: 0, moves: [2, 0] }), { look: [0, 1, 0, 0], moves: [2, 0, -1] });
+  assert.deepEqual(looks({ lit: false, signal: true }).look, [0, 1, -2, 0]);
+  assert.deepEqual(looks({ tone: 3 }).look, [0, 0, -1, 1]);
+  assert.deepEqual(looks({ tone: 4 }).look, [0, 0, -1, 2]);
+
+  const { kinds, ways } = triangles([{ ...cube, tone: 0 }], [TURN, slide, grow], () => [0, 0]);
+  assert.deepEqual([...kinds.subarray(0, 4)], [3, 0, 4, 0]);
   // To the right, up and to the front.
-  assert.deepEqual([...mesh.way.subarray(-4)], [1, 3, 2, 0]);
-  const turned = draw(box(1, 1, 1), [{ ...TURN, around: [1, 2, 3] }]);
-  assert.deepEqual([...turned.look.subarray(0, 1)], [3 + 4 * 3]);
-  assert.deepEqual([...turned.way.subarray(0, 4)], [1, 3, 2, Math.fround(Math.PI / 2)]);
+  assert.deepEqual([...ways.subarray(0, 4)], [0, 0, 0, Math.fround(Math.PI / 2)]);
+  assert.deepEqual([...ways.subarray(4, 12)], [1, 3, 2, 0, 1, 3, 2, 0.25]);
 });
 
 const FILE = {

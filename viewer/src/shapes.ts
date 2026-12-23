@@ -2,29 +2,24 @@
 // solids as numbers; here each shape becomes triangles, once.
 import type { LoadError } from './connection.ts';
 import type { ComponentType, Part } from './model.ts';
-
-/** To the right, to the front and up: from the middle of the station on the floor, or of a unit's underside. */
-export type Three = readonly [right: number, front: number, up: number];
-
-export type Course = 'swing' | 'hold' | 'round';
+import { calmFrom, meanOut } from './motion.ts';
+import type { Motion, Three } from './motion.ts';
 
 /** Eight corners, four in a round and the four that they lead to; or two round ends (`from`, `to`, `across`, `up`). */
 export type Solid =
   | { readonly block: readonly number[] }
   | { readonly round: readonly number[]; readonly taper: number };
 
-export type Motion = { readonly course: Course } & (
-  | { readonly slide: Three }
-  | { readonly axis: 'right' | 'front' | 'up'; readonly around: Three; readonly degrees: number }
-);
-
 export interface Piece {
   readonly solids: readonly Solid[];
-  /** How far it stands out: plain, soft or strong. */
+  /** How far it stands out: plain, soft or strong; or glass or mesh, to look through. */
   readonly tone: number;
-  readonly lit?: boolean;
-  /** Which of the motions it follows. */
-  readonly moves?: number;
+  /** Whether it shines while the station works; or the motion that it shines with. */
+  readonly lit?: boolean | number;
+  /** A signal lamp has the light and the colour of the state. */
+  readonly signal?: boolean;
+  /** Which of the motions it follows, one after the other. */
+  readonly moves?: readonly number[];
 }
 
 /** What the program says of the file. */
@@ -48,9 +43,25 @@ export interface Mesh {
   readonly corner: Float32Array;
   readonly normal: Float32Array;
   readonly inside: Float32Array;
-  readonly way: Float32Array;
   readonly look: Float32Array;
+  readonly moves: Float32Array;
   readonly index: Uint16Array;
+  /** Of each motion of the shape: what it does, and the way. The same for all corners. */
+  readonly kinds: Float32Array;
+  readonly ways: Float32Array;
+}
+
+/** How many motions a shape has at most, and how many a part follows. */
+export const MOTIONS = 8;
+const JOINTS = 3;
+
+/** A motion of a shape, with what is known of it once and for all. */
+export interface Moving {
+  readonly motion: Motion;
+  /** How far out it is over a whole cycle. */
+  readonly mean: number;
+  /** How many seconds of watching a cycle lasts at least, for a light that follows it. */
+  readonly calm: number;
 }
 
 export interface StationShape {
@@ -59,6 +70,7 @@ export interface StationShape {
   readonly height: number;
   /** Where a unit lies while it is worked on. */
   readonly work: Three;
+  readonly motions: readonly Moving[];
   readonly mesh: Mesh;
 }
 
@@ -77,6 +89,8 @@ const CAN_HAVE: ReadonlySet<ComponentType> = new Set(['Machine', 'Assembly', 'Sp
 /** How far the tones of a station's parts go from its dark faces to the ink, and how bright those of a unit are. */
 const STATION_TONES = [0, 0.09, 0.2];
 const UNIT_TONES = [1, 0.62, 0.2];
+/** The tones from here on are of what one looks through: glass, and mesh. */
+const THROUGH = 3;
 
 export class Shapes {
   readonly #stations: ReadonlyMap<string, StationShape>;
@@ -87,8 +101,10 @@ export class Shapes {
     const described = new Map(
       Object.entries(shapes).map(([name, { size, work, motions, parts }]): [string, StationShape] => {
         const [width, depth, height] = size;
-        const mesh = triangles(parts, motions, (part) => [STATION_TONES[part.tone]!, part.lit === true ? 1 : 0]);
-        return [name, { width, depth, height, work, mesh }];
+        const shines = ({ lit, signal }: Piece): number => (signal === true || (lit ?? false) !== false ? 1 : 0);
+        const mesh = triangles(parts, motions, (part) => [STATION_TONES[part.tone] ?? 0, shines(part)]);
+        const moving = motions.map((motion) => ({ motion, mean: meanOut(motion), calm: calmFrom(motion) }));
+        return [name, { width, depth, height, work, motions: moving, mesh }];
       }),
     );
     this.#stations = new Map(Object.entries(stations).map(([id, name]) => [id, described.get(name)!]));
@@ -175,8 +191,26 @@ function reach(points: readonly Vector[]): { low: Vector; high: Vector } {
   return { low: over(Math.min), high: over(Math.max) };
 }
 
-const COURSES: Readonly<Record<Course, number>> = { swing: 1, hold: 2, round: 3 };
+/** What a motion does, as `shaders.ts` knows it. */
+const SLIDES = 0;
 const AXES = { right: 1, front: 2, up: 3 } as const;
+const GROWS = 4;
+
+/** Four numbers for each motion: how far it slides, or a place, and the angle or the size at the start. */
+function waysOf(motions: readonly Motion[]): Pick<Mesh, 'kinds' | 'ways'> {
+  const [kinds, ways] = [new Float32Array(MOTIONS), new Float32Array(MOTIONS * 4)];
+  motions.forEach((motion, i) => {
+    const [kind, place, last] =
+      'slide' in motion
+        ? [SLIDES, motion.slide, 0]
+        : 'axis' in motion
+          ? [AXES[motion.axis], motion.around, (motion.degrees * Math.PI) / 180]
+          : [GROWS, motion.around, motion.grow];
+    kinds[i] = kind;
+    ways.set([...vectors(place)[0]!, last], i * 4);
+  });
+  return { kinds, ways };
+}
 
 /** Turns parts into triangles; `tones` gives how far each goes to the ink by itself, and how much of the light it takes. */
 export function triangles(
@@ -184,25 +218,24 @@ export function triangles(
   motions: readonly Motion[],
   tones: (part: Piece) => readonly [tone: number, light: number],
 ): Mesh {
-  const made = { corner: [], normal: [], inside: [], way: [], look: [], index: [] } as Record<keyof Mesh, number[]>;
+  const made = { corner: [], normal: [], inside: [], look: [], moves: [], index: [] } as Record<
+    Exclude<keyof Mesh, 'kinds' | 'ways'>,
+    number[]
+  >;
   let count = 0;
   for (const part of parts) {
-    const motion = part.moves === undefined ? undefined : motions[part.moves]!;
-    const turns = motion !== undefined && 'axis' in motion;
-    const way =
-      motion === undefined
-        ? [0, 0, 0, 0]
-        : 'axis' in motion
-          ? [...vectors(motion.around)[0]!, (motion.degrees * Math.PI) / 180]
-          : [...vectors(motion.slide)[0]!, 0];
-    const how = motion === undefined ? 0 : COURSES[motion.course] + 4 * ('axis' in motion ? AXES[motion.axis] : 0);
-    const look = [how, ...tones(part)];
+    const joints = part.moves ?? [];
+    const turns = joints.some((at) => 'axis' in motions[at]!);
+    const moves = Array.from({ length: JOINTS }, (_, i) => joints[i] ?? -1);
+    // A light follows a motion, the work (-1) or the state (-2).
+    const follows = part.signal === true ? -2 : typeof part.lit === 'number' ? part.lit : -1;
+    const look = [...tones(part), follows, Math.max(0, part.tone - THROUGH + 1)];
     const add = (corner: Vector, normal: Vector, inside: readonly number[]): number => {
       made.corner.push(...corner);
       made.normal.push(...normal);
       made.inside.push(...inside);
-      made.way.push(...way);
       made.look.push(...look);
+      made.moves.push(...moves);
       return count++;
     };
 
@@ -290,5 +323,9 @@ export function triangles(
   }
   const { index, ...numbers } = made;
   const packed = Object.fromEntries(Object.entries(numbers).map(([name, list]) => [name, new Float32Array(list)]));
-  return { ...(packed as unknown as Omit<Mesh, 'index'>), index: new Uint16Array(index) };
+  return {
+    ...(packed as unknown as Omit<Mesh, 'index' | 'kinds' | 'ways'>),
+    index: new Uint16Array(index),
+    ...waysOf(motions),
+  };
 }
