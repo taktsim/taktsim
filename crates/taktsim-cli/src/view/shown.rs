@@ -21,7 +21,7 @@ pub(super) enum Kind {
     Errors = 3,
     /// Nothing: whoever writes notices that the page is gone.
     Alive = 4,
-    /// Where the page is to go: a component, a moment, or both.
+    /// Where the page is to go: to a component, and to a moment unless it stays at its own.
     Focus = 6,
 }
 
@@ -39,8 +39,8 @@ pub(super) fn frame(kind: Kind, payload: &[u8]) -> Arc<[u8]> {
 /// What `view focus` may name of the recording shown.
 #[derive(Debug, Default)]
 pub(super) struct Contents {
-    /// What is shown, for a person: the name of the file.
-    pub(super) name: String,
+    /// The name of the model's file; `None` if what is shown is no file.
+    pub(super) file: Option<String>,
     /// The ids of the components.
     pub(super) components: Vec<String>,
     /// How long the run lasts, in seconds: up to its horizon, until it ends earlier.
@@ -68,8 +68,8 @@ struct Goal {
 /// What came of a wish to go somewhere.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Moved {
-    /// This many pages of what is named go there; with none open, the next one does.
-    Pages(u64, String),
+    /// This many pages of the file go there; with none open, the next one does.
+    Pages(u64, Option<String>),
     /// No recording is shown yet.
     Nothing,
     /// The model has no such component, but these.
@@ -110,6 +110,14 @@ struct State {
 }
 
 impl State {
+    /// The next page is not sent to what is gone.
+    fn drop_what_is_gone(&mut self) {
+        let contents = &self.contents;
+        let fits = |goal: &Goal| contents.holds(&goal.component, goal.time);
+        self.focus = self.focus.take().filter(fits);
+        self.waits &= self.focus.is_some();
+    }
+
     /// Cuts every run but those that `stay` names.
     fn cut(&mut self, stay: impl Fn(u32) -> bool) {
         self.runs.retain(|(number, cancel)| {
@@ -195,9 +203,6 @@ impl Shown {
         // A page keeps the errors it was told until it hears of new ones, or of none.
         let errors = state.errors.take().filter(|_| state.broken);
         let broken = errors.is_some();
-        // The next page is not sent to what is gone.
-        let fits = |goal: &Goal| contents.holds(&goal.component, goal.time);
-        let focus = state.focus.take().filter(fits);
         *state = State {
             recording,
             bytes: header.len(),
@@ -211,10 +216,11 @@ impl Shown {
             contents,
             pages: std::mem::take(&mut state.pages),
             opened: state.opened,
-            waits: state.waits && focus.is_some(),
-            focus,
+            waits: state.waits,
+            focus: state.focus.take(),
             focuses: state.focuses,
         };
+        state.drop_what_is_gone();
         drop(state);
         self.changed.notify_all();
     }
@@ -290,6 +296,7 @@ impl Shown {
         let mut state = self.lock();
         if state.recording == recording {
             state.contents.lasts = lasts;
+            state.drop_what_is_gone();
         }
         drop(state);
         self.add(recording, Kind::End, payload);
@@ -354,10 +361,10 @@ impl Shown {
         });
         state.waits = state.pages.is_empty();
         let pages = u64::try_from(state.pages.len()).unwrap_or(u64::MAX);
-        let name = state.contents.name.clone();
+        let file = state.contents.file.clone();
         drop(state);
         self.changed.notify_all();
-        Moved::Pages(pages, name)
+        Moved::Pages(pages, file)
     }
 
     fn say(&self, mut state: MutexGuard<'_, State>, errors: Arc<[u8]>) {
@@ -437,12 +444,12 @@ mod tests {
         Contents {
             components: vec!["cut".to_owned(), "weld".to_owned()],
             lasts: 60.0,
-            name: "line.yaml".to_owned(),
+            file: Some("line.yaml".to_owned()),
         }
     }
 
     fn to(pages: u64) -> Moved {
-        Moved::Pages(pages, "line.yaml".to_owned())
+        Moved::Pages(pages, Some("line.yaml".to_owned()))
     }
 
     /// Where to go comes right after the header, once to each page, and to the next one if
@@ -474,8 +481,10 @@ mod tests {
         assert_eq!(go("cut", None), to(0));
         assert_eq!(go("drill", None), Moved::Unknown(line().components));
         assert_eq!(go("cut", Some(60.5)), Moved::Beyond(60.0));
-        // It stopped early.
+        // It stops early: what waits for a page is dropped, as that moment never comes.
+        assert_eq!(go("cut", Some(50.0)), to(0));
         shown.end(2, b"e", 10.0);
+        assert!(!all(&mut shown.open()).iter().any(|(kind, _)| *kind == 6));
         assert_eq!(go("cut", Some(10.5)), Moved::Beyond(10.0));
     }
 

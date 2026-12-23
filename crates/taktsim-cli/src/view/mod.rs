@@ -323,7 +323,7 @@ impl Recording {
                 let contents = Contents {
                     components: ids.collect(),
                     lasts: document.experiment().horizon().as_secs_f64(),
-                    name: self.file.clone(),
+                    file: Some(self.file.clone()),
                 };
                 self.shown.begin(self.number, header, contents);
             }
