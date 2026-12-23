@@ -89,6 +89,10 @@ does not load is an error line, and `view` waits for the next version; only one 
 or no model file, ends it. `describe` calls it long-running and states no budget: it ends when the
 person is done.
 
+Without `--port` it takes 8300, and any free port when that one is taken. A browser keeps the page's
+language and theme per address, port included, so a port that changed with every start would lose
+them.
+
 ## Rejected
 
 | Instead of | Rejected | Because |
@@ -105,6 +109,6 @@ person is done.
 
 | Decision | Reversing costs |
 | --- | --- |
-| The command, its flags, `view.ready` with `url`, `view.port`, `view.recording_too_long` | a breaking change for scripts and agents |
+| The command, its flags, 8300 as the first port, `view.ready` with `url`, `view.port`, `view.recording_too_long` | a breaking change for scripts and agents |
 | This machine only | a promise about people's data withdrawn |
 | No runtime, frames, the committed page, the module | nothing outside the program: all internal |

@@ -639,7 +639,7 @@
         },
         {
           "allowed": [],
-          "help": "The port of this machine that the page is on, for a fixed address; otherwise any free one",
+          "help": "The port of this machine that the page is on; without it 8300, or any free one if that is taken",
           "name": "--port",
           "positional": false,
           "repeatable": false,
