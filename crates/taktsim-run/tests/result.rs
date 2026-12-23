@@ -632,6 +632,7 @@ fn every_listed_schema_name_gives_a_schema() {
             "removal",
             "checks",
             "observations",
+            "layout",
             "comparison",
             "what-if",
             "result-summary",

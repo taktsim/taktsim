@@ -14,13 +14,17 @@ change a file (ADR-0063 §3).
 
 ### 1. The file
 
-The layout of `line.yaml` is `line.layout.json` beside it:
+The layout of `line.yaml` is `line.layout.json` beside it. A `line.json` in the same folder shares
+it.
 
 ```json
 {
   "format": "1.0",
   "positions": {
-    "weld": {"x": 12.5, "y": 5.4}
+    "weld": {
+      "x": 12.5,
+      "y": 5.4
+    }
   }
 }
 ```
@@ -38,16 +42,16 @@ run has none: its model stands in the store without one.
 ### 2. What the page gets
 
 Kind 5 of the stream (ADR-0063 §2) is `{file, positions, version, errors}`: after each header, and
-whenever the file changes, without a new run. `version` changes with what the file says. A file that
-is not there is no error, and has no positions. One that does not load has its errors instead, with
-their paths, and they are said on the terminal like those of the model; the page then leaves
-everything where it stands.
+whenever the file changes, without a new run. `version` changes with what the file says, and is
+unlike that of any other `taktsim view`. A file that is not there is no error, and has no positions.
+One that does not load has its errors instead, with their paths, and they are said on the terminal
+like those of the model; the page then leaves everything where it stands.
 
 ### 3. What the page may ask
 
 `PUT layout` with `{positions, version}` asks for the file to be written with these positions. The
 answer is the new `version`; 409 if the file is not the version that was named any more; else a
-sentence that says why not.
+sentence that says why not, also when the request is too long.
 
 This is the first request that changes a file, so it is held to these rules:
 
@@ -58,7 +62,8 @@ This is the first request that changes a file, so it is held to these rules:
 | Something else is written | the server reads the positions and writes a text of its own: numbers within the limits, and ids. A request and a file have at most 1 MiB |
 | Somebody else's change is lost | the file is read again first: another version is 409. One that does not load, though the version is right, is not written over, so that one missing comma does not cost a whole hall |
 | Half a file | a new file is written beside it and takes its place. If that fails, the old one is as it was |
-| A file that is protected | is left alone, and the page says why. A new file would take its place all the same |
+| The file is protected, or this person may not write it | it is left alone, and the page says why. A new file would take its place all the same |
+| A tab left open from another model asks | the version it names is no version here: 409 |
 | A link in its place | is replaced; what it leads to stays |
 | Everything is put back | the positions are written empty. No file is deleted but the new one, if it could not take its place |
 
@@ -71,6 +76,10 @@ Nothing is written before a person moves something, so opening a model never lea
   can read the recording already (ADR-0063 §3), and the same secret in the address would close both.
 - Between reading the file again and putting the new one in its place, an editor could save. That is
   well under a second, and what it saved is then lost.
+- The new file keeps the old one's mode, but belongs to the person who runs `taktsim view`, and has
+  no access list of its own.
+- Ctrl+C in the middle of a write can leave the new file,
+  `line.layout.json.<process>-<number>.new`. It stops no later write, and can be deleted.
 
 ## Rejected
 

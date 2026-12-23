@@ -13,6 +13,7 @@ use super::focus;
 use super::http::{self, Asked, Refusal};
 use super::layout::{LayoutFile, Written};
 use super::page;
+use super::say::Voice;
 use super::shown::{Kind, Page, Shown, frame};
 
 /// How long a connection may take to say what it wants, from its first byte to its last.
@@ -57,7 +58,7 @@ pub(super) fn serve(
     listener: &TcpListener,
     port: u16,
     shown: &Arc<Shown>,
-    layout: Option<&Arc<LayoutFile>>,
+    layout: Option<&(Arc<LayoutFile>, Voice)>,
 ) {
     let open = Arc::new(AtomicUsize::new(0));
     loop {
@@ -74,7 +75,7 @@ pub(super) fn serve(
         let layout = layout.cloned();
         let answering = std::thread::Builder::new().spawn(move || {
             // An error means that whoever asked is gone.
-            let _ = answer(stream, port, &shown, layout.as_deref());
+            let _ = answer(stream, port, &shown, layout.as_ref());
             count.fetch_sub(1, Ordering::Relaxed);
         });
         if answering.is_err() {
@@ -87,7 +88,7 @@ fn answer(
     mut stream: TcpStream,
     port: u16,
     shown: &Shown,
-    layout: Option<&LayoutFile>,
+    layout: Option<&(Arc<LayoutFile>, Voice)>,
 ) -> io::Result<()> {
     stream.set_write_timeout(Some(STUCK))?;
     let request = http::read_request(&mut http::Hurried {
@@ -112,13 +113,15 @@ fn answer(
             }
         }
         Ok(Asked::Layout(body)) => match layout {
-            Some(layout) => say_written(&mut stream, layout.write(body, shown)),
+            Some((layout, voice)) => say_written(&mut stream, layout.write(body, shown, voice)),
             None => http::refuse(&mut stream, Refusal::NotFound),
         },
         Ok(Asked::File(path)) => match page::file(path) {
             Some((kind, bytes)) => http::send(&mut stream, kind, bytes),
             None => http::refuse(&mut stream, Refusal::NotFound),
         },
+        // The page shows a person why.
+        Err(Refusal::TooLong) => say_written(&mut stream, Written::TooLong),
         Err(refusal) => http::refuse(&mut stream, refusal),
     }
 }
@@ -128,6 +131,11 @@ fn say_written(stream: &mut impl io::Write, written: Written) -> io::Result<()> 
     let (status, key, said) = match written {
         Written::Done(version) => ("200 OK", "version", version),
         Written::Malformed(why) => ("400 Bad Request", "message", why),
+        Written::TooLong => (
+            "413 Content Too Large",
+            "message",
+            "the positions would take over 1 MiB".to_owned(),
+        ),
         Written::Changed => (
             "409 Conflict",
             "message",
