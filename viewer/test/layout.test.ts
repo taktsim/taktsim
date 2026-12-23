@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { canMove, layOut, nudged, settle } from '../src/layout.ts';
+import { canMove, layOut, nudged, ownPlace, settle } from '../src/layout.ts';
 import type { Place, Positions } from '../src/layout.ts';
 import { read, referenceModels } from './models.ts';
 
@@ -119,6 +119,25 @@ test('positions of what the model does not have change nothing, and a Line follo
   const [frame, inside] = [far.places[line.index]!, far.places[station.index]!];
   assert.ok(frame.z - frame.back < inside.z - inside.back);
 });
+
+for (const [name, model] of referenceModels)
+  test(`${name}: what is put back goes to its own place, or beside what stands there now`, () => {
+    const layout = layOut(model);
+    const movable = model.parts.filter((part) => canMove(part));
+    movable.forEach((part, i) => {
+      const away = [part.id, { x: 500, y: 500 }] as const;
+      assert.equal(ownPlace(model, new Map([away]), part.index), null, part.id);
+      const { x, z } = layout.places[part.index]!;
+      const other = movable[(i + 1) % movable.length]!;
+      const put = new Map([[other.id, { x, y: z }]]);
+      const beside = ownPlace(model, new Map([away, ...put]), part.index);
+      // A calendar stands where the line leaves it room, and needs none beside.
+      if (part.type !== 'ShiftCalendar' && other.type !== 'ShiftCalendar') assert.ok(beside !== null, part.id);
+      if (beside !== null) put.set(part.id, beside);
+      const now = layOut(model, put).places;
+      assert.ok(!overlap(now[part.index]!, now[other.index]!), part.id);
+    });
+  });
 
 test('a hand that lets go near a row puts the station into it', () => {
   const model = referenceModels.get('three_level_assembly.yaml')!;

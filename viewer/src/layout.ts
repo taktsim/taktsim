@@ -720,3 +720,10 @@ export function bounds(places: readonly Place[]): Bounds {
   }
   return box;
 }
+
+/** Where a component goes that is put back: `null` for its own place, or the nearest one beside it if that is taken now. */
+export function ownPlace(model: Model, positions: Positions, index: number): { x: number; y: number } | null {
+  const layout = layOut(model, new Map([...positions].filter(([id]) => id !== model.parts[index]!.id)));
+  const { x, z } = layout.places[index]!;
+  return room(model, layout, index)(x, z) ? null : settle(model, layout, index, x, z);
+}

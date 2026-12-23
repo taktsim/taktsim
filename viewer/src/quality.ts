@@ -24,6 +24,9 @@ const SIXTY = 1000 / 60;
 const TOGETHER = 60;
 const FEWEST = 8;
 const LONGEST = 1500;
+/** A longer gap says nothing by itself: the page rested, or the machine slept. So many in a row are a slow machine. */
+const GAP = 500;
+const GAPS = 3;
 /** A picture is late when it takes this many times the usual. */
 const LATE = 1.5;
 /** So many late ones in a hundred are too many. */
@@ -62,6 +65,8 @@ export class Quality {
   #at = 0;
   #pictures: Picture[] = [];
   #since = 0;
+  /** Gaps in a row. */
+  #gaps = 0;
   /** The time between pictures that the screen can do, as far as it is known. */
   #screen = SIXTY;
   /** The usual time between pictures when the best step was left. */
@@ -107,6 +112,8 @@ export class Quality {
 
   /** One more picture; `true` if the next ones are to be drawn at another step. */
   drawn(picture: Picture): boolean {
+    this.#gaps = picture.passed > GAP ? this.#gaps + 1 : 0;
+    if (this.#gaps > 0 && this.#gaps < GAPS) return false;
     this.#pictures.push(picture);
     this.#since += picture.passed;
     const enough = this.#since < LONGEST ? TOGETHER : FEWEST;
