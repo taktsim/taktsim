@@ -19,7 +19,7 @@ use crate::dispatch::TakerPlan;
 use crate::inspection::Inspection;
 use crate::line::{Line, LinePlace};
 use crate::machine::Machine;
-use crate::message::{FlowMessage, ItemAttrs, MaterialId, VariantId};
+use crate::message::{CalendarStateNote, FlowMessage, ItemAttrs, MaterialId, VariantId};
 use crate::params::MAX_UNITS;
 use crate::quality::{QualityState, SHARE_TOLERANCE};
 use crate::route::{Pick, RouteEdge, RouteTable, StatusRule, TargetPlan};
@@ -2375,7 +2375,7 @@ impl Domain for Flow {
                 name: record.outcome.as_str(),
                 item: record.item.as_u64(),
             }),
-            FlowMessage::CalendarState(note) => facts(resting(note.state().as_str())),
+            FlowMessage::CalendarState(note) => read_calendar(*note, facts),
             FlowMessage::LineState(state) => facts(resting(state.as_str())),
             FlowMessage::LineStop { station, begins } => facts(MessageFact::HeldUp {
                 by: u32::try_from(station.index()).unwrap_or(u32::MAX),
@@ -2932,6 +2932,14 @@ pub fn standard_schema() -> Result<Json, CatalogError> {
         types.join(", ")
     );
     Ok(model_schema(catalog).with("description", &description.as_str()))
+}
+
+/// What a calendar's note states: its state, and the shift it is in.
+fn read_calendar(note: CalendarStateNote, facts: &mut dyn FnMut(MessageFact<'_>)) {
+    facts(resting(note.state().as_str()));
+    facts(MessageFact::Shift {
+        number: note.shift().map(|shift| shift.number),
+    });
 }
 
 /// The state of a component that works on no unit.

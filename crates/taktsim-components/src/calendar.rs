@@ -1281,6 +1281,7 @@ impl ComponentType<Flow> for ShiftCalendar {
             } else {
                 Condition::Working
             },
+            noted: None,
             points,
             plan,
             drawn: 0,
@@ -1748,6 +1749,8 @@ struct CalendarBehaviour {
     next: Option<SimTime>,
     /// What its followers were last told (or learnt at build).
     told: Condition,
+    /// Its state as last noted; `None` before its start.
+    noted: Option<CalendarStateNote>,
 }
 
 /// A stream that a stop draws from, or the error that it was never taken.
@@ -1951,11 +1954,7 @@ impl CalendarBehaviour {
 
     /// Writes what a point says: its stops' notes, its state if it changed, and the
     /// message that moves each follower to its condition.
-    fn arrive(
-        &mut self,
-        previous: Option<CalendarStateNote>,
-        ctx: &mut Context<'_, FlowMessage>,
-    ) -> Result<(), ComponentError> {
+    fn arrive(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         let Some(point) = self.current().cloned() else {
             return Ok(());
         };
@@ -1966,7 +1965,8 @@ impl CalendarBehaviour {
                 begins: edge.begins,
             });
         }
-        if previous != Some(point.note) {
+        if self.noted != Some(point.note) {
+            self.noted = Some(point.note);
             ctx.note(&FlowMessage::CalendarState(point.note));
         }
         if let Some(message) = self.told.message_to(point.condition) {
@@ -2033,7 +2033,7 @@ impl Component<FlowMessage> for CalendarBehaviour {
         }
         self.take_streams(ctx)?;
         self.draw_until(0)?;
-        self.arrive(None, ctx)?;
+        self.arrive(ctx)?;
         self.schedule_next(ctx)
     }
 
@@ -2048,9 +2048,8 @@ impl Component<FlowMessage> for CalendarBehaviour {
                     return Ok(());
                 };
                 self.draw_until(next)?;
-                let previous = self.current().map(|p| p.note);
                 self.at += 1;
-                self.arrive(previous, ctx)?;
+                self.arrive(ctx)?;
                 self.schedule_next(ctx)
             }
             message @ (FlowMessage::Failure
@@ -2130,6 +2129,12 @@ impl Component<FlowMessage> for CalendarBehaviour {
             return Err(Violation {
                 invariant: "a calendar has told each follower the state it is in",
                 detail: format!("in {:?}, told {:?}", point.note.state(), self.told),
+            });
+        }
+        if self.noted.is_some_and(|noted| noted != point.note) {
+            return Err(Violation {
+                invariant: "the noted state is the one of the calendar's stretch",
+                detail: format!("in {:?}, noted {:?}", point.note, self.noted),
             });
         }
         for stop in &self.taken {
@@ -2226,6 +2231,7 @@ mod tests {
             clock_end: ClockEnd::default(),
             next: Some(SimTime::from_nanos(10)),
             told: Condition::Off,
+            noted: None,
         }
     }
 
@@ -2357,6 +2363,13 @@ mod tests {
         c.at = 1;
         c.next = None;
         assert!(c.check_invariants().is_ok());
+        c.noted = Some(c.points[1].note);
+        assert!(c.check_invariants().is_ok());
+        c.noted = Some(c.points[0].note);
+        assert_eq!(
+            violated(&c),
+            "the noted state is the one of the calendar's stretch"
+        );
     }
 
     #[test]

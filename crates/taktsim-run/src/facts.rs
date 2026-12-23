@@ -485,6 +485,8 @@ impl<'a> Bridge<'a> {
                     to,
                 })?;
             }
+            // The KPIs of each shift take their windows from the model.
+            MessageFact::Shift { .. } => {}
             MessageFact::HeldUp { by, begins } => self.fact(Fact::HeldUp {
                 time,
                 resource: place(resource),

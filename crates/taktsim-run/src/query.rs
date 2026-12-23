@@ -615,6 +615,7 @@ fn state_of<D: Domain>(message: &D::Message) -> Option<&'static str> {
         | MessageFact::Grouped { .. }
         | MessageFact::Finished { .. }
         | MessageFact::Change { .. }
+        | MessageFact::Shift { .. }
         | MessageFact::HeldUp { .. } => {}
     });
     state

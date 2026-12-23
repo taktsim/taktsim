@@ -1308,6 +1308,43 @@ impl<M: Message> Engine<M> {
         self.state.config
     }
 
+    /// Calls `visit` for each item the component `id` holds, as it reports them itself
+    /// ([`Component::held_items`]); none for an id this engine does not have. For a
+    /// package's tests: what is read from a trace can be compared, between two events,
+    /// with what the components hold.
+    ///
+    /// ```
+    /// # use taktsim_core::*;
+    /// # #[derive(Debug)] struct M;
+    /// # impl Message for M {}
+    /// struct Shelf(Vec<ItemId>);
+    /// impl Component<M> for Shelf {
+    ///     fn start(&mut self, ctx: &mut Context<'_, M>) -> Result<(), ComponentError> {
+    ///         self.0.push(ctx.create_item());
+    ///         Ok(())
+    ///     }
+    ///     fn handle(&mut self, _: Delivery<'_, M>, _: &mut Context<'_, M>) -> Result<(), ComponentError> {
+    ///         Ok(())
+    ///     }
+    ///     fn held_items(&self, visit: &mut dyn FnMut(ItemId)) {
+    ///         self.0.iter().copied().for_each(visit);
+    ///     }
+    /// }
+    /// let mut engine = Engine::new(EngineConfig::new(1));
+    /// let shelf = engine.add_component("shelf", Box::new(Shelf(Vec::new())))?;
+    /// engine.run(RunLimits::until("1s".parse()?), &mut NoTrace)?;
+    /// let mut held = Vec::new();
+    /// engine.held_items(shelf, &mut |item| held.push(item.as_u64()));
+    /// assert_eq!(held, [0]);
+    /// engine.held_items(ComponentId::from_index(9), &mut |_| unreachable!());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn held_items(&self, id: ComponentId, visit: &mut dyn FnMut(ItemId)) {
+        if let Some(component) = self.components.get(id.index()) {
+            component.held_items(visit);
+        }
+    }
+
     /// Also compares every component's [`held_items`](Component::held_items)
     /// with the engine's records after each call, in full, as before ADR-0029,
     /// at O(k log k) for k items held; a component with a
