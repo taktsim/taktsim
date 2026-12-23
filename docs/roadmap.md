@@ -756,8 +756,8 @@ up, and jump to its longest stop.
 
 ### M32 — Pointed to it, and at home in it
 
-Status: `view focus` done (2026-12-23, PR #273), designed in ADR-0064; the rest
-is under way.
+Status: `view focus` done (2026-12-23, PR #273), designed in ADR-0064; the second
+half of the Claude Code plugin done (2026-12-23, PR #299); the rest is under way.
 
 **Goal:** agent and person look at the same thing, and the viewer feels
 finished.
