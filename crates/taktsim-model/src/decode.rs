@@ -725,7 +725,26 @@ impl<'n> Fields<'n, '_> {
     /// States in the schema a rule the mapping must satisfy, such as one between
     /// keys that [`needs`](Self::needs) cannot say. Reading checks nothing: the caller
     /// reports the error where it stands, with its own message.
-    pub(crate) fn rule(&mut self, rule: Json) {
+    ///
+    /// ```
+    /// use taktsim_model::{Decode, Fields, Json, Record, Schemas};
+    ///
+    /// struct Filled;
+    ///
+    /// impl Record for Filled {
+    ///     const EXPECTED: &'static str = "a mapping with a key";
+    ///     const EXAMPLE: &'static str = "{a: 1}";
+    ///
+    ///     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+    ///         fields.rule(Json::object([("minProperties", Json::from(1))]));
+    ///         Some(Self)
+    ///     }
+    /// }
+    ///
+    /// let schema = Filled::schema(&mut Schemas::default());
+    /// assert_eq!(schema["allOf"].as_array().map(<[Json]>::len), Some(1));
+    /// ```
+    pub fn rule(&mut self, rule: Json) {
         if let Mode::Describe { rules, .. } = &mut self.mode {
             rules.push(rule);
         }
@@ -938,12 +957,39 @@ impl<'n> Fields<'n, '_> {
         }
     }
 
-    /// Marks every key read, so `finish` reports none: for a mapping whose
-    /// other errors make unknown-key errors noise.
-    pub(crate) fn ignore_rest(mut self) {
+    /// Marks every key read, so [`finish`](Self::finish) reports none: for a mapping
+    /// with an error that makes all others noise, such as a format of another version.
+    ///
+    /// ```
+    /// use taktsim_model::{Fields, Format, Record, decode_str};
+    ///
+    /// struct Versioned;
+    ///
+    /// impl Record for Versioned {
+    ///     const EXPECTED: &'static str = "a mapping with a version";
+    ///     const EXAMPLE: &'static str = "{version: 1}";
+    ///
+    ///     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
+    ///         let version = fields.required::<u32>("version");
+    ///         if version.is_none() {
+    ///             fields.skip_rest();
+    ///         }
+    ///         version.map(|_| Self)
+    ///     }
+    /// }
+    ///
+    /// let errors = decode_str::<Versioned>("{version: two, added: 1}", Format::Yaml);
+    /// assert_eq!(errors.err().map(|errors| errors.iter().count()), Some(1));
+    /// ```
+    pub fn skip_rest(&mut self) {
         if let Mode::Read { used, .. } = &mut self.mode {
             used.fill(true);
         }
+    }
+
+    /// As [`finish`](Self::finish), without an error for a key that was not read.
+    pub(crate) fn ignore_rest(mut self) {
+        self.skip_rest();
         self.finish();
     }
 }
