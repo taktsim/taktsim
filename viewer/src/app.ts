@@ -2,6 +2,7 @@
 import { makeBatches } from './batch.ts';
 import { drag, project, toFloor, toPixels, unproject, zoomAt } from './camera.ts';
 import type { Camera, Size } from './camera.ts';
+import { Check, report } from './check.ts';
 import type { Link, Listener, LoadError } from './connection.ts';
 import { Drawing } from './draw.ts';
 import type { View } from './draw.ts';
@@ -29,7 +30,7 @@ import { STEP } from './shaders.ts';
 import { Strip } from './strip.ts';
 import { THEMES } from './theme.ts';
 import type { ThemeName } from './theme.ts';
-import { delivered } from './tracks.ts';
+import { countInside, delivered } from './tracks.ts';
 import { german } from './words.de.ts';
 import { english } from './words.ts';
 import type { Words } from './words.ts';
@@ -106,6 +107,12 @@ export class App implements Listener {
   readonly #quality = new Quality(steps(devicePixelRatio, true));
   /** Only for a page that is opened with `?measure`. */
   readonly #measure = new URLSearchParams(location.search).has('measure') ? new Measure() : null;
+  /** Only for one that is opened with `?measure=all`. */
+  readonly #check = new URLSearchParams(location.search).get('measure') === 'all' ? this.#checked() : null;
+  /** It waits for the person. */
+  #toStart = this.#check !== null;
+  /** The moment that the last picture showed; none if it had not arrived. */
+  #drawn: number | null = null;
   #measuredAt = 0;
   readonly #view: View = {
     camera: [0, 0, 1, 1],
@@ -122,6 +129,9 @@ export class App implements Listener {
     this.#hands();
     // A hidden page gets no turns: what arrived meanwhile is drawn now.
     document.addEventListener('visibilitychange', () => {
+      // The time it was hidden is no gap between two pictures.
+      this.#before = 0;
+      this.#quality.rest();
       this.#wake();
     });
     byId('drawing').addEventListener('webglcontextrestored', () => {
@@ -334,7 +344,7 @@ export class App implements Listener {
     this.#slider.setAttribute('aria-label', words.time);
     byId('keys-title').textContent = words.keys;
     byId('close').textContent = words.close;
-    byId('copy').textContent = this.#words.copy;
+    byId('copy').textContent = this.#toStart ? this.#words.startMeasuring : this.#words.copy;
     byId('keys')
       .querySelector('dl')!
       .replaceChildren(
@@ -589,6 +599,7 @@ export class App implements Listener {
       size: this.#size,
       born,
     };
+    this.#drawn = tracks === null ? null : this.#playback.time;
     scene.build(tracks, frame);
     this.#aim(layout, theme.floor);
     this.#drawing.draw(this.#view);
@@ -648,14 +659,69 @@ export class App implements Listener {
     if (this.#quality.drawn(picture)) this.#resize();
     if (this.#measure === null) return;
     this.#measure.add({ ...picture, script });
+    this.#check?.add({ ...picture, script });
     if (now - this.#measuredAt < 1000) return;
     this.#measuredAt = now;
     const measured = byId('measured');
     measured.hidden = false;
+    // For scripts/pictures.ts, which waits until the whole run is on the page.
+    measured.dataset['work'] = JSON.stringify({ whole: this.#whole(), size: this.#size, ...this.#drawing.work });
+    // It has its own words there.
+    if (this.#check !== null) return;
     // Somebody marks the text to copy it.
     if (measured.contains(getSelection()?.anchorNode ?? null) && getSelection()?.isCollapsed === false) return;
     const lines = this.#measure.lines(this.#drawing.work, this.#quality.step, this.#size);
     measured.querySelector('pre')!.textContent = lines.join('\n');
+  }
+
+  /** The whole newest run is on the page. */
+  #whole(): boolean {
+    const { newest } = this.#playback;
+    return newest?.complete === true && newest.overview.till >= newest.end;
+  }
+
+  /** What the check of the targets asks of the page (check.ts). */
+  #checked(): Check {
+    const parts = (): readonly Part[] => this.#shown?.recording.model.parts ?? [];
+    const { stringify } = JSON;
+    // oxlint-disable-next-line typescript/no-this-alias
+    const app = this;
+    return new Check({
+      get name() {
+        return app.#shown?.recording.model.name ?? '';
+      },
+      get stations() {
+        return parts().filter(canStop).length;
+      },
+      get units() {
+        const tracks = app.#shown?.recording.at(app.#playback.time);
+        const inside = parts().filter(({ type }) => type !== 'Source' && type !== 'Sink');
+        return inside.reduce((sum, { index }) => sum + countInside(tracks!.components[index]!, app.#playback.time), 0);
+      },
+      get whole() {
+        return app.#whole();
+      },
+      get there() {
+        return app.#drawn === app.#playback.time && app.#found === null;
+      },
+      get time() {
+        return app.#playback.time;
+      },
+      get playing() {
+        return app.#playback.playing;
+      },
+      get goal() {
+        return stringify(app.#goal);
+      },
+      get camera() {
+        return stringify(app.#camera);
+      },
+      get drawing() {
+        const { ratio, halo } = app.#quality.step;
+        const [width, height] = [app.#size.width, app.#size.height].map(Math.round);
+        return `${String(width)} x ${String(height)} points at ${ratio.toFixed(2)}, halo ${halo ? 'on' : 'off'}`;
+      },
+    });
   }
 
   /** Keeps drawing for a moment, although nothing plays. */
@@ -801,7 +867,27 @@ export class App implements Listener {
 
   #controls(): void {
     const copy = byId('copy');
+    const measured = byId('measured');
+    if (this.#check !== null) {
+      measured.hidden = false;
+      measured.querySelector('pre')!.textContent = this.#words.beforeMeasuring;
+    }
     copy.addEventListener('click', () => {
+      if (this.#toStart) {
+        this.#toStart = false;
+        copy.hidden = true;
+        const says = (text: string): void => {
+          measured.querySelector('pre')!.textContent = text;
+        };
+        void this.#check!.run((done, of) => {
+          says(this.#words.measuring(done, of));
+        }).then((found) => {
+          says(report(found).join('\n'));
+          copy.hidden = false;
+          copy.textContent = this.#words.copy;
+        });
+        return;
+      }
       void copyText(byId('measured').querySelector('pre')!).then((done) => {
         copy.textContent = done ? this.#words.copied : this.#words.copy;
         setTimeout(() => (copy.textContent = this.#words.copy), 2000);

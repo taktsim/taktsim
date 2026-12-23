@@ -66,6 +66,10 @@ export interface Words {
   readonly otherLanguageName: string;
   readonly keys: string;
   readonly close: string;
+  /** Before and while the page measures itself. */
+  readonly beforeMeasuring: string;
+  readonly startMeasuring: string;
+  readonly measuring: (done: number, of: number) => string;
   readonly copy: string;
   readonly copied: string;
   /** What to press or do, and what it does. */
@@ -243,6 +247,10 @@ export const english: Words = {
     ['P', 'presentation'],
     ['?', 'this list'],
   ],
+  beforeMeasuring:
+    'Measures for a minute how smooth this page is here.\nMake the window as large as the screen, then keep your hands off.',
+  startMeasuring: 'Measure',
+  measuring: (done, of) => `Measuring: ${String(done)} of ${String(of)} done. Please leave the page alone.`,
   copy: 'Copy',
   copied: 'Copied',
   movedBy: (to) => `taktsim view focus has brought you to ${to}.`,

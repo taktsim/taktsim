@@ -29,6 +29,7 @@ The built page is committed, so that `cargo build` needs no Node. Run `npm run b
 | `src/draw.ts`, `src/shaders.ts`    | the only part that knows three.js                                                             |
 | `src/quality.ts`, `src/timer.ts`   | less for the graphics chip before pictures are dropped, and what it says it needs             |
 | `src/measure.ts`                   | the numbers of a page opened with `?measure`                                                  |
+| `src/check.ts`                     | every target of spec §14 on this machine, for a page opened with `?measure=all`               |
 | `src/labels.ts`, `src/panel.ts`    | the names and the panel                                                                       |
 | `src/words.ts`, `src/words.de.ts`  | every text of the page, in English and in German                                              |
 | `src/settings.ts`                  | the language and the theme the person chose, kept by the browser                              |
@@ -40,7 +41,12 @@ Colours and fonts come from `website/theme`.
 
 ## What drawing costs on a machine
 
-Open the page with `?measure` behind its address and let the line play: it shows the time between pictures, the time of
+`npm run measure` checks all targets of spec §14 at once, in your own browser and with 500 stations: open the address it
+prints, press "Measure", leave the page alone for a minute and press "Copy". Do this with a build of the program that is
+to be released (`cargo build --release -p taktsim-cli`, then `TAKTSIM=../target/release/taktsim npm run measure`). With
+`-- --slow 4` it runs in Playwright's browser, with the processor four times slower and without drawing.
+
+To look at one line, open the page with `?measure` behind its address and let the line play: it shows the time between pictures, the time of
 the script, and how long the graphics chip works on a picture. Chrome and Edge tell the last one; Firefox doesn't. On
 Linux with an AMD chip, the load is also in a file, whatever the browser; this reads it for 30 seconds, and the other
 programs on the screen count too:
