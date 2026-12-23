@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import type { BlockRecording } from '../src/recording/recording.ts';
 import { countInside, cycleProgress, delivered, openCycle, scrapped, sharesSoFar, stateIndex } from '../src/tracks.ts';
 import { waitAt } from '../src/waits.ts';
@@ -64,6 +64,30 @@ test('a jump, forwards or back, reads what playing up to the moment reads', () =
     jumped.at(60);
     assert.deepEqual(look(jumped, time), look(played, time), `at ${String(time)} s`);
   }
+});
+
+test('reading a little at a time shows only moments that are ready, and gets to the one asked for', () => {
+  const [whole, sliced] = [run(), run()];
+  const clock = vi.spyOn(performance, 'now');
+  let now = 0;
+  let late = 0;
+  try {
+    // Each look at the clock costs more than there is time for: one piece of work a turn.
+    clock.mockImplementation(() => (now += 1000));
+    sliced.at(0);
+    for (const time of [0, 58, 5, 40, 41, 12, 60, 0]) {
+      let turns = 0;
+      for (let shown = NaN; shown !== time; turns++) {
+        assert.ok(turns < 100, `${String(time)} is never ready`);
+        shown = sliced.moment(time);
+        if (shown !== time) late++;
+        assert.deepEqual(look(sliced, shown), look(whole, shown), `asked for ${String(time)}, shown ${String(shown)}`);
+      }
+    }
+  } finally {
+    clock.mockRestore();
+  }
+  assert.ok(late > 0);
 });
 
 test('a moment that has not arrived is not guessed', () => {

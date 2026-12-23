@@ -265,6 +265,11 @@ ul {
   padding: 0;
   list-style: none;
 }
+/* Rows out of view cost nothing. */
+.view li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 62px;
+}
 .station {
   display: grid;
   grid-template-columns: 14px 1fr auto;

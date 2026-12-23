@@ -588,7 +588,11 @@ export class App implements Listener {
     const camera = this.#camera;
     const follow = calm ? 1 : 1 - Math.exp(-seconds * 9);
     for (const key of ['x', 'z', 'zoom'] as const) camera[key] += (this.#goal[key] - camera[key]) * follow;
-    const tracks = recording.at(this.#playback.time);
+    this.#slider.style.setProperty('--played', String(this.#playback.time / (recording.horizon || 1)));
+    // A jump with much to read takes a few turns, and until then the last picture stays.
+    const time = recording.moment(this.#playback.time);
+    if (time !== this.#playback.time && time === this.#drawn) return;
+    const tracks = recording.at(time);
     byId('waiting').textContent =
       tracks !== null || this.#playback.problem !== null
         ? ''
@@ -598,7 +602,7 @@ export class App implements Listener {
 
     const theme = THEMES[this.#theme];
     const frame: Frame = {
-      time: this.#playback.time,
+      time,
       now,
       speed: this.#playback.speed,
       paused: !this.#playback.playing || this.#playback.held,
@@ -608,23 +612,21 @@ export class App implements Listener {
       size: this.#size,
       born,
     };
-    this.#drawn = tracks === null ? null : this.#playback.time;
+    this.#drawn = tracks === null ? null : time;
     scene.build(tracks, frame);
     this.#aim(layout, theme.floor);
     this.#drawing.draw(this.#view);
     this.#pictured = { ...camera };
-    labels.update(tracks, this.#playback.time, camera, this.#size, this.#selected, (part) => now - born[part]! > 700);
+    const named = labels.update(tracks, time, camera, this.#size, this.#selected, (part) => now - born[part]! > 700);
+    if (!named) this.#wake(100);
     if (now - this.#panelAt > (this.#playback.playing && this.#playback.speed >= 600 ? 250 : 120)) {
       this.#panelAt = now;
-      panel.update(tracks, this.#playback.time);
+      panel.update(tracks, time);
       const text = clock(this.#playback.time);
       byId('clock').textContent = text;
       if (tracks !== null && document.body.classList.contains('presenting')) {
         const sinks = recording.model.parts.filter((part) => part.type === 'Sink');
-        const count = sinks.reduce(
-          (sum, part) => sum + delivered(tracks.components[part.index]!, this.#playback.time),
-          0,
-        );
+        const count = sinks.reduce((sum, part) => sum + delivered(tracks.components[part.index]!, time), 0);
         const number = document.createElement('b');
         number.textContent = String(count);
         byId('count').replaceChildren(number, ` ${this.#words.delivered}`);
@@ -633,8 +635,6 @@ export class App implements Listener {
       this.#slider.setAttribute('aria-valuetext', text);
     }
     strip.update(now);
-    const whole = recording.horizon || 1;
-    this.#slider.style.setProperty('--played', String(this.#playback.time / whole));
   }
 
   /** Where the drawing looks, and the ring around what is selected. */

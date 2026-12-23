@@ -29,6 +29,9 @@ export const LOOK_BACK = 13;
 const MOST_BLOCKS = 9;
 /** Blocks a jump unpacks before the one it lands in. A run that does very much in few seconds shows a shorter trail. */
 const BLOCKS_BACK = 5;
+/** How long one picture may read, in milliseconds: for a moment that somebody waits for, and ahead of time. */
+const JUMP = 30;
+const AHEAD = 4;
 const NANO = 1e-9;
 
 /** A unit that is in the line at the end of the tracks. */
@@ -43,6 +46,8 @@ interface Building extends Tracks {
   first: number;
   last: number;
   living: Map<number, Living>;
+  /** The next block, half read. */
+  more: Generator<undefined, void> | null;
 }
 
 export class BlockRecording implements Recording {
@@ -61,6 +66,17 @@ export class BlockRecording implements Recording {
   /** How many blocks have come since the header came last. */
   #came = 0;
   #tracks: Building | null = null;
+  /** New tracks on their way, and the moment they are for. */
+  #fresh: {
+    readonly steps: Generator<undefined, Building>;
+    readonly first: number;
+    readonly last: number;
+    readonly time: number;
+  } | null = null;
+  /** The last moment that was ready. */
+  #ready = 0;
+  /** Per component whether it moves with its Line. */
+  readonly #moves: readonly boolean[];
   readonly #states: readonly (readonly string[])[];
 
   constructor(header: Header) {
@@ -71,6 +87,7 @@ export class BlockRecording implements Recording {
     this.model = readModel(header.doc, header.materials);
     this.names = { material: header.materials, variant: header.variants, order: header.orders };
     this.#states = header.states;
+    this.#moves = this.model.parts.map((part) => movesWithLine(this.model, part));
     this.overview = new Overview(this.model, header.states, header.horizon);
   }
 
@@ -102,25 +119,104 @@ export class BlockRecording implements Recording {
 
   at(time: number): Tracks | null {
     if (this.#packed.length === 0 || time > this.end) return null;
-    const last = Math.max(0, lastAt(this.#starts, time));
-    let tracks = this.#tracks;
-    // Playing on adds a block; a jump back, a long one forward, or too many blocks start again.
-    const fits = tracks !== null && tracks.last <= last && last - tracks.last <= 1 && last - tracks.first < MOST_BLOCKS;
-    const back = Math.max(0, last - BLOCKS_BACK, lastAt(this.#starts, time - LOOK_BACK));
-    const covered = tracks !== null && tracks.last === last && tracks.first <= back;
-    if (tracks === null || (!covered && !(fits && tracks.last < last))) {
-      tracks = this.#begin(back);
-      this.#tracks = tracks;
+    if (!this.#holds(time)) {
+      this.#only(time);
+      while (!this.#holds(time)) this.#toward(time);
     }
-    while (tracks.last < last) this.#append(tracks, blocks.decode(this.#packed[tracks.last + 1]!));
+    this.#ready = time;
+    return this.#tracks;
+  }
+
+  /**
+   * Works toward `time` for a few milliseconds, and tells the moment that `at` can show without a pause: `time`, or the
+   * last one that was ready. When `time` is, it reads the block after it, so that playing on needs no pause either.
+   */
+  moment(time: number): number {
+    if (this.#tracks === null || time > this.end) return time;
+    const from = performance.now();
+    for (;;) {
+      const there = this.#holds(time);
+      if (there) {
+        this.#ready = time;
+        this.#only(time);
+        const ahead = this.#starts[this.#tracks.last + 1];
+        if (ahead === undefined || lastAt(this.#starts, time) < this.#tracks.last) break;
+        this.#toward(ahead, time);
+      } else this.#toward(time);
+      if (performance.now() - from >= (there ? AHEAD : JUMP)) break;
+    }
+    return this.#ready;
+  }
+
+  /** The blocks for a moment: the one it lies in, and how far back the tracks must reach. */
+  #blocksFor(time: number): { last: number; back: number } {
+    const last = Math.max(0, lastAt(this.#starts, time));
+    return { last, back: Math.max(0, last - BLOCKS_BACK, lastAt(this.#starts, time - LOOK_BACK)) };
+  }
+
+  /** Gives up new tracks on their way that would not hold this moment. */
+  #only(time: number): void {
+    const { last, back } = this.#blocksFor(time);
+    if (this.#fresh !== null && (this.#fresh.first > back || this.#fresh.last < last)) this.#fresh = null;
+  }
+
+  #holds(time: number): boolean {
+    const { last, back } = this.#blocksFor(time);
+    const tracks = this.#tracks;
+    return tracks !== null && tracks.first <= back && last <= tracks.last;
+  }
+
+  /** One piece of work so that the tracks come to hold a moment, and with `also` still hold another. */
+  #toward(time: number, also = time): void {
+    const { last } = this.#blocksFor(time);
+    const { back } = this.#blocksFor(also);
+    const tracks = this.#tracks;
+    // Playing on adds a block; a jump, or too many blocks, start again.
+    if (tracks !== null && tracks.first <= back && last === tracks.last + 1 && last - tracks.first < MOST_BLOCKS) {
+      tracks.more ??= this.#append(tracks);
+      if (tracks.more.next().done === true) tracks.more = null;
+      return;
+    }
+    // One that has begun is finished also when the clock has moved on: a hand on the time bar would never see any.
+    this.#fresh ??= { steps: this.#begin(back, last), first: back, last, time: also };
+    const { done, value } = this.#fresh.steps.next();
+    if (done !== true) return;
+    this.#tracks = value;
+    this.#ready = this.#fresh.time;
+    this.#fresh = null;
+  }
+
+  /** New tracks from one block to another. */
+  *#begin(first: number, last: number): Generator<undefined, Building> {
+    const tracks = yield* this.#open(first);
+    while (tracks.last < last) yield* this.#append(tracks);
     return tracks;
   }
 
-  #begin(index: number): Building {
+  /** What the full state of a block says, and its changes. */
+  *#open(index: number): Generator<undefined, Building> {
     const block = blocks.decode(this.#packed[index]!);
     const { full } = block;
     const moment = blocks.moments(block.origin);
-    const column = (name: keyof typeof blocks.FULL): Float64Array => full[blocks.FULL[name]]!;
+    // Read by name once: there are thousands of units.
+    const {
+      advance: advanceOf,
+      arrived,
+      cycle: cycles,
+      delivered,
+      from: fromOf,
+      hasCycle,
+      material,
+      order: orderOf,
+      scrapped,
+      since: sinces,
+      state: stateOf,
+      times,
+      unit: unitOf,
+      units,
+      variant,
+      working: works,
+    } = columnsOf(full);
     const tracks: Building = {
       from: block.start,
       till: block.end,
@@ -130,16 +226,19 @@ export class BlockRecording implements Recording {
       units: { material: [], variant: [], orders: [] },
       passes: new Map(this.model.flows.map((flow) => [pathKey(flow.from, flow.to), []])),
       living: new Map(),
+      more: null,
     };
+    yield;
     let time = 0;
     let row = 0;
     let cycle = 0;
     let wait = 0;
-    this.model.parts.forEach((part, i) => {
+    for (const [i, part] of this.model.parts.entries()) {
+      if (i % 32 === 31) yield;
       const states = this.#states[i]!;
-      const since = moment(-column('since')[i]!);
-      const working = column('working')[i]! > 0;
-      const state = states[column('state')[i]!];
+      const since = moment(-sinces[i]!);
+      const working = works[i]! > 0;
+      const state = states[stateOf[i]!];
       const begin = <S extends string>(): StateTrack<S> => ({
         at: [since],
         state: [state as S],
@@ -149,10 +248,10 @@ export class BlockRecording implements Recording {
       const before = noTime();
       states.forEach((name, k) => {
         if (part.type !== 'Line' && part.type !== 'ShiftCalendar')
-          before[this.#station(i, name)] += column('times')[time + k]! * NANO;
+          before[this.#station(i, name)] += times[time + k]! * NANO;
       });
       time += states.length;
-      const advance = column('advance')[i]!;
+      const advance = advanceOf[i]!;
       const component: ComponentTrack = {
         station: null,
         line: part.type === 'Line' ? begin() : null,
@@ -161,44 +260,46 @@ export class BlockRecording implements Recording {
         waits: { at: [block.start], wait: [readWait(block.waits, wait)] },
         visits: { arrived: [], left: [], leftMax: [], unit: [], from: [], end: [] },
         cycles: { start: [], work: [], done: [], end: [], unit: [] },
-        deliveredBefore: column('delivered')[i]!,
-        scrappedBefore: column('scrapped')[i]!,
+        deliveredBefore: delivered[i]!,
+        scrappedBefore: scrapped[i]!,
         advances: advance > 0 ? [moment(1 - advance)] : [],
       };
       wait += 2 + block.waits[wait + 1]!;
       if (state !== undefined && component.line === null && component.calendar === null)
         component.station = { at: [since], state: [this.#station(i, state)], since: [since], working: [working] };
       tracks.components.push(component);
-      for (let k = 0; k < column('units')[i]!; k++, row++) {
+      for (let k = 0; k < units[i]!; k++, row++) {
         const unit = tracks.units.material.length;
-        tracks.units.material.push(column('material')[row]!);
-        tracks.units.variant.push(column('variant')[row]!);
-        const order = column('order')[row]!;
+        tracks.units.material.push(material[row]!);
+        tracks.units.variant.push(variant[row]!);
+        const order = orderOf[row]!;
         tracks.units.orders.push(order > 0 ? [order] : []);
         const living: Living = { component: i, visit: component.visits.arrived.length, unit, cycle: -1 };
-        tracks.living.set(column('unit')[row]!, living);
-        arrive(component, moment(-column('arrived')[row]!), unit, column('from')[row]! - 1);
-        if (column('hasCycle')[row]! > 0) {
-          const values = column('cycle');
+        tracks.living.set(unitOf[row]!, living);
+        arrive(component, moment(-arrived[row]!), unit, fromOf[row]! - 1);
+        if (hasCycle[row]! > 0) {
           living.cycle = component.cycles.start.length;
-          startCycle(component, moment(-values[cycle]!), values[cycle + 1]! * NANO, values[cycle + 2]! * NANO, unit);
+          startCycle(component, moment(-cycles[cycle]!), cycles[cycle + 1]! * NANO, cycles[cycle + 2]! * NANO, unit);
           cycle += 3;
         }
       }
-    });
+    }
     for (let i = 0; i < block.orders.length; i += 2)
       tracks.units.orders[tracks.living.get(block.orders[i]!)!.unit]!.push(block.orders[i + 1]!);
-    this.#apply(tracks, block);
+    yield* this.#apply(tracks, block);
     return tracks;
   }
 
-  #append(tracks: Building, block: blocks.Block): void {
+  *#append(tracks: Building): Generator<undefined, void> {
+    const block = blocks.decode(this.#packed[tracks.last + 1]!);
+    yield;
+    yield* this.#apply(tracks, block);
     tracks.last = block.index;
     tracks.till = block.end;
-    this.#apply(tracks, block);
   }
 
-  #apply(tracks: Building, block: blocks.Block): void {
+  /** The changes of a block. Until all are in, the tracks hold what they held. */
+  *#apply(tracks: Building, block: blocks.Block): Generator<undefined, void> {
     const { components, units, living } = tracks;
     // The first visit of each component whose end changed: `leftMax` is rebuilt from there.
     const changed = new Map<ComponentTrack, number>();
@@ -210,7 +311,7 @@ export class BlockRecording implements Recording {
       if (unit.cycle >= 0 && component.cycles.end[unit.cycle] === Infinity) component.cycles.end[unit.cycle] = time;
       unit.cycle = -1;
     };
-    blocks.eachChange(block, (table, columns, row, time) => {
+    yield* blocks.inPieces(block, (table, columns, row, time) => {
       const first = columns[1]![row]!;
       switch (table) {
         case blocks.STATE: {
@@ -297,10 +398,16 @@ export class BlockRecording implements Recording {
 
   /** A finished station of a Line with a takt is not stuck, it waits for the Line to move. */
   #station(component: number, state: string): StationState {
-    const part = this.model.parts[component]!;
-    return state === 'blocked' && movesWithLine(this.model, part) ? 'held' : (state as StationState);
+    return state === 'blocked' && this.#moves[component]! ? 'held' : (state as StationState);
   }
 }
+
+/** The columns of a full state by their names. */
+const columnsOf = (full: readonly Float64Array[]): Readonly<Record<keyof typeof blocks.FULL, Float64Array>> =>
+  Object.fromEntries(Object.entries(blocks.FULL).map(([name, i]) => [name, full[i]!])) as Record<
+    keyof typeof blocks.FULL,
+    Float64Array
+  >;
 
 /** The wait of the component whose numbers begin at `from`. */
 function readWait(waits: Float64Array, from: number): Wait | null {
