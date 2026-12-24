@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use proptest::prelude::*;
 use taktsim_stats::{
-    Creation, Fact, KpiFold, KpiReport, LeadTimes, PlaceSpec, StateRoles, StatsError,
-    TimeWeightedAccumulator, Window,
+    Creation, Fact, Ideal, KpiFold, KpiReport, LeadTimes, PlaceSpec, StateRoles, StatsError,
+    TimeWeightedAccumulator, Window, window_at,
 };
 use taktsim_units::{SimDuration, SimTime};
 
@@ -1030,6 +1030,154 @@ proptest! {
             prop_assert!(got.windows().is_empty());
         }
     }
+
+    /// ADR-0037 §8: with `with_ends_of`, what those places finish counts in the window that
+    /// `window_at` gives, in one at most, and nothing else changes: not the time in a window,
+    /// not the other places, and not the whole run.
+    #[test]
+    fn what_is_finished_at_a_bound_counts_in_the_window_before(
+        plans in prop::collection::vec(item_plan(), 0..30),
+        cuts in prop::collection::vec((0_u64..1_500, any::<bool>()), 0..8),
+        at_a_fact in prop::collection::vec((any::<prop::sample::Index>(), any::<bool>()), 0..6),
+        ends_of in prop::collection::btree_set(0_u32..4, 0..4),
+        makes_at_end in any::<bool>(),
+    ) {
+        let (mut facts, last) = facts_of(&plans);
+        facts.sort_by_key(|(time, order, fact)| (*time, item_of(fact), *order));
+        // Cuts at the times of facts, so that ties are common.
+        let mut cuts = cuts;
+        if !facts.is_empty() {
+            cuts.extend(at_a_fact.iter().map(|(i, touch)| (i.get(&facts).0, *touch)));
+        }
+        let windows = windows_of(&cuts);
+        let places = four_places().map(|place| PlaceSpec { makes_at_end, ..place });
+        let ends: Vec<u32> = ends_of.iter().copied().collect();
+        let folded = |ends: &[u32]| {
+            let mut fold = KpiFold::new(&places, t(0))
+                .with_windows(&windows)
+                .unwrap()
+                .with_ends_of(ends);
+            for (_, _, fact) in &facts {
+                fold.push(*fact).unwrap();
+            }
+            fold.finish(t(last.max(1_500) + 1)).unwrap()
+        };
+        let (plain, with_ends) = (folded(&[]), folded(&ends));
+        prop_assert_eq!(plain.places(), with_ends.places());
+        prop_assert_eq!(with_ends.windows().len(), windows.len());
+        for (i, (before, after)) in plain.windows().iter().zip(with_ends.windows()).enumerate() {
+            prop_assert_eq!(before.wip_integral(), after.wip_integral());
+            for (index, (was, is)) in before.places().iter().zip(after.places()).enumerate() {
+                let index = u32::try_from(index).unwrap();
+                let counted = |finishes: bool, by: fn(&Fact) -> Option<u32>| {
+                    let finished = finishes && ends_of.contains(&index);
+                    let here = facts.iter().filter(|(time, _, fact)| {
+                        by(fact) == Some(index)
+                            && window_at(&windows, t(*time), finished) == Some(i)
+                    });
+                    u64::try_from(here.count()).unwrap()
+                };
+                let created = counted(makes_at_end, |fact| {
+                    if let Fact::Created { by, .. } = fact { Some(*by) } else { None }
+                });
+                let delivered = counted(true, |fact| {
+                    if let Fact::Delivered { by, .. } = fact { Some(*by) } else { None }
+                });
+                let removed = counted(true, |fact| {
+                    if let Fact::Removed { by, .. } = fact { Some(*by) } else { None }
+                });
+                prop_assert_eq!(is.created(), created);
+                prop_assert_eq!(is.delivered(), delivered);
+                prop_assert_eq!(is.removed(), removed);
+                prop_assert_eq!(u64::try_from(is.lead_times().len()).unwrap(), delivered);
+                prop_assert_eq!(is.level_integral(), was.level_integral());
+            }
+        }
+    }
+}
+
+/// Two windows with a gap between them, 0 to 10 s and 20 to 30 s, and one that touches the
+/// second, 30 to 40 s. An inspection ends a cycle, decides and scraps at 10 s: all of it is
+/// the first window's, and the unit is gone from it. A machine's cycle ends at 10 s, and one,
+/// held over the gap, at 20 s: both are the first window's, with the verdicts, which come
+/// later or never. Its cycle at 30 s is the second one's.
+#[test]
+fn a_cycle_at_a_bound_counts_in_the_window_before_with_its_verdict() {
+    let places = [
+        PlaceSpec {
+            ideal: Some(Ideal {
+                dimension: 0,
+                default: 10,
+                by_class: Vec::new(),
+            }),
+            judged_later: true,
+            ..PlaceSpec::new(0, Creation::InSystem, 0)
+        },
+        PlaceSpec {
+            decides: true,
+            ..PlaceSpec::new(0, Creation::Never, 2)
+        },
+    ];
+    let mut fold = KpiFold::new(&places, t(0))
+        .with_windows(&[(t(0), t(10)), (t(20), t(30)), (t(30), t(40))])
+        .unwrap()
+        .with_ends_of(&[0, 1, 9]);
+    let created = |item| Fact::Created {
+        time: t(1),
+        item,
+        by: 0,
+    };
+    let finished = |time, item, resource| Fact::Finished {
+        time: t(time),
+        item,
+        resource,
+    };
+    let moved = |time, item| Fact::Moved {
+        time: t(time),
+        item,
+        from: 0,
+        to: 1,
+    };
+    let decided = |time, item, outcome| Fact::Outcome {
+        time: t(time),
+        item,
+        resource: 1,
+        outcome,
+    };
+    let scrapped = Fact::Removed {
+        time: t(10),
+        item: 1,
+        by: 1,
+    };
+    for fact in [
+        created(1),
+        created(2),
+        created(3),
+        created(4),
+        moved(5, 1),
+        finished(10, 1, 1),
+        decided(10, 1, 1),
+        scrapped,
+        finished(10, 2, 0),
+        finished(20, 3, 0),
+        moved(25, 2),
+        decided(25, 2, 1),
+        finished(30, 4, 0),
+    ] {
+        fold.push(fact).unwrap();
+    }
+    let report = fold.finish(t(50)).unwrap();
+    let of = |window: usize, place: usize| report.windows()[window].place(place).unwrap().clone();
+    assert_eq!((of(0, 0).cycles(), of(0, 0).ideal_nanos()), (2, 20));
+    // Item 2 was found bad, and item 3 has no verdict by the end.
+    assert_eq!((of(0, 0).judged(), of(0, 0).censored()), ((1, 0), (1, 1)));
+    assert_eq!((of(0, 1).cycles(), of(0, 1).removed()), (1, 1));
+    assert_eq!(of(0, 1).outcomes(), [0, 1]);
+    assert_eq!(report.windows()[0].items_alive(), 3);
+    assert_eq!(report.windows()[0].wip_end(), 3);
+    assert_eq!((of(1, 0).cycles(), of(1, 0).censored()), (1, (1, 1)));
+    assert_eq!((of(1, 1).cycles(), of(1, 1).outcomes()), (0, &[0, 1][..]));
+    assert_eq!(of(2, 0).cycles(), 0);
 }
 
 /// The windows' own rules: each has time in it, they do not overlap, and none starts

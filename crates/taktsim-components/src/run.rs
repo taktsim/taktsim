@@ -849,6 +849,18 @@ pub trait ComponentType<D: Domain>: ComponentParams {
     const FOLLOWS_CALENDAR: bool = false;
     /// What creating an item here means. Required: a wrong default would miscount.
     const CREATION: Creation;
+    /// When in its cycle it makes and consumes items: at the bound of two shifts, what ends
+    /// counts in the earlier one, and what begins in the later (ADR-0037 §8). By default as
+    /// it begins. A type that has its items only as its cycle ends must say so, or shifts
+    /// miscount them.
+    ///
+    /// ```
+    /// use taktsim_components::{Assembly, ComponentType, Flow, MakesAt, Split};
+    ///
+    /// assert_eq!(<Split as ComponentType<Flow>>::MAKES_AT, MakesAt::CycleEnd);
+    /// assert_eq!(<Assembly as ComponentType<Flow>>::MAKES_AT, MakesAt::CycleBegin);
+    /// ```
+    const MAKES_AT: MakesAt = MakesAt::CycleBegin;
     /// An entry that makes the line hold fewer items at a component of this type,
     /// valid in any entry of the type, for a run with more than [`MAX_ITEMS_ALIVE`]
     /// items alive (ADR-0028 §5). The failure names the fullest component whose
@@ -933,6 +945,21 @@ pub trait ComponentType<D: Domain>: ComponentParams {
     ) -> Result<Box<dyn Behaviour<D::Message>>, BuildError>;
 }
 
+/// When in its cycle a component makes and consumes items.
+///
+/// ```
+/// use taktsim_components::MakesAt;
+///
+/// assert_ne!(MakesAt::CycleBegin, MakesAt::CycleEnd);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MakesAt {
+    /// As it begins: an Assembly puts its unit together from parts it has.
+    CycleBegin,
+    /// As it ends: a Split has its pieces once the unit is taken apart.
+    CycleEnd,
+}
+
 /// What every registered type declares, for what a domain checks without
 /// matching on a type's name.
 ///
@@ -965,6 +992,7 @@ struct Role<F> {
     facts: fn(&Entry) -> F,
     states: &'static [&'static str],
     creation: Creation,
+    makes_at: MakesAt,
     hold_fewer: Option<&'static str>,
     summary: &'static [&'static str],
     outcomes: &'static [&'static str],
@@ -983,6 +1011,7 @@ impl<F> Clone for Role<F> {
             facts: self.facts,
             states: self.states,
             creation: self.creation,
+            makes_at: self.makes_at,
             hold_fewer: self.hold_fewer,
             summary: self.summary,
             outcomes: self.outcomes,
@@ -1044,6 +1073,22 @@ impl<F> Roles<F> {
     #[must_use]
     pub fn is_station(&self, name: &str) -> bool {
         self.types.get(name).is_some_and(|role| role.station)
+    }
+
+    /// When in its cycle type `name` makes and consumes items
+    /// ([`ComponentType::MAKES_AT`]), if it is registered.
+    ///
+    /// ```
+    /// use taktsim_components::MakesAt;
+    ///
+    /// let registry = taktsim_components::standard()?;
+    /// assert_eq!(registry.roles().makes_at("Split"), Some(MakesAt::CycleEnd));
+    /// assert_eq!(registry.roles().makes_at("Nothing"), None);
+    /// # Ok::<(), taktsim_model::CatalogError>(())
+    /// ```
+    #[must_use]
+    pub fn makes_at(&self, name: &str) -> Option<MakesAt> {
+        self.types.get(name).map(|role| role.makes_at)
     }
 
     /// Whether type `name` is a calendar ([`ComponentType::CALENDAR`]).
@@ -1626,6 +1671,7 @@ impl<D: Domain> Registry<D> {
                 facts: facts_of::<D, T>,
                 states: T::STATES,
                 creation: T::CREATION,
+                makes_at: T::MAKES_AT,
                 hold_fewer: T::HOLD_FEWER,
                 summary: T::SUMMARY,
                 outcomes: T::OUTCOMES,

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use taktsim_components::{
     CalendarShifts, ClassesAt, Creation as ComponentCreation, Domain, IdealTime, ItemGroup,
-    MessageFact, PlaceClasses, Registry, TimeRoles,
+    MakesAt, MessageFact, PlaceClasses, Registry, TimeRoles,
 };
 use taktsim_core::{ComponentId, Disposal, TraceRecord};
 use taktsim_model::Document;
@@ -33,6 +33,10 @@ pub(crate) struct Place {
     /// The components it is made of, by id and position: what can hold it up (ADR-0057
     /// §6).
     members: Vec<(String, u32)>,
+    /// The calendar it follows, by its id, if it is a station that follows one.
+    calendar: Option<String>,
+    /// Whether it makes and consumes items as its cycle ends (ADR-0037 §8).
+    makes_at_end: bool,
 }
 
 /// The components of a model, in document order: a record's ids are positions here;
@@ -75,6 +79,11 @@ impl Places {
                     ideal: registry.ideal_time(entry),
                     judged_later: judged.contains(entry.id()),
                     members: members::<D>(document, entry),
+                    calendar: roles
+                        .is_station(entry.type_name())
+                        .then(|| calendar_of(document, entry.id()))
+                        .flatten(),
+                    makes_at_end: roles.makes_at(entry.type_name()) == Some(MakesAt::CycleEnd),
                 })
                 .collect(),
             D::calendars(document),
@@ -135,6 +144,19 @@ impl Places {
             .collect()
     }
 
+    /// Whether the component at `index` is a station that follows the calendar at `calendar`
+    /// in [`Places::calendars`]: what it finishes at a shift's bound counts in the shift
+    /// before it (ADR-0037 §8).
+    pub(crate) fn follows(&self, index: usize, calendar: usize) -> bool {
+        let followed = self.0.get(index).and_then(|place| place.calendar.as_ref());
+        followed.is_some_and(|id| self.1.get(calendar).is_some_and(|c| c.calendar == *id))
+    }
+
+    /// Whether the component at `index` makes and consumes items as its cycle ends.
+    pub(crate) fn makes_at_end(&self, index: usize) -> bool {
+        self.0.get(index).is_some_and(|place| place.makes_at_end)
+    }
+
     /// What the fold is told about them.
     pub(crate) fn specs(&self) -> Vec<PlaceSpec> {
         self.0
@@ -156,6 +178,7 @@ impl Places {
                     ideal: place.ideal.as_ref().map(|ideal| self.ideal_nanos(ideal)),
                     decides: !place.outcomes.is_empty(),
                     judged_later: place.judged_later,
+                    makes_at_end: place.makes_at_end,
                 }
             })
             .collect()
@@ -190,6 +213,13 @@ impl Places {
     fn dimensions(&self) -> Vec<&'static str> {
         self.2.iter().map(|(dimension, _)| *dimension).collect()
     }
+}
+
+/// The calendar that `shifts` makes the component `id` follow, if any.
+fn calendar_of(document: &Document, id: &str) -> Option<String> {
+    let mut rules = document.shifts().iter();
+    let rule = rules.find(|rule| rule.applies_to().iter().any(|r| r.id() == id))?;
+    Some(rule.calendar().id().to_owned())
 }
 
 /// The components that `entry` is made of, by id and position in `document`.
@@ -686,12 +716,17 @@ impl<'a> Bridge<'a> {
         let shift_folds = places
             .shift_windows(window.start)
             .iter()
-            .map(|shifts| {
+            .enumerate()
+            .map(|(calendar, shifts)| {
                 let windows: Vec<(SimTime, SimTime)> =
                     shifts.iter().map(|(_, window)| *window).collect();
-                new().with_windows(&windows)
+                let followers: Vec<u32> = (0..places.len())
+                    .filter(|index| places.follows(*index, calendar))
+                    .filter_map(|index| u32::try_from(index).ok())
+                    .collect();
+                Ok(new().with_windows(&windows)?.with_ends_of(&followers))
             })
-            .collect::<Result<_, _>>()?;
+            .collect::<Result<_, StatsError>>()?;
         Ok(Self {
             places,
             reading,

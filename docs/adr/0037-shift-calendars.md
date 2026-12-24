@@ -5,6 +5,7 @@
   (the rule over shifts, §10), ADR-0039 (planned time for OEE) and PR #121 and #123
   (details the code settled) and, from v0.3, ADR-0052 (§10, a shift the readings do not cover)
   and ADR-0056 (§8); amended 2026-12-23 (PR #279): a cycle that ends as its station stops (§5);
+  and 2026-12-24 (issue #282): what a station finishes at a shift's bound (§8);
   the text below is what holds now
 - Full text, with every test and option weighed: `git show 33f4d47:docs/adr/0037-shift-calendars.md`
 
@@ -117,10 +118,23 @@ calendar keeps every byte of its trace, hashes, run ids and results
 - The result gains `shifts`, present exactly when the model has a calendar: one entry per
   shift occurrence, with its number (from 0, counted from time zero), local date, window,
   `whole`, and every metric of the run, but those of orders (ADR-0056 §5), folded over that window.
-- A window is half-open, `[from, to)`, breaks included. `whole` is `false` when the run's
-  window cuts it. A shift wholly inside the warm-up is not listed.
-- Work outside every shift is in the run's metrics only. So is what happens at the
-  instant a shift ends, if no shift starts then.
+- A window is half-open, `[from, to)`, but for what a station finishes; it includes breaks.
+  `whole` is `false` when the run's window cuts it. A shift wholly inside the warm-up is not listed.
+- What a station that follows the calendar **finishes** at a bound of a shift counts in the shift
+  before it, in which it did the work, whether or not another starts then: cycles with their
+  verdicts, decisions, units scrapped, and what a Split takes apart and makes. So does what it
+  finishes at the very instant the next shift starts, after a gap: a cycle with no time left (§5),
+  and also overtime that ends just then. For these, a window is `(from, to]`.
+- A cycle counts whole where it ends. A station that starts one as its shift starts, is never
+  without work, and whose cycle divides the shift performs at 100 % at most; one that carries a
+  cycle over the start of a shift can perform above it.
+- What **begins** at a bound counts in the shift that starts: a changeover, a Source's units, and
+  what an Assembly makes and consumes. So does all that a Sink, a Buffer or a station on no
+  calendar or another does. The last unit of a shift can so be delivered in the next, or in none.
+- What a station finishes as the warm-up ends is in the run's metrics, and in no shift. So is a
+  cycle with no time left that ends as the first listed shift starts, if the warm-up
+  ended in the gap before it.
+- Work outside every shift is in the run's metrics only.
 - The shifts of one run are not independent, so no interval is ever formed from them.
   Intervals come from replications, shift by shift.
 - A shift that a clock change drops has no number.
@@ -187,6 +201,7 @@ hexagon and adds a `calendar:` line to each follower.
 | `offset_changes` and G1 | every result of a model with a calendar |
 | `off` and its place, codes and transitions; what moves while off; the clocks; priority 2 | every trace and result with a calendar |
 | Which cycles are done if they end as their station stops (§5) | the results of a model with such a tie |
+| Which shift has what is finished at a bound (§8) | the shifts' numbers in a model with such a tie |
 | Tags 23 to 27 | a new message format |
 | The result's `shifts` block, half-open windows, no interval over one run's shifts | a result format change |
 | `periods: {calendar, …}`, `per_shift`, the rule over shifts | a checks or comparison format change |

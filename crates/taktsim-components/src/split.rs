@@ -18,7 +18,7 @@ use crate::message::{FlowMessage, ItemAttrs, MaterialId, VariantId};
 use crate::params::{ByVariant, MAX_UNITS, MaterialRef, VariantKey};
 use crate::quality::{Quality, SHARE_TOLERANCE};
 use crate::route::split_target;
-use crate::run::{BuildError, ComponentType, Creation, TimeRoles, WaitRoles, Wiring};
+use crate::run::{BuildError, ComponentType, Creation, MakesAt, TimeRoles, WaitRoles, Wiring};
 use crate::state::MachineState;
 
 const LINES: &str = "[{material: board, qty: 8 parts}, {material: frame, qty: 2 parts}]";
@@ -646,6 +646,8 @@ impl ComponentType<Flow> for Split {
     const WAIT_ROLES: WaitRoles = <Machine as ComponentType<Flow>>::WAIT_ROLES;
     /// A piece takes over the release time of its unit (ADR-0055 §2).
     const CREATION: Creation = Creation::InSystem;
+    /// Its cycle takes the unit apart, so the pieces are there as it ends (ADR-0055 §2).
+    const MAKES_AT: MakesAt = MakesAt::CycleEnd;
 
     fn places(&self) -> u32 {
         self.machine.places()
