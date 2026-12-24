@@ -29,7 +29,8 @@ git commit -q -m base
 base=$(git rev-parse HEAD)
 
 # change <expected> <description> <command...>: runs the command on a branch
-# from base, commits, and checks the decision for base...HEAD.
+# from base, commits, and checks the decision for base...HEAD. Expected is
+# true (every gate), page (only those the viewer's page can affect) or false.
 change() {
   local expected=$1 what=$2
   shift 2
@@ -37,12 +38,16 @@ change() {
   "$@"
   git add -A
   git commit -q --allow-empty -m case
-  local got
-  got=$("$script" "$base" HEAD 2>/dev/null)
-  if [ "$got" = "rust=$expected" ]; then
+  local got want
+  case "$expected" in
+    page) want="rust=true engine=false" ;;
+    *) want="rust=$expected engine=$expected" ;;
+  esac
+  got=$("$script" "$base" HEAD 2>/dev/null | paste -sd ' ')
+  if [ "$got" = "$want" ]; then
     echo "ok   $what"
   else
-    echo "FAIL $what: expected rust=$expected, got $got"
+    echo "FAIL $what: expected $want, got $got"
     failures=$((failures + 1))
   fi
 }
@@ -55,7 +60,7 @@ change false "another file of the theme" sh -c 'mkdir -p website/theme; echo x >
 change true "the version of Node, which the viewer's job uses" sh -c 'echo 24 >.nvmrc'
 change false "top-level Markdown" sh -c 'echo x >CONTRIBUTING.md; echo x >CLAUDE.md'
 change true "the README, which tests read" sh -c 'echo more >>README.md'
-change true "the spec, which tests read" sh -c 'echo more >>docs/spec.md'
+change page "the spec, which only the test jobs read" sh -c 'echo more >>docs/spec.md'
 change true "the introduction, which tests read" sh -c 'echo more >>docs/introduction.md'
 change true "the try-it page, which tests read" sh -c 'echo more >>docs/try-it.md'
 change true "the explore-more page, which tests read" sh -c 'echo x >docs/try-it-more.md'
@@ -68,6 +73,10 @@ change true "ADR-0022, which tests read" sh -c 'mkdir -p docs/adr; echo x >docs/
 change true "a new concept page" sh -c 'echo x >docs/concepts/09-new.md'
 change false "site and PR workflows" sh -c 'mkdir -p .github/workflows; echo x >.github/workflows/site.yml; echo x >.github/workflows/pr.yml'
 change false "no change at all" true
+change page "the viewer's sources and its built page" sh -c 'mkdir -p viewer/src crates/taktsim-cli/viewer; echo x >viewer/src/app.ts; echo x >crates/taktsim-cli/viewer/viewer.js'
+change page "the viewer and documentation" sh -c 'mkdir -p viewer; echo x >viewer/README.md; echo more >>docs/roadmap.md'
+change true "the viewer and Rust together" sh -c 'mkdir -p viewer; echo x >viewer/README.md; echo "// x" >>crates/core/src/lib.rs'
+change true "the program's part of the viewer" sh -c 'mkdir -p crates/taktsim-cli/src/view; echo x >crates/taktsim-cli/src/view/page.rs'
 change true "Rust source" sh -c 'echo "// x" >>crates/core/src/lib.rs'
 change true "docs and Rust together" sh -c 'echo more >>docs/roadmap.md; echo "// x" >>crates/core/src/lib.rs'
 change true "Markdown inside a crate" sh -c 'echo more >>crates/core/README.md'
@@ -79,11 +88,11 @@ change true "a file moved from a crate to docs" git mv crates/core/src/lib.rs do
 change true "a deleted crate file" git rm -q crates/core/src/lib.rs
 
 # A base the repository does not have, as on the first push of a branch.
-got=$("$script" 0000000000000000000000000000000000000000 HEAD 2>/dev/null)
-if [ "$got" = "rust=true" ]; then
+got=$("$script" 0000000000000000000000000000000000000000 HEAD 2>/dev/null | paste -sd ' ')
+if [ "$got" = "rust=true engine=true" ]; then
   echo "ok   unknown base"
 else
-  echo "FAIL unknown base: expected rust=true, got $got"
+  echo "FAIL unknown base: expected rust=true engine=true, got $got"
   failures=$((failures + 1))
 fi
 
