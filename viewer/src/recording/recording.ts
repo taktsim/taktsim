@@ -12,6 +12,8 @@ import { Overview } from './overview.ts';
 export interface Header {
   run: number;
   build?: string;
+  /** How many columns a block has: those of the state it starts with, then those of each table. */
+  columns: number[];
   file: string | null;
   seed: number | null;
   /** Seconds. */
@@ -95,6 +97,8 @@ export class BlockRecording implements Recording {
   #beatsOf: ReadonlySet<number>;
 
   constructor(header: Header) {
+    if (!blocks.canRead(header.columns))
+      throw new Error('the recording is written in another way than this page reads');
     this.run = header.run;
     this.seed = header.seed;
     this.horizon = header.horizon;

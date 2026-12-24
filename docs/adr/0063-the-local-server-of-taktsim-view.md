@@ -61,10 +61,11 @@ again once it is seen: only six windows in sight at once keep a new one from loa
 | Whoever wants to change something | all is `GET` but `POST /focus`, which moves the page and is refused to every browser (ADR-0064), and `PUT layout`, which writes one file, for this page only (ADR-0065) |
 
 Nothing is kept in the browser's cache (`no-store`). A tab left open can still meet a newer program
-on the same port: the page compares the build in the recording's header with its own, and loads
-itself again if they differ (ADR-0061 §5). The page is held to a Content-Security-Policy that allows
-its own address and no other, so that even a mistake in it cannot send data away (D6). An address
-names one of the files in the program or the recording, never a path on the disk.
+on the same port: the page compares the version in the recording's header with the one it heard
+first, and loads itself again if they differ (ADR-0061 §5). The page is held to a
+Content-Security-Policy that allows its own address and no other, so that even a mistake in it
+cannot send data away (D6). An address names one of the files in the program or the recording, never
+a path on the disk.
 
 **Its limits, stated plainly:**
 

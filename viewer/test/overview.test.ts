@@ -9,7 +9,7 @@ import { moments, STATE } from '../src/recording/blocks.ts';
 import { BlockRecording } from '../src/recording/recording.ts';
 import type { StateTrack, StationState } from '../src/run.ts';
 import { chooseRows } from '../src/strip.ts';
-import { block } from './block.ts';
+import { block, WIDTHS } from './block.ts';
 import type { Change } from './block.ts';
 import { document, read } from './models.ts';
 import { run } from './run.ts';
@@ -56,6 +56,7 @@ function turns(line: string, ...cycle: [state: number, seconds: number][]): Over
   );
   const recording = new BlockRecording({
     run: 1,
+    columns: WIDTHS,
     file: null,
     seed: null,
     horizon: 28_800,

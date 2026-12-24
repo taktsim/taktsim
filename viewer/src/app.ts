@@ -586,6 +586,7 @@ export class App implements Listener {
   /** The words that follow from what plays: the lines above the drawing, and the button. */
   #say(): void {
     const lines = [
+      ...(this.#link === 'unreadable' ? [this.#words.reload] : []),
       ...noticeLines(this.#words, this.#playback),
       ...shapesLines(this.#words, this.#shapesFile),
       ...layoutLines(this.#words, this.#byHand),

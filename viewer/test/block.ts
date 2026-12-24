@@ -31,6 +31,9 @@ export type Change = [time: number, table: number, ...columns: number[]];
 
 const NANO = 1e9;
 const COLUMNS = [5, 3, 5, 3, 2, 3, 2, 3, 3, 5];
+const STATE_COLUMNS = 19;
+/** What the header says of the blocks. */
+export const WIDTHS = [STATE_COLUMNS, ...COLUMNS];
 const OF_COMPONENTS = [0, 6, 7, 9];
 const zigzag = (v: number): number => (v < 0 ? -v * 2 - 1 : v * 2);
 
@@ -65,7 +68,7 @@ export function block(
   changes: Change[],
 ): Uint8Array {
   const back = (time: number): number => (start - time) * NANO;
-  const full = make(19);
+  const full = make(STATE_COLUMNS);
   let last = 0;
   let units = 0;
   for (const c of components) {

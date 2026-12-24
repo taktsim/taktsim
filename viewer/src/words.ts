@@ -107,6 +107,7 @@ export interface Words {
   readonly serverGone: string;
   readonly notSeen: string;
   readonly unreadable: string;
+  readonly reload: string;
   readonly noWebGl: string;
 }
 
@@ -287,7 +288,8 @@ export const english: Words = {
   set: (path, value) => `set ${path} to ${value}`,
   remove: (path) => `remove ${path}`,
   connected: (file) => `follows ${file}`,
-  unreadable: 'this page cannot read what taktsim view sends: reload it',
+  unreadable: 'cannot read this run',
+  reload: 'This page cannot read what taktsim view sends. Please reload it.',
   serverGone: 'taktsim view is no longer running',
   notSeen: 'changes to the file are not seen',
   noWebGl: 'This browser cannot draw the line: WebGL2 is switched off or not supported.',

@@ -865,6 +865,9 @@ fn the_header_names_what_the_blocks_number() {
     assert_eq!(header["run"], Json::from(7_u32));
     assert_eq!(header["file"], Json::from("line.yaml"));
     assert_eq!(header["seed"], Json::from(5_u32));
+    // As many as are read here: of the first state, then of each table.
+    let columns = [19_u32, 5, 3, 5, 3, 2, 3, 2, 3, 3, 5].map(Json::from);
+    assert_eq!(header["columns"], Json::Array(columns.to_vec()));
     assert_eq!(header["horizon"].as_f64(), Some(102.0 * 3600.0));
     assert_eq!(header["doc"]["model"]["name"], Json::from("order-week"));
     assert_eq!(names("materials"), ["bottle", "carton", "sheet"]);
@@ -1011,6 +1014,7 @@ fn the_page_reads_the_same_blocks() {
     // All but the version of taktsim.
     let header = [
         "run",
+        "columns",
         "file",
         "seed",
         "horizon",

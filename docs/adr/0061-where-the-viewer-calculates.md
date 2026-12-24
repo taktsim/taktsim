@@ -3,7 +3,8 @@
 - Status: accepted (2026-12-23, PR #247); where the viewer calculates
   (§1), that D1 falls away, and what D3 promises for long runs and very large lines (§6), by the owner on 2026-12-23.
   §7 settled by a trial; the recorder made §2 (the number) and §7 (a block's end) exact; why a
-  station waits is in the recording (§3, §4, PR #264), all 2026-12-23
+  station waits is in the recording (§3, §4, PR #264), all 2026-12-23; what a page refuses between
+  two builds of one version (§5, PR #NNN), 2026-12-24
 - Changes: spec §10, §11 and §14; the roadmap (D1, D3, D4, M29 to M31); ADR-0004 and ADR-0050,
   which name the engine in the browser
 
@@ -77,10 +78,13 @@ read from the trace, so each of its fields has a check of its own:
 
 ### 5. The recording is internal
 
-Page and program ship together. The recording carries the build it comes from, the page refuses
-another one, and no recording is kept on disk or published. So its format can change in any
-release. The types of the page are generated from the Rust types, by way of a schema, and
-committed. Making the recording public is a decision of its own.
+Page and program ship together. The recording carries the version it comes from, and a page that was
+left open loads itself again when it hears another one. Builds between two releases share a version.
+So the header also says how many columns a block has: a page that reads others refuses the recording
+before it draws any of it, keeps what it shows, and asks to be reloaded. Between such builds it does
+not notice columns that only mean something else. No recording is kept on disk or published. So its
+format can change in any release. The types of the page are generated from the Rust types, by way of
+a schema, and committed. Making the recording public is a decision of its own.
 
 The code that writes it uses no files, threads or clock. An engine in the browser could then
 produce the same blocks later, for the same page.

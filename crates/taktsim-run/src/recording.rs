@@ -1,6 +1,7 @@
 //! The recording a page plays (ADR-0061): what the drawing needs of a run, in blocks, each
 //! a stretch of the run that can be read on its own. It is internal: page and program
-//! carry the same build, and the bytes can change in any release.
+//! carry the same build, and the bytes can change in any release. Builds between two
+//! releases have the same version, so the header also says how many columns a block has.
 //!
 //! A block is, in little-endian order: its number (`u32`), its first moment (`f64` and
 //! `u64`, ns), how many events came before (`u64`), how many units it starts with (`u32`);
@@ -246,6 +247,42 @@ impl Tables {
             waits: Table::new(),
         }
     }
+
+    /// How many columns each has, in the order they are written in.
+    fn widths(&self) -> [usize; 10] {
+        let Self {
+            states,
+            places,
+            classes,
+            started,
+            finished,
+            left,
+            takts,
+            shifts,
+            orders,
+            waits,
+        } = self;
+        [
+            states.columns.len(),
+            places.columns.len(),
+            classes.columns.len(),
+            started.columns.len(),
+            finished.columns.len(),
+            left.columns.len(),
+            takts.columns.len(),
+            shifts.columns.len(),
+            orders.columns.len(),
+            waits.columns.len(),
+        ]
+    }
+}
+
+/// How many columns a block has: those of its first state, then those of each table. A page
+/// that reads others refuses the recording by its header, before it draws anything.
+fn columns() -> Json {
+    let tables = Tables::new().widths();
+    let columns = std::iter::once(START_COLUMNS).chain(tables);
+    Json::Array(columns.map(|count| Json::from(position(count))).collect())
 }
 
 /// Numbers of 7 bits per byte.
@@ -904,6 +941,7 @@ fn header<D: Domain>(
     Json::object([])
         .with("run", &request.number)
         .with("build", &Json::from(ENGINE_VERSION))
+        .with("columns", &columns())
         .with("file", &request.file.map_or(Json::Null, Json::from))
         .with("seed", &seed.map_or(Json::Null, Json::from))
         .with(

@@ -3,6 +3,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
+import { deliver } from '../src/connection.ts';
+import type { Listener } from '../src/connection.ts';
+import { Playback } from '../src/playback.ts';
 import { BlockRecording } from '../src/recording/recording.ts';
 import type { Header } from '../src/recording/recording.ts';
 import type { Tracks } from '../src/run.ts';
@@ -64,4 +67,37 @@ test('tracks that begin with a later block go on as the program does', () => {
   const [, , far] = cut[tracks.from]!;
   assert.ok(far > 0.2 && far < 0.8);
   compare(tracks);
+});
+
+test('a page that reads other columns than the program writes refuses the run by its header, and keeps what it shows', () => {
+  const [state, first, ...tables] = header.columns;
+  const others: (number[] | undefined)[] = [
+    [state! - 2, first!, ...tables],
+    [state!, first! + 1, ...tables],
+    [state!, first!, ...tables.slice(1)],
+    [state!, first!, ...tables, 3],
+    [],
+    // A program from before the header said it.
+    undefined,
+  ];
+  const playback = new Playback<BlockRecording>();
+  const start: Pick<Listener, 'start'> = {
+    start: (next) => {
+      playback.begin(JSON.stringify(next), () => new BlockRecording(next as Header), 0);
+    },
+  };
+  const hear = deliver(start as Listener);
+  const send = (columns: number[] | undefined): void => {
+    hear(0, new TextEncoder().encode(JSON.stringify({ ...header, run: 2, columns })));
+  };
+  send(header.columns);
+  const shown = playback.change(0);
+  assert.notEqual(shown, null);
+  for (const columns of others) {
+    assert.throws(() => {
+      send(columns);
+    }, /written in another way/);
+    assert.equal(playback.newest, shown);
+    assert.equal(playback.change(0), null);
+  }
 });

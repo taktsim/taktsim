@@ -24,6 +24,10 @@ const COLUMNS = [5, 3, 5, 3, 2, 3, 2, 3, 3, 5] as const;
 const OF_UNITS: readonly number[] = [MOVE, ATTRIBUTES, CYCLE_START, CYCLE_END, UNIT_END, FURTHER_ORDER];
 const STATE_COLUMNS = 19;
 
+/** Whether a program whose blocks have so many columns, as its header says, writes them as this page reads them. */
+export const canRead = (columns: readonly number[] | undefined): boolean =>
+  String(columns) === String([STATE_COLUMNS, ...COLUMNS]);
+
 type Column = Float64Array;
 
 export interface Block {

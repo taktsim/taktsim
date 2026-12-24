@@ -3,7 +3,7 @@ import { parse } from 'yaml';
 import * as tables from '../src/recording/blocks.ts';
 import { BlockRecording } from '../src/recording/recording.ts';
 import type { Header } from '../src/recording/recording.ts';
-import { block } from './block.ts';
+import { block, WIDTHS } from './block.ts';
 
 const MACHINE = ['idle', 'busy', 'blocked', 'starved', 'down', 'setup'];
 const BUSY = 1;
@@ -65,6 +65,7 @@ model: {name: x}
   const states = [['waiting', 'blocked'], MACHINE, []];
   const recording = new BlockRecording({
     run: 1,
+    columns: WIDTHS,
     file: 'x.yaml',
     seed: 1,
     horizon: 60,
