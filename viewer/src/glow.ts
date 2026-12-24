@@ -1,5 +1,5 @@
 // How strongly the lit parts of a shape shine, and how large those are that grow (ADR-0066 §4). While a run plays, a light
-// may not flash more often than people can bear: at most three times in any second, the limit of WCAG 2.2 (2.3.1).
+// may not flash more often than people can bear: at most three times in any second.
 // Whatever a file and a run ask for, that holds by how the light is made. It has a value every quarter of a second of
 // watching, and between two it goes evenly from one to the other. In no second does it so turn up more than three times,
 // whatever the values are.

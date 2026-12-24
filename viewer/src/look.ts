@@ -1,9 +1,8 @@
 // The light of a state: on the symbol of a station or on its plate, on its outline, on the floor, and on the steps of its
 // cycle. A paused view shows the exact state. While a run plays, states can change many times in a second of watching, and
-// light that goes along could harm people: WCAG 2.2 (2.3.1) allows three flashes in any second. So a look is chosen every
-// quarter of a second of watching (`Steps`). Up to the next one it either goes evenly there, or, where the pattern or the
-// colour is another, changes at once and then stays. Whatever a run does, no light so goes up more than three times in a
-// second.
+// light that goes along could harm people. So a look is chosen every quarter of a second of watching (`Steps`). Up to the
+// next one it either goes evenly there, or, where the pattern or the colour is another, changes at once and then stays.
+// Whatever a run does, no light so goes up more than three times in a second.
 import { BACK, BRIGHT, follows, STEP, Steps, worksAt } from './glow.ts';
 import type { Works } from './glow.ts';
 import type { Part } from './model.ts';

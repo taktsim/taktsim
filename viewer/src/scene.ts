@@ -4,7 +4,7 @@ import type { Batch, Batches, Copies } from './batch.ts';
 import { project } from './camera.ts';
 import type { Camera, Size } from './camera.ts';
 import type { Colour, LightMap } from './draw.ts';
-import { BACK, dark, Glow, GROWN, lightsAt, noLights, STEP as CHOICE, Steps, WORK } from './glow.ts';
+import { dark, Glow, GROWN, lightsAt, noLights, Steps, WORK } from './glow.ts';
 import { drawnPlaces, isBuffer, PITCH, PLACES } from './layout.ts';
 import type { Layout, Path, Place, Side } from './layout.ts';
 import { beatAt, exactLook, Looks, noLook, seenState, shiftOf, stepsOf } from './look.ts';
@@ -143,16 +143,6 @@ const UNITS = 4000;
 const TOO_FAST = 0.1;
 /** The lit tool of a symbol passes any place at most three times in a second of watching: one pass takes so long. */
 const TOOL_BACK = 1 / 3;
-/**
- * Nearer than this, units are so large that they could harm people as they come by, more than three times in a second:
- * where they do, they no longer glide, but are shown as they are four times in a second.
- */
-const LARGE = 45;
-const MOST = 3;
-/** So many seconds of watching are looked at as well, so that a steady flow is not shown now one way and now the other. */
-const STEADY = 4;
-/** What is so many seconds of the run apart is at one instant. */
-const INSTANT = 1e-6;
 /** The steps of the cycle are drawn from this zoom on. */
 const STEPS_NEAR = 8;
 /** The strokes of an Assembly in a cycle that has the time for them. */
@@ -227,11 +217,6 @@ export class SceneBuilder {
   #middle = [0, 0] as [number, number];
   #half = [0, 0] as [number, number];
   #glide = 1;
-  /** The latest moment at which what does not glide is shown. */
-  #shown = 0;
-  /** For the units of the component that is drawn: the moment at which they are shown, and how long they glide. */
-  #unitsAt = 0;
-  #unitsGlide = 1;
   #plain = 0;
   #dark = 0;
   #ink = 0;
@@ -263,7 +248,6 @@ export class SceneBuilder {
     this.#middle = project(camera.x, camera.z);
     this.#half = [size.width / 2 / camera.zoom, size.height / 2 / camera.zoom];
     this.#glide = calm ? 1e-6 : glideTime(speed);
-    this.#shown = Math.floor(frame.time / (speed * CHOICE)) * speed * CHOICE;
     this.#plain = pack(theme.line, 0.95);
     this.#dark = pack(theme.ink, 0);
     this.#ink = pack(theme.ink, 1);
@@ -276,7 +260,6 @@ export class SceneBuilder {
       const reach = Math.max(place.left, place.right, place.back, place.front) + 3.5;
       if (rise <= 0 || !this.#seen(place.x, place.z, reach)) continue;
       const track = tracks?.components[part.index] ?? null;
-      if (track !== null) this.#time(track);
       this.#to = standing.most > 0 ? standing : boxes;
       if (part.type === 'Line') this.#line(part, place, track, rise);
       else if (isBuffer(part)) this.#buffer(part, place, track, rise);
@@ -296,38 +279,17 @@ export class SceneBuilder {
     );
   }
 
-  /** Whether something comes by so often near the eye, at these times, that it has to be calmed. */
-  #flashes(comes: readonly number[]): boolean {
-    const { camera, paused, speed } = this.#frame;
-    if (paused || camera.zoom <= LARGE) return false;
-    const more = (from: number, to: number, than: number): boolean =>
-      moreMoments(comes, this.#shown + from * speed, this.#shown + to * speed, than);
-    return more(-BACK, CHOICE, MOST) || more(-STEADY, 0, (STEADY * MOST) / (BACK + CHOICE));
-  }
-
-  /** Sets when the units of a component are shown. */
-  #time({ visits }: ComponentTrack): void {
-    const still = this.#flashes(visits.arrived) || this.#flashes(visits.leftMax);
-    this.#unitsAt = still ? Math.max(this.#tracks!.from, this.#shown) : this.#frame.time;
-    this.#unitsGlide = still ? 1e-6 : this.#glide;
-  }
-
-  /** The steps of a path light up as a unit passes, and shine evenly where units pass too often near by. */
+  /** The steps of a path light up as a unit passes. */
   #path(path: Path): void {
     const { now, time, speed, born, theme, calm } = this.#frame;
     if (!calm && now - Math.max(born[path.from]!, born[path.to]!) < 500) return;
     const passes = this.#tracks?.passes.get(pathKey(path.from, path.to));
     const last = passes === undefined ? -1 : lastAt(passes, time);
     const fade = Math.max(1.6, speed * 0.16);
-    let even = -1;
-    if (passes !== undefined && this.#flashes(passes)) {
-      const often = lastAt(passes, this.#shown) - lastAt(passes, this.#shown - BACK * speed);
-      even = (often * fade) / (BACK * speed);
-    }
     for (const [x, z, share] of path.steps) {
       if (!this.#seen(x, z, 1)) continue;
-      let light = Math.max(0, even);
-      for (let i = even < 0 ? last : -1, looked = 0; i >= 0 && looked < 16; i--, looked++) {
+      let light = 0;
+      for (let i = last, looked = 0; i >= 0 && looked < 16; i--, looked++) {
         const ago = time - passes![i]! - share * this.#glide * 0.8;
         if (ago > fade * 4) break;
         if (ago >= 0) light += Math.exp(-ago / fade);
@@ -492,8 +454,8 @@ export class SceneBuilder {
 
   #pile(place: Place, track: ComponentTrack | null): void {
     if (track === null) return;
-    const { theme } = this.#frame;
-    const count = Math.min(delivered(track, this.#unitsAt - this.#unitsGlide), LAYER * PILE.layers);
+    const { theme, time } = this.#frame;
+    const count = Math.min(delivered(track, time - this.#glide), LAYER * PILE.layers);
     // Whole layers are one box each: a day's work must not cost a box per unit.
     const layers = Math.max(0, Math.floor(count / LAYER) - 1);
     for (let i = 0; i < layers; i++)
@@ -513,11 +475,11 @@ export class SceneBuilder {
   }
 
   #scrap(place: Place, track: ComponentTrack | null): void {
-    const { theme } = this.#frame;
+    const { theme, time } = this.#frame;
     const [middleX, middleZ] = this.#scrapAt(place);
     this.#box(middleX, 0, middleZ, 1.3, 0.1, 1.3, this.#plain, this.#dark, TOP.plain);
     if (track === null) return;
-    const count = Math.min(54, scrapped(track, this.#unitsAt - this.#unitsGlide));
+    const count = Math.min(54, scrapped(track, time - this.#glide));
     for (let i = 0; i < count; i++) {
       const x = middleX - 0.4 + (i % 3) * 0.4;
       const z = middleZ - 0.4 + (Math.floor(i / 3) % 3) * 0.4;
@@ -549,7 +511,7 @@ export class SceneBuilder {
     const [w, d] = place.turned ? [0.66, along * 2] : [along * 2, 0.66];
     this.#box(place.x, 0, place.z, w, 0.08 * rise, d, this.#plain, this.#dark, TOP.plain);
     if (track === null || rise < 1) return;
-    const length = along * 2 * Math.min(1, countInside(track, this.#unitsAt) / part.capacity);
+    const length = along * 2 * Math.min(1, countInside(track, this.#frame.time) / part.capacity);
     const from = along - length / 2;
     const [dx, dz, fw, fd] = place.turned ? [0, from, 0.5, length] : [from, 0, length, 0.5];
     if (length > 0) this.#box(place.x + dx, 0.08, place.z + dz, fw, 0.24, fd, this.#outline, this.#ink, ALL.plain);
@@ -649,9 +611,9 @@ export class SceneBuilder {
   // ---------- units ----------
 
   #units(part: Part, place: Place, track: ComponentTrack): void {
-    const { calm } = this.#frame;
+    const { time, calm } = this.#frame;
     const { visits } = track;
-    const [time, glide] = [this.#unitsAt, this.#unitsGlide];
+    const glide = this.#glide;
     const waiting = this.#waiting.fill(0);
     const buffer = isBuffer(part);
     // The bar of a large Buffer shows its fill; only what arrives is drawn as units.
@@ -766,7 +728,7 @@ export class SceneBuilder {
     out[0] = place.x + (place.turned ? 0 : source);
     out[1] = place.z + (place.turned ? source : 0);
     if (part.type === 'Sink') {
-      const layers = Math.floor(delivered(track, this.#unitsAt - this.#unitsGlide) / LAYER);
+      const layers = Math.floor(delivered(track, this.#frame.time - this.#glide) / LAYER);
       out[2] = 0.3 + Math.min(PILE.layers, layers) * 0.2;
     } else out[2] = 0.4;
   }
@@ -823,14 +785,6 @@ const CALENDAR_LOOK: Readonly<Record<CalendarState, { strength: number; kind: nu
   planned_stop: { strength: 0.35, kind: ALL.dotted },
   off: { strength: 0.18, kind: ALL.plain },
 };
-
-/** Whether a sorted list has more than so many different moments between two. What comes at one instant is seen once. */
-function moreMoments(times: readonly number[], from: number, to: number, than: number): boolean {
-  let count = 0;
-  for (let i = lastAt(times, to); i >= 0 && times[i]! > from; i = lastAt(times, times[i]! - INSTANT))
-    if (++count > than) return true;
-  return false;
-}
 
 /** Moves `to` back to where a unit is on its way: from `start`, along the path, to `to`. */
 function along(path: Path, start: Float64Array, to: Float64Array, way: number): void {
