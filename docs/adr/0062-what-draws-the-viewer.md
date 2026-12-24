@@ -1,7 +1,8 @@
 # ADR-0062: What draws the viewer
 
 - Status: accepted (2026-12-23, PR #246); §6 says how CI copes with noise since M30, and
-  since v0.4 that the smoothness targets hold for a laptop that is plugged in (owner, 2026-12-23)
+  since v0.4 that the smoothness targets hold for a laptop that is plugged in (owner, 2026-12-23),
+  and when they are measured again (owner, 2026-12-24)
 - Changes: spec §10 (the last CI step), §14 (layout, labels, what CI watches, when the load on the
   graphics chip is measured) and §15 (viewer rendering stack)
 
@@ -86,8 +87,13 @@ of Linux; on Windows CI compares only the counts, because letters are drawn diff
 The price: a shader that costs more for the same pixels passes CI and is found only on the
 laptop.
 
-Frame times are measured on the laptop ADR-0010 names, before each release, plugged in and on
-battery. The targets of spec §14 hold for the laptop plugged in; the release states the numbers on
+Frame times are measured on the laptop ADR-0010 names. They are measured again
+before a release only if what draws has changed since the last measurement: `draw.ts`, `shaders.ts`,
+`scene.ts`, `batch.ts` or `quality.ts` in `viewer/src`, the version of three.js, or a committed count
+of the work per picture that went up. One run plugged in is then enough; on battery, in Firefox
+and with own shapes it is optional. Otherwise the release names the last measurement (owner, 2026-12-24). CI compares the script time of every other change.
+
+The targets of spec §14 hold for the laptop plugged in; the release states the last numbers on
 battery beside them (owner, 2026-12-23). In v0.4, in Chromium, it met them all plugged in, and on battery missed
 the time between pictures at the highest speed, while zooming and while scrubbing.
 With a shape of its own on each of 500 stations, scrubbing misses it plugged in too

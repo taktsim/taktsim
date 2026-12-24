@@ -7,7 +7,8 @@
   amended 2026-12-22: macOS is no longer a target (owner, PR #234);
   amended 2026-12-22: the laptop the viewer is measured on (PR #233);
   amended 2026-12-23: no Python wheels until the bindings are built (owner);
-  amended 2026-12-23: the exact laptop, read from the machine
+  amended 2026-12-23: the exact laptop, read from the machine;
+  amended 2026-12-24: when it is measured again (owner; ADR-0062 §6)
 - Date: 2026-10-25
 - Blocks: M0 (CI and wheel matrix), M2 (benchmark numbers), M13 (release
   performance report)
@@ -204,7 +205,7 @@ read from it on 2026-12-23:
 | System | Windows 11 | Linux, Wayland with Hyprland | Windows is not covered |
 
 - **What it settles:** whether the targets of spec §14 are met on this laptop,
-  for the viewer's own ADR and in the manual check before each release.
+  for the viewer's own ADR and in the manual check, which ADR-0062 §6 says when to repeat.
 - **Each result names** the laptop's exact processor, memory, system, browser and
   drawing resolution.
 - **What it leaves open, and a release says so:** Windows, 8 GB of memory, a
