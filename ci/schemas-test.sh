@@ -95,6 +95,15 @@ for kind in checks observations; do
   expect "a missing $kind directory fails" 1 "$dir"
 done
 
+dir=$(copy layout-changed)
+file=$dir/layout/1.0.json
+sed -i.bak 's/"const": "1.0"/"const": "0.9"/' "$file" && rm -f "$file.bak"
+if cmp -s "$file" schemas/layout/1.0.json; then
+  echo "FAIL setup: the edit did not change $file"
+  failures=$((failures + 1))
+fi
+expect "a changed layout schema fails" 1 "$dir"
+
 dir=$(copy unknown-directory)
 mkdir "$dir/comparison"
 echo '{}' >"$dir/comparison/1.json"
