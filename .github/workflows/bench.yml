@@ -33,14 +33,14 @@ env:
   VALGRIND: "1:3.22.0-0ubuntu3"
 
 jobs:
-  # A pull request that touches only documentation cannot change an
-  # instruction count (ci/changes.sh, as in ci.yml).
+  # A pull request that touches only documentation or the viewer's page cannot
+  # change an instruction count (ci/changes.sh, as in ci.yml).
   changes:
     name: changes (does the benchmark gate apply?)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      rust: ${{ steps.decide.outputs.rust }}
+      engine: ${{ steps.decide.outputs.engine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,7 +56,7 @@ jobs:
   instructions:
     name: benchmarks (instruction counts, > 10 % regression fails)
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.engine == 'true'
     # The CI proxy runner of ADR-0010 (x86-64 Linux); Callgrind needs Linux.
     runs-on: ubuntu-24.04
     timeout-minutes: 45

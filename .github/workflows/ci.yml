@@ -3,7 +3,8 @@
 # viewer → docs. Steps for crates that do not exist yet are added with the
 # milestone that creates them.
 # The gates run only when a change can affect them (job changes,
-# ci/changes.sh): a pull request that touches only documentation skips them.
+# ci/changes.sh): a pull request that touches only documentation skips them,
+# and one that touches only the viewer's page skips those it cannot affect.
 # On main they run on all three tier-1 targets; on a pull request only on the
 # two Linux ones, unless it has the label `all-targets` (ci/ci-targets.sh). A
 # failure on main opens an issue (ci-failed.yml).
@@ -46,6 +47,8 @@ jobs:
       pull-requests: read
     outputs:
       rust: ${{ steps.decide.outputs.rust }}
+      # The gates that the viewer's page cannot affect.
+      engine: ${{ steps.decide.outputs.engine }}
       # The targets of the jobs test and readme (ci/ci-targets.sh).
       run: ${{ steps.targets.outputs.run }}
       count: ${{ steps.targets.outputs.count }}
@@ -197,7 +200,8 @@ jobs:
     # same on every target (ADR-0025 §11). The test and coverage jobs run every
     # other test: both read the one list in ci/statistics-filter.sh.
     name: statistics (A1, A2, A3; release)
-    needs: lint
+    needs: [changes, lint]
+    if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -271,7 +275,8 @@ jobs:
 
   msrv:
     name: msrv
-    needs: lint
+    needs: [changes, lint]
+    if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -283,7 +288,8 @@ jobs:
   schemas:
     name: schema freshness (JSON Schemas generated and committed)
     # Spec §10 order: after the tests, before coverage. ADR-0020 §11.
-    needs: lint
+    needs: [changes, lint]
+    if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -295,7 +301,8 @@ jobs:
 
   coverage:
     name: coverage (≥ 90 % lines, 100 % branches in core)
-    needs: lint
+    needs: [changes, lint]
+    if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -465,7 +472,8 @@ jobs:
 
   docs:
     name: docs (every public item documented, with an example)
-    needs: lint
+    needs: [changes, lint]
+    if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

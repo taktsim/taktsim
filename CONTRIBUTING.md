@@ -92,7 +92,11 @@ workflows) skips lint, test, statistics, msrv, coverage, docs, the viewer's
 jobs, mutants and benchmarks; the `changes` job says why, and the skipped checks
 count as passed. Any other file runs them all, as do the documents that tests
 read and the colours and fonts in `website/theme/`, which the viewer's page is
-built from. The list is in `ci/changes.sh`, its tests in `ci/changes-test.sh`.
+built from. A pull request that changes only the viewer (`viewer/`, its built
+page in `crates/taktsim-cli/viewer/`) or `docs/spec.md`, with or without such
+files, skips what they cannot affect: statistics, msrv, schemas, coverage, docs
+and benchmarks. The lists are in `ci/changes.sh`, their tests in
+`ci/changes-test.sh`.
 
 **Windows.** Its tests run on `main` after the merge, not on the pull request,
 whose checks for it pass at once and say so. If your change could behave

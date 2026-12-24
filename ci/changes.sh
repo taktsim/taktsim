@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Decides whether a change can affect the Rust and viewer gates (ci.yml)
-# and the instruction-count gate (bench.yml). Prints `rust=true` or `rust=false`
-# for $GITHUB_OUTPUT on stdout, and the reason on stderr.
+# and the instruction-count gate (bench.yml). Prints two lines for
+# $GITHUB_OUTPUT on stdout, and the reason on stderr:
+#   rust=<true|false>    any of these gates
+#   engine=<true|false>  those that the viewer's page cannot affect: statistics,
+#                        msrv, schemas, coverage, docs and benchmarks
 #
 # The gates are skipped only if every changed file is on the list in
 # skippable() below: files that no build, test, lint or benchmark reads. Any
@@ -45,9 +48,19 @@ skippable() {
   esac
 }
 
+# Files that only the viewer's jobs, lint, test and readme read: the page, its
+# sources, and the spec, whose models only the test jobs load and run.
+page() {
+  case "$1" in
+    viewer/* | crates/taktsim-cli/viewer/* | docs/spec.md) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 run_all() {
   echo "$1: the Rust and viewer gates run" >&2
   echo "rust=true"
+  echo "engine=true"
   exit 0
 }
 
@@ -58,12 +71,24 @@ if ! files=$(git diff --name-only --no-renames "$base...$head"); then
   run_all "cannot diff $base...$head"
 fi
 
+rust=false
 while IFS= read -r f; do
-  [ -z "$f" ] && continue
-  if ! skippable "$f"; then
+  if [ -z "$f" ] || skippable "$f"; then
+    continue
+  elif page "$f"; then
+    rust=true
+  else
     run_all "$f changed"
   fi
 done <<<"$files"
 
+if [ "$rust" = true ]; then
+  echo "only the viewer's page or the spec changed: the gates it cannot affect are skipped" >&2
+  echo "rust=true"
+  echo "engine=false"
+  exit 0
+fi
+
 echo "only documentation, site or repository files changed: the Rust and viewer gates are skipped" >&2
 echo "rust=false"
+echo "engine=false"
