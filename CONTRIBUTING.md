@@ -95,7 +95,8 @@ read and the colours and fonts in `website/theme/`, which the viewer's page is
 built from. A pull request that changes only the viewer (`viewer/`, its built
 page in `crates/taktsim-cli/viewer/`) or `docs/spec.md`, with or without such
 files, skips what they cannot affect: statistics, msrv, schemas, coverage, docs
-and benchmarks. The lists are in `ci/changes.sh`, their tests in
+and benchmarks. After the merge, `main` runs these too, except benchmarks,
+which only pull requests have. The lists are in `ci/changes.sh`, their tests in
 `ci/changes-test.sh`.
 
 **Windows.** Its tests run on `main` after the merge, not on the pull request,
