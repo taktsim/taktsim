@@ -1319,9 +1319,12 @@ You'll see a line in the browser whose machines and products look like what they
 give a machine of your own a shape. The file format for this is a trial: a later version
 of taktsim may change it.
 
-A line makes toasters: housings are pressed and coated, heating elements are wound, and
-every toaster is tested with bread before it is packed. The line is invented, and every
-time in it is a guess. Its two files are too long to show here. Download both into a new,
+A line makes toasters through two shifts of a day. Housings are pressed, washed, coated in
+black, white or red, and cured; heating elements are wound beside them. People build the
+chassis, wire it and put it into its housing. Every toaster then passes a high-voltage check
+and a run with bread, and what fails goes to a repair bench. The line is invented: its steps
+follow how toasters are commonly made, but its times are plausible estimates, not
+measurements. Its two files are too long to show here. Download both into a new,
 empty folder, as in step 12, and keep their names:
 [`toaster-line.yaml`](https://raw.githubusercontent.com/taktsim/taktsim/main/benchmarks/try-it/toasters/toaster-line.yaml),
 the model, and
@@ -1339,8 +1342,8 @@ taktsim shapes toaster-line.yaml
 
 ```text
 toaster-line.shapes.yaml: valid; a trial format, which any version may change
-stations with a shape: press, coat (oven), wind (winder), assemble (bench), test (toast-test), pack (packer)
-units with a shape: carton, element, housing, boxed_toaster, toaster
+stations with a shape: press, wash (washer), booth, cure (oven), wind (winder), build (workbench), wire (crimper), assemble (bench), hipot (hipot-tester), heat_run (toast-test), repair (workbench), pack (packer)
+units with a shape: board, carriage, carton, cord, element, frame, housing, insert, trim, boxed_toaster, chassis, toaster, wired_chassis
 ```
 
 Then run `taktsim view toaster-line.yaml`, which opens the line in your browser. Choose 10
