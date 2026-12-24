@@ -18,7 +18,7 @@ shapes:
       burst:
         grow: {from: 0, around: {right: 0.35, front: -0.05, up: 0.99}}
         steps: [[0.54, 0], [0.6, 1], [0.64, 1], [0.74, 0]]
-      unroll: {turn: {axis: front, degrees: 60, around: {right: -1.85, up: 1.05}}, steps: [[0.72, 0], [0.95, 1]]}
+      unroll: {turn: {axis: front, degrees: 120, around: {right: -1.85, up: 1.05}}, steps: [[0.72, 0], [0.95, 1]]}
     parts:
       bed: {box: {width: 2.4, depth: 1.7, height: 0.75}, at: {right: 0.35, front: -0.2}, tone: soft}
       columns_front:
@@ -202,7 +202,7 @@ shapes:
         moves: stroke
       rail: {bar: {from: {right: -2.15, up: 2.3}, to: {right: 1.15, up: 2.3}, thick: 0.08}, tone: strong}
       hooks:
-        bar: {from: {right: -1.9, up: 2.3}, to: {right: -1.9, up: 1.45}, thick: 0.04}
+        bar: {from: {right: -2, up: 2.3}, to: {right: -2, up: 1.45}, thick: 0.04}
         row: {count: 6, step: {right: 0.5}}
         tone: strong
         moves: chain
@@ -515,8 +515,9 @@ shapes:
       lamp_pole: {box: {width: 0.06, depth: 0.06, height: 1.6}, at: {right: -1.4, front: -0.6, up: 0.9}, tone: strong}
       signal: {cylinder: {width: 0.17, depth: 0.17, height: 0.2}, at: {right: -1.4, front: -0.6, up: 2.5}, signal: true}
 
-  # A person puts the chassis into its housing; a robot takes screws from the bowl and drives two into each toaster. Each part of its arm hangs on the joints
-  # before it; the wrist turns back as far as the elbow turns down, so the driver stays upright.
+  # A person puts the chassis into its housing; a robot takes screws from the bowl and drives two into each
+  # toaster. Each part of its arm hangs on the joints before it; the wrist turns back as far as the elbow
+  # turns down, so the driver stays upright.
   bench:
     size: {width: 3.8, depth: 2.6, height: 3.1}
     work: {right: -0.12, front: 0.25, up: 0.8}
@@ -689,8 +690,8 @@ shapes:
       lamp_pole: {box: {width: 0.06, depth: 0.06, height: 0.2}, at: {right: 0, front: -0.35, up: 2.46}, tone: strong}
       signal: {cylinder: {width: 0.17, depth: 0.17, height: 0.2}, at: {right: 0, front: -0.35, up: 2.66}, signal: true}
 
-  # One of the six fixtures of the heat run: a gripper lets two slices of bread down into the toaster and goes; the heat rises, the gauge follows it,
-  # and the toast jumps out in front of the camera.
+  # One of the six fixtures of the heat run: a gripper lets two slices of bread down into the toaster and
+  # goes; the heat rises, the gauge follows it, and the toast jumps out in front of the camera.
   toast-test:
     size: {width: 3.8, depth: 2.4, height: 3.5}
     work: {right: -0.35, front: 0.1, up: 0.95}
