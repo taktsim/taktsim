@@ -12,6 +12,18 @@
   <a href="Cargo.toml"><img alt="MSRV: Rust 1.97" src="https://img.shields.io/badge/MSRV-1.97-0A0A0A"></a>
 </p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/toaster-line-still.webp">
+    <img alt="A line that makes toasters, played by taktsim view: a press strikes, a booth sprays, a robot drives screws, and toast jumps out of a toaster being checked" src="docs/assets/toaster-line.webp" width="900">
+  </picture>
+</p>
+
+<p align="center">
+  <sub>A line that makes toasters, in <code>taktsim view</code>, new in 0.4. The line is invented and its times are estimates:
+  <a href="docs/try-it-more.md#18-machines-that-look-like-yours">play it yourself</a>.</sub>
+</p>
+
 > [!NOTE]
 > **Version 0.3.1.** taktsim runs factory models from the command line
 > and from Rust, installed with cargo or downloaded ready to run. See [where it stands](#where-it-stands)
@@ -206,6 +218,11 @@ approach.
   carries confidence intervals; a number from one seed says that it has
   none. The engine is tested against queueing problems whose exact
   answers are known.
+- **Checked against a real plant.** A model of one station of a brick plant,
+  fitted on seven weeks of its data, was compared with six later weeks. It made
+  4,010 good pieces per hour of shift, the plant 3,930. The data are too few to
+  settle four of the five values compared, and `compare` says so
+  ([the report](docs/reality-check-v0.2.md)).
 - **AI agents can use it too.** The `taktsim` command describes its own
   commands and results as JSON, so an agent can build, run and refine
   models the same way a person does.
