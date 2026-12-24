@@ -90,7 +90,7 @@ produce the same blocks later, for the same page.
 The changed drawing appears within 1 s, and with it the moment shown, on every reference model of
 up to 8 h. The engine has to play the changed line up to that moment again. Where more happens
 before it, the moment returns as soon as the block that holds it has arrived, and the viewer says
-so while it waits: 2.6 to 3.5 s with 500 stations on the laptop ADR-0010 names, longer late in a
+so while it waits: 1.6 to 3.5 s with 500 stations on the laptop ADR-0010 names, longer late in a
 run of weeks. If the new run ends before the moment, the viewer goes to its end and
 says so.
 

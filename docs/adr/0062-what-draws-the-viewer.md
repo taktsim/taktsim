@@ -89,7 +89,8 @@ laptop.
 Frame times are measured on the laptop ADR-0010 names, before each release, plugged in and on
 battery. The targets of spec §14 hold for the laptop plugged in; the release states the numbers on
 battery beside them (owner, 2026-12-23). In v0.4, in Chromium, it met them all plugged in, and on battery missed
-the time between pictures at the highest speed, while zooming and while scrubbing
+the time between pictures at the highest speed, while zooming and while scrubbing.
+With a shape of its own on each of 500 stations, scrubbing misses it plugged in too
 (`docs/v0.4-acceptance.md`, with Firefox). Rejected: more tuning for battery before v0.4.
 
 ## Results
