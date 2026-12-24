@@ -2,8 +2,8 @@
 
 - Status: accepted (2026-12-23, PR #290); §4 amended in PR #300 (what may cover a plate, and when
   a motion rests); §1, §3 and §4 in PR #306 (steps, joints, growth, light by a motion, signal
-  lamps, glass and mesh; several units; how often a lit part may flash); §4 in PR #NNN (the limit
-  on flashing also holds for the light of a state)
+  lamps, glass and mesh; several units; how often a lit part may flash); §4 in PR #NNN (names give
+  way to plates; the limit on flashing also holds for the light of a state)
 - Changes: ADR-0019 §7, which gains `shapes`; ADR-0063 §2 (kind 7); spec §11 (v0.4, and what comes
   after v1.0) and §14; the roadmap (M34, D9)
 
@@ -108,7 +108,8 @@ edit may bring it back.
 In front of every station with its own shape the viewer draws a plate, outside `size` and the same
 for all: the light and the pattern of the state, and the steps of the cycle on its edge. The layout
 keeps `size` and the plate free; the plate is drawn over what still stands in front of it, and only
-a name or a unit can cover part of it.
+a unit can cover part of it. A name that would cover one gives way: it goes the shortest way beside
+it, and is left out where that would be too far, unless its component is selected.
 
 A **`lit`** part shines only with the work. In every other state it is dark; in play it fades within
 half a second, or one and a half where the station stops and starts all the time. A signal lamp has

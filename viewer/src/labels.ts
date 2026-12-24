@@ -6,6 +6,8 @@ import type { Sign } from './icons.ts';
 import { isBuffer } from './layout.ts';
 import type { Layout } from './layout.ts';
 import type { Model, Part } from './model.ts';
+import { Plates } from './names.ts';
+import type { Box } from './names.ts';
 import type { Tracks } from './run.ts';
 import { doingAt, lasted } from './sentence.ts';
 import { countInside, delivered } from './tracks.ts';
@@ -24,8 +26,15 @@ interface Label {
   readonly sign: SVGSVGElement;
   readonly detail: HTMLSpanElement;
   shown: boolean;
-  /** Half of its width, once it was asked for; it changes with the words. */
-  half: number;
+  /** Its size, once it was asked for, and what it was asked for with: it changes with the words. */
+  width: number;
+  height: number;
+  measured: string;
+  /** Where it is, without giving way to plates. */
+  x: number;
+  y: number;
+  /** The way on which it gave way in the last picture, or -1. */
+  way: number;
 }
 
 export interface LabelActions {
@@ -40,6 +49,7 @@ export class Labels {
   readonly #labels: (Label | undefined)[];
   readonly #parts: readonly Part[];
   readonly #actions: LabelActions;
+  readonly #plates: Plates;
 
   constructor(host: HTMLElement, model: Model, layout: Layout, words: Words, actions: LabelActions) {
     this.#host = host;
@@ -48,6 +58,7 @@ export class Labels {
     this.#parts = model.parts;
     this.#labels = model.parts.map(() => undefined);
     this.#actions = actions;
+    this.#plates = new Plates(layout);
     host.replaceChildren();
   }
 
@@ -64,6 +75,7 @@ export class Labels {
     this.#host.classList.toggle('close', camera.zoom > CLOSE);
     if (camera.zoom < FAR) return true;
     let made = 0;
+    const shown: Label[] = [];
     for (const part of this.#parts) {
       const [x, y] = this.#at(part, camera, size, selected === part.index);
       const visible = x > -90 && y > -30 && x < size.width + 90 && y < size.height + 20 && risen(part.index);
@@ -83,18 +95,68 @@ export class Labels {
       if (label.detail.textContent !== detail || label.button.className !== name) {
         label.detail.textContent = detail;
         label.button.className = name;
-        label.half = 0;
       }
-      // The words of the selected one stay in view as far as they fit, also on a phone. They leave with their station.
-      let left = x;
-      if (selected === part.index && part.type !== 'Line') {
-        const half = (label.half ||= label.button.offsetWidth / 2);
-        const inside = Math.max(0, Math.min(size.width, x));
-        left = Math.max(half, Math.min(size.width - half, inside)) + x - inside;
-      }
-      label.button.style.transform = `translate(${String(Math.round(left))}px, ${String(Math.round(y + 3))}px) ${this.#anchor(part)}`;
+      [label.x, label.y] = [x, y + 3];
+      shown.push(label);
     }
+    this.#put(shown, camera, size, selected);
     return made <= MADE_AT_ONCE;
+  }
+
+  /** Puts the names where they belong, or beside the plates that they would cover. */
+  #put(shown: readonly Label[], camera: Camera, size: Size, selected: number): void {
+    const { any } = this.#plates;
+    if (any) this.#plates.look(camera, size);
+    // Sizes are asked for all together, before anything is moved: the page is then laid out once at most.
+    const close = camera.zoom > CLOSE;
+    for (const label of shown) if (any || label.part.index === selected) measure(label, close);
+    const placed: Box[] = [];
+    const covering: [Label, Box][] = [];
+    for (const label of shown) {
+      const isSelected = selected === label.part.index;
+      let { x } = label;
+      // The words of the selected one stay in view as far as they fit, also on a phone. They leave with their station.
+      if (isSelected && label.part.type !== 'Line') {
+        const half = label.width / 2;
+        const inside = Math.max(0, Math.min(size.width, x));
+        x = Math.max(half, Math.min(size.width - half, inside)) + x - inside;
+      }
+      label.x = x;
+      if (any) {
+        const [right, down, across, along] = this.#anchor(label.part);
+        const box = {
+          left: x + right + across * label.width,
+          top: label.y + down + along * label.height,
+          width: label.width,
+          height: label.height,
+        };
+        if (this.#plates.covered(box)) {
+          covering.push([label, box]);
+          continue;
+        }
+        placed.push(box);
+      }
+      label.way = -1;
+      this.#move(label, 0, 0);
+    }
+    for (const [label, box] of covering) {
+      const given = this.#plates.giveWay(box, placed, label.way, label.part.index === selected);
+      // Its station still says its state, and the panel its name.
+      if (given === null) {
+        label.button.style.visibility = 'hidden';
+        continue;
+      }
+      label.way = given.way;
+      placed.push({ ...box, left: box.left + given.dx, top: box.top + given.dy });
+      this.#move(label, given.dx, given.dy);
+    }
+  }
+
+  #move({ part, button, x, y }: Label, dx: number, dy: number): void {
+    const [right, down, across, along] = this.#anchor(part);
+    const [left, top] = [Math.round(x + dx) + right, Math.round(y + dy) + down];
+    button.style.visibility = '';
+    button.style.transform = `translate(${String(left)}px, ${String(top)}px) translate(${String(across * 100)}%, ${String(along * 100)}%)`;
   }
 
   #make(part: Part): Label {
@@ -111,7 +173,7 @@ export class Labels {
       this.#actions.goTo(part.index);
     });
     this.#host.append(button);
-    return { part, button, sign, detail, shown: true, half: 0 };
+    return { part, button, sign, detail, shown: true, width: 0, height: 0, measured: '', x: 0, y: 0, way: -1 };
   }
 
   /** In front of a station; beside what stands behind the row, where the front is taken by its path. */
@@ -135,9 +197,10 @@ export class Labels {
     return at(place.x, place.z + front + (selected && camera.zoom > 40 ? 1.1 : 0));
   }
 
-  #anchor(part: Part): string {
-    if (part.type === 'Line') return 'translate(12px, -60%)';
-    return this.#layout.places[part.index]!.turned && !isBuffer(part) ? 'translate(-50%, -100%)' : 'translate(-50%, 0)';
+  /** How far a name is from its point: in pixels to the right and down, and in parts of its width and its height. */
+  #anchor(part: Part): readonly [right: number, down: number, across: number, along: number] {
+    if (part.type === 'Line') return [12, 0, 0, -0.6];
+    return this.#layout.places[part.index]!.turned && !isBuffer(part) ? [0, 0, -0.5, -1] : [0, 0, -0.5, 0];
   }
 
   #say(part: Part, tracks: Tracks | null, time: number): { sign: Sign | null; detail: string; tone: string } {
@@ -156,4 +219,13 @@ export class Labels {
       tone: sign === 'down' ? 'always down' : long || track.station === null ? 'always' : '',
     };
   }
+}
+
+/** Asks for the size of a name, unless it is known: all letters are as wide, so that it changes with their number and the sign. */
+function measure(label: Label, close: boolean): void {
+  const { button, detail, sign } = label;
+  const measured = `${String(detail.textContent.length)} ${button.className} ${sign.getAttribute('class') ?? ''} ${String(close)}`;
+  if (label.measured === measured) return;
+  label.measured = measured;
+  [label.width, label.height] = [button.offsetWidth, button.offsetHeight];
 }
