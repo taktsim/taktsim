@@ -82,9 +82,10 @@ Page and program ship together. The recording carries the version it comes from,
 left open loads itself again when it hears another one. Builds between two releases share a version.
 So the header also says how many columns a block has: a page that reads others refuses the recording
 before it draws any of it, keeps what it shows, and asks to be reloaded. Between such builds it does
-not notice columns that only mean something else. No recording is kept on disk or published. So its
-format can change in any release. The types of the page are generated from the Rust types, by way of
-a schema, and committed. Making the recording public is a decision of its own.
+not notice columns that only mean something else, or a change outside those that are counted. No
+recording is kept on disk or published. So its format can change in any release. The types of the
+page are generated from the Rust types, by way of a schema, and committed. Making the recording
+public is a decision of its own.
 
 The code that writes it uses no files, threads or clock. An engine in the browser could then
 produce the same blocks later, for the same page.

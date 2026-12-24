@@ -179,7 +179,7 @@ export const german: Words = {
   set: (path, value) => `${path} auf ${value} setzen`,
   remove: (path) => `${path} entfernen`,
   connected: (file) => `folgt ${file}`,
-  unreadable: 'kann diesen Lauf nicht lesen',
+  unreadable: 'kann nicht lesen, was taktsim view sendet',
   reload: 'Diese Seite kann nicht lesen, was taktsim view sendet. Bitte neu laden.',
   serverGone: 'taktsim view läuft nicht mehr',
   notSeen: 'Änderungen an der Datei sind nicht zu sehen',

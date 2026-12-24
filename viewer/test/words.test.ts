@@ -58,3 +58,7 @@ test('the page keeps what was chosen, and an unknown language counts as none', (
   assert.equal(setting('theme'), null);
   assert.equal(firstLanguage('en'), 'en');
 });
+
+test('the note for a run that cannot be read has the words that `scripts/pace.ts` looks for', () => {
+  assert.match(english.unreadable, /cannot read/);
+});

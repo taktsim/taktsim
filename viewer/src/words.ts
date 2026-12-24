@@ -288,7 +288,7 @@ export const english: Words = {
   set: (path, value) => `set ${path} to ${value}`,
   remove: (path) => `remove ${path}`,
   connected: (file) => `follows ${file}`,
-  unreadable: 'cannot read this run',
+  unreadable: 'cannot read what taktsim view sends',
   reload: 'This page cannot read what taktsim view sends. Please reload it.',
   serverGone: 'taktsim view is no longer running',
   notSeen: 'changes to the file are not seen',
