@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-23, PR #290); §4 amended in PR #300 (what may cover a plate, and when
   a motion rests); §1, §3 and §4 in PR #306 (steps, joints, growth, light by a motion, signal
-  lamps, glass and mesh; several units; how often a lit part may flash); §4 in PR #NNN (names give
+  lamps, glass and mesh; several units; how often a lit part may flash); §4 in PR #314 (names give
   way to plates; the limit on flashing also holds for the light of a state)
 - Changes: ADR-0019 §7, which gains `shapes`; ADR-0063 §2 (kind 7); spec §11 (v0.4, and what comes
   after v1.0) and §14; the roadmap (M34, D9)
