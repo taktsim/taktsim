@@ -6,7 +6,7 @@ expression: page.to_text()
   "filter": "kind == 'item_disposed' and age >= 0s",
   "format": "taktsim-trace-page/1",
   "limit": 5,
-  "next_cursor": "1.42.1907715f40b43758",
+  "next_cursor": "1.42.f2d368c875f0c9e1",
   "records": [
     {
       "age": "0s",
@@ -54,7 +54,7 @@ expression: page.to_text()
       "time": "288.429082254s"
     }
   ],
-  "run_id": "taktsim-core-09265a884b57c5e58baa567561c6efebfee22afff0935ee98d111930fe9d499e",
+  "run_id": "taktsim-core-39cd60a7b89e47667e1fe7685b554afce741f3a23b30e50b6ae11201f7a8c0e1",
   "scanned": {
     "from": 0,
     "to": 42

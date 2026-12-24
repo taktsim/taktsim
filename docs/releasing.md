@@ -93,16 +93,16 @@ With it, a tag `v*` can only come from you.
    §7) and merges. For 0.1.0 that was PR #97; for 0.2.0, PR #170; for 0.2.1,
    PR #190; for 0.3.0, PR #229, and then
    PR #234, which took the macOS build out before 0.3.0 was published; for 0.3.1,
-   PR #242.
+   PR #242; for 0.4.0, PR #NNN.
 2. **Tag its last commit on `main`.** Never tag `origin/main` itself:
    another pull request may have merged since, and its changes would go into
    the release without any check saying so. Do not copy the commit from the
    pull request's page either: merging gives it a new SHA on `main`. In a
-   terminal, ask for the SHA, for 0.3.1 of PR #242:
+   terminal, ask for the SHA, for 0.4.0 of PR #NNN:
 
    ```sh
    git fetch origin
-   gh pr view 242 --json mergeCommit -q .mergeCommit.oid
+   gh pr view NNN --json mergeCommit -q .mergeCommit.oid
    ```
 
    Look at that commit with `git show --stat <sha>`: it is the release pull
@@ -120,8 +120,8 @@ With it, a tag `v*` can only come from you.
    tag it:
 
    ```sh
-   git tag v0.3.1 <sha>
-   git push origin v0.3.1
+   git tag v0.4.0 <sha>
+   git push origin v0.4.0
    ```
 
    A tag needs no token and publishes nothing. It must point at a commit on
@@ -138,14 +138,14 @@ With it, a tag `v*` can only come from you.
    shows `can_admins_bypass` as `false` and you under `required_reviewers`.
    Then **Actions →
    publish → Run workflow.** Under **Use workflow from**, pick **Tags →
-   v0.3.1**. For **auth**, pick **token** for 0.1.0 and 0.2.0, each of which
+   v0.4.0**. For **auth**, pick **token** for 0.1.0 and 0.2.0, each of which
    adds new crates, and **trusted** (the default) for every other release.
    Click **Run workflow**.
 
    The run's page then names you as the one who triggered it, which step 5
    checks. A terminal works too, if `gh` there is signed in as you
    (`gh auth status` shows your account):
-   `gh workflow run publish.yml --ref v0.3.1 -f auth=trusted`. Do not type it in
+   `gh workflow run publish.yml --ref v0.4.0 -f auth=trusted`. Do not type it in
    an agent's session: there `gh` is signed in as the project's bot, and the
    page names `taktsim-bot` instead of you. If that happens, cancel the run
    (**Cancel workflow** on its page) and start it again in your browser. Before
@@ -167,7 +167,7 @@ With it, a tag `v*` can only come from you.
    release, then the container image. Before you approve, check on the run's page:
    - you started this run yourself, just now: the page names you as the one
      who triggered it, not `taktsim-bot` or anyone else;
-   - it runs on the tag you pushed (`v0.3.1`), and its commit is the one you
+   - it runs on the tag you pushed (`v0.4.0`), and its commit is the one you
      tagged on `main`;
    - you have checked the draft (step 3).
 
@@ -198,8 +198,8 @@ With it, a tag `v*` can only come from you.
 Only you and others with write access see a draft. Before you start the
 publishing workflow (step 4), on **Releases →** the draft:
 
-1. **The title and the notes:** `taktsim v0.3.1`, with the changelog of this
-   version as the notes: one heading `## 0.3.1`, and no earlier version below it.
+1. **The title and the notes:** `taktsim v0.4.0`, with the changelog of this
+   version as the notes: one heading `## 0.4.0`, and no earlier version below it.
    (A final release after a pre-release tag, such as `v1.0.0` after
    `v1.0.0-rc.1`, lists only the commits since the pre-release.)
    For a pre-release tag, tick **Set as a pre-release** on the draft.
@@ -207,9 +207,9 @@ publishing workflow (step 4), on **Releases →** the draft:
    have a sixth, for macOS), with the tag's version in each archive's name (ADR-0048):
    - `benchmark-report.md`
    - `SHA256SUMS`
-   - `taktsim-0.3.1-aarch64-unknown-linux-gnu.tar.gz`
-   - `taktsim-0.3.1-x86_64-pc-windows-msvc.zip`
-   - `taktsim-0.3.1-x86_64-unknown-linux-gnu.tar.gz`
+   - `taktsim-0.4.0-aarch64-unknown-linux-gnu.tar.gz`
+   - `taktsim-0.4.0-x86_64-pc-windows-msvc.zip`
+   - `taktsim-0.4.0-x86_64-unknown-linux-gnu.tar.gz`
 
    GitHub adds the two source archives (**Source code**) by itself.
 3. **The benchmark report's "Downloads" section:** one line per archive, each
@@ -221,14 +221,14 @@ publishing workflow (step 4), on **Releases →** the draft:
    release with downloads): download the archive for your own computer and
    `SHA256SUMS`, and follow [Install](install.md) from step 2: the check says
    `OK`, the first-run steps work as written, and `taktsim --version` prints
-   `taktsim 0.3.1`. This is the one thing CI cannot check: GitHub's runners do
+   `taktsim 0.4.0`. This is the one thing CI cannot check: GitHub's runners do
    not put the download mark on files, so the Windows warning appears
    only on a real computer.
 
 If anything is wrong, publish nothing: delete the draft (**Delete** on its
 page) and have the cause fixed through a pull request. If you have not started
 the publishing workflow yet (step 4), you can then delete the tag (`git push
-origin :v0.3.1`, which the tag ruleset lets only you do) and tag the fixed
+origin :v0.4.0`, which the tag ruleset lets only you do) and tag the fixed
 commit on `main` again; otherwise the fix becomes the next patch version. Tag
 again only if nothing that does not belong in this version has merged in
 between: the tag takes everything on `main` up to its commit, and

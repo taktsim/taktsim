@@ -19,7 +19,8 @@ v0.3.0 (2026-12-22, without a macOS build: owner, PR #234) and v0.3.1
 [`docs/releasing.md`](releasing.md). Every milestone of v0.1, v0.2 and v0.3 is
 done.
 
-**Next: v0.4 Viewer** (owner, 2026-12-22), milestones M27 to M34; M27 is done.
+**Next: the release of 0.4.0** (v0.4 Viewer; owner, 2026-12-22): its pull request is #NNN, and what is
+left are the owner's steps ([`docs/releasing.md`](releasing.md)).
 After it: v0.5 People and stops (owner, 2026-12-24), before Calibrate.
 
 The review of the architecture is done: no rebuild is needed before v0.4, and
@@ -542,8 +543,8 @@ to that look on 2026-12-22, for one small line, and judges it again on two
 larger models (M28) before most of the viewer is built. The acceptance criteria are spec §11's row
 "v0.4 Viewer".
 
-Status: M27 and M30b are done and M28 decided; the others are under way or
-planned. The milestones
+Status: done but for the owner's steps of the release (M33); the acceptance checklist is
+[`docs/v0.4-acceptance.md`](v0.4-acceptance.md). The milestones
 continue v0.3's numbers and come one at a time, but for M29, which can run
 beside M28. Each ends with a step on the Try it page; M29
 is tried with M30. Each ADR is written when its milestone starts, from the
@@ -674,6 +675,8 @@ like and what you don't. M30 starts after that verdict.
 
 ### M29 — The recording
 
+Status: done (2026-12-23, PR #251 and PR #261), designed in ADR-0061.
+
 **Goal:** a run can be played in a page: taktsim calculates, the page plays
 (owner, 2026-12-23; ADR-0061).
 **Scope:** the recording of what the drawing needs, in blocks that each start
@@ -701,9 +704,8 @@ parallel track.
 
 ### M30 — See the line
 
-Status: M30b done (2026-12-23, PR #266), designed in ADR-0063; of M30a, the
-drawing's first version merged (PR #253), and the layout file done (2026-12-23,
-PR #284), designed in ADR-0065.
+Status: done (2026-12-23): M30b (PR #266), designed in ADR-0063; M30a, the drawing (first version
+PR #253) and the layout file (PR #284), designed in ADR-0065.
 
 **Goal:** a person sees what an agent builds, while it builds it.
 **Scope:** two pull requests.
@@ -730,8 +732,8 @@ station and watch it appear.
 
 ### M31 — Watch it run
 
-Status: of M31b, opening a stored run at a moment done (2026-12-23, PR #278),
-designed in ADR-0064 §4; the rest is under way.
+Status: done (2026-12-23): opening a stored run at a moment (PR #278), designed in ADR-0064 §4; why a
+station waits (PR #264 and PR #280); the measurements (PR #289 and PR #297).
 
 **Goal:** a person sees why a line waits, not only that it does.
 **Scope:** two pull requests.
@@ -759,7 +761,8 @@ up, and jump to its longest stop.
 ### M32 — Pointed to it, and at home in it
 
 Status: `view focus` done (2026-12-23, PR #273), designed in ADR-0064; the second
-half of the Claude Code plugin done (2026-12-23, PR #299); the rest is under way.
+half of the Claude Code plugin done (2026-12-23, PR #299); German, the presentation view and use by
+keyboard done (2026-12-23, PR #260).
 
 **Goal:** agent and person look at the same thing, and the viewer feels
 finished.
@@ -800,6 +803,8 @@ that the cost of the shapes can be told from the rest.
 own.
 
 ### M33 — v0.4 release
+
+Status: the release pull request is #NNN (2026-12-24); what is left are the owner's steps.
 
 - Acceptance checklist `docs/v0.4-acceptance.md`: each of D2 to D9, linked to
   its test or report.
