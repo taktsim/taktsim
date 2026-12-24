@@ -705,7 +705,7 @@ parallel track.
 ### M30 — See the line
 
 Status: done (2026-12-23): M30b (PR #266), designed in ADR-0063; M30a, the drawing (first version
-PR #253) and the layout file (PR #284), designed in ADR-0065.
+PR #253) and the layout file (PR #284 and PR #313), designed in ADR-0065.
 
 **Goal:** a person sees what an agent builds, while it builds it.
 **Scope:** two pull requests.
@@ -784,7 +784,8 @@ it.
 
 Status: done (2026-12-23; owner: in this version, not after it): the format in
 ADR-0066 (PR #290), reading, checking and sending the file (PR #296), drawing it
-(PR #300), and machines that work part by part (PR #306).
+(PR #300), machines that work part by part (PR #306), and the lights of stations held to three
+flashes a second, with names that keep clear of the plates (PR #314 and PR #315).
 
 **Goal:** a person recognises their line by its machines and products, not only
 by their names, and an agent can draw them.
@@ -905,11 +906,6 @@ None of it holds up v0.4.
 - **1,000 stations,** twice the reference load, still cause pauses of over 50 ms.
 - **The list "Stops and waits"** is shorter after a jump than after playing to the same moment.
 - **By touch** one can't step from stop to stop.
-- **A name can cover part of another station's plate** (issue #301), and its state is then hard to
-  read there.
-- **A station's light can go on and off up to four times a second** when a run plays at 60 times
-  its speed (issue #304). Whether that breaks the limit of WCAG 2.2 (2.3.1) is open: brightness
-  and area were not measured.
 - **The measuring check** (`npm run measure`) says that the view or the clock moved after an
   edit; it should say which of the two.
 
