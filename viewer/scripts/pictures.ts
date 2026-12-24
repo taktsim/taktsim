@@ -36,7 +36,7 @@ const TOASTERS = { text: example('toaster-line.yaml'), shapes: example('toaster-
 const BEFORE = `format: "0.1"
 shapes:
   box: {size: {width: 1, depth: 3, height: 1}, work: {up: 1}, parts: {box: {box: {width: 1, depth: 3, height: 1}}}}
-stations: {press: box, coat: box}
+stations: {press: box, cure: box}
 `;
 /** The file gets its new words while the page is open, which then looks as if it had been opened after. */
 const newShapes = async (page: Page, file: string): Promise<void> => {
@@ -73,11 +73,11 @@ const ALL: readonly Picture[] = [
     settings: { theme: 'light' },
     does: async (page, file) => {
       await newShapes(page, file);
-      await near(330, 240)(page);
+      await near(255, 255)(page);
     },
   },
   // Through glass, with bars that grow and light that follows a motion.
-  { name: 'shapes_glass', model: TOASTERS, at: 0.188, does: near(415, 322, -1250) },
+  { name: 'shapes_glass', model: TOASTERS, at: 0.434, does: near(432, 352, -1250) },
   {
     name: 'broken',
     model: { text: 'format: "1.0"\nmodel: {name: broken, seed: 1}\ncomponents:\n  - {id: a, type: Machin}\n' },
