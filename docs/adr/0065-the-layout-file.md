@@ -1,6 +1,7 @@
 # ADR-0065: Stations moved by hand are kept in a layout file beside the model
 
-- Status: accepted (2026-12-23, PR #284)
+- Status: accepted (2026-12-23, PR #284); §1 says since 2026-12-24 that what stands
+  under a moved component makes way
 - Changes: ADR-0063 §2 and §3; spec §14 (the layout file); the roadmap (M30a)
 
 ## Context
@@ -30,6 +31,8 @@ it.
 ```
 
 It names only the components that were moved, by `id`; the others stand where the viewer puts them.
+One that would stand on a moved one, as after an edit of the model, makes way to the nearest free
+place, and the file does not change.
 `x` is along the flow and `y` to the front, from -10000 to 10000, in the viewer's unit of length: a
 station takes about 2.5 by 2.5. An `id` that the model does not have is ignored and kept, as the
 component may come back. Any other key is an error, not ignored: the file is always written whole,

@@ -9,7 +9,7 @@ import { canStop, findEvent, stopBeside } from './events.ts';
 import { clock } from './format.ts';
 import { hand } from './icons.ts';
 import { Labels } from './labels.ts';
-import { canMove, isBuffer, layOut, nudged, ownPlace, settle, shapeUnder } from './layout.ts';
+import { canMove, isBuffer, layOut, nudged, settle, shapeUnder } from './layout.ts';
 import type { Layout, Place } from './layout.ts';
 import { Measure } from './measure.ts';
 import type { Part } from './model.ts';
@@ -323,12 +323,11 @@ export class App implements Listener {
       },
       putBack: (part: number): void => {
         const { parts } = recording.model;
-        if (part < 0)
-          this.#byHand.put(
-            parts.map(({ id }) => id),
-            null,
-          );
-        else this.#byHand.put([parts[part]!.id], ownPlace(recording.model, this.#byHand.positions, part, this.#shapes));
+        const back = part < 0 ? parts : [parts[part]!];
+        this.#byHand.put(
+          back.map(({ id }) => id),
+          null,
+        );
         this.#layOut(true);
       },
       wholeLine: (): void => {
