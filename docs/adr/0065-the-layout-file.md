@@ -38,9 +38,10 @@ station takes about 2.5 by 2.5. An `id` that the model does not have is ignored 
 component may come back. Any other key is an error, not ignored: the file is always written whole,
 and what it does not know would be lost.
 
-Its schema is `taktsim schema layout`. The types are `taktsim-run`'s, so that another client reads
-the same. No run reads the file, and neither the model's hash nor a result depends on it. A stored
-run has none: its model stands in the store without one.
+Its schema is `taktsim schema layout`, committed as `schemas/layout/1.0.json`. The types are
+`taktsim-run`'s, so that another client reads the same. No run reads the file, and neither the
+model's hash nor a result depends on it. A stored run has none: its model stands in the store
+without one.
 
 ### 2. What the page gets
 

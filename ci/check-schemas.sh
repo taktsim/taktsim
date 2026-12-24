@@ -2,7 +2,8 @@
 # Fails if a committed JSON Schema differs from what the Rust types generate
 # (spec §7 Layer 1: "JSON Schema ... generated from them and committed; CI
 # fails if ... stale"; ADR-0020 §11, ADR-0024 §10, ADR-0036's one-way doors).
-# Checks schemas/model/, schemas/cli/, schemas/checks/ and schemas/observations/:
+# Checks schemas/model/, schemas/cli/, schemas/checks/, schemas/observations/ and
+# schemas/layout/:
 # every file the generators write must be committed unchanged, no other file may
 # be in those directories, and no other entry may be in schemas/.
 #
@@ -12,6 +13,7 @@
 #   cargo run -p taktsim-cli -- describe > schemas/cli/describe.json
 #   cargo run -p taktsim-cli -- schema checks > schemas/checks/1.json
 #   cargo run -p taktsim-cli -- schema observations > schemas/observations/1.json
+#   cargo run -p taktsim-cli -- schema layout > schemas/layout/1.0.json
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -33,6 +35,7 @@ cli_schemas=(
   "cli describe.json describe"
   "checks 1.json schema checks"
   "observations 1.json schema observations"
+  "layout 1.0.json schema layout"
 )
 for entry in "${cli_schemas[@]}"; do
   read -r dir file args <<<"$entry"
