@@ -70,23 +70,31 @@ export interface Given {
 const STAYS: Given = { dx: 0, dy: 0, way: -1 };
 
 export class Plates {
+  readonly #layout: Layout;
+  /** What the plates were taken from: a layout gets new places when a hand moves something or the shapes change. */
+  #places: Layout['places'] = [];
   /** Each plate for a camera at the middle of the floor, with one pixel per unit, from the left to the right. */
-  readonly #plates: Reach;
-  readonly #count: number;
+  #plates: Reach = new Float64Array(0);
+  #count = 0;
   /** The same in pixels of the picture. */
-  readonly #seen: Reach;
+  #seen: Reach = new Float64Array(0);
   /** The widest plate, in units and in pixels. */
-  readonly #widest: number;
+  #widest = 0;
   #wide = 0;
   #farthest = FARTHEST;
   /** The name that is looked at, and the plates it could meet on its way. */
   readonly #name: Reach = new Float64Array(REACH);
-  readonly #near: Int32Array;
+  #near = new Int32Array(0);
   #nearCount = 0;
   /** How many times a name was held against a plate since `look`: a test bounds it. */
   looked = 0;
 
-  constructor({ places }: Layout) {
+  constructor(layout: Layout) {
+    this.#layout = layout;
+  }
+
+  #take({ places }: Layout): void {
+    this.#places = places;
     const all = places.flatMap(({ x, z, plate }) => {
       if (plate === null) return [];
       const corners = [-1, 1].flatMap((a) =>
@@ -112,13 +120,14 @@ export class Plates {
     this.#widest = Math.max(0, ...all.map((reach) => reach[1]! - reach[0]!));
   }
 
-  /** Whether there is any plate that a name could cover. */
+  /** Whether there is any plate that a name could cover, as of the last `look`. */
   get any(): boolean {
     return this.#count > 0;
   }
 
   /** Where the plates are now. */
   look(camera: Camera, { width, height }: Size): void {
+    if (this.#places !== this.#layout.places) this.#take(this.#layout);
     const [right, up] = project(camera.x, camera.z);
     const [x, y] = [width / 2 - right * camera.zoom, height / 2 + up * camera.zoom];
     this.#farthest = Math.max(FARTHEST, FARTHEST_NEAR * camera.zoom);

@@ -105,8 +105,8 @@ export class Labels {
 
   /** Puts the names where they belong, or beside the plates that they would cover. */
   #put(shown: readonly Label[], camera: Camera, size: Size, selected: number): void {
+    this.#plates.look(camera, size);
     const { any } = this.#plates;
-    if (any) this.#plates.look(camera, size);
     // Sizes are asked for all together, before anything is moved: the page is then laid out once at most.
     const close = camera.zoom > CLOSE;
     for (const label of shown) if (any || label.part.index === selected) measure(label, close);
