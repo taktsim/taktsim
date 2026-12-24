@@ -125,7 +125,7 @@ cargo nextest run --workspace --all-features \
   -E "$(ci/statistics-filter.sh --others)"
 CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true \
   CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
-  cargo nextest run -p "$(ci/statistics-filter.sh --package)" --all-features --release \
+  cargo nextest run $(ci/statistics-filter.sh --build) --all-features --release \
   -E "$(ci/statistics-filter.sh)"
 cargo test --workspace --all-features --doc
 # coverage (needs the pinned nightly from .github/workflows/ci.yml):
