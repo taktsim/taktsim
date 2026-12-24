@@ -4,7 +4,7 @@
   (§1), that D1 falls away, and what D3 promises for long runs and very large lines (§6), by the owner on 2026-12-23.
   §7 settled by a trial; the recorder made §2 (the number) and §7 (a block's end) exact; why a
   station waits is in the recording (§3, §4, PR #264), all 2026-12-23; what a page refuses between
-  two builds of one version (§5, PR #NNN), 2026-12-24
+  two builds of one version (§5, PR #308), 2026-12-24
 - Changes: spec §10, §11 and §14; the roadmap (D1, D3, D4, M29 to M31); ADR-0004 and ADR-0050,
   which name the engine in the browser
 
