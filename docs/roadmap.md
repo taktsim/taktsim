@@ -898,8 +898,9 @@ None of it holds up v0.4.
 
 - **Smoothness on battery with 500 stations:** the highest speed, zooming and scrubbing miss
   the target for the time between pictures there (`docs/v0.4-acceptance.md`).
-- **Scrubbing in Firefox with 500 stations** misses the target for the time between pictures,
-  with and without shapes of one's own.
+- **Scrubbing with 500 stations that all have shapes of their own** misses the target for the
+  time between pictures, plugged in too. In Firefox one run missed it with the usual symbols, and
+  a later one met it.
 - **1,000 stations,** twice the reference load, still cause pauses of over 50 ms.
 - **The list "Stops and waits"** is shorter after a jump than after playing to the same moment.
 - **By touch** one can't step from stop to stop.
