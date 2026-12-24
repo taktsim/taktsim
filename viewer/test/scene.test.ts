@@ -155,21 +155,17 @@ test('a unit has its shape, and lies where the shape of the station says', () =>
   assert.equal(drawn(9, { camera: { x, z, zoom: 5 } }).units.count, 0);
 });
 
+/** The rule is for the light of stations: no unit comes by. */
+const NO_VISITS = { arrived: [], left: [], leftMax: [], unit: [], from: [], end: [] };
+
 /** What is seen from near by at the middle of everything that is drawn while a busy station plays, picture by picture. */
 function watched(speed: number, paused: boolean, shapes: Shapes): number[][] {
   const { track } = wild(0.15 * speed, 5);
   const tracks = recording.at(6)!;
-  // Eight units in a second of watching.
-  const arrived = Array.from({ length: 200 }, (_, i) => (i * speed) / 8);
-  const left = arrived.map((at) => at + (0.7 * speed) / 8);
-  const same = <T>(value: T): T[] => arrived.map(() => value);
-  const visits = { arrived, left, leftMax: left, unit: same(0), from: same(0), end: same('moved' as const) };
-  const all: Tracks = {
-    ...tracks,
-    from: 0,
-    components: tracks.components.map((component, i) => (i === 1 ? { ...track, visits } : component)),
-    passes: new Map([[pathKey(0, 1), arrived]]),
-  };
+  const components = tracks.components.map((component, i) =>
+    i === 1 ? { ...component, ...track, visits: NO_VISITS } : component,
+  );
+  const all: Tracks = { ...tracks, from: 0, components, passes: new Map() };
   const layout = layOut(model, new Map(), shapes);
   const batches = batchesFor(model, shapes);
   const { x, z } = layout.places[1]!;
@@ -212,7 +208,7 @@ function watched(speed: number, paused: boolean, shapes: Shapes): number[][] {
   );
 }
 
-test('nothing that is drawn of a busy station near by flashes more than three times in a second', () => {
+test('no light of a busy station near by flashes more than three times in a second', () => {
   for (const shapes of [NO_SHAPES, SHAPES]) {
     // Where all just follows the run, it does.
     assert.ok(Math.max(...watched(60, true, shapes).map((light) => mostRises(light, 60))) > 3);
@@ -263,17 +259,13 @@ function glides(speed: number, arrived: number[], left: number[], from: number, 
   return moved;
 }
 
-test('units that come and go together glide near by, and those of a flow that is too fast never do', () => {
-  // A kit of four parts every 20 s, which leaves at once as well.
-  const kits = Array.from({ length: 40 }, (_, i) => 20 + Math.floor(i / 4) * 20);
-  const gone = kits.map((at) => at + 15);
-  assert.ok(glides(1, kits, gone, 19, 100) > 300);
-  // Two and a half in each second of watching: in a second and a quarter that is now three, now four.
-  const steady = Array.from({ length: 100 }, (_, i) => i * 24);
-  const next = steady.map((at) => at + 20);
-  assert.equal(glides(60, steady, next, 5, 30), 0);
-  // Slower, they glide.
-  assert.ok(glides(20, steady, next, 5, 30) > 100);
+test('units glide from near by as well, however many pass', () => {
+  // Two and a half, and ten, in each second of watching.
+  for (const apart of [24, 6]) {
+    const arrived = Array.from({ length: 300 }, (_, i) => i * apart);
+    const left = arrived.map((at) => at + 0.8 * apart);
+    assert.ok(glides(60, arrived, left, 5, 15) > 100);
+  }
 });
 
 test('the tool of an Assembly passes no place more than three times in a second', () => {

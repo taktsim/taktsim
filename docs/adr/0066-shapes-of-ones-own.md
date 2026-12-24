@@ -123,24 +123,21 @@ shows the same as playing; only its light can differ for a moment, at high speed
 line.
 
 **In play, the light of a `lit` part never goes up more than three times in a second**, nor the size
-of one that grows, whatever the file and the run are. That is the measure of WCAG 2.2 (2.3.1). The
-page chooses a value every quarter of a second and goes evenly from one to the next: it follows a
-motion that flashes once a second or less, and is the average of one that does so twice or more.
+of one that grows, whatever the file and the run are: more could harm people. The page chooses a
+value every quarter of a second and goes evenly from one to the next: it follows a motion that
+flashes once a second or less, and is the average of one that does so twice or more.
 
 The same holds for the light of a state, on plates, signal lamps and outlines and on the usual
 symbols (spec §14): the look is chosen as often, and a pattern or colour that changes then stays until
 the next choice.
 
-This does not hold for everything that can flash, and the page as a whole does not claim it:
+It is a rule for the light of stations (owner, 2026-12-24), and claims no standard for accessibility.
+Not everything that can flash is covered:
 
-- Units, and the steps of a path that they light, pass as often as the run has it where they are
-  small; from near by they are calmed too (spec §14), but not a row in a Buffer that moves up by
-  several places at once, as when a kit of eight leaves it. That counts as one pass, and its area can
-  be larger than WCAG allows.
+- Units, and the steps of a path that they light, pass as often as the run has it.
 - Lit parts that flash in turn are counted each for itself.
 - A part that slides or turns, lit or dark, goes as fast as the cycle, until that takes less than a
-  tenth of a second. From near by the area can be larger than WCAG allows, most of all in the light
-  theme.
+  tenth of a second.
 - Changing the speed, pausing or dragging the time shows another moment at once, and is not counted.
 
 A shape is never turned: its front faces the viewer, also where the units flow to the front; the
