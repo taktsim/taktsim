@@ -19,7 +19,7 @@ v0.3.0 (2026-12-22, without a macOS build: owner, PR #234) and v0.3.1
 [`docs/releasing.md`](releasing.md). Every milestone of v0.1, v0.2 and v0.3 is
 done.
 
-**Next: the release of 0.4.0** (v0.4 Viewer; owner, 2026-12-22): its pull request is #NNN, and what is
+**Next: the release of 0.4.0** (v0.4 Viewer; owner, 2026-12-22): its pull request is #312, and what is
 left are the owner's steps ([`docs/releasing.md`](releasing.md)).
 After it: v0.5 People and stops (owner, 2026-12-24), before Calibrate.
 
@@ -732,8 +732,9 @@ station and watch it appear.
 
 ### M31 — Watch it run
 
-Status: done (2026-12-23): opening a stored run at a moment (PR #278), designed in ADR-0064 §4; why a
-station waits (PR #264 and PR #280); the measurements (PR #289 and PR #297).
+Status: done (2026-12-23): playing a run (PR #253) and the strip (PR #258); opening a stored run at a
+moment (PR #269 and PR #278), designed in ADR-0064 §4; why a station waits (PR #264 and PR #280);
+what a record says in `trace query` (PR #270); the measurements (PR #289 and PR #297).
 
 **Goal:** a person sees why a line waits, not only that it does.
 **Scope:** two pull requests.
@@ -804,7 +805,7 @@ own.
 
 ### M33 — v0.4 release
 
-Status: the release pull request is #NNN (2026-12-24); what is left are the owner's steps.
+Status: the release pull request is #312 (2026-12-24); what is left are the owner's steps.
 
 - Acceptance checklist `docs/v0.4-acceptance.md`: each of D2 to D9, linked to
   its test or report.
@@ -904,6 +905,11 @@ None of it holds up v0.4.
 - **1,000 stations,** twice the reference load, still cause pauses of over 50 ms.
 - **The list "Stops and waits"** is shorter after a jump than after playing to the same moment.
 - **By touch** one can't step from stop to stop.
+- **A name can cover part of another station's plate** (issue #301), and its state is then hard to
+  read there.
+- **A station's light can go on and off up to four times a second** when a run plays at 60 times
+  its speed (issue #304). Whether that breaks the limit of WCAG 2.2 (2.3.1) is open: brightness
+  and area were not measured.
 - **The measuring check** (`npm run measure`) says that the view or the clock moved after an
   edit; it should say which of the two.
 
