@@ -41,7 +41,25 @@ test('a name covers a plate where it is over it, and not where only its corners 
   // The plate lies aslant: at the right above it is floor.
   const [right] = toPixels(camera, size, 1.2, -0.55);
   assert.ok(!plates.covered(box(right - 15, 255, 60, 12)));
-  assert.ok(!new Plates({ places: [{ plate: null }] } as unknown as Layout).any);
+  assert.ok(!seen({ places: [{ plate: null }] } as unknown as Layout).any);
+});
+
+test('after a move, and when shapes come or go, the plates are where the layout has them then', () => {
+  const layout = at([0, 0]);
+  const name = box(370, 290);
+  const plates = seen(layout);
+  assert.ok(plates.covered(name));
+  // As the page lays a line out again: into the same object.
+  Object.assign(layout, at([5, 0]));
+  plates.look(camera, size);
+  assert.ok(!plates.covered(name));
+  Object.assign(layout, { places: [{ plate: null }] });
+  plates.look(camera, size);
+  assert.equal(plates.any, false);
+  assert.ok(!plates.covered(name));
+  Object.assign(layout, at([5, 0], [0, 0]));
+  plates.look(camera, size);
+  assert.ok(plates.covered(name));
 });
 
 test('wherever a name is, it comes to cover no plate, by a short way', () => {
