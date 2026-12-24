@@ -359,7 +359,14 @@ export function layOut(model: Model, positions: Positions = new Map(), shapes: S
   for (const part of parts) if (part.type === 'Line') frame(part, places);
   assignTrays(model, places, into, forward);
   placeCalendars(parts, places);
-  for (const part of parts) if (part.type === 'ShiftCalendar') putByHand(part);
+  const calendars = parts.filter((part) => part.type === 'ShiftCalendar');
+  calendars.forEach(putByHand);
+  makeWay(
+    calendars.map((part) => part.index),
+    places,
+    tall,
+    moved,
+  );
   return { places, paths, pathOf, bounds: bounds(places) };
 }
 
@@ -370,31 +377,52 @@ const ROOM = 0.9;
  * Moves what would stand on something that a hand has put there, as after an edit of the model, to the nearest free place
  * where neither hides the other. Returns what was moved.
  */
-function makeWay(
+export function makeWay(
   stands: readonly number[],
   places: readonly Place[],
   tall: (k: number) => number,
   byHand: ReadonlySet<number>,
 ): number[] {
+  const fixed = [...byHand];
+  // What rounding makes them overlap by does not count.
   const late = stands.filter(
-    (k) => !byHand.has(k) && [...byHand].some((other) => !isApart(places[k]!, places[other]!, 0)),
+    (k) => !byHand.has(k) && fixed.some((other) => !isApart(places[k]!, places[other]!, -1e-6)),
   );
-  const waiting = new Set(late);
   for (const k of late) {
-    waiting.delete(k);
     const place = places[k]!;
-    const others = stands.filter((other) => other !== k && !waiting.has(other));
+    const others = stands.filter((other) => other !== k).map((other) => places[other]!);
+    const free = spots(place, others);
     const at = nearestFree(place.x, place.z, (x, z) => {
+      if (!free(x, z)) return false;
       const there = { ...place, x, z };
-      return others.every((other) => {
-        const standing = places[other]!;
-        if (!isApart(there, standing, ROOM)) return false;
-        return !byHand.has(other) || !(hides(standing, tall(other), there) || hides(there, tall(k), standing));
-      });
+      return fixed.every(
+        (other) => !hides(places[other]!, tall(other), there) && !hides(there, tall(k), places[other]!),
+      );
     });
     if (at !== null) [place.x, place.z] = at;
   }
   return late;
+}
+
+/**
+ * Tells whether a place has room at a spot of the grid. It marks once what each of the others takes: a dense hall has
+ * thousands of spots to ask for, and hundreds of others.
+ */
+function spots(place: Place, others: readonly Place[]): (x: number, z: number) => boolean {
+  const side = 2 * FAR + 1;
+  const taken = new Uint8Array(side * side);
+  const [firstX, firstZ] = [Math.round(place.x / FINE) - FAR, Math.round(place.z / FINE) - FAR];
+  const after = (edge: number, first: number): number => Math.max(0, Math.floor(edge / FINE) + 1 - first);
+  const before = (edge: number, first: number): number => Math.min(side, Math.ceil(edge / FINE) - first);
+  for (const { x, z, left, right, back, front } of others) {
+    const from = after(z - back - place.front - ROOM, firstZ);
+    const to = before(z + front + place.back + ROOM, firstZ);
+    if (from >= to) continue;
+    const end = before(x + right + place.left + ROOM, firstX);
+    for (let column = after(x - left - place.right - ROOM, firstX); column < end; column++)
+      taken.fill(1, column * side + from, column * side + to);
+  }
+  return (x, z) => taken[(Math.round(x / FINE) - firstX) * side + Math.round(z / FINE) - firstZ] === 0;
 }
 
 /** Whether something so high hides a part of what stands behind it or to its left, as everybody looks along the diagonal. */
@@ -858,15 +886,10 @@ function nearestFree(x: number, z: number, free: (x: number, z: number) => boole
   let best = Infinity;
   let found: [number, number] | null = null;
   for (let ring = 1; ring < FAR && ring * FINE <= best; ring++)
-    for (let i = -ring; i <= ring; i++)
-      for (const [a, b] of [
-        [i, -ring],
-        [i, ring],
-        [-ring, i],
-        [ring, i],
-      ] as const) {
+    for (let a = -ring; a <= ring; a++)
+      for (let b = -ring; b <= ring; b += Math.abs(a) === ring ? 1 : 2 * ring) {
         const [toX, toZ] = [(middleX + a) * FINE, (middleZ + b) * FINE];
-        const distance = Math.hypot(toX - x, toZ - z);
+        const distance = Math.sqrt((toX - x) ** 2 + (toZ - z) ** 2);
         if (distance >= best || !free(toX, toZ)) continue;
         best = distance;
         found = [toX, toZ];
