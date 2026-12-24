@@ -821,7 +821,7 @@ fn explore_step_18_machines_that_look_like_yours() {
         .dir
         .taktsim(&["shapes", "toaster-line.yaml", "--format", "json"])
         .json();
-    for (kind, count) in [("stations", 6), ("units", 5)] {
+    for (kind, count) in [("stations", 12), ("units", 13)] {
         let all = check[kind].as_array().unwrap();
         assert_eq!(all.len(), count, "{kind}");
         for one in all {

@@ -1,38 +1,177 @@
-# A toaster line, invented: every time in it is a guess. Sheet steel is pressed into housings and powder-coated;
-# heating elements are wound beside it, two for each toaster; every toaster is tested before it is packed.
+# A toaster line, two shifts of a Monday. The line is invented: its steps follow how two-slice toasters are
+# commonly made, and its times, breakdowns and rates are plausible estimates, not measurements.
+#
+# Housings are pressed from coil steel, washed and phosphated in a tunnel, powder-coated in black, white or
+# red, and cured for about twenty minutes in an oven that holds seventy. Each colour runs in a batch, as the
+# booth must be cleaned in between, and from a dark colour to a light one longest. Beside it a winder with
+# five heads winds ribbon on mica cards, three for each toaster. Two people build the chassis from a frame,
+# the three elements and the bread carriage; the next one crimps the cord and fits the browning control. At
+# the last assembly a person puts the chassis into its housing with the knobs, the crumb tray and the end
+# caps, and a robot drives the screws. Every toaster passes a high-voltage check and a heat run with bread in
+# one of six fixtures; what fails either goes to the repair bench and is checked again from the start, at most
+# twice. The press, the washer, the booth, the oven and the winder run through the breaks; the stations with
+# people do not.
 format: "1.0"
 model: {name: toaster-line, seed: 7}
-experiment: {type: terminating, horizon: 8h}
+experiment:
+  type: terminating
+  start: "2027-01-11T06:00:00+01:00"
+  horizon: 16h
+
 materials:
   - {id: housing, unit: parts}
   - {id: element, unit: parts}
+  - {id: frame, unit: parts}
+  - {id: carriage, unit: parts}
+  - {id: cord, unit: parts}
+  - {id: board, unit: parts}
+  - {id: trim, unit: parts}
   - {id: carton, unit: parts}
+  - {id: insert, unit: parts}
 products:
+  # The frame comes first, so that the chassis is counted as the frame's unit.
+  - id: chassis
+    bom:
+      - {material: frame, qty: 1 parts}
+      - {material: element, qty: 3 parts}
+      - {material: carriage, qty: 1 parts}
+  - id: wired_chassis
+    bom:
+      - {material: chassis, qty: 1 parts}
+      - {material: cord, qty: 1 parts}
+      - {material: board, qty: 1 parts}
+  # The housing comes first, so that the toaster keeps its colour.
   - id: toaster
     bom:
       - {material: housing, qty: 1 parts}
-      - {material: element, qty: 2 parts}
+      - {material: wired_chassis, qty: 1 parts}
+      - {material: trim, qty: 1 parts}
   - id: boxed_toaster
     bom:
       - {material: toaster, qty: 1 parts}
       - {material: carton, qty: 1 parts}
+      - {material: insert, qty: 2 parts}
+
 components:
-  - {id: steel, type: Source, material: housing}
-  - {id: press, type: Machine, cycle_time: 15s, mtbf: {dist: exponential, mean: 2h}, mttr: 8min}
-  - {id: blanks, type: Buffer, capacity: 6 parts}
-  - {id: coat, type: Machine, cycle_time: 100s, capacity: 6 parts}
-  - {id: housings, type: Buffer, capacity: 8 parts}
-  - {id: wire, type: Source, material: element}
-  - {id: wind, type: Machine, cycle_time: {dist: triangular, min: 7s, mode: 8s, max: 11s}, mtbf: {dist: exponential, mean: 50min}, mttr: {dist: exponential, mean: 6min}}
-  - {id: elements, type: Buffer, capacity: 10 parts}
-  - {id: assemble, type: Assembly, produces: toaster, cycle_time: {dist: triangular, min: 15s, mode: 17s, max: 24s}}
-  - {id: ready, type: Buffer, capacity: 6 parts}
-  - {id: test, type: Inspection, inspection_time: 14s, scrap_rate: 1%, rework_rate: 4%, rework_to: assemble, mtbf: {dist: exponential, mean: 90min}, mttr: 5min}
-  - {id: tested, type: Buffer, capacity: 6 parts}
+  # People work 06:00 to 14:00 and 14:00 to 22:00, with a short break and a meal break in each
+  # shift, and hand over at the start of each: the first minutes count as a loss.
+  - id: staffed
+    type: ShiftCalendar
+    pattern:
+      - shift: early
+        days: [mon, tue, wed, thu, fri]
+        from: "06:00"
+        to: "14:00"
+        breaks: [{from: "09:00", to: "09:15"}, {from: "11:30", to: "12:00"}]
+        planned_stops:
+          - {stop: handover-early, window: {from: "06:00", to: "06:10"}, after: 0s, duration: {dist: triangular, min: 3min, mode: 5min, max: 10min}, counts_as: loss}
+      - shift: late
+        days: [mon, tue, wed, thu, fri]
+        from: "14:00"
+        to: "22:00"
+        breaks: [{from: "17:00", to: "17:15"}, {from: "19:30", to: "20:00"}]
+        planned_stops:
+          - {stop: handover-late, window: {from: "14:00", to: "14:10"}, after: 0s, duration: {dist: triangular, min: 3min, mode: 5min, max: 10min}, counts_as: loss}
+  # The machines run the same two shifts without breaks.
+  - id: machines
+    type: ShiftCalendar
+    pattern:
+      - {shift: early, days: [mon, tue, wed, thu, fri], from: "06:00", to: "14:00"}
+      - {shift: late, days: [mon, tue, wed, thu, fri], from: "14:00", to: "22:00"}
+
+  # Housings: press, wash, coat, cure.
+  - id: coil
+    type: Source
+    material: housing
+    sequence: [{variant: black, count: 900 parts}, {variant: white, count: 600 parts}, {variant: red, count: 300 parts}]
+  - {id: press, type: Machine, ideal_cycle_time: 12s, cycle_time: 12s, mtbf: {dist: exponential, mean: 3h}, mttr: {dist: lognormal, mean: 12min, sigma: 0.6}}
+  - {id: shells, type: Buffer, capacity: 24 parts}
+  - {id: wash, type: Machine, capacity: 15 parts, ideal_cycle_time: 3.5min, cycle_time: {dist: triangular, min: 3.5min, mode: 4min, max: 4.5min}, mtbf: {dist: exponential, mean: 16h}, mttr: {dist: lognormal, mean: 25min, sigma: 0.5}}
+  - {id: hung, type: Buffer, capacity: 10 parts}
+  - id: booth
+    type: Machine
+    cycle_time: {dist: triangular, min: 13s, mode: 14s, max: 16s}
+    ideal_cycle_time: 13s
+    setup:
+      per_variant: 20min
+      matrix:
+        - {from: white, to: red, time: {dist: triangular, min: 12min, mode: 15min, max: 22min}}
+        - {from: white, to: black, time: {dist: triangular, min: 10min, mode: 12min, max: 18min}}
+        - {from: red, to: black, time: {dist: triangular, min: 12min, mode: 15min, max: 22min}}
+        - {from: black, to: white, time: {dist: triangular, min: 30min, mode: 35min, max: 50min}}
+        - {from: red, to: white, time: {dist: triangular, min: 25min, mode: 30min, max: 45min}}
+        - {from: black, to: red, time: {dist: triangular, min: 20min, mode: 25min, max: 35min}}
+    mtbf: {dist: exponential, mean: 6h}
+    mttr: {dist: lognormal, mean: 10min, sigma: 0.7}
+  - {id: coated, type: Buffer, capacity: 4 parts}
+  - {id: cure, type: Machine, capacity: 70 parts, ideal_cycle_time: 18min, cycle_time: {dist: triangular, min: 18min, mode: 20min, max: 22min}, mtbf: {dist: exponential, mean: 24h}, mttr: {dist: lognormal, mean: 40min, sigma: 0.5}}
+  - {id: housings, type: Buffer, capacity: 60 parts}
+
+  # Heating elements: ribbon on mica, on a winder with five heads; a ribbon breaks often.
+  - {id: ribbon, type: Source, material: element}
+  - {id: wind, type: Machine, capacity: 5 parts, ideal_cycle_time: 22s, cycle_time: {dist: triangular, min: 22s, mode: 25s, max: 32s}, mtbf: {dist: exponential, mean: 40min}, mttr: {dist: exponential, mean: 4min}}
+  - {id: elements, type: Buffer, capacity: 40 parts}
+
+  # The chassis, its wiring and the toaster.
+  - {id: frames, type: Source, material: frame}
+  - {id: carriages, type: Source, material: carriage}
+  - {id: build, type: Assembly, produces: chassis, capacity: 2 parts, ideal_cycle_time: 30s, cycle_time: {dist: triangular, min: 30s, mode: 34s, max: 45s}}
+  - {id: chassis_rack, type: Buffer, capacity: 6 parts}
+  - {id: cords, type: Source, material: cord}
+  - {id: boards, type: Source, material: board}
+  - {id: wire, type: Assembly, produces: wired_chassis, ideal_cycle_time: 15s, cycle_time: {dist: triangular, min: 15s, mode: 17s, max: 22s}, mtbf: {dist: exponential, mean: 3h}, mttr: {dist: lognormal, mean: 8min, sigma: 0.5}}
+  - {id: wired, type: Buffer, capacity: 8 parts}
+  - {id: trims, type: Source, material: trim}
+  - {id: assemble, type: Assembly, produces: toaster, ideal_cycle_time: 16s, cycle_time: {dist: triangular, min: 16s, mode: 18s, max: 24s}, mtbf: {dist: exponential, mean: 2h}, mttr: {dist: exponential, mean: 3min}}
+
+  # Tests, and the repair bench that sends toasters back to the start of them.
+  - {id: to_test, type: Buffer, capacity: 8 parts}
+  - id: hipot
+    type: Inspection
+    ideal_inspection_time: 9s
+    inspection_time: 9s
+    scrap_rate: 0.2%
+    rework_rate: 1.5%
+    rework_to: repair
+    retest: {scrap_rate: 1%, rework_rate: 3%}
+    max_reworks: 2
+  - {id: to_run, type: Buffer, capacity: 4 parts}
+  - id: heat_run
+    type: Inspection
+    capacity: 6 parts
+    ideal_inspection_time: 95s
+    inspection_time: {dist: triangular, min: 95s, mode: 100s, max: 110s}
+    scrap_rate: 0.3%
+    rework_rate: 2.5%
+    rework_to: repair
+    retest: {scrap_rate: 1%, rework_rate: 5%}
+    max_reworks: 2
+    mtbf: {dist: exponential, mean: 8h}
+    mttr: {dist: lognormal, mean: 10min, sigma: 0.5}
+  - {id: repair, type: Machine, ideal_cycle_time: 4min, cycle_time: {dist: lognormal, mean: 7min, sigma: 0.6}}
+  - {id: passed, type: Buffer, capacity: 10 parts}
+
+  # Packing: the toaster between two pulp inserts in a carton; the carton erector jams now and then.
   - {id: cartons, type: Source, material: carton}
-  - {id: pack, type: Assembly, produces: boxed_toaster, cycle_time: 16s, mtbf: {dist: exponential, mean: 60min}, mttr: 4min}
-  - {id: truck, type: Sink}
+  - {id: inserts, type: Source, material: insert}
+  - {id: pack, type: Assembly, produces: boxed_toaster, ideal_cycle_time: 13s, cycle_time: {dist: triangular, min: 13s, mode: 15s, max: 20s}, mtbf: {dist: exponential, mean: 90min}, mttr: {dist: exponential, mean: 4min}}
+  - {id: dock, type: Sink}
+
 flow:
-  - [steel, press, blanks, coat, housings, assemble, ready, test, tested, pack, truck]
-  - [wire, wind, elements, assemble]
+  - [coil, press, shells, wash, hung, booth, coated, cure, housings, assemble]
+  - [ribbon, wind, elements, build]
+  - [frames, build]
+  - [carriages, build]
+  - [build, chassis_rack, wire]
+  - [cords, wire]
+  - [boards, wire]
+  - [wire, wired, assemble]
+  - [trims, assemble]
+  - [assemble, to_test, hipot, to_run, heat_run, passed, pack, dock]
+  - [repair, to_test]
   - [cartons, pack]
+  - [inserts, pack]
+
+shifts:
+  - {calendar: staffed, applies_to: [build, wire, assemble, hipot, heat_run, repair, pack], work: pause, repairs: continue, failures: pause}
+  - {calendar: machines, applies_to: [press, wash, booth, cure, wind], work: pause, repairs: continue, failures: pause}
