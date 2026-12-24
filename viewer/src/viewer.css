@@ -614,7 +614,8 @@ footer {
 @media (max-width: 900px) {
   main {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(220px, 1.3fr) 1fr;
+    /* In a low window the drawing takes what there is, and never reaches under the strip. */
+    grid-template-rows: minmax(min(220px, 100%), 1.3fr) 1fr;
   }
   #panel {
     border-left: 0;
