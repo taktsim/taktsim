@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { canMove, layOut, nudged, ownPlace, settle } from '../src/layout.ts';
+import { canMove, layOut, nudged, settle } from '../src/layout.ts';
 import type { Place, Positions } from '../src/layout.ts';
 import type { Three } from '../src/motion.ts';
 import { boxes, read, referenceModels } from './models.ts';
@@ -122,23 +122,53 @@ test('positions of what the model does not have change nothing, and a Line follo
 });
 
 for (const [name, model] of referenceModels)
-  test(`${name}: what is put back goes to its own place, or beside what stands there now`, () => {
-    const layout = layOut(model);
-    const movable = model.parts.filter((part) => canMove(part));
-    movable.forEach((part, i) => {
-      const away = [part.id, { x: 500, y: 500 }] as const;
-      assert.equal(ownPlace(model, new Map([away]), part.index), null, part.id);
-      const { x, z } = layout.places[part.index]!;
-      const other = movable[(i + 1) % movable.length]!;
-      const put = new Map([[other.id, { x, y: z }]]);
-      const beside = ownPlace(model, new Map([away, ...put]), part.index);
-      // A calendar stands where the line leaves it room, and needs none beside.
-      if (part.type !== 'ShiftCalendar' && other.type !== 'ShiftCalendar') assert.ok(beside !== null, part.id);
-      if (beside !== null) put.set(part.id, beside);
-      const now = layOut(model, put).places;
-      assert.ok(!overlap(now[part.index]!, now[other.index]!), part.id);
+  test(`${name}: what stands where a hand puts another makes way, and nothing else does`, () => {
+    const { places } = layOut(model);
+    const stands = model.parts.filter((part) => canMove(part) && part.type !== 'ShiftCalendar');
+    stands.forEach((part, i) => {
+      const other = stands[(i + 1) % stands.length]!;
+      const { x, z } = places[part.index]!;
+      const layout = layOut(model, new Map([[other.id, { x, y: z }]]));
+      const put = layout.places[other.index]!;
+      assert.deepEqual([put.x, put.z], [x, z]);
+      for (const one of stands) {
+        const now = layout.places[one.index]!;
+        for (const two of stands)
+          if (one !== two) assert.ok(!overlap(now, layout.places[two.index]!), `${one.id} on ${two.id}`);
+        const before = places[one.index]!;
+        if (one !== other && !overlap(before, { ...put })) assert.deepEqual([now.x, now.z], [before.x, before.z]);
+      }
     });
   });
+
+const EDITED = (first: string, places: number): string => `
+model: {name: edited}
+components:
+  - {id: in, type: Source}
+  - {id: wash, type: Machine, cycle_time: 1min}
+  - {id: cut, type: Machine, cycle_time: 1min}
+  - {id: queue, type: Buffer, capacity: ${String(places)} parts}
+  - {id: weld, type: Machine, cycle_time: 1min}
+  - {id: out, type: Sink}
+flow:
+  - [in, ${first}cut, queue, weld, out]
+`;
+
+test('an edit of the model puts nothing on a station that a hand has moved', () => {
+  const plain = read(EDITED('', 5));
+  const { x, z } = layOut(plain).places[plain.byId.get('weld')!.index]!;
+  const positions: Positions = new Map([['weld', { x, y: z + 1 }]]);
+  for (const text of [EDITED('wash, ', 5), EDITED('', 12)]) {
+    const model = read(text);
+    const { places } = layOut(model, positions);
+    const queue = places[model.byId.get('queue')!.index]!;
+    const weld = places[model.byId.get('weld')!.index]!;
+    assert.deepEqual([weld.x, weld.z], [x, z + 1]);
+    assert.ok(!overlap(queue, weld));
+    // Nor behind it, where its height would hide the queue.
+    assert.ok(queue.z + queue.front < weld.z - weld.back - 2);
+  }
+});
 
 test('a hand that lets go near a row puts the station into it', () => {
   const model = referenceModels.get('three_level_assembly.yaml')!;

@@ -339,8 +339,10 @@ export function layOut(model: Model, positions: Positions = new Map(), shapes: S
     places[part.index]!.z = position.y;
   };
   for (const part of parts) if (part.type !== 'ShiftCalendar') putByHand(part);
-  // Only what a hand has changed finds a new way; all other paths stay as they were. The usual ways are made for the room
-  // that symbols take, so with shapes any of them may be blocked, and the way around them can be a long one.
+  for (const k of makeWay(stands, places, tall, moved)) moved.add(k);
+  // Only what a hand has changed, or what made way for it, finds a new way; all other paths stay as they were. The usual
+  // ways are made for the room that symbols take, so with shapes any of them may be blocked, and the way around them can
+  // be a long one.
   const obstacles = stands.map((k) => places[k]!);
   const byHand = [...moved].map((k) => places[k]!);
   const near = alongX(obstacles);
@@ -357,6 +359,55 @@ export function layOut(model: Model, positions: Positions = new Map(), shapes: S
   placeCalendars(parts, places);
   for (const part of parts) if (part.type === 'ShiftCalendar') putByHand(part);
   return { places, paths, pathOf, bounds: bounds(places) };
+}
+
+/** How far what makes way keeps from everything else: a path fits between. */
+const ROOM = 0.9;
+
+/**
+ * Moves what would stand on something that a hand has put there, as after an edit of the model, to the nearest free place
+ * where neither hides the other. Returns what was moved.
+ */
+function makeWay(
+  stands: readonly number[],
+  places: readonly Place[],
+  tall: (k: number) => number,
+  byHand: ReadonlySet<number>,
+): number[] {
+  const late = stands.filter(
+    (k) => !byHand.has(k) && [...byHand].some((other) => !isApart(places[k]!, places[other]!, 0)),
+  );
+  const waiting = new Set(late);
+  for (const k of late) {
+    waiting.delete(k);
+    const place = places[k]!;
+    const others = stands.filter((other) => other !== k && !waiting.has(other));
+    const at = nearestFree(place.x, place.z, (x, z) => {
+      const there = { ...place, x, z };
+      return others.every((other) => {
+        const standing = places[other]!;
+        if (!isApart(there, standing, ROOM)) return false;
+        return !byHand.has(other) || !(hides(standing, tall(other), there) || hides(there, tall(k), standing));
+      });
+    });
+    if (at !== null) [place.x, place.z] = at;
+  }
+  return late;
+}
+
+/** Whether something so high hides a part of what stands behind it or to its left, as everybody looks along the diagonal. */
+function hides(place: Place, high: number, behind: Place): boolean {
+  const from = Math.max(
+    0,
+    place.x - place.left - behind.x - behind.right,
+    place.z - place.back - behind.z - behind.front,
+  );
+  const to = Math.min(
+    high,
+    place.x + place.right - behind.x + behind.left,
+    place.z + place.front - behind.z + behind.back,
+  );
+  return from < to;
 }
 
 /** The edges that lead back: rework, and what a walk from the first components finds. */
@@ -794,8 +845,16 @@ export function settle(model: Model, layout: Layout, index: number, x: number, z
   const free = room(model, layout, index);
   if (free(at.x, at.y)) return at;
   // Something stands there: the nearest place beside it.
+  const beside = nearestFree(x, z, free);
+  if (beside !== null) [at.x, at.y] = beside;
+  return at;
+}
+
+/** The free place on the grid that is nearest to a point of the floor; `null` if there is none for a long way. */
+function nearestFree(x: number, z: number, free: (x: number, z: number) => boolean): [number, number] | null {
   const [middleX, middleZ] = [Math.round(x / FINE), Math.round(z / FINE)];
   let best = Infinity;
+  let found: [number, number] | null = null;
   for (let ring = 1; ring < FAR && ring * FINE <= best; ring++)
     for (let i = -ring; i <= ring; i++)
       for (const [a, b] of [
@@ -808,9 +867,9 @@ export function settle(model: Model, layout: Layout, index: number, x: number, z
         const distance = Math.hypot(toX - x, toZ - z);
         if (distance >= best || !free(toX, toZ)) continue;
         best = distance;
-        [at.x, at.y] = [toX, toZ];
+        found = [toX, toZ];
       }
-  return at;
+  return found;
 }
 
 /** Some steps from where a component stands, and on over whatever stands there. */
@@ -832,15 +891,15 @@ function room(model: Model, layout: Layout, index: number): (x: number, z: numbe
   const others = model.parts
     .filter((part) => part.index !== index && canMove(part))
     .map((part) => layout.places[part.index]!);
-  return (x, z) =>
-    others.every(
-      (other) =>
-        x - own.left >= other.x + other.right ||
-        x + own.right <= other.x - other.left ||
-        z - own.back >= other.z + other.front ||
-        z + own.front <= other.z - other.back,
-    );
+  return (x, z) => others.every((other) => isApart({ ...own, x, z }, other, 0));
 }
+
+/** Whether two places keep a distance from each other. */
+const isApart = (a: Place, b: Place, distance: number): boolean =>
+  a.x - a.left - distance >= b.x + b.right ||
+  a.x + a.right + distance <= b.x - b.left ||
+  a.z - a.back - distance >= b.z + b.front ||
+  a.z + a.front + distance <= b.z - b.back;
 
 function path(from: number, to: number, points: Points): Path {
   const distance = [0];
@@ -937,16 +996,4 @@ export function bounds(places: readonly Place[]): Bounds {
     box.front = Math.max(box.front, place.z + place.front);
   }
   return box;
-}
-
-/** Where a component goes that is put back: `null` for its own place, or the nearest one beside it if that is taken now. */
-export function ownPlace(
-  model: Model,
-  positions: Positions,
-  index: number,
-  shapes?: Shapes,
-): { x: number; y: number } | null {
-  const layout = layOut(model, new Map([...positions].filter(([id]) => id !== model.parts[index]!.id)), shapes);
-  const { x, z } = layout.places[index]!;
-  return room(model, layout, index)(x, z) ? null : settle(model, layout, index, x, z);
 }
