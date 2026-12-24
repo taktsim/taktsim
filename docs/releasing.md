@@ -93,16 +93,16 @@ With it, a tag `v*` can only come from you.
    §7) and merges. For 0.1.0 that was PR #97; for 0.2.0, PR #170; for 0.2.1,
    PR #190; for 0.3.0, PR #229, and then
    PR #234, which took the macOS build out before 0.3.0 was published; for 0.3.1,
-   PR #242; for 0.4.0, PR #NNN.
+   PR #242; for 0.4.0, PR #312.
 2. **Tag its last commit on `main`.** Never tag `origin/main` itself:
    another pull request may have merged since, and its changes would go into
    the release without any check saying so. Do not copy the commit from the
    pull request's page either: merging gives it a new SHA on `main`. In a
-   terminal, ask for the SHA, for 0.4.0 of PR #NNN:
+   terminal, ask for the SHA, for 0.4.0 of PR #312:
 
    ```sh
    git fetch origin
-   gh pr view NNN --json mergeCommit -q .mergeCommit.oid
+   gh pr view 312 --json mergeCommit -q .mergeCommit.oid
    ```
 
    Look at that commit with `git show --stat <sha>`: it is the release pull

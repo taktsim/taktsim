@@ -5,7 +5,7 @@
 - Changed since by the owner on 2026-12-21 (PR #187: the order in Decision 3, and the agent
   interface first) and on 2026-12-22 (PR #233: v0.4 Viewer, before Calibrate, with
   playback), on 2026-12-23 (ADR-0061: no engine in the browser in v0.4) and on 2026-12-24
-  (PR #NNN: v0.5 People and stops, before Calibrate; sharing without a version); the text below is
+  (PR #312: v0.5 People and stops, before Calibrate; sharing without a version); the text below is
   what holds now
 - Full text, with every place that was amended:
   `git show 33f4d47:docs/adr/0050-a-version-for-lines.md`
