@@ -151,10 +151,14 @@ const LARGE = 45;
 const MOST = 3;
 /** So many seconds of watching are looked at as well, so that a steady flow is not shown now one way and now the other. */
 const STEADY = 4;
+/** What is so many seconds of the run apart is at one instant. */
+const INSTANT = 1e-6;
 /** The steps of the cycle are drawn from this zoom on. */
 const STEPS_NEAR = 8;
 /** The strokes of an Assembly in a cycle that has the time for them. */
 const STROKES = 4;
+/** One takes a second of watching at least: down and up again are two passes, which can follow close on each other. */
+const STROKE = 1;
 
 /** How units lie on a tray: how many along it and across it, how far apart, how high a layer is, and how many at most. */
 interface Stack {
@@ -292,12 +296,13 @@ export class SceneBuilder {
     );
   }
 
-  /** Whether so much comes by near the eye, at these moments, that it has to be calmed. */
+  /** Whether something comes by so often near the eye, at these times, that it has to be calmed. */
   #flashes(comes: readonly number[]): boolean {
     const { camera, paused, speed } = this.#frame;
     if (paused || camera.zoom <= LARGE) return false;
-    const upTo = (seconds: number): number => lastAt(comes, this.#shown + seconds * speed);
-    return upTo(CHOICE) - upTo(-BACK) > MOST || upTo(0) - upTo(-STEADY) > (STEADY * MOST) / (BACK + CHOICE);
+    const more = (from: number, to: number, than: number): boolean =>
+      moreMoments(comes, this.#shown + from * speed, this.#shown + to * speed, than);
+    return more(-BACK, CHOICE, MOST) || more(-STEADY, 0, (STEADY * MOST) / (BACK + CHOICE));
   }
 
   /** Sets when the units of a component are shown. */
@@ -410,8 +415,7 @@ export class SceneBuilder {
         this.#box(x + head, 0.55, z, 0.07, 0.85, 0.5, 0, light, ALL.plain, this.#batches.beams);
       }
     } else if (part.type === 'Assembly') {
-      // Down and up again are two passes.
-      const strokes = Math.min(STROKES, Math.floor(lasts / TOOL_BACK / 2));
+      const strokes = Math.min(STROKES, Math.floor(lasts / STROKE));
       const y = way < 0 ? 1.5 : 1.5 - 0.62 * Math.abs(Math.sin(way * Math.PI * strokes));
       this.#box(x, y, z, 0.8, 0.3, 0.8, edge, tool, ALL.plain);
       this.#box(x, y + 0.3, z, 0.12, 1.87 - y, 0.12, edge, this.#dark, TOP.plain);
@@ -819,6 +823,14 @@ const CALENDAR_LOOK: Readonly<Record<CalendarState, { strength: number; kind: nu
   planned_stop: { strength: 0.35, kind: ALL.dotted },
   off: { strength: 0.18, kind: ALL.plain },
 };
+
+/** Whether a sorted list has more than so many different moments between two. What comes at one instant is seen once. */
+function moreMoments(times: readonly number[], from: number, to: number, than: number): boolean {
+  let count = 0;
+  for (let i = lastAt(times, to); i >= 0 && times[i]! > from; i = lastAt(times, times[i]! - INSTANT))
+    if (++count > than) return true;
+  return false;
+}
 
 /** Moves `to` back to where a unit is on its way: from `start`, along the path, to `to`. */
 function along(path: Path, start: Float64Array, to: Float64Array, way: number): void {
