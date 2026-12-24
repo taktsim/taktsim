@@ -134,7 +134,9 @@ the next choice.
 This does not hold for everything that can flash, and the page as a whole does not claim it:
 
 - Units, and the steps of a path that they light, pass as often as the run has it where they are
-  small; from near by they are calmed too (spec §14).
+  small; from near by they are calmed too (spec §14), but not a row in a Buffer that moves up by
+  several places at once, as when a kit of eight leaves it. That counts as one pass, and its area can
+  be larger than WCAG allows.
 - Lit parts that flash in turn are counted each for itself.
 - A part that slides or turns, lit or dark, goes as fast as the cycle, until that takes less than a
   tenth of a second. From near by the area can be larger than WCAG allows, most of all in the light
