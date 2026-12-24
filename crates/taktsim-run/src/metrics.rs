@@ -11,7 +11,7 @@ use taktsim_components::{Domain, Kpi, Ports, RENAMED_KPIS, Registry, Roles};
 use taktsim_core::{Disposal, ItemCounts, TraceRecord};
 use taktsim_model::Document;
 use taktsim_model::expr::ExprKind;
-use taktsim_stats::{LeadTimes, PlaceKpis};
+use taktsim_stats::{LeadTimes, PlaceKpis, window_at};
 use taktsim_trace::{ReadError, Record, TraceReader};
 use taktsim_units::{Ratio, SimDuration, SimTime};
 
@@ -143,41 +143,35 @@ pub(crate) struct Fold {
     kpis: KpiFacts,
     /// The most items alive at once.
     peak_alive: u64,
-    /// Per calendar, the shifts that meet the KPI window: each one's position in the
-    /// calendar's list, its window, and what each component did in it.
-    shifts: Vec<Vec<ShiftRows>>,
+    /// Per calendar, the shifts that meet the KPI window.
+    shifts: Vec<CalendarRows>,
 }
 
-/// What each component did in one shift's window (ADR-0037 §8).
+/// What each component did in each shift of a calendar (ADR-0037 §8), in time order.
 #[derive(Debug, Clone)]
-struct ShiftRows {
-    index: usize,
-    window: (SimTime, SimTime),
-    rows: Vec<Row>,
+struct CalendarRows {
+    /// The position of each shift in the calendar's list.
+    positions: Vec<usize>,
+    windows: Vec<(SimTime, SimTime)>,
+    /// Per shift, a row for each component.
+    rows: Vec<Vec<Row>>,
 }
 
-/// Where each calendar's next shift is, as records come in time order.
-struct ShiftCursor(Vec<usize>);
-
-impl ShiftCursor {
-    /// Calls `f` with the rows of the shift of each calendar whose window `[from, to)`
-    /// holds `time`.
-    fn each_at(
-        &mut self,
-        shifts: &mut [Vec<ShiftRows>],
-        time: SimTime,
-        mut f: impl FnMut(&mut [Row]),
-    ) {
-        for (at, calendar) in self.0.iter_mut().zip(shifts.iter_mut()) {
-            while calendar
-                .get(*at)
-                .is_some_and(|shift| time >= shift.window.1)
-            {
-                *at += 1;
-            }
-            if let Some(shift) = calendar.get_mut(*at).filter(|shift| time >= shift.window.0) {
-                f(&mut shift.rows);
-            }
+/// Calls `f` with the row of a component in the shift of each calendar that counts what it
+/// does at `time`. What it `finishes` at a shift's bound counts, on its own calendar, in the
+/// shift before it (ADR-0037 §8).
+fn each_shift_at(
+    places: &Places,
+    shifts: &mut [CalendarRows],
+    (time, component, finishes): (SimTime, usize, bool),
+    mut f: impl FnMut(&mut Row),
+) {
+    for (calendar, shifts) in shifts.iter_mut().enumerate() {
+        let of_before = finishes && places.follows(component, calendar);
+        let shift = window_at(&shifts.windows, time, of_before);
+        let rows = shift.and_then(|shift| shifts.rows.get_mut(shift));
+        if let Some(row) = rows.and_then(|rows| rows.get_mut(component)) {
+            f(row);
         }
     }
 }
@@ -231,40 +225,38 @@ pub(crate) const fn bridge_type(error: &BridgeError) -> &'static str {
 /// The fold of a run, record by record: from a stored trace ([`fold`]), or while the run
 /// goes on (`unstored.rs`).
 pub(crate) struct Folding<'a> {
+    places: &'a Places,
     bridge: Bridge<'a>,
     rows: Vec<Row>,
     last_event: SimTime,
     alive: u64,
     peak_alive: u64,
-    shifts: Vec<Vec<ShiftRows>>,
-    cursor: ShiftCursor,
+    shifts: Vec<CalendarRows>,
 }
 
 impl<'a> Folding<'a> {
     /// Of a run of the components `places`, its KPIs over `window`.
     pub(crate) fn new(places: &'a Places, window: Window) -> Result<Self, BridgeError> {
         let rows = vec![Row::default(); places.len()];
-        let shifts: Vec<Vec<ShiftRows>> = places
+        let shifts = places
             .shift_windows(window.start)
             .into_iter()
             .map(|calendar| {
-                calendar
-                    .into_iter()
-                    .map(|(index, window)| ShiftRows {
-                        index,
-                        window,
-                        rows: rows.clone(),
-                    })
-                    .collect()
+                let (positions, windows): (Vec<_>, Vec<_>) = calendar.into_iter().unzip();
+                CalendarRows {
+                    rows: vec![rows.clone(); windows.len()],
+                    positions,
+                    windows,
+                }
             })
             .collect();
         Ok(Self {
+            places,
             bridge: Bridge::new(places, window)?,
             rows,
             last_event: SimTime::START,
             alive: 0,
             peak_alive: 0,
-            cursor: ShiftCursor(vec![0; shifts.len()]),
             shifts,
         })
     }
@@ -280,11 +272,8 @@ impl<'a> Folding<'a> {
                 if let Some(row) = self.rows.get_mut(by.index()) {
                     row.created += 1;
                 }
-                self.cursor.each_at(&mut self.shifts, *time, |shift| {
-                    if let Some(row) = shift.get_mut(by.index()) {
-                        row.created += 1;
-                    }
-                });
+                let made = (*time, by.index(), self.places.makes_at_end(by.index()));
+                each_shift_at(self.places, &mut self.shifts, made, |row| row.created += 1);
                 self.alive = self.alive.saturating_add(1);
                 self.peak_alive = self.peak_alive.max(self.alive);
             }
@@ -293,11 +282,12 @@ impl<'a> Folding<'a> {
                 if let Some(row) = self.rows.get_mut(by.index()) {
                     row.dispose(*how);
                 }
-                self.cursor.each_at(&mut self.shifts, *time, |shift| {
-                    if let Some(row) = shift.get_mut(by.index()) {
-                        row.dispose(*how);
-                    }
-                });
+                let finishes = match how {
+                    Disposal::Consumed => self.places.makes_at_end(by.index()),
+                    Disposal::Delivered | Disposal::Scrapped => true,
+                };
+                let gone = (*time, by.index(), finishes);
+                each_shift_at(self.places, &mut self.shifts, gone, |row| row.dispose(*how));
             }
             // A note or a decision moves no unit.
             TraceRecord::Note { .. } | TraceRecord::Decision { .. } => {}
@@ -516,9 +506,9 @@ impl Fold {
             .zip(&self.shifts)
             .zip(&self.kpis.shifts)
         {
-            for (shift, report) in shifts.iter().zip(reports) {
-                let (from, to) = shift.window;
-                let Some(meta) = calendar.shifts.get(shift.index) else {
+            let listed = shifts.positions.iter().zip(&shifts.windows);
+            for (((position, &(from, to)), rows), report) in listed.zip(&shifts.rows).zip(reports) {
+                let Some(meta) = calendar.shifts.get(*position) else {
                     continue;
                 };
                 if from >= end_time {
@@ -531,7 +521,7 @@ impl Fold {
                 };
                 let facts = self.kpis.over(report);
                 let view = View {
-                    rows: &shift.rows,
+                    rows,
                     kpis: &facts,
                     counted: over,
                     kpi_window: over,

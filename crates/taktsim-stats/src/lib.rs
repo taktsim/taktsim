@@ -80,6 +80,7 @@ pub use judge::{
 };
 pub use kpi::{
     Creation, Fact, Ideal, KpiFold, KpiReport, LeadTimes, PlaceKpis, PlaceSpec, StateRoles,
+    window_at,
 };
 pub use level::{ConfidenceLevel, Probability};
 pub use over_shifts::{BothSpreads, ShiftSpread, Shifts, basis_over_shifts, judge_over_shifts};

@@ -96,8 +96,8 @@ pub use message::{
 pub use quality::{Outcome, OutcomeBounds, Quality, QualityState};
 pub use run::{
     Audit, BuildError, CalendarShifts, ClassesAt, ClockEnd, ComponentType, Creation, Domain,
-    ItemGroup, Kpi, MAX_ITEMS_ALIVE, MessageFact, Need, PlaceClasses, Ports, Prepared, Registry,
-    Roles, RunFailure, RunOptions, RunReport, ShiftWindow, TIMERS_PER_INSTANT, TimeRoles,
+    ItemGroup, Kpi, MAX_ITEMS_ALIVE, MakesAt, MessageFact, Need, PlaceClasses, Ports, Prepared,
+    Registry, Roles, RunFailure, RunOptions, RunReport, ShiftWindow, TIMERS_PER_INSTANT, TimeRoles,
     WaitRoles, Wiring,
 };
 pub use shifts::unused_calendars;

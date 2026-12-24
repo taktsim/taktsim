@@ -1679,8 +1679,9 @@ impl Frame {
     /// Where `t` lies. With `every`, a row on the boundary of two adjacent periods counts
     /// in the earlier one (ADR-0036 §5). With a calendar, before and after are the run's
     /// own start and end, and anything else outside a compared or excepted shift is
-    /// between; a shift's window is `[from, to)`, as the run folds it, so a row at a
-    /// shift's end belongs to the shift that starts there (ADR-0037 §8).
+    /// between; a shift's window is `[from, to)`, as the run folds what a Sink takes in, and
+    /// measured events are only of that. So a row at a shift's end belongs to the shift that
+    /// starts there (ADR-0037 §8).
     fn place(&self, t: i128) -> Placement {
         match &self.kind {
             FrameKind::Every {

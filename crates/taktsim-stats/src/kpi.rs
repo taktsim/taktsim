@@ -295,11 +295,15 @@ pub struct PlaceSpec {
     /// Whether a place that decides outcomes may still judge its cycles, so they await
     /// a verdict; else each is good when it ends (ADR-0039 §4).
     pub judged_later: bool,
+    /// Whether it makes and consumes items as its cycle ends, as a station that takes a
+    /// unit apart does, and not as it begins, as one that puts units together does.
+    pub makes_at_end: bool,
 }
 
 impl PlaceSpec {
     /// A place with these states, creation and outcomes, no roles, no ideal time, that
-    /// decides nothing and whose cycles nothing judges later.
+    /// decides nothing, whose cycles nothing judges later, and that makes items, if any, as
+    /// its cycle begins.
     ///
     /// ```
     /// use taktsim_stats::{Creation, PlaceSpec, StateRoles};
@@ -316,6 +320,7 @@ impl PlaceSpec {
             ideal: None,
             decides: false,
             judged_later: false,
+            makes_at_end: false,
         }
     }
 }
@@ -409,6 +414,9 @@ struct PlaceFold {
     /// 1 while some member holds it up, and per member that ever did.
     held_up: Level,
     held_up_by: BTreeMap<u32, Level>,
+    /// Whether what it finishes at a window's bound counts in the window before it
+    /// ([`KpiFold::with_ends_of`]).
+    by_calendar: bool,
 }
 
 impl PlaceFold {
@@ -436,6 +444,7 @@ impl PlaceFold {
             made: BTreeMap::new(),
             held_up: Level::new(start),
             held_up_by: BTreeMap::new(),
+            by_calendar: false,
         }
     }
 
@@ -552,11 +561,18 @@ pub struct KpiFold {
     next_window: usize,
     /// The window being folded, and its end.
     open: Option<(Box<KpiFold>, SimTime)>,
+    /// The last window that ended, until time has passed the start of the next: it takes in
+    /// only what the places of [`KpiFold::with_ends_of`] finish at its end and at that
+    /// start.
+    closing: Option<(Box<KpiFold>, SimTime)>,
     /// The reports of the windows closed, in order.
     window_reports: Vec<KpiReport>,
     /// Per window and place, the verdicts on the cycles ended in it, which may come
     /// after it closed (ADR-0039 §8).
     window_verdicts: Vec<Vec<Verdicts>>,
+    /// Whether it is the fold of one window of another: what a place of
+    /// [`KpiFold::with_ends_of`] finishes at its start is the window's before.
+    is_window: bool,
 }
 
 impl KpiFold {
@@ -588,8 +604,10 @@ impl KpiFold {
             windows: Vec::new(),
             next_window: 0,
             open: None,
+            closing: None,
             window_reports: Vec::new(),
             window_verdicts: Vec::new(),
+            is_window: false,
         }
     }
 
@@ -619,7 +637,8 @@ impl KpiFold {
     /// The same fold, which also reports each of `windows`, `[from, to)`, in the same
     /// pass: the shifts of a calendar (ADR-0037 §8). The windows are sorted, apart, each
     /// with time in it, and none starts before the fold's own window. A fact at a
-    /// window's end belongs to the next one, so windows that touch share nothing; the
+    /// window's end belongs to the next one, so windows that touch share nothing; for the
+    /// stations of a calendar, see [`with_ends_of`](Self::with_ends_of). The
     /// last report of a window cut by the end is over `[from, end]`. Each report reads
     /// as a run's: the items and states known at its start, and only the time in it;
     /// its peak of items alive is the peak inside it. Call it before the first fact.
@@ -679,6 +698,48 @@ impl KpiFold {
         Ok(self)
     }
 
+    /// The same fold, in which what these places finish at a bound of a window counts in the
+    /// window before that bound: the stations that follow the calendar, whose work ended
+    /// there was done in that shift (ADR-0037 §8). So each of their windows is
+    /// `(from, to]`, and the one before a gap also has what is finished as the next one
+    /// starts: a cycle with no time left, which had to wait for the station. What is
+    /// finished as the first window starts counts in none.
+    ///
+    /// Finished are cycles, outcomes, and items that leave the model; items made or consumed
+    /// only at a place with [`makes_at_end`](PlaceSpec::makes_at_end). All else begins
+    /// something, and counts in the window that starts. Call it before the first fact; a
+    /// place the fold does not have is passed over.
+    ///
+    /// ```
+    /// use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec};
+    /// use taktsim_units::SimTime;
+    ///
+    /// let t = |s: &str| s.parse::<SimTime>();
+    /// let places = [PlaceSpec::new(0, Creation::InSystem, 0)];
+    /// let scrapped = |ends_of: &[u32]| {
+    ///     let mut fold = KpiFold::new(&places, SimTime::START)
+    ///         .with_windows(&[(t("0h")?, t("8h")?), (t("8h")?, t("16h")?)])?
+    ///         .with_ends_of(ends_of);
+    ///     fold.push(Fact::Created { time: t("1h")?, item: 1, by: 0 })?;
+    ///     fold.push(Fact::Removed { time: t("8h")?, item: 1, by: 0 })?;
+    ///     let report = fold.finish(t("24h")?)?;
+    ///     let removed = report.windows().iter().filter_map(|w| Some(w.place(0)?.removed()));
+    ///     Ok::<_, Box<dyn std::error::Error>>(removed.collect::<Vec<u64>>())
+    /// };
+    /// assert_eq!(scrapped(&[0])?, [1, 0]);
+    /// assert_eq!(scrapped(&[])?, [0, 1]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn with_ends_of(mut self, places: &[u32]) -> Self {
+        for place in places {
+            if let Some(place) = self.places.get_mut(*place as usize) {
+                place.by_calendar = true;
+            }
+        }
+        self
+    }
+
     /// A fold of the window from `from`, knowing what this one knows now: no time
     /// before `from` is counted, and nothing that happened before it.
     fn window_from(&self, from: SimTime) -> Self {
@@ -707,6 +768,7 @@ impl KpiFold {
                     .iter()
                     .map(|(by, level)| (*by, rebase(level)))
                     .collect(),
+                by_calendar: place.by_calendar,
                 ..PlaceFold::new(&place.spec, from)
             })
             .collect();
@@ -727,21 +789,27 @@ impl KpiFold {
             windows: Vec::new(),
             next_window: 0,
             open: None,
+            closing: None,
             window_reports: Vec::new(),
             window_verdicts: Vec::new(),
+            is_window: true,
         }
     }
 
-    /// Time has come to `time`: the windows that end by it close, and those that
-    /// start by it open, before any fact at `time` is added.
+    /// Time has come to `time`: the windows that end by it end, and those that start by it
+    /// open, before any fact at `time` is added. The last one that ended is `closing` until
+    /// time has passed the start of the next.
     fn roll_windows(&mut self, time: SimTime) -> Result<(), StatsError> {
         loop {
-            if let Some((_, to)) = &self.open {
+            if let Some((window, to)) = &self.open {
                 let to = *to;
+                if time > window.start {
+                    self.close_window()?;
+                }
                 if time < to {
                     return Ok(());
                 }
-                self.close_window(to)?;
+                self.closing = self.open.take();
             } else if let Some(&(from, to)) = self.windows.get(self.next_window) {
                 if time < from {
                     return Ok(());
@@ -754,11 +822,71 @@ impl KpiFold {
         }
     }
 
-    fn close_window(&mut self, end: SimTime) -> Result<(), StatsError> {
-        if let Some((fold, _)) = self.open.take() {
+    /// The window that is closing ends: its report is made.
+    fn close_window(&mut self) -> Result<(), StatsError> {
+        if let Some((fold, end)) = self.closing.take() {
             self.window_reports.push(fold.finish(end)?);
         }
         Ok(())
+    }
+
+    /// Counts with `add` what a place does at a time: in the fold's own window, unless it
+    /// belongs to the one before, and in the one that is closing, if it belongs there. An
+    /// open window has the fact.
+    fn count(&mut self, what: (SimTime, u32, Act), add: impl Fn(&mut PlaceFold)) {
+        let (time, place, _) = what;
+        if time >= self.start && !self.is_before(what) {
+            self.places.get_mut(place as usize).map(&add);
+        }
+        if let Some((window, _)) = self.ending(what) {
+            window.places.get_mut(place as usize).map(&add);
+        }
+    }
+
+    /// Counts an item of `class`, made or consumed at a place and time, in the map that `of`
+    /// picks: as [`count`](Self::count), but over the whole fold also before its window.
+    fn count_class(
+        &mut self,
+        (time, place): (SimTime, u32),
+        class: u16,
+        of: impl Fn(&mut PlaceFold) -> &mut BTreeMap<u16, u64>,
+    ) {
+        let what = (time, place, Act::Makes);
+        let add = |place: &mut PlaceFold| *of(place).entry(class).or_insert(0) += 1;
+        if !self.is_before(what) {
+            self.places.get_mut(place as usize).map(add);
+        }
+        if let Some((window, _)) = self.ending(what) {
+            window.places.get_mut(place as usize).map(add);
+        }
+    }
+
+    /// Whether what a place does at a bound of a window belongs to the window before it.
+    fn is_finished_work(&self, place: u32, act: Act) -> bool {
+        self.places.get(place as usize).is_some_and(|place| {
+            place.by_calendar
+                && match act {
+                    Act::Finishes => true,
+                    Act::Makes => place.spec.makes_at_end,
+                }
+        })
+    }
+
+    /// Whether this fold is a window, and what a place does at its start belongs to the one
+    /// before it.
+    fn is_before(&self, (time, place, act): (SimTime, u32, Act)) -> bool {
+        self.is_window && time == self.start && self.is_finished_work(place, act)
+    }
+
+    /// The window that is closing, and its end, if what a place does counts there: at its
+    /// end, or as the next window starts. It has no time after its end.
+    fn ending(&mut self, (time, place, act): (SimTime, u32, Act)) -> Option<(&mut Self, SimTime)> {
+        if !self.is_finished_work(place, act) {
+            return None;
+        }
+        let next = self.open.as_ref().map(|(window, _)| window.start);
+        let (window, to) = self.closing.as_mut()?;
+        (time == *to || next == Some(time)).then_some((window, *to))
     }
 
     /// The same fold, which also averages system WIP over each `interval` from time
@@ -911,15 +1039,16 @@ impl KpiFold {
             });
         }
         // The windows that met the run, each cut at its end.
-        if let Some((_, to)) = &self.open {
-            let to = (*to).min(end);
-            self.close_window(to)?;
+        self.close_window()?;
+        if let Some((window, to)) = self.open.take() {
+            self.closing = Some((window, to.min(end)));
+            self.close_window()?;
         }
         while let Some(&(from, to)) = self.windows.get(self.next_window) {
             self.next_window += 1;
             let from = from.min(end);
-            self.open = Some((Box::new(self.window_from(from)), to));
-            self.close_window(to.min(end))?;
+            self.closing = Some((Box::new(self.window_from(from)), to.min(end)));
+            self.close_window()?;
         }
         self.censor();
         self.settle_windows();
@@ -1017,7 +1146,6 @@ impl KpiFold {
 
     fn created(&mut self, time: SimTime, item: u64, by: u32) -> Result<(), StatsError> {
         self.clock(time)?;
-        let in_window = time >= self.start;
         let place = self.place_mut(by)?;
         let released = match place.spec.creation {
             Creation::Never => {
@@ -1030,9 +1158,6 @@ impl KpiFold {
             Creation::InSystem => Some(time),
         };
         place.level.up(time);
-        if in_window {
-            place.created += 1;
-        }
         if released.is_some() {
             self.wip.up(time);
             self.wip_changed(time);
@@ -1043,6 +1168,13 @@ impl KpiFold {
             classes: Vec::new(),
             pending: Vec::new(),
         };
+        if let Some((window, to)) = self.ending((time, by, Act::Makes)) {
+            if released.is_some() {
+                window.wip.up(to);
+            }
+            window.items.insert(item, new.clone());
+        }
+        self.count((time, by, Act::Makes), |place| place.created += 1);
         if self.items.insert(item, new).is_some() {
             return Err(StatsError::ItemAlreadyAlive { item, by, time });
         }
@@ -1103,7 +1235,6 @@ impl KpiFold {
     fn disposed(&mut self, time: SimTime, item: u64, by: u32, how: Gone) -> Result<(), StatsError> {
         let delivered = how == Gone::Delivered;
         self.clock(time)?;
-        let in_window = time >= self.start;
         let Some(state) = self.items.remove(&item) else {
             return Err(StatsError::ItemNotAlive { item, at: by, time });
         };
@@ -1121,29 +1252,40 @@ impl KpiFold {
         place.level.down(time);
         if let Some(class) = class {
             step(&mut place.level_by_class, class, at, Step::Down);
-            if how == Gone::Consumed {
-                *place.consumed.entry(class).or_insert(0) += 1;
-            }
         }
-        match state.released {
-            Some(released) => {
-                if delivered && in_window {
-                    place
-                        .lead_times
-                        .push(time.as_nanos().saturating_sub(released.as_nanos()));
-                }
-            }
-            None => place.held.down(time),
+        if state.released.is_none() {
+            place.held.down(time);
         }
-        if in_window {
-            if delivered {
-                place.delivered += 1;
-                for entry in &state.classes {
-                    *place.by_class.entry(*entry).or_insert(0) += 1;
-                }
-            } else {
+        if how == Gone::Consumed
+            && let Some(class) = class
+        {
+            self.count_class((time, by), class, |place| &mut place.consumed);
+        }
+        let done = match how {
+            Gone::Consumed => (time, by, Act::Makes),
+            Gone::Delivered | Gone::Removed => (time, by, Act::Finishes),
+        };
+        self.count(done, |place| {
+            if !delivered {
                 place.removed += 1;
+                return;
             }
+            place.delivered += 1;
+            for entry in &state.classes {
+                *place.by_class.entry(*entry).or_insert(0) += 1;
+            }
+            if let Some(released) = state.released {
+                place
+                    .lead_times
+                    .push(time.as_nanos().saturating_sub(released.as_nanos()));
+            }
+        });
+        // An item that came at this very instant may be unknown to the window that ends.
+        if let Some((window, to)) = self.ending(done)
+            && let Some(known) = window.items.remove(&item)
+            && known.released.is_some()
+        {
+            window.wip.down(to);
         }
         if state.released.is_some() {
             if let Some(class) = class {
@@ -1168,7 +1310,6 @@ impl KpiFold {
     /// its verdict, or is good at once where nothing can judge it (ADR-0039 §3, §4).
     fn finished(&mut self, time: SimTime, item: u64, resource: u32) -> Result<(), StatsError> {
         self.clock(time)?;
-        let in_window = time >= self.start;
         let Some(state) = self.items.get(&item) else {
             return Err(StatsError::ItemNotAlive {
                 item,
@@ -1185,8 +1326,7 @@ impl KpiFold {
             });
         }
         let classes = state.classes.clone();
-        let place = self.place_mut(resource)?;
-        if in_window {
+        self.count((time, resource, Act::Finishes), |place| {
             place.cycles += 1;
             if let Some(ideal) = &place.spec.ideal {
                 let class = classes
@@ -1195,7 +1335,8 @@ impl KpiFold {
                     .map(|(_, class)| *class);
                 place.ideal_nanos += u128::from(ideal.of(class));
             }
-        }
+        });
+        let place = self.place_mut(resource)?;
         let (decides, judged_later) = (place.spec.decides, place.spec.judged_later);
         if decides {
             return Ok(());
@@ -1262,7 +1403,7 @@ impl KpiFold {
         {
             add(&mut place.verdicts);
         }
-        if let Some(window) = self.window_of(ended)
+        if let Some(window) = self.window_of(ended, resource)
             && let Some(verdicts) = self
                 .window_verdicts
                 .get_mut(window)
@@ -1272,14 +1413,14 @@ impl KpiFold {
         }
     }
 
-    /// The position of the window `[from, to)` that holds `time`, if one does.
-    fn window_of(&self, time: SimTime) -> Option<usize> {
-        let after = self.windows.partition_point(|(from, _)| *from <= time);
-        let index = after.checked_sub(1)?;
-        self.windows
-            .get(index)
-            .filter(|(_, to)| time < *to)
-            .map(|_| index)
+    /// The position of the window in which a cycle that `place` ended at `time` counts, if
+    /// one does.
+    fn window_of(&self, time: SimTime, place: u32) -> Option<usize> {
+        window_at(
+            &self.windows,
+            time,
+            self.is_finished_work(place, Act::Finishes),
+        )
     }
 
     /// At the end: each cycle still awaiting a verdict is censored, in the window and
@@ -1294,7 +1435,7 @@ impl KpiFold {
                 if ended >= self.start {
                     seen.push((None, resource));
                 }
-                if let Some(window) = self.window_of(ended) {
+                if let Some(window) = self.window_of(ended, resource) {
                     seen.push((Some(window), resource));
                 }
             }
@@ -1310,7 +1451,7 @@ impl KpiFold {
             {
                 place.verdicts.censored_cycles += 1;
             }
-            if let Some(window) = self.window_of(ended)
+            if let Some(window) = self.window_of(ended, resource)
                 && let Some(verdicts) = self
                     .window_verdicts
                     .get_mut(window)
@@ -1399,19 +1540,19 @@ impl KpiFold {
                 });
             }
         }
-        let in_window = time >= self.start;
-        let place = self.place_mut(resource)?;
-        let declared = place.spec.outcomes;
-        let Some(count) = place.outcomes.get_mut(usize::from(outcome)) else {
+        let declared = self.place_mut(resource)?.spec.outcomes;
+        if outcome >= declared {
             return Err(StatsError::UnknownOutcome {
                 place: resource,
                 outcome,
                 outcomes: declared,
             });
-        };
-        if in_window {
-            *count += 1;
         }
+        self.count((time, resource, Act::Finishes), |place| {
+            if let Some(count) = place.outcomes.get_mut(usize::from(outcome)) {
+                *count += 1;
+            }
+        });
         // The verdict on the cycles the item had since its last outcome (ADR-0039 §4).
         let good = outcome == 0;
         let pending = self
@@ -1478,7 +1619,7 @@ impl KpiFold {
         }
         let at = new.at;
         if self.leveled == Some(dimension) {
-            *self.place_mut(at)?.made.entry(class).or_insert(0) += 1;
+            self.count_class((time, at), class, |place| &mut place.made);
         }
         for (of, value) in classes {
             if of != dimension {
@@ -1487,6 +1628,48 @@ impl KpiFold {
         }
         self.class(item, dimension, class)
     }
+}
+
+/// What a place does at a time, for the window it counts in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Act {
+    /// Ends a cycle, decides, or lets an item leave the model.
+    Finishes,
+    /// Makes or consumes an item.
+    Makes,
+}
+
+/// The position in `windows`, sorted and apart, of the one that counts what happens at
+/// `time`, if one does: the one `[from, to)` that holds it. For what a station that follows
+/// the calendar has `finished`, the one it worked in: `(from, to]`, or the one before `time`
+/// if the next starts then (ADR-0037 §8).
+///
+/// ```
+/// use taktsim_stats::window_at;
+/// use taktsim_units::SimTime;
+///
+/// let t = |s: &str| s.parse::<SimTime>();
+/// // Two shifts that touch, and one after a gap.
+/// let shifts = [(t("0h")?, t("8h")?), (t("8h")?, t("16h")?), (t("24h")?, t("32h")?)];
+/// let at = |time: &str| Ok::<_, Box<dyn std::error::Error>>((
+///     window_at(&shifts, t(time)?, false),
+///     window_at(&shifts, t(time)?, true),
+/// ));
+/// assert_eq!(at("8h")?, (Some(1), Some(0)));
+/// assert_eq!(at("16h")?, (None, Some(1)));
+/// assert_eq!(at("20h")?, (None, None));
+/// assert_eq!(at("24h")?, (Some(2), Some(1)));
+/// assert_eq!(at("0h")?, (Some(0), None));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[must_use]
+pub fn window_at(windows: &[(SimTime, SimTime)], time: SimTime, finished: bool) -> Option<usize> {
+    let begun = windows.partition_point(|(from, _)| *from < time || (*from == time && !finished));
+    let index = begun.checked_sub(1)?;
+    let (_, to) = windows.get(index)?;
+    let next = windows.get(begun).map(|(from, _)| *from);
+    let holds = time < *to || (finished && (time == *to || next == Some(time)));
+    holds.then_some(index)
 }
 
 /// How an item left the model.
