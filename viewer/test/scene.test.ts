@@ -6,9 +6,12 @@ import { layOut } from '../src/layout.ts';
 import { batchesFor, SceneBuilder } from '../src/scene.ts';
 import type { Frame } from '../src/scene.ts';
 import { TOP } from '../src/shaders.ts';
+import { pathKey } from '../src/run.ts';
+import type { Tracks } from '../src/run.ts';
 import { NO_SHAPES, Shapes } from '../src/shapes.ts';
 import { THEMES } from '../src/theme.ts';
 import { box } from './models.ts';
+import { mostRises, wild } from './played.ts';
 import { run } from './run.ts';
 
 const recording = run();
@@ -150,4 +153,70 @@ test('a unit has its shape, and lies where the shape of the station says', () =>
   });
   // From far away it is a box.
   assert.equal(drawn(9, { camera: { x, z, zoom: 5 } }).units.count, 0);
+});
+
+/** What is seen from near by at the middle of everything that is drawn while a busy station plays, picture by picture. */
+function watched(speed: number, paused: boolean, shapes: Shapes): number[][] {
+  const { track } = wild(0.15 * speed, 5);
+  const tracks = recording.at(6)!;
+  // Eight units in a second of watching.
+  const arrived = Array.from({ length: 200 }, (_, i) => (i * speed) / 8);
+  const left = arrived.map((at) => at + (0.7 * speed) / 8);
+  const same = <T>(value: T): T[] => arrived.map(() => value);
+  const visits = { arrived, left, leftMax: left, unit: same(0), from: same(0), end: same('moved' as const) };
+  const all: Tracks = {
+    ...tracks,
+    from: 0,
+    components: tracks.components.map((component, i) => (i === 1 ? { ...track, visits } : component)),
+    passes: new Map([[pathKey(0, 1), arrived]]),
+  };
+  const layout = layOut(model, new Map(), shapes);
+  const batches = batchesFor(model, shapes);
+  const { x, z } = layout.places[1]!;
+  const scene = new SceneBuilder(model, layout, batches, shapes);
+  const seen: (readonly number[])[][] = [];
+  for (let i = 0; i < 600; i++) {
+    const time = 4 * speed + (i / 60) * speed;
+    const now = 1e6 + (i / 60) * 1000;
+    const size = { width: 1600, height: 900 };
+    const born = model.parts.map(() => 0);
+    scene.build(all, {
+      time,
+      now,
+      speed,
+      paused,
+      theme: THEMES.dark,
+      calm: false,
+      camera: { x, z, zoom: 60 },
+      size,
+      born,
+    });
+    const boxes: (readonly number[])[] = [];
+    for (const { count, origins, sizes, lights } of [batches.standing, batches.plates, batches.boxes])
+      for (let k = 0; k < count; k++) {
+        const [cx, y, cz] = origins.subarray(k * 4) as unknown as [number, number, number];
+        const [w, h, d] = sizes!.subarray(k * 3) as unknown as [number, number, number];
+        boxes.push([cx, cz, w / 2, d / 2, y + h, (strength(lights[k]!) / 255) * ((lights[k]! & 255) / 255)]);
+      }
+    seen.push(boxes);
+  }
+  const spots = new Map(seen.flat().map(([cx, cz]) => [`${cx!.toFixed(1)} ${cz!.toFixed(1)}`, [cx!, cz!] as const]));
+  // What is seen from above there: the light of the highest.
+  return [...spots.values()].map(([px, pz]) =>
+    seen.map((boxes) => {
+      let [high, light] = [-1, 0];
+      for (const [cx, cz, w, d, top, its] of boxes as [number, number, number, number, number, number][])
+        if (Math.abs(px - cx) < w && Math.abs(pz - cz) < d && top > high) [high, light] = [top, its];
+      return light;
+    }),
+  );
+}
+
+test('nothing that is drawn of a busy station near by flashes more than three times in a second', () => {
+  for (const shapes of [NO_SHAPES, SHAPES]) {
+    // Where all just follows the run, it does.
+    assert.ok(Math.max(...watched(60, true, shapes).map((light) => mostRises(light, 60))) > 3);
+    for (const speed of [10, 60, 3600])
+      for (const light of watched(speed, false, shapes)) assert.ok(mostRises(light, 60) <= 3);
+  }
 });

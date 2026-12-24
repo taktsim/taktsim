@@ -4,33 +4,22 @@ import type { Batch, Batches, Copies } from './batch.ts';
 import { project } from './camera.ts';
 import type { Camera, Size } from './camera.ts';
 import type { Colour, LightMap } from './draw.ts';
-import { dark, Glow, GROWN, lightsAt, noLights, WORK } from './glow.ts';
+import { BACK, dark, Glow, GROWN, lightsAt, noLights, STEP as CHOICE, Steps, WORK } from './glow.ts';
 import { drawnPlaces, isBuffer, PITCH, PLACES } from './layout.ts';
 import type { Layout, Path, Place, Side } from './layout.ts';
+import { beatAt, exactLook, Looks, noLook, seenState, shiftOf, stepsOf } from './look.ts';
 import type { ComponentType, Model, Part } from './model.ts';
 import { ease, outAt } from './motion.ts';
 import { pathKey } from './run.ts';
-import type { CalendarState, ComponentTrack, LineState, StationState, Tracks } from './run.ts';
+import type { CalendarState, ComponentTrack, LineState, StateTrack, Tracks } from './run.ts';
 import { ALL, STEP, TOP } from './shaders.ts';
 import { MOTIONS, NO_SHAPES } from './shapes.ts';
 import type { Mesh, Shapes, StationShape, UnitShape } from './shapes.ts';
 import type { Theme } from './theme.ts';
-import {
-  countInside,
-  cycleProgress,
-  delivered,
-  lastAt,
-  noTime,
-  openCycle,
-  scrapped,
-  shares,
-  stateIndex,
-} from './tracks.ts';
+import { countInside, cycleProgress, delivered, lastAt, openCycle, scrapped, stateIndex } from './tracks.ts';
 
 /** Of the units that have left a component, how many of the latest are drawn on their way at most. */
 const MOST_GLIDING = 400;
-/** From this speed on, a station's light is its share of working time over the last half second of watching. */
-export const FAST = 600;
 
 export interface Frame {
   /** Seconds of the run. */
@@ -138,15 +127,6 @@ const SHAPES: readonly (readonly [number, number, number])[] = [
   [0.66, 0.26, 0.6],
 ];
 
-/** The light of a state: how strong, its colour, its pattern. */
-interface Light {
-  strength: number;
-  colour: Colour;
-  kind: number;
-  /** How much the edges take the colour on. */
-  edge: number;
-}
-
 const DARK_INK: Colour = [0.04, 0.04, 0.04];
 /** The most units of one material that a tray shows. */
 const ON_TRAY = 32;
@@ -161,6 +141,20 @@ const NEAR = 7;
 const UNITS = 4000;
 /** A motion that is over in less than so many seconds of watching is too fast to follow, and rests. */
 const TOO_FAST = 0.1;
+/** The lit tool of a symbol passes any place at most three times in a second of watching: one pass takes so long. */
+const TOOL_BACK = 1 / 3;
+/**
+ * Nearer than this, units are so large that they could harm people as they come by, more than three times in a second:
+ * where they do, they no longer glide, but are shown as they are four times in a second.
+ */
+const LARGE = 45;
+const MOST = 3;
+/** So many seconds of watching are looked at as well, so that a steady flow is not shown now one way and now the other. */
+const STEADY = 4;
+/** The steps of the cycle are drawn from this zoom on. */
+const STEPS_NEAR = 8;
+/** The strokes of an Assembly in a cycle that has the time for them. */
+const STROKES = 4;
 
 /** How units lie on a tray: how many along it and across it, how far apart, how high a layer is, and how many at most. */
 interface Stack {
@@ -207,7 +201,10 @@ export class SceneBuilder {
   readonly #model: Model;
   readonly #layout: Layout;
   readonly #batches: Batches;
-  readonly #share = noTime();
+  /** How the station that is drawn looks, and all of them in play. */
+  readonly #look = noLook();
+  readonly #looks = new Looks();
+  readonly #states = new Steps((): { state: string; down: number } => ({ state: '', down: 0 }));
   readonly #position = new Float64Array(3);
   readonly #start = new Float64Array(3);
   readonly #waiting: Float64Array;
@@ -225,8 +222,12 @@ export class SceneBuilder {
   #tracks: Tracks | null = null;
   #middle = [0, 0] as [number, number];
   #half = [0, 0] as [number, number];
-  #pulse = 1;
   #glide = 1;
+  /** The latest moment at which what does not glide is shown. */
+  #shown = 0;
+  /** For the units of the component that is drawn: the moment at which they are shown, and how long they glide. */
+  #unitsAt = 0;
+  #unitsGlide = 1;
   #plain = 0;
   #dark = 0;
   #ink = 0;
@@ -252,13 +253,13 @@ export class SceneBuilder {
     const { copies, standing, plates, boxes, beams, lamps } = this.#batches;
     standing.count = plates.count = boxes.count = beams.count = lamps.count = 0;
     for (const { batch } of copies) batch.count = 0;
-    const { theme, camera, size, now, calm, paused, speed } = frame;
+    const { theme, camera, size, now, calm, speed } = frame;
     this.#frame = frame;
     this.#tracks = tracks;
     this.#middle = project(camera.x, camera.z);
     this.#half = [size.width / 2 / camera.zoom, size.height / 2 / camera.zoom];
-    this.#pulse = calm || paused ? 1 : 0.72 + 0.28 * Math.sin(now / 170);
     this.#glide = calm ? 1e-6 : glideTime(speed);
+    this.#shown = Math.floor(frame.time / (speed * CHOICE)) * speed * CHOICE;
     this.#plain = pack(theme.line, 0.95);
     this.#dark = pack(theme.ink, 0);
     this.#ink = pack(theme.ink, 1);
@@ -271,10 +272,11 @@ export class SceneBuilder {
       const reach = Math.max(place.left, place.right, place.back, place.front) + 3.5;
       if (rise <= 0 || !this.#seen(place.x, place.z, reach)) continue;
       const track = tracks?.components[part.index] ?? null;
+      if (track !== null) this.#time(track);
       this.#to = standing.most > 0 ? standing : boxes;
       if (part.type === 'Line') this.#line(part, place, track, rise);
       else if (isBuffer(part)) this.#buffer(part, place, track, rise);
-      else if (part.type === 'ShiftCalendar') this.#calendar(place, track, rise);
+      else if (part.type === 'ShiftCalendar') this.#calendar(part, place, track, rise);
       else this.#station(part, place, track, rise, age);
       this.#to = boxes;
       if (track !== null && (calm || age > 900) && part.type !== 'Line' && part.type !== 'ShiftCalendar')
@@ -290,17 +292,37 @@ export class SceneBuilder {
     );
   }
 
-  /** The steps of a path light up as a unit passes. */
+  /** Whether so much comes by near the eye, at these moments, that it has to be calmed. */
+  #flashes(comes: readonly number[]): boolean {
+    const { camera, paused, speed } = this.#frame;
+    if (paused || camera.zoom <= LARGE) return false;
+    const upTo = (seconds: number): number => lastAt(comes, this.#shown + seconds * speed);
+    return upTo(CHOICE) - upTo(-BACK) > MOST || upTo(0) - upTo(-STEADY) > (STEADY * MOST) / (BACK + CHOICE);
+  }
+
+  /** Sets when the units of a component are shown. */
+  #time({ visits }: ComponentTrack): void {
+    const still = this.#flashes(visits.arrived) || this.#flashes(visits.leftMax);
+    this.#unitsAt = still ? Math.max(this.#tracks!.from, this.#shown) : this.#frame.time;
+    this.#unitsGlide = still ? 1e-6 : this.#glide;
+  }
+
+  /** The steps of a path light up as a unit passes, and shine evenly where units pass too often near by. */
   #path(path: Path): void {
     const { now, time, speed, born, theme, calm } = this.#frame;
     if (!calm && now - Math.max(born[path.from]!, born[path.to]!) < 500) return;
     const passes = this.#tracks?.passes.get(pathKey(path.from, path.to));
     const last = passes === undefined ? -1 : lastAt(passes, time);
     const fade = Math.max(1.6, speed * 0.16);
+    let even = -1;
+    if (passes !== undefined && this.#flashes(passes)) {
+      const often = lastAt(passes, this.#shown) - lastAt(passes, this.#shown - BACK * speed);
+      even = (often * fade) / (BACK * speed);
+    }
     for (const [x, z, share] of path.steps) {
       if (!this.#seen(x, z, 1)) continue;
-      let light = 0;
-      for (let i = last, looked = 0; i >= 0 && looked < 16; i--, looked++) {
+      let light = Math.max(0, even);
+      for (let i = even < 0 ? last : -1, looked = 0; i >= 0 && looked < 16; i--, looked++) {
         const ago = time - passes![i]! - share * this.#glide * 0.8;
         if (ago > fade * 4) break;
         if (ago >= 0) light += Math.exp(-ago / fade);
@@ -324,87 +346,34 @@ export class SceneBuilder {
     addBox(to, x, y, z, w, h, d, edge, light, kind);
   }
 
-  /** How a station is lit: in play at high speed by its shares, otherwise by its state. */
-  #light(part: Part, track: ComponentTrack): Light {
-    const { theme, time, speed, paused } = this.#frame;
-    const station = track.station;
-    const light: Light = { strength: 0, colour: theme.ink, kind: TOP.plain, edge: 0 };
-    if (station === null) return light;
-    const window = Math.max(0.4, speed * 0.09);
-    const from = Math.max(this.#tracks!.from, time - (speed >= FAST ? speed * 0.5 : window));
-    const share = shares(station, paused ? time : from, time, this.#share);
-    let state = station.state[stateIndex(station, time)]!;
-    if (speed >= FAST && !paused) {
-      if (share.down > 0) state = 'down';
-      else for (const name in share) if (share[name as StationState] > share[state]) state = name as StationState;
-    }
-    switch (state) {
-      case 'busy':
-      case 'idle':
-      case 'starved':
-        light.strength = share.busy * 0.95;
-        light.edge = light.strength;
-        break;
-      case 'waiting':
-        light.strength = part.type === 'Source' ? 0.35 : 0;
-        light.edge = light.strength;
-        break;
-      case 'down':
-        light.strength = this.#pulse;
-        light.colour = theme.signal;
-        light.kind = TOP.crossed;
-        light.edge = 0.55 + 0.45 * this.#pulse;
-        break;
-      case 'blocked':
-        if (part.type !== 'Source') this.#halfLit(light, TOP.hatched);
-        break;
-      case 'held':
-        this.#halfLit(light, TOP.plain);
-        break;
-      case 'setup':
-        this.#halfLit(light, TOP.dotted);
-        break;
-      case 'stopped':
-        light.strength = 0.22;
-        light.colour = theme.muted;
-        light.kind = TOP.dotted;
-        break;
-      case 'off':
-        break;
-    }
-    return light;
-  }
-
-  #halfLit(light: Light, kind: number): void {
-    light.strength = 0.55;
-    light.colour = this.#frame.theme.muted;
-    light.kind = kind;
-    light.edge = 1;
+  /** Sets how a station looks: exactly in a paused view, and in play so that no light goes on and off too often. */
+  #see(part: Part, track: ComponentTrack | null): void {
+    if (track === null) Object.assign(this.#look, noLook());
+    else if (this.#frame.paused) exactLook(part, this.#tracks!, track, this.#frame.time, this.#look);
+    else this.#looks.at(part, this.#tracks!, track, this.#frame, this.#look, this.#frame.camera.zoom > STEPS_NEAR);
   }
 
   #station(part: Part, place: Place, track: ComponentTrack | null, rise: number, age: number): void {
-    const { theme, time, now, calm, paused, speed, camera } = this.#frame;
+    const { theme, time, calm, paused, speed, camera } = this.#frame;
     const dark = theme.name === 'dark';
     const { x, z } = place;
-    const light =
-      track === null ? { strength: 0, colour: theme.ink, kind: TOP.plain, edge: 0 } : this.#light(part, track);
-    const station = track?.station ?? null;
-    const down = station !== null && station.state[stateIndex(station, time)] === 'down';
-    if (station !== null && !this.#tooFar()) {
+    this.#see(part, track);
+    const look = this.#look;
+    const colour = theme[look.tone];
+    if (track !== null && track.station !== null && !this.#tooFar()) {
       // Light spills on the floor from what works or has failed, and from nothing else.
       const grown = calm ? 1 : ease((age - 300) / 900);
-      if (down) {
-        const since = (time - station.since[stateIndex(station, time)]!) / Math.max(speed, 1);
-        const ring = since < 1.7 && !calm && !paused ? 0.8 + since * 9 : 0;
-        const strength = calm || paused ? 0.6 : 0.55 + 0.15 * Math.sin(now / 170);
+      if (look.down !== null) {
+        const since = (time - look.down) / speed;
+        const ring = look.rings && !calm ? 0.8 + since * 9 : 0;
+        const strength = calm || paused ? 0.6 : 0.55 + 0.15 * ((beatAt(since) - 0.72) / 0.28);
         addLamp(this.#batches.lamps, x, z, 9, ring, pack(theme.signal, strength * grown));
-      } else if (this.#share.busy > 0.01) {
-        addLamp(this.#batches.lamps, x, z, 7, 0, pack(theme.ink, this.#share.busy * 0.42 * grown));
-      }
+      } else if (look.work > 0.01) addLamp(this.#batches.lamps, x, z, 7, 0, pack(theme.ink, look.work * 0.42 * grown));
     }
-    const edge = packMixed(theme.line, light.colour, light.edge, 0.9);
-    const lamp = pack(light.colour, light.strength);
-    const progress = track === null ? -1 : this.#howFar(place, track);
+    const edge = packMixed(theme.line, colour, look.edge, 0.9);
+    const lamp = pack(colour, look.strength);
+    const cycle = track === null ? -1 : openCycle(track, time);
+    const progress = track === null ? -1 : this.#howFar(place, track, cycle);
     if (place.shape !== null) {
       this.#shine(part, place.shape, track);
       this.#move(place.shape, track, progress);
@@ -415,59 +384,56 @@ export class SceneBuilder {
       const { plates } = this.#batches;
       const [top, rim] = [PLATE.height * rise, 2 * PLATE.rim];
       this.#box(x + dx, 0, z + dz, width, top, depth, edge, this.#dark, TOP.plain, plates);
-      this.#box(x + dx, top, z + dz, width - rim, PLATE.lamp * rise, depth - rim, edge, lamp, light.kind, plates);
+      this.#box(x + dx, top, z + dz, width - rim, PLATE.lamp * rise, depth - rim, edge, lamp, look.kind, plates);
     } else
       for (const p of SYMBOLS[part.type as keyof typeof SYMBOLS]) {
         const [dx, dz, w, d] = place.turned ? [p.z, p.x, p.depth, p.width] : [p.x, p.z, p.width, p.depth];
-        this.#box(x + dx, p.y * rise, z + dz, w, p.height * rise, d, edge, p.lamp ? lamp : this.#dark, light.kind);
+        this.#box(x + dx, p.y * rise, z + dz, w, p.height * rise, d, edge, p.lamp ? lamp : this.#dark, look.kind);
       }
     for (const tray of place.trays) {
       const [w, d] = tray.side === 'left' ? [0.8, 1.7] : [1.7, 0.8];
       this.#box(x + tray.dx, 0, z + tray.dz, w, 0.5 * rise, d, this.#plain, this.#dark, TOP.plain);
     }
     if (rise < 1) return;
-    const working = station !== null && this.#share.busy > 0.3;
-    const tool = pack(theme.ink, working ? 0.9 : 0);
+    const tool = pack(theme.ink, look.work * 0.9);
+    const working = look.work > 0.01;
+    // How far the tool is, which rests where the cycle is over too soon.
+    const lasts = cycle < 0 || paused ? Infinity : track!.cycles.work[cycle]! / part.capacity / speed;
+    const way = lasts < TOOL_BACK ? 0 : progress;
     if (place.shape !== null) {
       // What moves there is in its shape.
     } else if (part.type === 'Machine' || part.type === 'Split') {
-      const head = progress < 0 ? -0.8 : -0.8 + 1.6 * progress;
+      const head = way < 0 ? -0.8 : -0.8 + 1.6 * way;
       this.#box(x + head, 1.35, z - 0.35, 0.46, 0.5, 0.9, edge, tool, ALL.plain);
-      if (working && dark)
-        this.#box(x + head, 0.55, z, 0.07, 0.85, 0.5, 0, pack(theme.ink, 0.75), ALL.plain, this.#batches.beams);
+      if (working && dark) {
+        const light = pack(theme.ink, look.work * 0.75);
+        this.#box(x + head, 0.55, z, 0.07, 0.85, 0.5, 0, light, ALL.plain, this.#batches.beams);
+      }
     } else if (part.type === 'Assembly') {
-      const y = progress < 0 ? 1.5 : 1.5 - 0.62 * Math.abs(Math.sin(progress * Math.PI * 4));
+      // Down and up again are two passes.
+      const strokes = Math.min(STROKES, Math.floor(lasts / TOOL_BACK / 2));
+      const y = way < 0 ? 1.5 : 1.5 - 0.62 * Math.abs(Math.sin(way * Math.PI * strokes));
       this.#box(x, y, z, 0.8, 0.3, 0.8, edge, tool, ALL.plain);
       this.#box(x, y + 0.3, z, 0.12, 1.87 - y, 0.12, edge, this.#dark, TOP.plain);
     } else if (part.type === 'Inspection') {
-      if (working && progress >= 0 && dark)
-        this.#box(
-          x - 0.75 + 1.5 * progress,
-          0.5,
-          z,
-          0.05,
-          1.6,
-          1.7,
-          0,
-          pack(theme.ink, 0.34),
-          ALL.plain,
-          this.#batches.beams,
-        );
+      if (working && way >= 0 && dark) {
+        const light = pack(theme.ink, look.work * 0.34);
+        this.#box(x - 0.75 + 1.5 * way, 0.5, z, 0.05, 1.6, 1.7, 0, light, ALL.plain, this.#batches.beams);
+      }
     }
     if (part.type === 'Sink') this.#pile(place, track);
-    else if (part.type !== 'Source' && camera.zoom > 8) this.#progress(part, place, track, progress);
+    else if (part.type !== 'Source' && camera.zoom > STEPS_NEAR) this.#progress(part, place);
     if (part.document.type === 'Inspection' && part.document.scrap_rate !== undefined) this.#scrap(place, track);
   }
 
   /** How far the cycle is, or, for the parts of a shape, the way from one unit that is ready to the next; below 0 none. */
-  #howFar({ shape }: Place, track: ComponentTrack): number {
+  #howFar({ shape }: Place, track: ComponentTrack, cycle: number): number {
     const { time } = this.#frame;
     const { beats } = track;
     if (shape !== null && beats !== null) {
       const i = Math.max(0, lastAt(beats.at, time));
       return Math.min(1, beats.far[i]! + beats.rate[i]! * (time - beats.at[i]!));
     }
-    const cycle = openCycle(track, time);
     return cycle < 0 ? -1 : cycleProgress(this.#tracks!, track, cycle, time);
   }
 
@@ -498,52 +464,32 @@ export class SceneBuilder {
   }
 
   /** Eight steps on the front show how far the cycle is, or, with room for several units, how many are in work. */
-  #progress(part: Part, place: Place, track: ComponentTrack | null, progress: number): void {
-    let steps = 8;
-    let lit = Math.max(0, progress) * 8;
-    if (part.capacity > 1) {
-      let inWork = 0;
-      if (track !== null) {
-        const { start, end } = track.cycles;
-        for (let i = lastAt(start, this.#frame.time), looked = 0; i >= 0 && looked < part.capacity * 2; i--, looked++)
-          if (end[i]! > this.#frame.time) inWork++;
-      }
-      steps = Math.min(8, part.capacity);
-      lit = (inWork / part.capacity) * steps;
-    }
+  #progress(part: Part, place: Place): void {
+    const steps = stepsOf(part.capacity);
     const pitch = 2 / (steps > 1 ? steps - 1 : 1);
     const long = Math.min(0.5, pitch * 0.7);
     const { plate } = place;
     for (let i = 0; i < steps; i++) {
       const way = steps > 1 ? i * pitch - 1 : 0;
+      const bright = this.#look.steps[i]!;
+      const light = bright === 0 ? this.#dark : bright === 1 ? this.#ink : pack(this.#frame.theme.ink, bright);
       if (plate !== null) {
         // On the edge that everybody sees, from left to right.
         const [dx, dz, w, d] = place.turned
           ? [plate.dx + plate.width / 2, plate.dz - way, 0.05, long]
           : [plate.dx + way, plate.dz + plate.depth / 2, long, 0.05];
-        const light = i < lit ? this.#ink : this.#dark;
         const { plates } = this.#batches;
         this.#box(place.x + dx, PLATE.low, place.z + dz, w, PLATE.step, d, this.#plain, light, ALL.plain, plates);
         continue;
       }
-      this.#box(
-        place.x + way,
-        0.13,
-        place.z + 1.2,
-        long,
-        0.2,
-        0.05,
-        this.#plain,
-        i < lit ? this.#ink : this.#dark,
-        ALL.plain,
-      );
+      this.#box(place.x + way, 0.13, place.z + 1.2, long, 0.2, 0.05, this.#plain, light, ALL.plain);
     }
   }
 
   #pile(place: Place, track: ComponentTrack | null): void {
     if (track === null) return;
-    const { theme, time } = this.#frame;
-    const count = Math.min(delivered(track, time - this.#glide), LAYER * PILE.layers);
+    const { theme } = this.#frame;
+    const count = Math.min(delivered(track, this.#unitsAt - this.#unitsGlide), LAYER * PILE.layers);
     // Whole layers are one box each: a day's work must not cost a box per unit.
     const layers = Math.max(0, Math.floor(count / LAYER) - 1);
     for (let i = 0; i < layers; i++)
@@ -563,11 +509,11 @@ export class SceneBuilder {
   }
 
   #scrap(place: Place, track: ComponentTrack | null): void {
-    const { theme, time } = this.#frame;
+    const { theme } = this.#frame;
     const [middleX, middleZ] = this.#scrapAt(place);
     this.#box(middleX, 0, middleZ, 1.3, 0.1, 1.3, this.#plain, this.#dark, TOP.plain);
     if (track === null) return;
-    const count = Math.min(54, scrapped(track, time - this.#glide));
+    const count = Math.min(54, scrapped(track, this.#unitsAt - this.#unitsGlide));
     for (let i = 0; i < count; i++) {
       const x = middleX - 0.4 + (i % 3) * 0.4;
       const z = middleZ - 0.4 + (Math.floor(i / 3) % 3) * 0.4;
@@ -599,20 +545,35 @@ export class SceneBuilder {
     const [w, d] = place.turned ? [0.66, along * 2] : [along * 2, 0.66];
     this.#box(place.x, 0, place.z, w, 0.08 * rise, d, this.#plain, this.#dark, TOP.plain);
     if (track === null || rise < 1) return;
-    const length = along * 2 * Math.min(1, countInside(track, this.#frame.time) / part.capacity);
+    const length = along * 2 * Math.min(1, countInside(track, this.#unitsAt) / part.capacity);
     const from = along - length / 2;
     const [dx, dz, fw, fd] = place.turned ? [0, from, 0.5, length] : [from, 0, length, 0.5];
     if (length > 0) this.#box(place.x + dx, 0.08, place.z + dz, fw, 0.24, fd, this.#outline, this.#ink, ALL.plain);
   }
 
+  /** The state of a Line or a ShiftCalendar as it is seen, and when it was first seen broken down. */
+  #state<S extends string>(part: Part, track: StateTrack<S> | null, none: S): { state: S; down: number } {
+    const { time, speed, paused } = this.#frame;
+    if (track === null) return { state: none, down: time };
+    if (paused) return { state: track.state[stateIndex(track, time)]!, down: time };
+    const { from } = this.#tracks!;
+    const { next } = this.#states.at(part.index, time, speed, shiftOf(part.index), (at, into, before) => {
+      const now = Math.max(at, from);
+      into.state = seenState(track, now, speed, from);
+      into.down = before?.state === 'down' ? before.down : now;
+    }).kept;
+    return { state: next.state as S, down: next.down };
+  }
+
   /** Lit while the line runs; its front edge counts the takt. */
   #line(part: Part, place: Place, track: ComponentTrack | null, rise: number): void {
-    const { theme, time } = this.#frame;
+    const { theme, time, speed, paused, calm } = this.#frame;
     const line = track?.line ?? null;
-    const state: LineState = line === null ? 'empty' : line.state[stateIndex(line, time)]!;
+    const { state, down } = this.#state(part, line, 'empty');
+    const beat = calm || paused ? 1 : beatAt((time - down) / speed);
     const look = LINE_LOOK[state];
     const colour = state === 'down' ? theme.signal : state === 'running' ? theme.ink : theme.muted;
-    const strength = look.strength * (state === 'down' ? this.#pulse : 1);
+    const strength = look.strength * (state === 'down' ? beat : 1);
     const light = pack(colour, strength * rise);
     const edge = packMixed(theme.line, colour, strength, 0.95);
     const h = 0.14 * rise;
@@ -623,11 +584,14 @@ export class SceneBuilder {
     this.#box(place.x + place.right, 0, place.z, 0.16, h, depth - 0.16, edge, light, look.kind);
     const advance = track === null ? -1 : lastAt(track.advances, time);
     const takt = advance < 0 || part.takt === 0 ? 0 : Math.min(1, (time - track!.advances[advance]!) / part.takt);
+    // Too fast to follow, each step is as bright as it is on average.
+    const fast = !paused && part.takt < TOOL_BACK * speed;
     const steps = Math.max(1, Math.round(width / STEP));
     const pitch = width / steps;
-    const step = state === 'down' ? pack(theme.signal, this.#pulse) : pack(theme.ink, 0.92);
+    const [stepColour, bright] = state === 'down' ? [theme.signal, beat] : [theme.ink, 0.92];
     for (let i = 0; i < steps; i++) {
-      const on = part.takt > 0 ? (i + 0.5) / steps <= takt && state !== 'empty' : false;
+      const way = (i + 0.5) / steps;
+      const on = part.takt === 0 || state === 'empty' ? 0 : fast ? 1 - way : way <= takt ? 1 : 0;
       const x = place.x - place.left + (i + 0.5) * pitch;
       this.#box(
         x,
@@ -637,17 +601,17 @@ export class SceneBuilder {
         h * 1.3,
         0.4,
         this.#plain,
-        on ? step : this.#dark,
+        on > 0 ? pack(stepColour, on * bright) : this.#dark,
         ALL.plain,
       );
     }
   }
 
   /** A clock whose face is lit in working time; twelve steps around it, and a hand for the hour of the run. */
-  #calendar(place: Place, track: ComponentTrack | null, rise: number): void {
+  #calendar(part: Part, place: Place, track: ComponentTrack | null, rise: number): void {
     const { theme, time } = this.#frame;
     const calendar = track?.calendar ?? null;
-    const state: CalendarState = calendar === null ? 'off' : calendar.state[stateIndex(calendar, time)]!;
+    const { state } = this.#state<CalendarState>(part, calendar, 'off');
     const look = CALENDAR_LOOK[state];
     const light = pack(state === 'working' ? theme.ink : theme.muted, look.strength);
     const edge = packMixed(theme.line, theme.ink, look.strength, 0.9);
@@ -681,9 +645,9 @@ export class SceneBuilder {
   // ---------- units ----------
 
   #units(part: Part, place: Place, track: ComponentTrack): void {
-    const { time, calm } = this.#frame;
+    const { calm } = this.#frame;
     const { visits } = track;
-    const glide = this.#glide;
+    const [time, glide] = [this.#unitsAt, this.#unitsGlide];
     const waiting = this.#waiting.fill(0);
     const buffer = isBuffer(part);
     // The bar of a large Buffer shows its fill; only what arrives is drawn as units.
@@ -798,7 +762,7 @@ export class SceneBuilder {
     out[0] = place.x + (place.turned ? 0 : source);
     out[1] = place.z + (place.turned ? source : 0);
     if (part.type === 'Sink') {
-      const layers = Math.floor(delivered(track, this.#frame.time - this.#glide) / LAYER);
+      const layers = Math.floor(delivered(track, this.#unitsAt - this.#unitsGlide) / LAYER);
       out[2] = 0.3 + Math.min(PILE.layers, layers) * 0.2;
     } else out[2] = 0.4;
   }

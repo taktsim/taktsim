@@ -9,7 +9,7 @@ import type { Motion } from '../src/motion.ts';
 import { Shapes } from '../src/shapes.ts';
 import type { ShapesFile, StationShape } from '../src/shapes.ts';
 import { box } from './models.ts';
-import { played } from './played.ts';
+import { mostRises, played } from './played.ts';
 import type { Played } from './played.ts';
 
 const slide = [0, 0, 1] as const;
@@ -61,27 +61,6 @@ const shapes = (motions: readonly Motion[]): StationShape[] =>
       }),
     ),
   );
-
-/** How often a light goes up by a tenth at least in any one second of watching, at so many pictures a second. */
-function mostRises(light: readonly number[], pictures: number): number {
-  const rises: number[] = [];
-  let low = Infinity;
-  let high = -Infinity;
-  let up = false;
-  light.forEach((now, i) => {
-    if (up) {
-      high = Math.max(high, now);
-      if (now <= high - 0.1) [up, low] = [false, now];
-    } else {
-      low = Math.min(low, now);
-      if (now >= low + 0.1) {
-        rises.push(i);
-        [up, high] = [true, now];
-      }
-    }
-  });
-  return Math.max(0, ...rises.map((first, i) => rises.slice(i).filter((at) => at < first + pictures).length));
-}
 
 test('the counting finds more than three in a second where a light just follows the work', () => {
   const [shape] = shapes(INVENTED) as [StationShape];

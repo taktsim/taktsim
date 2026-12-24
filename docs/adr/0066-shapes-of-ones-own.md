@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-12-23, PR #290); §4 amended in PR #300 (what may cover a plate, and when
   a motion rests); §1, §3 and §4 in PR #306 (steps, joints, growth, light by a motion, signal
-  lamps, glass and mesh; several units; how often a lit part may flash)
+  lamps, glass and mesh; several units; how often a lit part may flash); §4 in PR #NNN (the limit
+  on flashing also holds for the light of a state)
 - Changes: ADR-0019 §7, which gains `shapes`; ADR-0063 §2 (kind 7); spec §11 (v0.4, and what comes
   after v1.0) and §14; the roadmap (M34, D9)
 
@@ -125,10 +126,14 @@ of one that grows, whatever the file and the run are. That is the measure of WCA
 page chooses a value every quarter of a second and goes evenly from one to the next: it follows a
 motion that flashes once a second or less, and is the average of one that does so twice or more.
 
+The same holds for the light of a state, on plates, signal lamps and outlines and on the usual
+symbols (spec §14): the look is chosen as often, and a pattern or colour that changes then stays until
+the next choice.
+
 This does not hold for everything that can flash, and the page as a whole does not claim it:
 
-- The plate, signal lamps and outlines change as often as the state does: on the toaster line, at 60
-  times the speed, up to four times in a second.
+- Units, and the steps of a path that they light, pass as often as the run has it where they are
+  small; from near by they are calmed too (spec §14).
 - Lit parts that flash in turn are counted each for itself.
 - A lit part that slides or turns goes as fast as the cycle, until that takes less than a tenth of a
   second.

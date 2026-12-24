@@ -27,7 +27,8 @@ The built page is committed, so that `cargo build` needs no Node. Run `npm run b
 | `src/model.ts`, `src/layout.ts`    | the model, and where its components stand                                                     |
 | `src/positions.ts`                 | where a person put them, and keeping it in the file beside the model                          |
 | `src/shapes.ts`                    | shapes of a person's own for stations and units, from the file beside the model, as triangles |
-| `src/motion.ts`                    | how far out each of their motions is, and when what shines with it would flash too often      |
+| `src/motion.ts`                    | how far out each of their motions is                                                          |
+| `src/glow.ts`, `src/look.ts`       | the light of lit parts and of states, which never flashes too often in play                   |
 | `src/scene.ts`                     | everything drawn at a moment, as plain arrays of boxes, and of copies of those shapes         |
 | `src/draw.ts`, `src/shaders.ts`    | the only part that knows three.js                                                             |
 | `src/quality.ts`, `src/timer.ts`   | less for the graphics chip before pictures are dropped, and what it says it needs             |
