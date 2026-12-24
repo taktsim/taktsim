@@ -1,11 +1,12 @@
-# ADR-0050: A version for lines, then one for the viewer, and the versions after them renumbered
+# ADR-0050: Versions for lines, for the viewer, and for people and stops, and the versions after them renumbered
 
 - Status: accepted (2026-12-20, PR #179), Decisions 1 to 3 by the owner, 4 and 5 by review;
   condensed 2026-12-21
 - Changed since by the owner on 2026-12-21 (PR #187: the order in Decision 3, and the agent
   interface first) and on 2026-12-22 (PR #233: v0.4 Viewer, before Calibrate, with
-  playback) and on 2026-12-23 (ADR-0061: no engine in the browser in v0.4); the text below is what
-  holds now
+  playback), on 2026-12-23 (ADR-0061: no engine in the browser in v0.4) and on 2026-12-24
+  (PR #NNN: v0.5 People and stops, before Calibrate; sharing without a version); the text below is
+  what holds now
 - Full text, with every place that was amended:
   `git show 33f4d47:docs/adr/0050-a-version-for-lines.md`
 
@@ -25,11 +26,11 @@ had a model refused for the same reason: a repair place beside the line.
 
 ## Decisions
 
-### 1. Two new versions after v0.2: v0.3 Lines, then v0.4 Viewer
+### 1. Three new versions after v0.2: v0.3 Lines, v0.4 Viewer, v0.5 People and stops
 
-Both are new. Calibrate, Optimize and Plant, which were v0.3 to v0.5 and from 2026-12-20 v0.4
-to v0.6, are v0.5, v0.6 and v0.7. They keep their names, scope and criteria, but for the
-viewer's playback and detail level, below. v0.2 and v1.0 are unchanged.
+All three are new. Calibrate, Optimize and Plant, which were v0.3 to v0.5 and moved up by one
+number on 2026-12-20, 2026-12-22 and 2026-12-24, are v0.6, v0.7 and v0.8. They keep their names,
+scope and criteria, but for what moves below. v0.2 and v1.0 are unchanged.
 
 Lines comes before Calibrate because fitting a model that cannot describe its line fits the
 wrong thing. The price: `calibrate` comes one version later, and what v0.3 adds can be checked
@@ -48,6 +49,14 @@ full, because a patch of 0.3 may not add them (ADR-0031 §7). The milestones are
 The price: fitting a model to data comes another version later, by the time playback takes too,
 and until then a person fits by hand with `compare`; and a laptop to measure the viewer on is
 needed for v0.4 (ADR-0010, amended 2026-12-22).
+
+**People and stops come before Calibrate** (2026-12-24) for the same reason as Lines: all seven
+kinds of line need operators, and a model without them can match today's output and still predict
+a change wrongly. `explain` moves with them from Optimize: once people and pallets are in the
+model they can be the bottleneck, and Calibrate has to justify its changes with it (spec §6).
+
+The price: `calibrate` moves back a third time. For a line that waits for nobody, Calibrate first
+would have done no harm.
 
 ### 2. Nothing is added to v0.2
 
@@ -70,20 +79,28 @@ interface (M21), then items 1 and 2, then item 4 (M24), then item 3 (M25). Order
 all seven kinds of line and need item 2's products. Stations that act together help four and
 are the least settled design, so last they cannot hold up the rest.
 
-**v0.5 Calibrate** gains several kinds of stop on one station, told apart in results; a start
-from a stated fill; dated calendar exceptions for part of a day.
+**v0.5 People and stops** (owner, 2026-12-24), in this order:
 
-**v0.6 Optimize** gains what an operator is needed for, and whether one task may need several
-(the Operator's ADR settles both); and shared things in limited number (pallets, fixtures,
-kiln cars and racks, jigs, a shared cleaning unit): a counted resource that a station must
-hold while it works, possibly across several steps, and that returns.
+1. **Several kinds of stop on one station**, told apart in results, each counted in calendar
+   time, running time or cycles (a tool change, a consumable refilled at the machine). The three
+   ways to count change one part of the format, so they come together.
+2. **Operators.** Their ADR settles what one is needed for, and whether a task may need several.
+3. **Shared things in limited number** (pallets, fixtures, kiln cars and racks, jigs, a cleaning
+   unit): a station must hold one while it works, possibly across several steps; then it returns.
+4. **`explain`**, which names what holds the line back.
+5. **Conveyor**, the first to leave if the version grows too long: a Machine with room for many
+   units stands in for one, but not for a belt that stops.
 
-**v0.7 Plant** gains a process time that follows a buffer's fill or the calendar; and its tool
-change after a stated number of cycles also covers consumables refilled at the machine.
+**v0.6 Calibrate** gains a start from a stated fill; dated calendar exceptions for part of a day.
 
-**Stays unplaced**, "when a line being modelled needs it": BatchProcess, Conveyor, Store with
-replenishment, material units (`kg`, `l`, `m`), lineage, release control (push, Kanban,
-CONWIP), and what of materials and parts lists Assembly does not need.
+**v0.8 Plant** gains a process time that follows a buffer's fill or the calendar; and Store with
+replenishment and release control (push, Kanban, CONWIP), unplaced until 2026-12-24.
+
+**Stays unplaced**, "when a line being modelled needs it": BatchProcess, material units (`kg`,
+`l`, `m`), lineage, and what of materials and parts lists Assembly does not need. **Data sharing
+and the parameter library** leave Calibrate and are unplaced too, until taktsim has users outside
+the project who want to share: they need a service in the EU, a lawyer's review and at least five
+contributing organisations.
 
 **Known gaps, in no plan**, are listed in the roadmap with the kinds of line that asked, so
 that the pass is not done twice. The list promises nothing. Work that does not fit the takt at
@@ -114,7 +131,7 @@ Every mention of Calibrate's, Optimize's or Plant's version names the new number
 place, so that a reader of one file alone gets the right version. Words that are quoted stay
 as they were said: the owner's of 2026-12-07 in ADR-0041, and the "(v0.4)" that ADR-0049
 quotes. Commit messages, pull requests and releases keep the numbers of their day: before
-2026-12-20 Calibrate is v0.3 there, and v0.4 until this change of 2026-12-22.
+2026-12-20 Calibrate is v0.3 there, v0.4 until 2026-12-22 and v0.5 until 2026-12-24.
 
 ## Owner's answers (2026-12-20)
 
@@ -127,6 +144,9 @@ On 2026-12-22, asked whether to swap the viewer and Calibrate so that the line c
 first: yes. Playback, the additions to order lists and the place of the detail level were
 proposed the same day; the owner's approval of PR #233 decides them.
 
+On 2026-12-24, asked whether to put workers and realistic stops before automatic fitting, as
+v0.5, with the data-sharing service waiting for outside users: yes, as proposed.
+
 ## Hard to reverse
 
 Nothing technical: no format, hash, interface or error name changes.
@@ -136,4 +156,5 @@ Nothing technical: no format, hash, interface or error name changes.
 | The version numbers | about thirty documents, until 0.3.0 is published; then only the numbers not yet published can move |
 | Lines before Calibrate | free until v0.3 starts; then what is built stays |
 | The viewer before Calibrate | free until v0.4 starts; then what is built stays |
+| People and stops before Calibrate | free until v0.5 starts; then what is built stays |
 | The content of each version | an edit of the spec and the roadmap; the owner decides |

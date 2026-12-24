@@ -43,8 +43,8 @@ closed.
 
 "Matters" is the heaviest weight a line gave the need. "Then" is where it
 stood before the owner's decision; "Now" is where the
-decision put it, with the version numbers of 2026-12-22, when the viewer became
-v0.4.
+decision put it, with the version numbers and places of 2026-12-24, when People and
+stops became v0.5.
 
 | Need | Lines | Matters | Then | Now |
 | --- | --- | --- | --- | --- |
@@ -56,18 +56,18 @@ v0.4.
 | A changeover the whole line makes together | electronics, bottling | distorts | in no plan | v0.3 |
 | Order lists, lateness, on-time delivery | all seven | distorts (machining, electronics, low-rate assembly) | planned, no version | v0.3 |
 | Several kinds of stop on one station | electronics, bottling, clay | distorts | in no plan | v0.5 |
-| A start from a stated fill | all but electronics | distorts (machining, car assembly, clay, low-rate assembly) | on the roadmap, not placed | v0.5 |
-| Dated calendar exceptions for part of a day | clay | distorts | in no plan | v0.5 |
-| Operators | all seven | distorts; closes every staffing question | planned, v0.4 | v0.6, renumbered |
-| What an operator is needed for, and several on one task | electronics, machining, bottling, batch process; car assembly, low-rate assembly | distorts | the spec names no tasks (bottling read it as planned, with the Operator and maintenance) | v0.6, in the Operator's ADR |
-| Shared things in limited number: pallets, fixtures, racks and kiln cars, jigs, a cleaning unit | machining, clay, batch process, low-rate assembly | blocks (a pallet cell) | in no plan (clay read its carriers as planned without a version, built from Assembly, Split and a material) | v0.6 |
-| A process time that follows a buffer's fill or the calendar | bottling, clay | distorts (bottling) | in no plan | v0.7 |
-| A consumable refilled after a number of units | electronics, bottling | distorts (electronics) | planned for tools only | v0.7 |
-| Failures counted in running time; transport; energy and cost | all seven, between them | distorts; bottling's largest gap is the first | planned, v0.5 | v0.7, renumbered |
+| A start from a stated fill | all but electronics | distorts (machining, car assembly, clay, low-rate assembly) | on the roadmap, not placed | v0.6 |
+| Dated calendar exceptions for part of a day | clay | distorts | in no plan | v0.6 |
+| Operators | all seven | distorts; closes every staffing question | planned, v0.4 | v0.5 |
+| What an operator is needed for, and several on one task | electronics, machining, bottling, batch process; car assembly, low-rate assembly | distorts | the spec names no tasks (bottling read it as planned, with the Operator and maintenance) | v0.5, in the Operator's ADR |
+| Shared things in limited number: pallets, fixtures, racks and kiln cars, jigs, a cleaning unit | machining, clay, batch process, low-rate assembly | blocks (a pallet cell) | in no plan (clay read its carriers as planned without a version, built from Assembly, Split and a material) | v0.5 |
+| A process time that follows a buffer's fill or the calendar | bottling, clay | distorts (bottling) | in no plan | v0.8 |
+| A consumable refilled after a number of units | electronics, bottling | distorts (electronics) | planned for tools only | v0.5 |
+| Failures counted in running time; transport; energy and cost | all seven, between them | distorts; bottling's largest gap is the first | planned, v0.5 | v0.5 for failures in running time; v0.8 for the rest |
 | BatchProcess | batch process, clay, electronics, machining, lot production | distorts | planned, no version | not placed |
-| Conveyor | bottling, electronics, car assembly, clay, lot production | distorts (bottling) | planned, no version | not placed |
-| Store with replenishment | car assembly, low-rate assembly, bottling, batch process, clay, electronics | distorts | planned, no version | not placed |
-| Material units, lineage, release control | batch process, clay, bottling, lot production, machining | distorts (kilograms and litres in a batch plant) | planned, no version | not placed |
+| Conveyor | bottling, electronics, car assembly, clay, lot production | distorts (bottling) | planned, no version | v0.5 |
+| Store with replenishment | car assembly, low-rate assembly, bottling, batch process, clay, electronics | distorts | planned, no version | v0.8 |
+| Material units, lineage, release control | batch process, clay, bottling, lot production, machining | distorts (kilograms and litres in a batch plant) | planned, no version | not placed, but release control: v0.8 |
 | A route per part type; a counted second pass | machining, electronics | blocks (a true job shop) | in no plan | known gap |
 | Work that does not fit the takt; crews and jobs inside a station; work that travels with the unit | car assembly, low-rate assembly | blocks (the car line's question about stops) | in no plan | known gap |
 | A longest allowed waiting time | batch process, electronics, low-rate assembly, lot production | distorts (batch process) | in no plan | known gap |
@@ -117,7 +117,7 @@ station, extrusion and cutting.
 
 - **It can check a model of that station,** and has. Two needs from the table
   are still open for it: time off decided on the day (the reality check's
-  G2) and stops told apart by where their cause lay. Both are now in v0.5.
+  G2) and stops told apart by where their cause lay. The first is now in v0.6, the second in v0.5.
   The spread from day to day stays out of reach: the data do not say which
   product ran when.
 - **It cannot check a model of the plant.** Nothing is measured at the dryer,

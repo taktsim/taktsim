@@ -82,7 +82,7 @@ mean of ten runs (ADR-0030).
 ## Not now
 
 Batch means with an autocorrelation check, and comparing many designs at once, which comes with
-`experiment` in v0.6.
+`experiment` in v0.7.
 
 ## Hard to reverse
 

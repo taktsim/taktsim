@@ -98,7 +98,7 @@ fuzz target `expression`.
 1. Call arguments are component ids.
 2. Examples are written with units, `wip(buf1) <= 30 parts`.
 3. `x in [5, 50]` means "5 or 50". An interval for decision variables needs its own syntax, such as
-   `in 5..50`, decided before Optimize (v0.6).
+   `in 5..50`, decided before Optimize (v0.7).
 4. `==` applies to counts.
 5. The types of the built-in observables were left to M8 (ADR-0025).
 6. List elements may be negative: `[-1]`.

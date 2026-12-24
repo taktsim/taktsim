@@ -294,7 +294,7 @@ impl Measurement {
     /// percentage, a count that is not whole, and a duration or count too
     /// large for `taktsim-units`. What needs the meaning of the signal (a
     /// cumulative counter that decreases, gaps, stuck values) is left to the
-    /// data-quality report in v0.5 (ADR-0017).
+    /// data-quality report in v0.6 (ADR-0017).
     ///
     /// ```
     /// use taktsim_adapters::observation::{Implausibility, Measurement, Unit};

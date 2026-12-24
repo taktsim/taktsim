@@ -261,7 +261,7 @@ tests on the two Linux targets, and on all three with the label `all-targets`
 Use the label when a change could behave differently on Windows
 (paths, files, processes, terminals, numerics). A failure on `main` opens an
 issue, "CI failed on main"; fixing it comes first.
-Nightly: fuzzing, `cargo deny`; from v0.5 the full calibration benchmark.
+Nightly: fuzzing, `cargo deny`; from v0.6 the full calibration benchmark.
 
 Before calling work done, run locally what CI runs:
 

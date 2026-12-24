@@ -20,6 +20,7 @@ v0.3.0 (2026-12-22, without a macOS build: owner, PR #234) and v0.3.1
 done.
 
 **Next: v0.4 Viewer** (owner, 2026-12-22), milestones M27 to M34; M27 is done.
+After it: v0.5 People and stops (owner, 2026-12-24), before Calibrate.
 
 The review of the architecture is done: no rebuild is needed before v0.4, and
 what it found is under "Before v0.4". Beside it, as a parallel track:
@@ -53,7 +54,7 @@ today, except a true job shop, but each needs a trick the modeller must
 know. v0.3 retires the tricks that most lines share: a repair bench beside
 the line, parts joined by a parts list and split again, orders with due
 dates, and stations that act together. Its acceptance criteria are spec
-§11's row "v0.3 Lines"; `calibrate` comes after it (v0.5), so each item is
+§11's row "v0.3 Lines"; `calibrate` comes after it (v0.6), so each item is
 checked with `compare`, hand-computed reference cases and public data.
 
 Status: built; its release is M26. The owner decided the cut below on
@@ -95,7 +96,7 @@ which should come in the narrowed form from the start.
   limit, and the expression parser (ADR-0015 §7). They are advisory: a
   failure opens an issue. `cargo deny` runs on a schedule, in place of
   `cargo audit`, since both read the same advisory database. The full
-  calibration benchmark comes with `calibrate`, in v0.5.
+  calibration benchmark comes with `calibrate`, in v0.6.
 - **CI time:** done (issue #191).
 
 ### v0.3 acceptance criteria → where they are proven
@@ -494,19 +495,20 @@ pages.
 
 ### What v0.3 will not do
 
-Each stays where ADR-0050 put it:
+Each is where ADR-0050 puts it:
 
-- several kinds of stop on one station, a start from a stated fill, dated
-  calendar exceptions for part of a day, and `calibrate` (v0.5);
+- several kinds of stop on one station, counted in calendar time, in running
+  time or in cycles, which covers tool changes; operators and what needs one;
+  shared things in limited number (pallets, fixtures, kiln cars and racks,
+  jigs); Conveyor (v0.5);
+- a start from a stated fill, dated calendar exceptions for part of a day, and
+  `calibrate` (v0.6);
 - the viewer (v0.4);
-- operators and what needs one; shared things in limited number (pallets,
-  fixtures, kiln cars and racks, jigs); `experiment` over many designs at
-  once (v0.6);
-- failures counted in running time, a process time that follows a buffer's
-  fill or the calendar, transport, maintenance, tool changes, energy and
-  cost (v0.7);
-- BatchProcess, Conveyor, Store with replenishment, the units `kg`, `l` and
-  `m`, lineage, and release control such as Kanban or CONWIP (not placed);
+- `experiment` over many designs at once (v0.7);
+- a process time that follows a buffer's fill or the calendar, transport,
+  planned maintenance, energy and cost, Store with replenishment, and release
+  control such as Kanban or CONWIP (v0.8);
+- BatchProcess, the units `kg`, `l` and `m`, and lineage (not placed);
 - every entry of "Known gaps, in no plan", among them a route per part type
   (a true job shop) and work that does not fit the takt;
 - Python bindings, and data sources beyond CSV.
@@ -519,12 +521,12 @@ Listed here; each is written by the ADR named, not by this plan:
   type": who checks it (M23's ADR).
 - §4, "Orders and demand": "imported from CSV or Parquet first", while
   Parquet is not placed; and the example `orders: from:
-  orders/week-43.csv` beside release control, which is not placed (M24's
-  ADR).
+  orders/week-43.csv` beside release control, which was not placed then
+  (M24's ADR).
 - §4, "Stations that act together": its keys and invariants (M25's ADRs).
 - §10's nightly jobs, and the same line in CLAUDE.md: `cargo deny` on a
   schedule in place of `cargo audit`, and the calibration benchmark from
-  v0.5 (owner, 2026-12-21), written by the gate pull request for the nightly
+  v0.6 (owner, 2026-12-21), written by the gate pull request for the nightly
   checks, not by an ADR.
 
 ---
@@ -559,12 +561,12 @@ next free number on.
 | M33 | the v0.4 release, after M34 | small |
 
 **Proposed on 2026-12-22, and decided by the owner's approval of PR #233:**
-playback, M27, the place of the Claude Code plugin, the detail level in v0.5,
+playback, M27, the place of the Claude Code plugin, the detail level in v0.6,
 and what comes before v0.4.
 
-**Playback is part of v0.4.** The plan had it in v0.6. But a station glows by
+**Playback is part of v0.4.** The plan had it in v0.7. But a station glows by
 its state, and a state belongs to a moment of the run: without a clock to move
-there is only one moment to show. What stays in v0.6 is what builds on
+there is only one moment to show. What stays in v0.7 is what builds on
 Optimize or changes the model: the comparison views and parameter editing with
 write-back.
 
@@ -600,7 +602,7 @@ In this order:
 | No function gives the reason a station waits | its shape in ADR-0061 §4, the reasons in M31 |
 | The loader does not say which files to watch | M30b |
 | Error messages exist only in English, and D7 asks for every text in both languages | they stay in English, under a heading in the viewer's language (owner, 2026-12-23) |
-| An included file cannot bring its own materials and products | v0.5 |
+| An included file cannot bring its own materials and products | v0.6 |
 | The domain framework in a crate of its own | when the first component package that is not a production line comes, not before v0.4 |
 | Which other internals the crates export, and a rule for `#[non_exhaustive]` | before v1.0 |
 
@@ -829,19 +831,54 @@ decision.
 
 ### What v0.4 will not do
 
-- comparison views, and editing parameters in the viewer (v0.6); drawing or
+- comparison views, and editing parameters in the viewer (v0.7); drawing or
   building a model in the viewer (not in v1, spec §1);
 - a free 3D view (not in v1, spec §1); the choice in M28 keeps it possible;
 - colours, themes or materials of one's own, and 3D models from other programs:
   the shapes of M34 have the viewer's look (owner, 2026-12-23);
-- the plant and area levels, zooming through them, and result charts (v0.7).
+- the plant and area levels, zooming through them, and result charts (v0.8).
   The strip of the run (spec §14) is not one of them: it is the bar to scrub
   on, and part of the look the owner agreed to;
 - the detail level (parameters, simulated against observed values): with the
-  fit it shows, in v0.5 (proposed);
+  fit it shows, in v0.6 (proposed);
 - a hosted viewer, accounts, or a viewer that several people share; running a
   model in a browser without taktsim installed (ADR-0061);
-- `calibrate` and what comes with it (v0.5).
+- `calibrate` and what comes with it (v0.6).
+
+---
+
+## v0.5 People and stops
+
+**What decides the output of a real shift besides the machines** (owner,
+2026-12-24; ADR-0050): the people a line waits for, the equipment its stations
+share, and the different kinds of stop. All seven kinds of line in
+[`docs/coverage-2026-12.md`](coverage-2026-12.md) need operators. The version
+comes before Calibrate because a model without them can match today's output and
+still predict a change wrongly. The acceptance criteria are spec §11's row
+"v0.5 People and stops".
+
+Status: planned; it starts after 0.4.0. Each milestone gets its full plan and
+its ADR when it starts. Each ends with a step on the Try it page.
+
+| Milestone | What a user can do after it | From |
+| --- | --- | --- |
+| M35 | give a station several kinds of stop, each counted in calendar time, in running time or in cycles (a tool change, an empty reel), and see the time lost to each | Calibrate, Plant |
+| M36 | say which tasks need a person and how many people a shift has, and see how long stations wait for one | Optimize |
+| M37 | say that stations share pallets, fixtures or one gripper, and see how many are enough | Optimize |
+| M38 | ask what holds the line back, and get the answer with its evidence (`explain`) | Optimize |
+| M39 | use a conveyor with a length and a speed, also one that stands still when its exit is blocked | not placed before |
+| M40 | the v0.5 release | |
+
+**The order.** Stops first: the three ways to count change one part of the
+model format, so they are designed together, and a repair is one of the tasks
+that need an operator. Whether an operator and a shared resource are one
+mechanism is settled by M36's ADR, before M37. `explain` comes after both,
+because from then on the bottleneck can be a person or a pallet; Calibrate
+needs it too (spec §6, "Guard rails").
+
+**The conveyor leaves first** if the version grows too long. A Machine with
+room for many units stands in for one today; what has no stand-in is a belt
+that stops when its exit is blocked.
 
 ---
 
@@ -870,13 +907,15 @@ Spec §11 lists these with their acceptance criteria. None is needed to
 check a model against measured data. The owner places each in a tier;
 the spec's table says when for each.
 
-- **Line vocabulary.** BatchProcess, Conveyor and Store with replenishment;
+- **Line vocabulary.** BatchProcess;
   material units (`kg`, `l`, `m`) and speeds (ADR-0012); lineage, and with
-  it scrap and rework rates per material; release control (push, Kanban,
-  CONWIP); and what of materials and parts lists Assembly does not need.
+  it scrap and rework rates per material;
+  and what of materials and parts lists Assembly does not need.
   The parts can come one at a time. Assembly, Split, order lists and
   on-time delivery left this group for v0.3 Lines (owner, 2026-12-20;
-  ADR-0050). Two details to settle when a part is built: that units queue
+  ADR-0050); Conveyor left it for v0.5, and Store with replenishment and
+  release control (push, Kanban, CONWIP) for v0.8 (owner, 2026-12-24).
+  Two details to settle when a part is built: that units queue
   on a Conveyor whose exit is blocked, where the spec says only that they
   keep their order and take length ÷ speed; and for BatchProcess, that a
   batch holds one product, that its time may depend on its size, and that
@@ -897,30 +936,38 @@ the spec's table says when for each.
 Where an ADR or a comment in the code says "v0.2"
 for one of these, read "when it is placed". For Assembly, Split and
 order lists, which left the first of them on 2026-12-20, read "v0.3", and
-for the viewer, which left this list on 2026-12-22, read "v0.4" (ADR-0050).
+for the viewer, which left this list on 2026-12-22, read "v0.4". For Conveyor,
+which left it on 2026-12-24, read "v0.5", and for Store and release control
+"v0.8" (ADR-0050).
 
 ### Not placed in a tier (owner, 2026-12-06)
 
-Nothing at present. A start from a stated fill, the one entry here, is
-placed in v0.5 Calibrate (owner, 2026-12-20; ADR-0050).
+**Data sharing and the parameter library** (spec §12), moved out of Calibrate
+(owner, 2026-12-24): the sharing client, the library service and its priors.
+They need a service operated in the EU, a lawyer's review and at least five
+contributing organisations, so they wait until taktsim has users outside the
+project who want to share. Needs an ADR: the parameter library.
 
 ### The tiers after v0.2
 
 After a pass over seven kinds of line on 2026-12-20
 ([`docs/coverage-2026-12.md`](coverage-2026-12.md)) the owner added v0.3
 Lines and placed the findings (ADR-0050). On 2026-12-22 the owner put the
-viewer before Calibrate, as v0.4. Calibrate, Optimize and Plant moved up one
-number each time, and this file, the spec and the ADRs name the new numbers.
+viewer before Calibrate, as v0.4, and on 2026-12-24 People and stops, as v0.5.
+Calibrate, Optimize and Plant moved up one number each time, and this file, the spec and the ADRs name the new numbers.
 
 - **v0.3 Lines.** Which kinds of line a model can describe: "v0.3 Lines"
   above. The versions after it are about what one does with a model.
 - **v0.4 Viewer.** See the line, and watch it run: "v0.4 Viewer" above.
-- **v0.5 Calibrate.** Observation format, metrics, `calibrate`,
-  certificates, data-quality report, sharing client, parameter-library
-  priors. Needs ADRs: optimizers, benchmark data, parameter library.
+- **v0.5 People and stops.** What decides the output of a real shift besides
+  the machines: "v0.5 People and stops" above.
+- **v0.6 Calibrate.** Observation format, metrics, `calibrate`,
+  certificates, data-quality report. Needs ADRs: optimizers, benchmark data.
+  The public benchmark set of its first criterion does not exist; its plan
+  states anew what is fitted, from the two public datasets used so far and
+  generated data.
   Added (owner, 2026-12-20), because a fit against dated plant data needs
-  them: several kinds of stop on one station (a list of failures, each
-  with its own times, told apart in results); a start from a stated fill
+  them: a start from a stated fill
   (a model starts empty today, ADR-0027); dated calendar exceptions for
   part of a day (the reality check's G2). Also the
   viewer's detail level, which shows a fit against the data (proposed
@@ -928,22 +975,15 @@ number each time, and this file, the spec and the ADRs name the new numbers.
   included file that brings its own materials and products, or earlier, when a
   user first splits such a model; what the same id in two files means is
   decided then.
-- **v0.6 Optimize.** `optimize`, `experiment` over many designs at once,
-  `explain`, Operator, and in the viewer comparison views and parameter
+- **v0.7 Optimize.** `optimize`, `experiment` over many designs at once,
+  and in the viewer comparison views and parameter
   write-back (playback moved to v0.4, 2026-12-22). The comparison of two
-  runs with common random numbers moved to M15b (owner, 2026-12-05). Added (owner, 2026-12-20),
-  next to Operator: its ADR settles what an operator is needed for (a
-  changeover, a refill, clearing a stop, a repair, a manual station) and
-  whether one task may need several operators; and shared things in
-  limited number (pallets, fixtures, kiln cars and racks, jigs, a shared
-  cleaning unit), a counted resource that a station must hold while it
-  works, possibly across several steps, and that returns.
-- **v0.7 Plant.** Transport resources, maintenance, energy and cost,
-  hierarchical models and scenarios, result charts, semantic zoom,
+  runs with common random numbers moved to M15b (owner, 2026-12-05).
+- **v0.8 Plant.** Transport resources, planned maintenance by calendar, energy
+  and cost, hierarchical models and scenarios, result charts, semantic zoom,
   GOVERNANCE. Added (owner, 2026-12-20): a process time that follows a
-  buffer's fill or the calendar (plant control); and the planned tool
-  change after a stated number of cycles also covers consumables refilled
-  at the machine.
+  buffer's fill or the calendar (plant control). Added (owner, 2026-12-24):
+  Store with replenishment, and release control (push, Kanban, CONWIP).
 - **v1.0 Stable.** Format 1.0 frozen, migrations, AutomationML import,
   complete docs, mutation gate on core, two external component
   contributions.
@@ -952,7 +992,7 @@ number each time, and this file, the spec and the ADRs name the new numbers.
 
 What stays of issue #162. None of it changes what a user gets today.
 
-- **With v0.5:** the arithmetic of OEE, and mean and variance, in
+- **With v0.6:** the arithmetic of OEE, and mean and variance, in
   `taktsim-stats` alone, keeping the order of summation; the reasons for "no
   interval" and the units of a metric as types, not text; planned stops in
   `heavy_clay.yaml`.
@@ -991,7 +1031,7 @@ line: "low-rate assembly" (a few large units a month) and "lot production"
   decides for all (lot production).
 - **Crews and jobs inside a station, work that does not fit the takt, and
   work that travels with the unit** (low-rate assembly, car assembly).
-  That one task may need several operators is with the Operator in v0.6.
+  That one task may need several operators is with the Operator in v0.5.
   What stays here: the work of a station stated in labour hours, a
   duration that follows the size of the crew, and jobs inside a station
   with their own order.
@@ -1014,10 +1054,10 @@ line: "low-rate assembly" (a few large units a month) and "lot production"
 - **A changeover or a clean after a stated number of units, or between
   two lots of one product** (lot production; batch process, for a clean
   after every batch). A changeover today needs a change of variant.
-  v0.7's tool change after a stated number of cycles is the nearest
+  v0.5's tool change after a stated number of cycles is the nearest
   planned thing; the spec words it for tools and consumables.
 - **Transport on a fixed round with a timetable,** such as a tugger train
-  that serves many stations (car assembly). v0.7's transport resources
+  that serves many stations (car assembly). v0.8's transport resources
   answer transport orders by a dispatching rule; a round is not named.
 - **Lots that stay together from machine to machine while scrap counts
   pieces** (machining). v0.3 groups pieces into a load that is worked as

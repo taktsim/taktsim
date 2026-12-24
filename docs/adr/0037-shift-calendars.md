@@ -144,7 +144,7 @@ calendar keeps every byte of its trace, hashes, run ids and results
 
 Steady state with a fixed warm-up is allowed. `{detect: mser5}` is refused with a calendar,
 because a line that stops every night does not settle in the sense that method needs. Every
-run starts empty; a start from a stated fill is placed in v0.5 (ADR-0050).
+run starts empty; a start from a stated fill is placed in v0.6 (ADR-0050).
 
 ### 10. `compare` with a calendar
 

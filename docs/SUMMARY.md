@@ -95,7 +95,7 @@
   - [0047 v0.2's formats made consistent before release](adr/0047-v0.2s-formats-made-consistent-before-release.md)
   - [0048 Prebuilt downloads of the program](adr/0048-prebuilt-downloads-of-the-program.md)
   - [0049 Text output for people](adr/0049-text-output-for-people.md)
-  - [0050 A version for lines, then one for the viewer, and the versions after them renumbered](adr/0050-a-version-for-lines.md)
+  - [0050 Versions for lines, for the viewer, and for people and stops, and the versions after them renumbered](adr/0050-a-version-for-lines.md)
   - [0051 compare says when the readings fall short of the time compared](adr/0051-compare-says-when-the-readings-fall-short.md)
   - [0052 An agent reads less and guesses less](adr/0052-an-agent-reads-less-and-guesses-less.md)
   - [0053 Repair beside the line, and inspection per variant](adr/0053-repair-beside-the-line-and-rates-per-variant.md)

@@ -2,8 +2,8 @@
 
 - Status: accepted (2026-10-25); MCP mentions amended by ADR-0019
   (2026-10-26); the viewer no longer reads the trace itself (ADR-0061, 2026-12-23);
-  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.5, Optimize v0.6,
-  Plant v0.7; each was two lower when this was written)
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.6, Optimize v0.7,
+  Plant v0.8; each was three lower when this was written)
 - Date: 2026-10-25
 - Blocks: M3 (trace and replay)
 - Spec: §15 "Trace storage", §7 golden traces and replay, §8 Out formats,
@@ -13,7 +13,7 @@
 
 The trace is the record of every event and control decision in a run. It
 backs golden-trace tests (byte for byte), replay mode, `trace.query`
-(v0.2), `explain` (v0.6), and viewer scrubbing (v0.4, through a
+(v0.2), `explain` (v0.5), and viewer scrubbing (v0.4, through a
 recording made from the same records: ADR-0061). Constraints:
 
 - `taktsim-core` has no I/O and depends only on `taktsim-units`. Core
