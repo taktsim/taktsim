@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { canMove, isStation, layOut, nudged, settle } from '../src/layout.ts';
+import { canMove, isStation, layOut, makeWay, nudged, settle } from '../src/layout.ts';
 import type { Place, Positions } from '../src/layout.ts';
 import type { Three } from '../src/motion.ts';
 import { boxes, read, referenceModels } from './models.ts';
@@ -177,6 +177,67 @@ test('an edit of the model puts nothing on a station that a hand has moved', () 
     // Nor behind it, where its height would hide the queue.
     assert.ok(queue.z + queue.front < weld.z - weld.back - 2);
   }
+});
+
+test('a path goes around what has made way', () => {
+  const model = referenceModels.get('three_level_assembly.yaml')!;
+  const { places } = layOut(model);
+  for (const one of model.parts.filter(canMove))
+    for (const other of model.parts.filter(canMove)) {
+      const { x, z } = places[one.index]!;
+      if (one === other || one.type === 'ShiftCalendar' || other.type === 'ShiftCalendar') continue;
+      const layout = layOut(model, new Map([[other.id, { x, y: z }]]));
+      const makes = layout.places[one.index]!;
+      for (const path of layout.paths)
+        assert.ok(!path.steps.some(([a, b]) => covers(makes, a, b)), `${other.id} on ${one.id}`);
+    }
+});
+
+test('a clock that is put back makes way for one that a hand has put there', () => {
+  const clock = (id: string): string => `  - {id: ${id}, type: ShiftCalendar}\n`;
+  const model = read(EDITED('', 5).replace('components:\n', `components:\n${clock('early')}${clock('late')}`));
+  const [early, late] = [model.byId.get('early')!.index, model.byId.get('late')!.index];
+  const { x, z } = layOut(model).places[early]!;
+  const { places } = layOut(model, new Map([['late', { x, y: z }]]));
+  assert.deepEqual([places[late]!.x, places[late]!.z], [x, z]);
+  assert.ok(!overlap(places[early]!, places[late]!));
+});
+
+test('what only rounding makes overlap stays where it is', () => {
+  const model = read(EDITED('', 5));
+  const { places } = layOut(model);
+  const [queue, weld] = [places[model.byId.get('queue')!.index]!, places[model.byId.get('weld')!.index]!];
+  const x = queue.x + queue.right + weld.left - 1e-12;
+  const now = layOut(model, new Map([['weld', { x, y: weld.z }]])).places[model.byId.get('queue')!.index]!;
+  assert.deepEqual([now.x, now.z], [queue.x, queue.z]);
+});
+
+test('making way in a dense hall looks at each other station a few times, not once for every spot', () => {
+  const [columns, rows] = [25, 20];
+  const { places } = layOut(read(EDITED('', 5)));
+  let looks = 0;
+  const hall = Array.from({ length: columns * rows }, (_, i): Place => {
+    const place = { ...places[1]!, z: Math.floor(i / columns) * 3 };
+    let x = (i % columns) * 3;
+    Object.defineProperty(place, 'x', {
+      enumerable: true,
+      get: () => {
+        looks++;
+        return x;
+      },
+      set: (to: number) => {
+        x = to;
+      },
+    });
+    return place;
+  });
+  // Five that were moved stand on five others.
+  const byHand = [0, 1, 2, 3, 4].map((i) => hall.push({ ...places[1]!, x: 30 + i * 3, z: 30.5 }) - 1);
+  const all = hall.map((_, i) => i);
+  const late = makeWay(all, hall, () => 0, new Set(byHand));
+  assert.ok(late.length >= 5);
+  assert.ok(looks < 30 * late.length * hall.length, String(looks));
+  for (const one of late) for (const other of all) assert.ok(one === other || !overlap(hall[one]!, hall[other]!));
 });
 
 test('a hand that lets go near a row puts the station into it', () => {
