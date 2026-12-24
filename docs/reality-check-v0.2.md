@@ -13,6 +13,11 @@ the new ones (Calibrate is v0.5, Plant v0.7; each was two lower when the page wa
 written), and G2 and G7 say where the owner has since placed them. What other kinds
 of line need is on [the coverage page](coverage-2026-12.md).
 
+*Since then (2026-12-24):* `compare` now judges with the plant's own spread too (ADR-0042), so
+the verdict "failed" below is the one of its day. On the held-out weeks it now says that nothing
+in the data contradicts the model, that the changeover share matches, and that the data are too
+few to tell for the other four values.
+
 ## In short
 
 - **The data.** A real brick plant in Cyprus. The data cover one station of the
