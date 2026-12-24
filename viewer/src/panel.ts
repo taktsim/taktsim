@@ -3,7 +3,7 @@ import { lastStops } from './events.ts';
 import type { Happening } from './events.ts';
 import { clock, duration, parameter, percent } from './format.ts';
 import { makeSign, setSign } from './icons.ts';
-import { isBuffer } from './layout.ts';
+import { isBuffer, isStation } from './layout.ts';
 import type { Part } from './model.ts';
 import { STATION_STATES } from './run.ts';
 import type { ComponentTrack, Recording, Tracks } from './run.ts';
@@ -129,7 +129,7 @@ export class Panel {
     const inside = element('b', '');
     const down = element('b', '');
     const list = element('ul', '');
-    const stations = parts.filter((part) => part.type !== 'Buffer' && part.type !== 'Sink' && part.type !== 'Source');
+    const stations = parts.filter(isStation);
     const sinks = parts.filter((part) => part.type === 'Sink');
     let last: { tracks: Tracks; time: number } | null = null;
     /** What brings a row up to date, by its element. */

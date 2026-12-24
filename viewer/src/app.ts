@@ -871,9 +871,11 @@ export class App implements Listener {
       add(place.x + place.right, place.z - place.back, 1);
     }
     const edge = this.#size.width < 600 ? 14 : 36;
+    // Of a low drawing the edges would leave the line nothing.
+    const above = Math.min(2 * edge + 30, this.#size.height * 0.3);
     const zoom = Math.min(
       (this.#size.width - 2 * edge) / (box.right - box.left),
-      (this.#size.height - 2 * edge - 30) / (box.high - box.low),
+      (this.#size.height - above) / (box.high - box.low),
       60,
     );
     const [x, z] = unproject((box.left + box.right) / 2, (box.low + box.high) / 2 - 8 / zoom);

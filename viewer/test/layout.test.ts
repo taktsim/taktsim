@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { canMove, layOut, nudged, settle } from '../src/layout.ts';
+import { canMove, isStation, layOut, nudged, settle } from '../src/layout.ts';
 import type { Place, Positions } from '../src/layout.ts';
 import type { Three } from '../src/motion.ts';
 import { boxes, read, referenceModels } from './models.ts';
@@ -16,6 +16,15 @@ const covers = (place: Place, x: number, z: number): boolean =>
 
 test('there are reference models to look at', () => {
   assert.ok(referenceModels.size >= 25);
+});
+
+test('a shift calendar is no station', () => {
+  const listed = referenceModels
+    .get('brick_line_calendar.yaml')!
+    .parts.filter(isStation)
+    .map((part) => part.type);
+  assert.ok(listed.length > 0);
+  assert.ok(!listed.includes('ShiftCalendar'));
 });
 
 for (const [name, model] of referenceModels) {

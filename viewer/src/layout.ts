@@ -71,6 +71,8 @@ export interface Layout {
 }
 
 export const isBuffer = (part: Part): boolean => part.type === 'Buffer';
+/** What the panel lists under "Stations". */
+export const isStation = (part: Part): boolean => !['Source', 'Sink', 'Buffer', 'ShiftCalendar'].includes(part.type);
 /** How many places of a Buffer are drawn. */
 export const drawnPlaces = (part: Part): number => Math.min(part.capacity, PLACES);
 
