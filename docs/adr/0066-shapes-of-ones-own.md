@@ -136,8 +136,9 @@ This does not hold for everything that can flash, and the page as a whole does n
 - Units, and the steps of a path that they light, pass as often as the run has it where they are
   small; from near by they are calmed too (spec §14).
 - Lit parts that flash in turn are counted each for itself.
-- A lit part that slides or turns goes as fast as the cycle, until that takes less than a tenth of a
-  second.
+- A part that slides or turns, lit or dark, goes as fast as the cycle, until that takes less than a
+  tenth of a second. From near by the area can be larger than WCAG allows, most of all in the light
+  theme.
 - Changing the speed, pausing or dragging the time shows another moment at once, and is not counted.
 
 A shape is never turned: its front faces the viewer, also where the units flow to the front; the

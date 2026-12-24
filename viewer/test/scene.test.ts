@@ -11,7 +11,7 @@ import type { Tracks } from '../src/run.ts';
 import { NO_SHAPES, Shapes } from '../src/shapes.ts';
 import { THEMES } from '../src/theme.ts';
 import { box } from './models.ts';
-import { mostRises, wild } from './played.ts';
+import { mostRises, played, wild } from './played.ts';
 import { run } from './run.ts';
 
 const recording = run();
@@ -219,4 +219,82 @@ test('nothing that is drawn of a busy station near by flashes more than three ti
     for (const speed of [10, 60, 3600])
       for (const light of watched(speed, false, shapes)) assert.ok(mostRises(light, 60) <= 3);
   }
+});
+
+/** The line with units that come to its station at these times and leave it at those, seen from near by. */
+function player(speed: number, arrived: number[], left: number[], type: 'Machine' | 'Assembly' = 'Machine') {
+  const { track } = played({ capacity: 1, cycle: 'fixed', mean: 20, gap: 0, seed: 1 });
+  const tracks = recording.at(6)!;
+  const same = <T>(value: T): T[] => arrived.map(() => value);
+  const visits = { arrived, left, leftMax: left, unit: same(0), from: same(0), end: same('moved' as const) };
+  const components = tracks.components.map((component, i) => (i === 1 ? { ...track, visits } : component));
+  const all: Tracks = { ...tracks, from: 0, components, passes: new Map([[pathKey(0, 1), arrived]]) };
+  const line = { ...model, parts: model.parts.map((part, i) => (i === 1 ? { ...part, type } : part)) };
+  const layout = layOut(line);
+  const batches = batchesFor(line, NO_SHAPES);
+  const scene = new SceneBuilder(line, layout, batches);
+  const { x, z } = layout.places[1]!;
+  const born = line.parts.map(() => 0);
+  const [camera, size] = [
+    { x, z, zoom: 60 },
+    { width: 1600, height: 900 },
+  ];
+  return (seconds: number): Batch => {
+    const [time, now] = [seconds * speed, 1e6 + seconds * 1000];
+    scene.build(all, { time, now, speed, paused: false, theme: THEMES.dark, calm: false, camera, size, born });
+    return batches.boxes;
+  };
+}
+
+/** In how many pictures the units have moved since the one before, between two of the four moments of each second. */
+function glides(speed: number, arrived: number[], left: number[], from: number, to: number): number {
+  const picture = player(speed, arrived, left);
+  let [moved, before, step] = [0, '', -1];
+  for (let i = from * 60; i < to * 60; i++) {
+    const { count, origins, sizes } = picture((i + 0.5) / 60);
+    const units: number[] = [];
+    // A unit is a box of this width.
+    for (let k = 0; k < count; k++)
+      if (Math.abs(sizes![k * 3]! - 0.66) < 1e-6) units.push(...origins.subarray(k * 4, k * 4 + 3));
+    const now = units.join();
+    if (now !== before && Math.floor(i / 15) === step) moved++;
+    [before, step] = [now, Math.floor(i / 15)];
+  }
+  return moved;
+}
+
+test('units that come and go together glide near by, and those of a flow that is too fast never do', () => {
+  // A kit of four parts every 20 s, which leaves at once as well.
+  const kits = Array.from({ length: 40 }, (_, i) => 20 + Math.floor(i / 4) * 20);
+  const gone = kits.map((at) => at + 15);
+  assert.ok(glides(1, kits, gone, 19, 100) > 300);
+  // Two and a half in each second of watching: in a second and a quarter that is now three, now four.
+  const steady = Array.from({ length: 100 }, (_, i) => i * 24);
+  const next = steady.map((at) => at + 20);
+  assert.equal(glides(60, steady, next, 5, 30), 0);
+  // Slower, they glide.
+  assert.ok(glides(20, steady, next, 5, 30) > 100);
+});
+
+test('the tool of an Assembly passes no place more than three times in a second', () => {
+  let strokes = 0;
+  // Cycles of 20 s that take from 0.2 s to 10 s of watching.
+  for (const lasts of [0.2, 0.4, 0.6, 0.7, 1, 1.4, 2, 2.7, 4, 10]) {
+    const picture = player(20 / lasts, [], [], 'Assembly');
+    const tops: number[] = [];
+    for (let i = 0; i < 900; i++) {
+      const { count, origins, sizes } = picture(2 + i / 60);
+      for (let k = 0; k < count; k++)
+        if (Math.abs(sizes![k * 3]! - 0.8) < 1e-6 && Math.abs(sizes![k * 3 + 1]! - 0.3) < 1e-6)
+          tops.push(origins[k * 4 + 1]!);
+    }
+    assert.equal(tops.length, 900);
+    for (let height = 0.9; height < 1.8; height += 0.05) {
+      const light = tops.map((low) => (low < height && height < low + 0.3 ? 1 : 0));
+      const most = mostRises(light, 60);
+      assert.ok(most <= 3, `${String(most)} at ${String(lasts)} s`);
+      strokes = Math.max(strokes, most);
+    }
+  }
+  assert.ok(strokes > 1);
 });
