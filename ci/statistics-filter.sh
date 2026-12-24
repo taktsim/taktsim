@@ -21,9 +21,10 @@
 #
 # The statistics job compiles only the test binaries named here, not all of
 # the package's: --build prints them as cargo's arguments, read from this list.
-# So every line names its binary: a test of that name in another binary stays
-# in the complement and still runs in the test jobs. The set is limited to the
-# package too, so the same holds for a test listed from another package.
+# So every line names its binary. The set is limited to the binaries that
+# --build prints: a line without one, or with one from another package, matches
+# nothing in the set, so its test stays in the complement and still runs in the
+# test jobs.
 #
 # Usage: ci/statistics-filter.sh            the statistical tests
 #        ci/statistics-filter.sh --others   every other test
@@ -31,7 +32,7 @@
 set -euo pipefail
 
 package=taktsim-run
-filter=$(tr -s ' \n' ' ' <<'EOF'
+list=$(tr -s ' \n' ' ' <<'EOF'
 (binary_id(taktsim-run::analytical) & (
   test(/^a1_theory_lies_in_the_simulated_interval::/)
   | test(=a2_coverage_on_the_analytical_cases)
@@ -56,13 +57,14 @@ filter=$(tr -s ' \n' ' ' <<'EOF'
 ))
 EOF
 )
-filter="package($package) & (${filter% })"
+binaries=$(grep -o "binary_id($package::[^)]*)" <<<"$list" | sort -u)
+filter="($(paste -sd '|' <<<"$binaries")) & (${list% })"
 
 case "${1:-}" in
   "") echo "$filter" ;;
   --others) echo "not ($filter)" ;;
   --build)
-    tests=$(grep -o "binary_id($package::[a-z_]*" <<<"$filter" | sed 's/.*::/--test /')
+    tests=$(sed 's/.*::\(.*\))/--test \1/' <<<"$binaries")
     echo "-p $package" $tests
     ;;
   *)
