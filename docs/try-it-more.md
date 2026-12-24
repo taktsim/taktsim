@@ -1322,9 +1322,10 @@ of taktsim may change it.
 A line makes toasters through two shifts of a day. Housings are pressed, washed, coated in
 black, white or red, and cured; heating elements are wound beside them. People build the
 chassis, wire it and put it into its housing. Every toaster then passes a high-voltage check
-and a run with bread, and what fails goes to a repair bench. The line is invented: its steps
-follow how toasters are commonly made, but its times are plausible estimates, not
-measurements. Its two files are too long to show here. Download both into a new,
+and a run with bread; a few that fail are scrapped, the others go to a repair bench. The
+line is invented: its steps follow how toasters are commonly made, but its times are
+plausible estimates, not measurements.
+Its two files are too long to show here. Download both into a new,
 empty folder, as in step 12, and keep their names:
 [`toaster-line.yaml`](https://raw.githubusercontent.com/taktsim/taktsim/main/benchmarks/try-it/toasters/toaster-line.yaml),
 the model, and

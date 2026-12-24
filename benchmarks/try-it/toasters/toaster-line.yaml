@@ -1,16 +1,16 @@
 # A toaster line, two shifts of a Monday. The line is invented: its steps follow how two-slice toasters are
 # commonly made, and its times, breakdowns and rates are plausible estimates, not measurements.
 #
-# Housings are pressed from coil steel, washed and phosphated in a tunnel, powder-coated in black, white or
-# red, and cured for about twenty minutes in an oven that holds seventy. Each colour runs in a batch, as the
-# booth must be cleaned in between, and from a dark colour to a light one longest. Beside it a winder with
-# five heads winds ribbon on mica cards, three for each toaster. Two people build the chassis from a frame,
-# the three elements and the bread carriage; the next one crimps the cord and fits the browning control. At
-# the last assembly a person puts the chassis into its housing with the knobs, the crumb tray and the end
-# caps, and a robot drives the screws. Every toaster passes a high-voltage check and a heat run with bread in
-# one of six fixtures; what fails either goes to the repair bench and is checked again from the start, at most
-# twice. The press, the washer, the booth, the oven and the winder run through the breaks; the stations with
-# people do not.
+# Housings are pressed from coil steel, washed and phosphated in a tunnel, powder-coated in black, white
+# or red, and cured for about twenty minutes in an oven that holds seventy. Each colour runs in a batch,
+# as the booth must be cleaned in between, and from a dark colour to a light one longest. Beside it a
+# winder with five heads winds ribbon on mica cards, three for each toaster. Two people build the chassis
+# from a frame, the three elements and the bread carriage; the next one crimps the cord and fits the
+# browning control. At the last assembly a person puts the chassis into its housing with the knobs, the
+# crumb tray and the end caps, and a robot drives the screws. Every toaster passes a high-voltage check
+# and a heat run with bread in one of six fixtures; of those that fail either, a few are scrapped and the
+# others go to the repair bench and are checked again from the start, at most twice. The press, the
+# washer, the booth, the oven and the winder run through the breaks; the stations with people do not.
 format: "1.0"
 model: {name: toaster-line, seed: 7}
 experiment:
