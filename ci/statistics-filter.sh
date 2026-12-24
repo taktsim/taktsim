@@ -19,20 +19,15 @@
 # (ADR-0025 §11); the trace-hashes job checks that the engine gives the
 # same bytes on every target.
 #
-# B5, the rule over shifts, B11, B12 and the claim of §5 are named by
-# package, not by binary_id (`taktsim-run::compare_coverage`,
-# `taktsim-run::compare_calendar_coverage`, `taktsim-run::what_if_coverage`):
-# such a line can land before its test binary does, and nextest refuses a
-# binary_id that matches none. The test names are unique in the package.
-#
-# The statistics job compiles one package only, the one --package prints. The
-# set is limited to that package too, so a test listed here from another
-# package matches nothing in the set, stays in the complement, and still runs
-# in the test jobs.
+# The statistics job compiles only the test binaries named here, not all of
+# the package's: --build prints them as cargo's arguments, read from this list.
+# So every line names its binary: a test of that name in another binary stays
+# in the complement and still runs in the test jobs. The set is limited to the
+# package too, so the same holds for a test listed from another package.
 #
 # Usage: ci/statistics-filter.sh            the statistical tests
 #        ci/statistics-filter.sh --others   every other test
-#        ci/statistics-filter.sh --package  the package that holds them
+#        ci/statistics-filter.sh --build    cargo's arguments to compile them
 set -euo pipefail
 
 package=taktsim-run
@@ -46,14 +41,18 @@ filter=$(tr -s ' \n' ' ' <<'EOF'
 ))
 | (binary_id(taktsim-run::warm_up_recovery)
   & test(=a3_mser5_recovers_the_end_of_a_known_transient))
-| (package(taktsim-run) & (
+| (binary_id(taktsim-run::compare_coverage) & (
   test(=b5_false_failures_stay_within_the_error_rate)
   | test(=b5_a_wrong_cycle_time_is_found)
-  | test(=b11_paired_coverage_on_the_analytical_cases)
+))
+| (binary_id(taktsim-run::compare_calendar_coverage) & (
+  test(=calendar_periods_keep_the_error_rate)
+  | test(=calendar_periods_find_a_wrong_cycle_time)
+))
+| (binary_id(taktsim-run::what_if_coverage) & (
+  test(=b11_paired_coverage_on_the_analytical_cases)
   | test(=b12_share_coverage_on_a_poisson_count)
   | test(=a_model_against_itself_is_rarely_called_different)
-  | test(=calendar_periods_keep_the_error_rate)
-  | test(=calendar_periods_find_a_wrong_cycle_time)
 ))
 EOF
 )
@@ -62,9 +61,12 @@ filter="package($package) & (${filter% })"
 case "${1:-}" in
   "") echo "$filter" ;;
   --others) echo "not ($filter)" ;;
-  --package) echo "$package" ;;
+  --build)
+    tests=$(grep -o "binary_id($package::[a-z_]*" <<<"$filter" | sed 's/.*::/--test /')
+    echo "-p $package" $tests
+    ;;
   *)
-    echo "usage: ci/statistics-filter.sh [--others | --package]" >&2
+    echo "usage: ci/statistics-filter.sh [--others | --build]" >&2
     exit 2
     ;;
 esac

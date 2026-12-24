@@ -206,13 +206,14 @@ jobs:
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest@0.9.149
-      # Only the package that holds the tests is compiled, not the whole
-      # workspace (issue #191). The filter names the same package, so a test
-      # listed from another one stays in the test jobs and is never dropped.
+      # Only the test binaries that hold the tests are compiled, not the whole
+      # workspace (issue #191). A test that the filter does not match in one of
+      # them stays in the test jobs and is never dropped.
       - run: |
-          package=$(ci/statistics-filter.sh --package)
+          build=$(ci/statistics-filter.sh --build)
           filter=$(ci/statistics-filter.sh)
-          cargo nextest run -p "$package" --all-features --locked --release -E "$filter"
+          # Unquoted: several arguments.
+          cargo nextest run $build --all-features --locked --release -E "$filter"
         env:
           # Overflow checks and debug assertions stay on, as in the debug build
           # the tests left.
