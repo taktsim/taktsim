@@ -1,7 +1,7 @@
 # ADR-0041: Planned stops at varying times
 
 - Status: accepted (2026-12-07, PR #127), by review; scope by the owner; condensed 2026-12-21
-- Changed since by ADR-0050 (version numbers after v0.2); the text below is what holds now
+- Changed since by ADR-0050 (version numbers after v0.2, and stops by operating hours in v0.5); the text below is what holds now
 - Full text, with the options, the worked brick line and the tests:
   `git show c6c70f4:docs/adr/0041-planned-stops-at-varying-times.md`
 
@@ -17,7 +17,8 @@ loss and the unscheduled hour as planned downtime, so a model must say which is 
 
 The owner decided the scope (2026-12-07): "A planned stop per shift with a random start
 and/or duration, as part of the shift calendar. […] Full maintenance (by machine counters,
-crews, spare parts)" stays in the Plant version, now v0.7.
+crews, spare parts)" stays in the Plant version, now v0.8; stops counted
+by a machine's hours or cycles have since moved to v0.5 (owner, 2026-12-24).
 
 ## The vocabulary
 
@@ -204,5 +205,5 @@ calendar's whole `pattern`.
 ## Not now
 
 All can be added without changing a model: stops per group of followers, breaks as a loss,
-unbounded starts, a count per shift, a KPI per stop name. Maintenance by operating hours is
-v0.7. Time off known only afterwards, a dated fact, is a separate thing.
+unbounded starts, a count per shift, a KPI per stop name. A stop by operating hours is
+v0.5. Time off known only afterwards, a dated fact, is a separate thing.

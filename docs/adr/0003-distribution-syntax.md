@@ -2,8 +2,8 @@
 
 - Status: accepted (2026-10-25); MCP mentions amended by ADR-0019
   (2026-10-26);
-  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.5, Optimize v0.6,
-  Plant v0.7; each was two lower when this was written)
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.6, Optimize v0.7,
+  Plant v0.8; each was three lower when this was written)
 - Date: 2026-10-25
 - Blocks: M4 (model format)
 - Spec: §15 "Distribution syntax", §4 Rules
@@ -64,7 +64,7 @@ quantity's dimension, e.g. time):
 | `weibull` | `scale: T`, `shape: number` | |
 
 `empirical` (from observed samples) waits for the observation format in
-v0.5. Load-time checks: positivity, `min ≤ mode ≤ max`, finite values.
+v0.6. Load-time checks: positivity, `min ≤ mode ≤ max`, finite values.
 
 ## Consequences
 

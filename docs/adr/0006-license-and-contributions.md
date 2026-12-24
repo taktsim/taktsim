@@ -1,8 +1,8 @@
 # ADR-0006: License and contributor agreement
 
 - Status: accepted (2026-10-25);
-  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.5, Optimize v0.6,
-  Plant v0.7; each was two lower when this was written)
+  version numbers after v0.2 amended by ADR-0050 (Calibrate is v0.6, Optimize v0.7,
+  Plant v0.8; each was three lower when this was written)
 - Date: 2026-10-25
 - Blocks: M0 (LICENSE file, `cargo-deny` policy, crate metadata)
 - Spec: §15 "License", §9 Licensing, §13
@@ -90,7 +90,7 @@ questions as they were asked:
 
 Decided: MIT OR Apache-2.0, DCO. Question 3 is still open; with a DCO
 instead of a CLA it does not block v0.1, but it must be answered before
-the trademark registration and the library service (v0.5).
+the trademark registration and the library service (not placed in a version).
 
 `LICENSE-MIT` (copyright "The taktsim contributors") and `LICENSE-APACHE`
 (text from apache.org) are in the repository root.

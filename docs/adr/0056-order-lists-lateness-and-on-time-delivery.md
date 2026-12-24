@@ -161,7 +161,7 @@ given out in full.
 | --- | --- |
 | `release_rule`, its two words and what they mean | a model format migration, and every result that uses it |
 | `orders`, its keys, `from`, the CSV header, `releases: orders`; a day as a due date is its end | a model format migration |
-| Not in the system hash | every calibration certificate, from v0.5 |
+| Not in the system hash | every calibration certificate, from v0.6 |
 | The release sequence; units per order; what "complete" means | every result with orders |
 | The metric names, their rows, who counts in them; `binomial`; `standstill` | a result format change |
 | Tags 38 and 39 | a new message format |

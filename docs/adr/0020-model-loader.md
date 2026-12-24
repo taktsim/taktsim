@@ -82,7 +82,7 @@ SHA-256 comes from `sha2` (ADR-0021).
 | --- | --- | --- |
 | Answers | is this exactly the run I can redo? | is this the same system? |
 | Covers | the whole normalized model | `format`, `components`, `flow`, `control`, `shifts`, `materials`, `products` (`SYSTEM_SECTIONS`) |
-| Used by | run ids, provenance, traces, replay | calibration certificates, from v0.5 |
+| Used by | run ids, provenance, traces, replay | calibration certificates, from v0.6 |
 
 The system hash covers what the system is. `model`, `experiment` and `observe` are what is
 asked of it. `control`, `shifts`, `materials` and `products` are left out when absent. A setting of the method, such as

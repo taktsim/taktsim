@@ -87,8 +87,7 @@ faster than welding on average, but only just.
 > clock to the next failure runs whether cutting is working or waiting, and
 > pauses only while it is down. `mtbf` is the up time from the end of a repair
 > to the next failure, and an interrupted cycle resumes with the time it had
-> left. Failures that count only operating time come with the plant extensions
-> (§4).
+> left. Failures that count only operating time come in v0.5 (§4, §11).
 >
 > A bare `mtbf: 6h` is a constant, like every bare duration: the machine fails
 > after exactly 6 h of up time, in every run. So name a distribution, as this
