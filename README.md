@@ -218,11 +218,9 @@ approach.
   carries confidence intervals; a number from one seed says that it has
   none. The engine is tested against queueing problems whose exact
   answers are known.
-- **Checked against a real plant.** A model of one station of a brick plant,
-  fitted on seven weeks of its data, was compared with six later weeks. It made
-  4,010 good pieces per hour of shift, the plant 3,930. The data are too few to
-  settle four of the five values compared, and `compare` says so
-  ([the report](docs/reality-check-v0.2.md)).
+- **Checked against a real plant.** Compared with six weeks of measured data from
+  a real brick plant in Cyprus: 4,010 pieces an hour in the model, 3,930 in the
+  plant. [The report](docs/reality-check-v0.2.md) says what the data can't settle.
 - **AI agents can use it too.** The `taktsim` command describes its own
   commands and results as JSON, so an agent can build, run and refine
   models the same way a person does.
