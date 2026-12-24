@@ -651,7 +651,7 @@ The viewer must feel fluid at every zoom level and playback speed. "Smooth" is d
 | Main-thread long tasks | none longer than 50 ms during play, pan, zoom or scrub |
 | Input response | pan and zoom react in the next frame; any click responds within 100 ms |
 | Scrubbing | jumping to any point of an 8 h run shows the correct state within 200 ms |
-| Reference load | 500 stations and 5,000 moving units at line level on a five-year-old laptop with integrated graphics; measured on the laptop ADR-0010 names, with its differences stated (amended by ADR-0010, 2026-12-22). The targets hold for that laptop plugged in; the numbers on battery are measured too and stated beside them (owner, 2026-12-23; ADR-0062) |
+| Reference load | 500 stations and 5,000 moving units at line level on a five-year-old laptop with integrated graphics; measured on the laptop ADR-0010 names, with its differences stated (amended by ADR-0010, 2026-12-22). The targets hold for that laptop plugged in; the last numbers on battery are stated beside them (owner, 2026-12-23; ADR-0062) |
 | Live reload | an agent's model change appears within 1 s without flicker, keeping camera position and playhead. The playhead's moment returns within that second on every reference model of up to 8 h; where more happens before it, in a very large line or a longer run, as soon as the block of the recording that holds it has arrived, and the page says that it waits (amended by ADR-0061) |
 
 **How it is achieved**
@@ -668,7 +668,7 @@ The viewer must feel fluid at every zoom level and playback speed. "Smooth" is d
 **Tests**
 
 - CI has no graphics card, so it counts the work of a picture on the reference models and the reference load: draw calls, boxes, bytes sent to the graphics chip and pixels per pass; more than 10 % above the committed numbers fails. Script time per picture, long tasks and scrub latency are compared with the base commit on the same machine; a regression of more than 10 % fails. Frame times are measured in the manual check below (amended by ADR-0062).
-- Before each release, a manual check on the laptop ADR-0010 names, recorded in the release notes with what it does not cover (amended by ADR-0010, 2026-12-22).
+- A manual check on the laptop ADR-0010 names, recorded in the release notes with what it does not cover (amended by ADR-0010, 2026-12-22). It is repeated before a release only if what draws has changed since the last one, with one run plugged in (ADR-0062 §6); otherwise the release names the last one (owner, 2026-12-24).
 
 ## 15. Open decisions for the implementing agent
 
