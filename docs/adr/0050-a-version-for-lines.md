@@ -6,7 +6,8 @@
   interface first) and on 2026-12-22 (PR #233: v0.4 Viewer, before Calibrate, with
   playback), on 2026-12-23 (ADR-0061: no engine in the browser in v0.4) and on 2026-12-24
   (PR #312: v0.5 People and stops, before Calibrate; sharing without a version) and on 2026-12-25
-  (special rules without Rust, first in v0.7); the text below is what holds now
+  (special rules without Rust, first in v0.7; the content of v0.5, and Conveyor to v0.7); the text
+  below is what holds now
 - Full text, with every place that was amended:
   `git show 33f4d47:docs/adr/0050-a-version-for-lines.md`
 
@@ -79,28 +80,37 @@ interface (M21), then items 1 and 2, then item 4 (M24), then item 3 (M25). Order
 all seven kinds of line and need item 2's products. Stations that act together help four and
 are the least settled design, so last they cannot hold up the rest.
 
-**v0.5 People and stops** (owner, 2026-12-24), in this order:
+**v0.5 People and stops** (owner, 2026-12-24; content settled 2026-12-25), in this order:
 
 1. **Several kinds of stop on one station**, told apart in results, each counted in calendar
-   time, running time or cycles (a tool change, a consumable refilled at the machine). The three
-   ways to count change one part of the format, so they come together.
-2. **Operators.** Their ADR settles what one is needed for, and whether a task may need several.
+   time, running time or cycles (a tool change, a consumable refilled at the machine, a clean).
+   The three ways to count change one part of the format, so they come together. With them, the
+   number and the length of stops, as results and in `compare`: that is what a plant's log holds.
+2. **People**, in groups with tasks, shifts and one walking time; several groups may do one task.
+   Exact distances wait for transport (v0.8): in a small calculation of nine made-up cases, one
+   average came within 6 % of them.
 3. **Shared things in limited number** (pallets, fixtures, kiln cars and racks, jigs, a cleaning
    unit): a station must hold one while it works, possibly across several steps; then it returns.
-4. **`explain`**, which names what holds the line back.
-5. **Conveyor**, the first to leave if the version grows too long: a Machine with room for many
-   units stands in for one, but not for a belt that stops.
+   With them, one command that runs a value at several settings: "how many are enough" is what
+   one asks of people and pallets.
+4. **`explain`**, which tries changes and ranks them by what they gain. Rejected: only reading
+   where the time went, since the busiest station need not be where a change brings most.
 
-**v0.6 Calibrate** gains a start from a stated fill; dated calendar exceptions for part of a day.
+Each part includes what the viewer shows of it, and so does every later version.
+
+**v0.6 Calibrate** gains a start from a stated fill; dated calendar exceptions for part of a day;
+and the time of an order as a check in `compare`.
 
 **v0.7 Optimize** begins with special rules without Rust (owner, 2026-12-25): typed conditions
 in the model that read the line and say when a station starts and stops, which unit is next, where
 it goes and how fast the station works. They come before `optimize`, which should search the
 numbers in them. They do not come before Calibrate, because neither real line checked so far
 needed one. With them come a process time that follows a buffer's fill or the calendar, and
-CONWIP, both from v0.8. The price: `optimize` comes about two milestones later. Rejected: a key
-of its own for each rule, since each new rule would wait for a release; and program code in a
-model, since a model is data and mistakes in code show only during a run.
+CONWIP, both from v0.8, and beside them **Conveyor**, from v0.5: it belongs beside the rule that
+slows a machine as the belt behind it fills. Until then a Machine with room for many units stands
+in for it, but not for a belt that stops. The price: `optimize` comes about two milestones later.
+Rejected: a key of its own for each rule, since each new rule would wait for a release; and
+program code in a model, since a model is data and mistakes in code show only during a run.
 
 **v0.8 Plant** gains Store with replenishment and release control (push, Kanban), unplaced until
 2026-12-24.
@@ -130,7 +140,7 @@ how a component is built. Left open on purpose, for the ADR of each item:
   that the group makes one changeover with one end, before which no station works the new
   variant;
 - where a stated fill is written, and so which hash covers it (ADR-0020 §8);
-- whether a shared resource and an operator are one mechanism, and whether the way back of a
+- how people and shared resources become one mechanism inside, and whether the way back of a
   shared resource takes time;
 - which states of a station besides `down` and `stopped` hold a paced line.
 
@@ -157,7 +167,8 @@ On 2026-12-24, asked whether to put workers and realistic stops before automatic
 v0.5, with the data-sharing service waiting for outside users: yes, as proposed.
 
 On 2026-12-25, asked when special rules without Rust should come (in v0.7 before `optimize`, right
-after v0.5, or not for now): in v0.7, before `optimize`.
+after v0.5, or not for now): in v0.7, before `optimize`. The same day, asked to approve the content
+of v0.5 above, with Conveyor moved to v0.7: yes.
 
 ## Hard to reverse
 

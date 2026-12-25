@@ -19,7 +19,9 @@ v0.3.0 (2026-12-22, without a macOS build: owner, PR #234), v0.3.1
 [`docs/releasing.md`](releasing.md). Every milestone of v0.1 to v0.4 is
 done.
 
-**Next: v0.5 People and stops** (owner, 2026-12-24), before Calibrate.
+**Next: v0.5 People and stops** (owner, 2026-12-24), before Calibrate. Its
+content was settled on 2026-12-25 ("v0.5 People and stops" below); it starts
+with M35.
 
 The container image
 is published for 0.3.0, 0.3.1 and 0.4.0 (PR #235, ADR-0059); each publishing is the
@@ -38,6 +40,13 @@ Milestones that need nothing from each other may be built side by side
 request and ADR number. A track does not edit the roadmap, the ADR index or
 CLAUDE.md; the lead session integrates. A Try it step that needs another
 track's milestone is done when that milestone lands.
+
+## The viewer goes along
+
+From v0.5 on, a milestone that changes what a model can say or what a run
+tells also changes the viewer (owner, 2026-12-25). Its plan says what the
+viewer shows of it, and the milestone is done when the viewer shows it: in
+German and English, in both themes, and readable without colour (spec §14).
 
 ---
 
@@ -496,13 +505,14 @@ Each is where ADR-0050 puts it:
 - several kinds of stop on one station, counted in calendar time, in running
   time or in cycles, which covers tool changes; operators and what needs one;
   shared things in limited number (pallets, fixtures, kiln cars and racks,
-  jigs); Conveyor (v0.5);
+  jigs) (v0.5);
 - a start from a stated fill, dated calendar exceptions for part of a day, and
   `calibrate` (v0.6);
 - the viewer (v0.4);
 - `experiment` over many designs at once (v0.7);
 - a process time that follows a buffer's fill or the calendar, and a cap on
-  the units in an area such as CONWIP (v0.7, with special rules);
+  the units in an area such as CONWIP (v0.7, with special rules); Conveyor
+  (v0.7);
 - transport, planned maintenance, energy and cost, Store with replenishment,
   and Kanban (v0.8);
 - BatchProcess, the units `kg`, `l` and `m`, and lineage (not placed);
@@ -860,28 +870,105 @@ comes before Calibrate because a model without them can match today's output and
 still predict a change wrongly. The acceptance criteria are spec §11's row
 "v0.5 People and stops".
 
-Status: planned. Each milestone gets its full plan and
-its ADR when it starts. Each ends with a step on the Try it page.
+Status: planned; content settled by the owner on 2026-12-25. Each milestone
+gets its full plan and its ADR when it starts. Each ends with a step on the
+Try it page and includes its part of the viewer ("The viewer goes along").
 
 | Milestone | What a user can do after it | From |
 | --- | --- | --- |
-| M35 | give a station several kinds of stop, each counted in calendar time, in running time or in cycles (a tool change, an empty reel), and see the time lost to each | Calibrate, Plant |
-| M36 | say which tasks need a person and how many people a shift has, and see how long stations wait for one | Optimize |
-| M37 | say that stations share pallets, fixtures or one gripper, and see how many are enough | Optimize |
-| M38 | ask what holds the line back, and get the answer with its evidence (`explain`) | Optimize |
-| M39 | use a conveyor with a length and a speed, also one that stands still when its exit is blocked | not placed before |
-| M40 | the v0.5 release | |
+| M35 Stops | give a station several kinds of stop, each counted in calendar time, in running time or in cycles (a tool change, an empty reel, a clean after a number of units), see the time lost to each, how many there were and how long they lasted, and check that against the plant's list of stops | Calibrate, Plant; the number and length of stops: known gaps |
+| M36 People | say which tasks need a person, which groups of people can do them, when each group works and how long the way takes, and see how long stations wait for one | Optimize |
+| M37 Shared equipment | say that stations share pallets, fixtures or one gripper; try one value at several settings with one command, such as 2, 3, 4 and 5 pallets or people, and see how many are enough | Optimize; the command: new |
+| M38 What to change first | ask which change brings most, and get the answer with its evidence (`explain`) | Optimize |
+| M40 Release | the v0.5 release | |
+
+M39 was the conveyor, which moved to v0.7 (owner, 2026-12-25).
 
 **The order.** Stops first: the three ways to count change one part of the
 model format, so they are designed together, and a repair is one of the tasks
-that need an operator. Whether an operator and a shared resource are one
-mechanism is settled by M36's ADR, before M37. `explain` comes after both,
-because from then on the bottleneck can be a person or a pallet; Calibrate
-needs it too (spec §6, "Guard rails").
+that need a person. People and shared equipment are designed in one ADR,
+M36's, because both are things in limited number that a station waits for, so
+one mechanism carries both; in the model file they are two separate words.
+`explain` comes after both, because from then on a person or a pallet can be
+what holds the line back; Calibrate needs it too (spec §6, "Guard rails").
 
-**The conveyor leaves first** if the version grows too long. A Machine with
-room for many units stands in for one today; what has no stand-in is a belt
-that stops when its exit is blocked.
+**M35 Stops.**
+
+- A list of stops for every station that can break down (Machine, Assembly,
+  Split, Inspection), each with its own name and times. `mtbf` and `mttr`
+  stay valid, and a model that uses only them gives the results it gave.
+- The number and the length of stops, per kind, as results and as checks in
+  `compare`: plants log each stop with its reason, and `compare` can check
+  only shares of time today.
+- To settle first: two stops due at the same time, and a tool change that
+  falls due during a breakdown. A stop that also costs the parts inside is
+  not covered; the format leaves room for it.
+- In the viewer: the sentence and the panel name the stop, and a planned one,
+  such as a tool change, looks different from a breakdown.
+- Proof: a case calculated by hand; the brick plant again, with its stops by
+  reason; and a packaging machine from a public log of stops,
+  which M35's ADR names with its licence.
+
+**M36 People.** The largest milestone, so two pull requests: first people for
+interruptions (clearing a stop, a repair, a refill, a changeover), then people
+for the work itself (loading and unloading while the machine runs alone, a
+whole cycle by hand, a task that needs two people).
+
+- Groups of interchangeable people, each with a size, its shifts and the tasks
+  it can do; never named persons. Several groups may do the same task, so that
+  one covers for another's break.
+- One walking time per group. Distances between single stations come with
+  transport (v0.8).
+- A station that waits for a person has a state of its own, apart from broken
+  down and from waiting for parts.
+- The repair times in a plant's records usually include the wait for the
+  technician. A model that has both counts it twice, so the documentation says
+  so where one writes them.
+- To settle first: who is served first, and what happens to a task that is
+  under way when the shift ends.
+- In the viewer: the people, where each of them works, and a look of its own
+  for a station that waits for a person.
+- Proof: two machines that share one person, by hand.
+
+**M37 Shared equipment.**
+
+- A fixed number of pallets, fixtures or grippers. One can stay with a unit
+  over several stations and returns when it is released.
+- The biggest risk is a line in which everything waits for everything. What
+  can be seen when the model is loaded is refused there; otherwise the run
+  stops and says who holds what and who waits.
+- One command that runs a model with one value at several settings and shows
+  them side by side, each with its accuracy. Its name, and how it relates to
+  `experiment` (v0.7), are for its ADR.
+- In the viewer: how many are free, who holds one and who waits for one.
+- Proof: fewer pallets than places, by hand; and the model factory of
+  [the v0.3 reality check](reality-check-v0.3.md) again, now with the gripper
+  that several places share.
+
+**M38 What to change first.**
+
+- `explain` reads a run for candidates, tries a small improvement of each, and
+  ranks them by what the line gains, with the accuracy of each gain. Reading
+  where the time went is not enough: the busiest station need not be the one
+  where a change brings most.
+- When the first and the next are too close to tell apart, it says so. It works
+  within a budget and changes no model file.
+- In the viewer: the first entries are marked on the drawing, with the evidence
+  one click away.
+- Proof: on every reference model it names the change that brings most, among
+  them one where that is a person and one where it is a pallet.
+
+**M40 Release.** The toaster line, with its people, is the showcase. The order
+of the last steps: the owner says that the content is finished; then the review
+of the architecture; then the viewer is measured once more on the laptop; then
+the release's texts and its pull request, which is opened last; then the owner
+approves, tags and publishes. Before it, the release notes become a file in
+that pull request (issue #317).
+
+**Not in v0.5:** distances between single stations (v0.8); a person missing for
+one day (v0.6, with the dated calendar exceptions); the time of an order as a
+check in `compare` (v0.6); special rules (v0.7); a duration that follows the
+size of a crew (a known gap).
 
 ---
 
@@ -917,9 +1004,9 @@ the spec's table says when for each.
   and what of materials and parts lists Assembly does not need.
   The parts can come one at a time. Assembly, Split, order lists and
   on-time delivery left this group for v0.3 Lines (owner, 2026-12-20;
-  ADR-0050); Conveyor left it for v0.5, and Store with replenishment and
-  release control (push, Kanban, CONWIP) for v0.8 (owner, 2026-12-24), of
-  which CONWIP moved on to v0.7 (owner, 2026-12-25).
+  ADR-0050); Conveyor, and Store with replenishment and release control (push,
+  Kanban, CONWIP), left it on 2026-12-24. Conveyor and CONWIP are in v0.7
+  (owner, 2026-12-25), the others in v0.8.
   Two details to settle when a part is built: that units queue
   on a Conveyor whose exit is blocked, where the spec says only that they
   keep their order and take length ÷ speed; and for BatchProcess, that a
@@ -942,7 +1029,7 @@ Where an ADR or a comment in the code says "v0.2"
 for one of these, read "when it is placed". For Assembly, Split and
 order lists, which left the first of them on 2026-12-20, read "v0.3", and
 for the viewer, which left this list on 2026-12-22, read "v0.4". For Conveyor,
-which left it on 2026-12-24, read "v0.5", and for Store and release control
+which left it on 2026-12-24, read "v0.7", and for Store and release control
 "v0.8", but for a cap on the units in an area (CONWIP), "v0.7" (ADR-0050).
 
 ### Not placed in a tier (owner, 2026-12-06)
@@ -974,7 +1061,9 @@ Calibrate, Optimize and Plant moved up one number each time, and this file, the 
   Added (owner, 2026-12-20), because a fit against dated plant data needs
   them: a start from a stated fill
   (a model starts empty today, ADR-0027); dated calendar exceptions for
-  part of a day (the reality check's G2). Also the
+  part of a day (the reality check's G2), also for a group of people that is
+  one person short. Added (owner, 2026-12-25): the time of an order as a check in
+  `compare`, which the v0.3 reality check had to do by hand. Also the
   viewer's detail level, which shows a fit against the data (proposed
   2026-12-22, PR #233); its criterion comes with Calibrate's plan. And an
   included file that brings its own materials and products, or earlier, when a
@@ -991,6 +1080,11 @@ Calibrate, Optimize and Plant moved up one number each time, and this file, the 
   placed: a longest allowed waiting time, a batch that starts with a minimum
   load, and a resequencing store. A line being modelled that needs a rule
   earlier is the reason to move this forward.
+  Beside them, the Conveyor, from v0.5 (owner, 2026-12-25): a length and a
+  speed, also one that stands still when its exit is blocked. It belongs beside
+  the rule that slows a machine as the belt behind it fills. Until then a
+  Machine with room for many units stands in for it, but not for a belt that
+  stops.
   Then `optimize`, `experiment` over many designs at once,
   and in the viewer comparison views and parameter
   write-back (playback moved to v0.4, 2026-12-22). The comparison of two
@@ -1047,7 +1141,7 @@ line: "low-rate assembly" (a few large units a month) and "lot production"
   decides for all (lot production).
 - **Crews and jobs inside a station, work that does not fit the takt, and
   work that travels with the unit** (low-rate assembly, car assembly).
-  That one task may need several operators is with the Operator in v0.5.
+  That one task may need several people is with M36 in v0.5.
   What stays here: the work of a station stated in labour hours, a
   duration that follows the size of the crew, and jobs inside a station
   with their own order.
@@ -1060,7 +1154,8 @@ line: "low-rate assembly" (a few large units a month) and "lot production"
   buffers (lot production): placed in v0.7, with special rules (ADR-0050).
 - **A tank or buffer for one product at a time,** cleaned before another
   (batch process).
-- **Scrap caused by a stop** (bottling; electronics, in its oven).
+- **Scrap caused by a stop** (bottling; electronics, in its oven). M35's
+  format leaves room for it.
 - **A first-piece check after a setup** (machining).
 - **Changeover families,** in place of every pair in the setup matrix
   (electronics, machining).
@@ -1070,10 +1165,9 @@ line: "low-rate assembly" (a few large units a month) and "lot production"
 - **A changeover or a clean after a stated number of units, or between
   two lots of one product** (lot production; batch process, for a clean
   after every batch). A changeover today needs a change of variant.
-  v0.5's tool change after a stated number of cycles is the nearest
-  planned thing; the spec words it for tools and consumables. M35's ADR
-  should leave room for a clean after a number of units, and v0.7's special
-  rules are to cover it.
+  A clean after a number of units at one station is a stop counted in cycles
+  (M35, v0.5); one that depends on more than a count is for v0.7's special
+  rules (owner, 2026-12-25). What stays here is the pause between two lots.
 - **Transport on a fixed round with a timetable,** such as a tugger train
   that serves many stations (car assembly). v0.8's transport resources
   answer transport orders by a dispatching rule; a round is not named.
@@ -1082,8 +1176,7 @@ line: "low-rate assembly" (a few large units a month) and "lot production"
   one unit; a lot whose pieces are worked and scrapped one by one is not
   in it.
 - **The number and the length of stops as results,** and as a check in
-  `compare` (bottling). The spec names them only where `calibrate` scores
-  a fit; today they are read from the trace.
+  `compare` (bottling): placed in v0.5, M35 (owner, 2026-12-25).
 
 ---
 

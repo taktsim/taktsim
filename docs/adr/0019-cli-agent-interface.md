@@ -120,7 +120,7 @@ expression language (ADR-0015) over the fields of a record, in three-valued logi
 | `taktsim trace query <run-id>` | one page of a trace |
 | `taktsim compare <id> <observations> --checks <file>` | a run or experiment against measured data (ADR-0036 §11) |
 | `taktsim what-if <base> [<other>]` | two runs compared, or the share that reaches a target (ADR-0038) |
-| `taktsim calibrate <model> <observations>`, `optimize <model>`, `experiment <model> <grid>`, `explain <run-id> <metric>` | planned (`explain` v0.5, `calibrate` v0.6, the others v0.7) |
+| `taktsim calibrate <model> <observations>`, `optimize <model>`, `experiment <model> <grid>`, `explain <run-id> <metric>` | planned (`explain` v0.5, `calibrate` v0.6, the others v0.7); v0.5 also brings a command that runs one value at several settings, named by its ADR |
 | `taktsim view <model>`, `view --run <run-id>` | shows a model in the browser and follows its files, or shows a stored run, until it is ended (ADR-0063) |
 | `taktsim view focus <component> [--at <time>]` | takes the person to a component, at a moment, in the page of a running `taktsim view` on this machine (ADR-0064) |
 | `taktsim shapes <model>` | checks the shapes beside a model; a trial, so outside the promise of item 3, but for the meaning of its exit codes (ADR-0066) |
