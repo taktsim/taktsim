@@ -5,8 +5,8 @@
 - Changed since by the owner on 2026-12-21 (PR #187: the order in Decision 3, and the agent
   interface first) and on 2026-12-22 (PR #233: v0.4 Viewer, before Calibrate, with
   playback), on 2026-12-23 (ADR-0061: no engine in the browser in v0.4) and on 2026-12-24
-  (PR #312: v0.5 People and stops, before Calibrate; sharing without a version); the text below is
-  what holds now
+  (PR #312: v0.5 People and stops, before Calibrate; sharing without a version) and on 2026-12-25
+  (special rules without Rust, first in v0.7); the text below is what holds now
 - Full text, with every place that was amended:
   `git show 33f4d47:docs/adr/0050-a-version-for-lines.md`
 
@@ -93,8 +93,17 @@ are the least settled design, so last they cannot hold up the rest.
 
 **v0.6 Calibrate** gains a start from a stated fill; dated calendar exceptions for part of a day.
 
-**v0.8 Plant** gains a process time that follows a buffer's fill or the calendar; and Store with
-replenishment and release control (push, Kanban, CONWIP), unplaced until 2026-12-24.
+**v0.7 Optimize** begins with special rules without Rust (owner, 2026-12-25): typed conditions
+in the model that read the line and say when a station starts and stops, which unit is next, where
+it goes and how fast the station works. They come before `optimize`, which should search the
+numbers in them. They do not come before Calibrate, because neither real line checked so far
+needed one. With them come a process time that follows a buffer's fill or the calendar, and
+CONWIP, both from v0.8. The price: `optimize` comes about two milestones later. Rejected: a key
+of its own for each rule, since each new rule would wait for a release; and program code in a
+model, since a model is data and mistakes in code show only during a run.
+
+**v0.8 Plant** gains Store with replenishment and release control (push, Kanban), unplaced until
+2026-12-24.
 
 **Stays unplaced**, "when a line being modelled needs it": BatchProcess, material units (`kg`,
 `l`, `m`), lineage, and what of materials and parts lists Assembly does not need. **Data sharing
@@ -147,6 +156,9 @@ proposed the same day; the owner's approval of PR #233 decides them.
 On 2026-12-24, asked whether to put workers and realistic stops before automatic fitting, as
 v0.5, with the data-sharing service waiting for outside users: yes, as proposed.
 
+On 2026-12-25, asked when special rules without Rust should come (in v0.7 before `optimize`, right
+after v0.5, or not for now): in v0.7, before `optimize`.
+
 ## Hard to reverse
 
 Nothing technical: no format, hash, interface or error name changes.
@@ -157,4 +169,5 @@ Nothing technical: no format, hash, interface or error name changes.
 | Lines before Calibrate | free until v0.3 starts; then what is built stays |
 | The viewer before Calibrate | free until v0.4 starts; then what is built stays |
 | People and stops before Calibrate | free until v0.5 starts; then what is built stays |
+| Special rules before `optimize` | free until v0.7 starts; then what is built stays |
 | The content of each version | an edit of the spec and the roadmap; the owner decides |

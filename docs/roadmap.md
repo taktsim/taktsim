@@ -501,9 +501,10 @@ Each is where ADR-0050 puts it:
   `calibrate` (v0.6);
 - the viewer (v0.4);
 - `experiment` over many designs at once (v0.7);
-- a process time that follows a buffer's fill or the calendar, transport,
-  planned maintenance, energy and cost, Store with replenishment, and release
-  control such as Kanban or CONWIP (v0.8);
+- a process time that follows a buffer's fill or the calendar, and a cap on
+  the units in an area such as CONWIP (v0.7, with special rules);
+- transport, planned maintenance, energy and cost, Store with replenishment,
+  and Kanban (v0.8);
 - BatchProcess, the units `kg`, `l` and `m`, and lineage (not placed);
 - every entry of "Known gaps, in no plan", among them a route per part type
   (a true job shop) and work that does not fit the takt;
@@ -917,7 +918,8 @@ the spec's table says when for each.
   The parts can come one at a time. Assembly, Split, order lists and
   on-time delivery left this group for v0.3 Lines (owner, 2026-12-20;
   ADR-0050); Conveyor left it for v0.5, and Store with replenishment and
-  release control (push, Kanban, CONWIP) for v0.8 (owner, 2026-12-24).
+  release control (push, Kanban, CONWIP) for v0.8 (owner, 2026-12-24), of
+  which CONWIP moved on to v0.7 (owner, 2026-12-25).
   Two details to settle when a part is built: that units queue
   on a Conveyor whose exit is blocked, where the spec says only that they
   keep their order and take length ÷ speed; and for BatchProcess, that a
@@ -941,7 +943,7 @@ for one of these, read "when it is placed". For Assembly, Split and
 order lists, which left the first of them on 2026-12-20, read "v0.3", and
 for the viewer, which left this list on 2026-12-22, read "v0.4". For Conveyor,
 which left it on 2026-12-24, read "v0.5", and for Store and release control
-"v0.8" (ADR-0050).
+"v0.8", but for a cap on the units in an area (CONWIP), "v0.7" (ADR-0050).
 
 ### Not placed in a tier (owner, 2026-12-06)
 
@@ -978,15 +980,26 @@ Calibrate, Optimize and Plant moved up one number each time, and this file, the 
   included file that brings its own materials and products, or earlier, when a
   user first splits such a model; what the same id in two files means is
   decided then.
-- **v0.7 Optimize.** `optimize`, `experiment` over many designs at once,
+- **v0.7 Optimize.** First, special rules without Rust (owner, 2026-12-25;
+  ADR-0050): conditions in the model that read the line, such as "start when
+  30 parts wait, stop at 10". They answer five questions of a station: may I
+  start now, which part is next, where does this part go, how fast do I work,
+  when do I stop. They come before `optimize` because the numbers in a rule
+  are what it should search for. With them, from v0.8: a process time that
+  follows a buffer's fill or the calendar, and a cap on the units in an area
+  (CONWIP). About two milestones. Not covered, and still known gaps or not
+  placed: a longest allowed waiting time, a batch that starts with a minimum
+  load, and a resequencing store. A line being modelled that needs a rule
+  earlier is the reason to move this forward.
+  Then `optimize`, `experiment` over many designs at once,
   and in the viewer comparison views and parameter
   write-back (playback moved to v0.4, 2026-12-22). The comparison of two
   runs with common random numbers moved to M15b (owner, 2026-12-05).
 - **v0.8 Plant.** Transport resources, planned maintenance by calendar, energy
   and cost, hierarchical models and scenarios, result charts, semantic zoom,
-  GOVERNANCE. Added (owner, 2026-12-20): a process time that follows a
-  buffer's fill or the calendar (plant control). Added (owner, 2026-12-24):
-  Store with replenishment, and release control (push, Kanban, CONWIP).
+  GOVERNANCE. Added (owner, 2026-12-24): Store with replenishment, and release
+  control (push, Kanban). A process time that follows a buffer's fill or the
+  calendar, and CONWIP, moved to v0.7 (owner, 2026-12-25).
 - **v1.0 Stable.** Format 1.0 frozen, migrations, AutomationML import,
   complete docs, mutation gate on core, two external component
   contributions.
@@ -1044,7 +1057,7 @@ line: "low-rate assembly" (a few large units a month) and "lot production"
 - **Parts in the unit's own sequence** (car assembly).
 - **A resequencing store,** with lanes and a release rule (car assembly).
 - **A limit on material over an area,** across several stations and
-  buffers (lot production).
+  buffers (lot production): placed in v0.7, with special rules (ADR-0050).
 - **A tank or buffer for one product at a time,** cleaned before another
   (batch process).
 - **Scrap caused by a stop** (bottling; electronics, in its oven).
@@ -1058,7 +1071,9 @@ line: "low-rate assembly" (a few large units a month) and "lot production"
   two lots of one product** (lot production; batch process, for a clean
   after every batch). A changeover today needs a change of variant.
   v0.5's tool change after a stated number of cycles is the nearest
-  planned thing; the spec words it for tools and consumables.
+  planned thing; the spec words it for tools and consumables. M35's ADR
+  should leave room for a clean after a number of units, and v0.7's special
+  rules are to cover it.
 - **Transport on a fixed round with a timetable,** such as a tugger train
   that serves many stations (car assembly). v0.8's transport resources
   answer transport orders by a dispatching rule; a round is not named.
