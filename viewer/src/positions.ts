@@ -1,6 +1,6 @@
 // Where a person put the stations, and keeping it in the file beside the model. It knows no page, so that every order in
 // which the answers can come is tested.
-import type { LoadError } from './connection.ts';
+import type { LoadError } from './error.ts';
 import type { Positions } from './layout.ts';
 
 /** What the server says of the file of the positions. */

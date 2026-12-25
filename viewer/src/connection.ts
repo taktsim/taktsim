@@ -1,27 +1,7 @@
 // The one open answer of the local server: frames of a length, a kind and a payload. It starts again when it breaks.
+import type { LoadError } from './error.ts';
 import type { LayoutFile } from './positions.ts';
 import type { ShapesFile } from './shapes.ts';
-
-/** One step that mends an error: write a value at a path, or take out what is there. */
-export interface FixStep {
-  readonly action: string;
-  readonly path: string;
-  readonly value?: unknown;
-}
-
-/** An error as `taktsim validate --format json` prints it. */
-export interface LoadError {
-  readonly type?: string;
-  readonly message: string;
-  readonly path?: string;
-  readonly file?: string;
-  readonly line?: number;
-  readonly found?: string;
-  readonly allowed?: string;
-  readonly example?: string;
-  readonly fix?: readonly FixStep[];
-  readonly time?: string;
-}
 
 /** `lost`: nobody answers. `unreadable`: something came that this page cannot read. */
 export type Link = 'connected' | 'lost' | 'unreadable';

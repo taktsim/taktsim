@@ -2,9 +2,10 @@
 import { drag, project, toFloor, toPixels, unproject, zoomAt } from './camera.ts';
 import type { Camera, Size } from './camera.ts';
 import { Check, report } from './check.ts';
-import type { Link, Listener, LoadError } from './connection.ts';
+import type { Link, Listener } from './connection.ts';
 import { Drawing } from './draw.ts';
 import type { View } from './draw.ts';
+import type { LoadError } from './error.ts';
 import { canStop, findEvent, stopBeside } from './events.ts';
 import { clock } from './format.ts';
 import { hand } from './icons.ts';
