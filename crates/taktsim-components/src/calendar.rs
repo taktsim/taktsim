@@ -1453,7 +1453,9 @@ impl ShiftCalendar {
         let mut shifts = Vec::new();
         let mut date = first_date.previous();
         let mut day = Vec::new();
-        while date <= last_date {
+        // Two dates more: where the clock goes back over midnight just before the end, the
+        // next date has already begun once; a change of offset is below 48 hours.
+        while date <= last_date.next().next() {
             day.clear();
             self.on(date, local, &mut day);
             day.sort_by_key(|o| o.from);
@@ -1474,8 +1476,10 @@ impl ShiftCalendar {
             date = date.next();
         }
         shifts.sort_by_key(|o| o.from);
-        // The first shift after the run: within a week past the holidays.
-        let extra = 8 + self.holidays.as_ref().map_or(0, |h| h.0.len());
+        // The first shift after the run. A shift comes at least once a week, the first may
+        // have begun already (above), and a holiday or a change of offset takes one away.
+        let holidays = self.holidays.as_ref().map_or(0, |h| h.0.len());
+        let extra = 7 * (2 + holidays + LocalTime::MAX_CHANGES);
         let mut after = None;
         let mut date = last_date;
         for _ in 0..extra {

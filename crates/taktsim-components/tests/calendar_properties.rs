@@ -18,8 +18,9 @@ mod support;
 use proptest::prelude::*;
 use support::{Run, load, run_model};
 use taktsim_components::{CalendarState, Domain, Flow, FlowMessage, MachineState, SourceState};
+use taktsim_core::RunOutcome;
 use taktsim_trace::Record;
-use taktsim_units::SimTime;
+use taktsim_units::{Count, SimTime};
 
 /// Minutes in a day, and 5-minute slots in one.
 const DAY: i64 = 1440;
@@ -170,7 +171,7 @@ impl Cal {
     /// The shifts that meet the run, in time order: entry, start, end and breaks, in
     /// minutes after the start.
     fn shifts(&self) -> Option<Vec<Occurrence>> {
-        let last = self.local(self.horizon()).div_euclid(DAY) + 1;
+        let last = self.local(self.horizon()).div_euclid(DAY) + 2;
         let mut out = Vec::new();
         for date in -2..=last {
             if self.holidays.contains(&date) {
@@ -645,6 +646,87 @@ fn pattern_notes(cal: &Cal) -> (Vec<Note>, Option<Vec<Note>>, String) {
         .filter(|n| n.0 < end)
         .collect();
     (got, cal.expected(), yaml)
+}
+
+/// Saturday's shift starts at 00:55, ten minutes before the clock goes back from 01:05
+/// to 23:05 on Friday, and the run ends at 23:25, on Friday's date: the shift has begun
+/// all the same.
+#[test]
+fn a_shift_that_began_before_the_clock_went_back_over_midnight_is_in_the_run() {
+    let cal = Cal {
+        entries: vec![entry(vec![5], 11, 22, &[])],
+        holidays: vec![],
+        start_day: 2,
+        start_minute: 625,
+        offset: 330,
+        changes: vec![(23_920, 210)],
+        hours: 399,
+    };
+    let (got, expected, yaml) = pattern_notes(&cal);
+    assert_eq!(
+        got.last(),
+        Some(&(minutes(23_910), CalendarState::Working, Some((0, 2)))),
+        "{yaml}"
+    );
+    assert_eq!(Some(got), expected, "{yaml}");
+}
+
+/// The clock goes back 25 hours, from 00:30 on Sunday over two midnights to 23:30 on
+/// Friday, and the run ends 15 minutes later: Sunday's shift, from 00:10, has begun.
+#[test]
+fn a_shift_that_began_before_the_clock_went_back_over_two_midnights_is_in_the_run() {
+    let cal = Cal {
+        entries: vec![entry(vec![6], 2, 60, &[])],
+        holidays: vec![],
+        start_day: 5,
+        start_minute: 705,
+        offset: 780,
+        changes: vec![(765, -720)],
+        hours: 13,
+    };
+    let (got, expected, yaml) = pattern_notes(&cal);
+    assert_eq!(
+        got.last(),
+        Some(&(minutes(745), CalendarState::Working, Some((0, 0)))),
+        "{yaml}"
+    );
+    assert_eq!(Some(got), expected, "{yaml}");
+}
+
+/// A line that works one hour a week ends at its horizon with a unit in the machine, not
+/// at a standstill, however far away its next shift is.
+#[test]
+fn the_next_shift_is_found_past_a_holiday_and_a_change_of_offset() {
+    for (case, experiment, calendar) in [
+        (
+            "the next Sunday is a holiday",
+            r#"start: "2026-03-29T01:00:00+01:00", horizon: 12h"#,
+            r#"pattern: [{shift: s, days: [sun], from: "02:00", to: "03:00"}], holidays: ["2026-04-05"]"#,
+        ),
+        (
+            "the clock skips the next Sunday's shift",
+            r#"start: "2026-03-22T01:00:00+01:00", offset_changes: ["2026-03-29T03:00:00+02:00"], horizon: 12h"#,
+            r#"pattern: [{shift: s, days: [sun], from: "02:00", to: "03:00"}]"#,
+        ),
+        (
+            "Saturday's shift is over before the clock goes back to Friday",
+            r#"start: "2026-03-06T12:00:00+05:30", offset_changes: ["2026-03-06T23:05:00+03:30"], horizon: 805min"#,
+            r#"pattern: [{shift: s, days: [sat], from: "00:55", to: "01:00"}]"#,
+        ),
+    ] {
+        let model = load(&format!(
+            "format: \"1.0\"\nmodel: {{name: test}}\n\
+             experiment: {{type: terminating, {experiment}}}\ncomponents:\n  \
+             - {{id: cal, type: ShiftCalendar, {calendar}}}\n  \
+             - {{id: source, type: Source, interarrival: 1min}}\n  \
+             - {{id: machine, type: Machine, cycle_time: 5h}}\n  - {{id: sink, type: Sink}}\n\
+             shifts:\n  - {{calendar: cal, applies_to: [source, machine], work: pause}}\n\
+             flow:\n  - [source, machine, sink]\n"
+        ));
+        let report = run_model(&model, 1).report;
+        assert!(report.items.held > Count::ZERO, "{case}");
+        assert_eq!(report.summary.outcome, RunOutcome::Horizon, "{case}");
+    }
 }
 
 /// #158: the points 0 and 288 drew a shift from 00:00 to 00:00, which the loader
