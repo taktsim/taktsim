@@ -3,9 +3,10 @@
 import { duration } from './format.ts';
 import type { Sign } from './icons.ts';
 import type { Part } from './model.ts';
-import type { StationState, Tracks } from './run.ts';
+import type { Tracks } from './run.ts';
 import { countInside, lastAt, stateIndex } from './tracks.ts';
-import { waitAt } from './waits.ts';
+import { FOR_ITS_LINE, waitAt } from './waits.ts';
+import type { Does } from './waits.ts';
 import type { Words } from './words.ts';
 
 /** So many of the others are named: with more, the sentence is a list. */
@@ -22,10 +23,6 @@ export interface Doing {
   /** Whether it is the usual state, whose time says little. */
   readonly quiet: boolean;
 }
-
-/** The state of a station; or what it waits for where that is something its Line does as one. */
-export type Does = StationState | (typeof FOR_ITS_LINE)[number];
-export const FOR_ITS_LINE = ['advance', 'lineEmpty', 'lineChangeover'] as const;
 
 /**
  * What a station does. One of a Line can have room or parts beside it and still wait, so that its state alone would say

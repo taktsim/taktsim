@@ -1,5 +1,5 @@
 // The lines above the drawing: what is wrong with the last edit and how to mend it, and what the clock ran into.
-import type { FixStep, LoadError } from './connection.ts';
+import type { FixStep, LoadError } from './error.ts';
 import { clock } from './format.ts';
 import type { Playable, Playback } from './playback.ts';
 import type { ByHand } from './positions.ts';

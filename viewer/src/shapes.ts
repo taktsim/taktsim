@@ -1,6 +1,6 @@
 // The shapes of a person's own, from the file beside the model (ADR-0066). The program has checked the file and sends its
 // solids as numbers; here each shape becomes triangles, once.
-import type { LoadError } from './connection.ts';
+import type { LoadError } from './error.ts';
 import type { ComponentType, Part } from './model.ts';
 import { meanOut, risesOf } from './motion.ts';
 import type { Motion, Three } from './motion.ts';

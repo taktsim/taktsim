@@ -1,7 +1,7 @@
 // Everything that can happen to the page, in the orders in which it can happen, with the lines it then shows.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { LoadError } from '../src/connection.ts';
+import type { LoadError } from '../src/error.ts';
 import { noticeLines } from '../src/notice.ts';
 import { PATIENCE, Playback } from '../src/playback.ts';
 import type { Playable } from '../src/playback.ts';

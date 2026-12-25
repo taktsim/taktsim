@@ -1,6 +1,6 @@
 // The texts the page shows (units and numbers are in format.ts), in one place, so that another language is another object of this type.
 import type { CalendarState, LineState } from './run.ts';
-import type { Does } from './sentence.ts';
+import type { Does } from './waits.ts';
 
 export interface Words {
   readonly language: 'en' | 'de';
