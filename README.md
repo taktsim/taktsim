@@ -318,9 +318,9 @@ fitting a model to data (v0.6).
 | v0.2 Agent | An agent models a real line, checks the model against measured data and answers a what-if about it: the rest of the CLI for agents, shifts with planned stops, inspection with scrap and rework, OEE, `compare` against a CSV of measurements, and `what-if` against another run |
 | v0.3 Lines | More kinds of line: assembly from a parts list, one unit split into many, rework beside the line, paced lines, order lists with due dates and on-time delivery |
 | v0.4 Viewer | See your line in the browser and watch it run: play, pause, jump to any moment; redrawn as the model changes |
-| v0.5 People and stops | Operators, shared equipment such as pallets, several kinds of stop per station, conveyors, and what holds the line back |
+| v0.5 People and stops | Several kinds of stop per station, the people a line waits for, shared equipment such as pallets, one value tried at several settings, and which change brings most |
 | v0.6 Calibrate | Fit a model to observed data, with an accuracy report |
-| v0.7 Optimize | Special rules without Rust, such as "start when 30 parts wait, stop at 10", and a cap on parts in an area (CONWIP); then search for the best settings, and experiments over many designs |
+| v0.7 Optimize | Special rules without Rust, such as "start when 30 parts wait, stop at 10", and a cap on parts in an area (CONWIP); conveyors; then search for the best settings, and experiments over many designs |
 | v0.8 Plant | Transport, stores with replenishment, Kanban, maintenance, energy and cost, whole-plant models |
 
 Also planned before v1.0, not yet in a release:

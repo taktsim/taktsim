@@ -110,7 +110,7 @@ stations were working, within 5 percentage points. Model / factory:
 | --- | --- | --- |
 | Jobs that fail or are given up at any station | The model finishes 13 to 104 % more jobs an hour | An Inspection can scrap a share of the parts at one place. A share fitted on the first two runs would still have missed `test-2`, where more than half were lost |
 | One gripper that serves several places | The model is too fast when that gripper is in demand | Planned for v0.5, with shared resources |
-| The time of an order as a check in `compare` | Compared by hand | Not planned yet |
+| The time of an order as a check in `compare` | Compared by hand | Planned for v0.6 |
 
 What this check does not show: that taktsim predicts a full-size plant. The factory is a
 teaching model, the runs are short, and there are two of them to check against.
