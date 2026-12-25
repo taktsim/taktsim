@@ -320,8 +320,8 @@ fitting a model to data (v0.6).
 | v0.4 Viewer | See your line in the browser and watch it run: play, pause, jump to any moment; redrawn as the model changes |
 | v0.5 People and stops | Operators, shared equipment such as pallets, several kinds of stop per station, conveyors, and what holds the line back |
 | v0.6 Calibrate | Fit a model to observed data, with an accuracy report |
-| v0.7 Optimize | Search for the best settings, and experiments over many designs |
-| v0.8 Plant | Transport, stores with replenishment, pull control (Kanban, CONWIP), maintenance, energy and cost, whole-plant models |
+| v0.7 Optimize | Special rules without Rust, such as "start when 30 parts wait, stop at 10", and a cap on parts in an area (CONWIP); then search for the best settings, and experiments over many designs |
+| v0.8 Plant | Transport, stores with replenishment, Kanban, maintenance, energy and cost, whole-plant models |
 
 Also planned before v1.0, not yet in a release:
 batch processes and live machine data.
