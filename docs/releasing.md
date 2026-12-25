@@ -424,6 +424,21 @@ needs it.
    approved by the owner, was green at 07:25. The image, pulled without signing
    in, printed `taktsim 0.3.1`.
 
+**How 0.4.0 went, on 2026-12-25:**
+
+1. The release pull request #312 merged at 21:59 UTC. Its commit on `main`,
+   `9b72b2c`, was green, Windows included, and was tagged.
+2. The tag's `release` run
+   ([51856592817](https://github.com/taktsim/taktsim/actions/runs/51856592817))
+   was green after nine minutes, with the five files on the draft and only
+   0.4.0's notes. The written notes were put above them by hand (issue #317).
+3. The `publish` run
+   ([51857975641](https://github.com/taktsim/taktsim/actions/runs/51857975641)),
+   with **auth: trusted**, had the owner's approval and was green at 22:36,
+   four minutes after its start. It was the first to publish everything after
+   one approval: the nine crates are on crates.io at 0.4.0, then came the
+   release and the image.
+
 The pull request that adds such a record also raises the image's version in
 [Install, with Docker](install.md#with-docker) and the crates' versions in
 `fuzz/Cargo.lock`.

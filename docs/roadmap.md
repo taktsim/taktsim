@@ -11,22 +11,18 @@ This page says what is next first, and one line about each finished
 milestone last. The full plans of the finished ones are in Git:
 `git show 33f4d47:docs/roadmap.md`.
 
-## Next steps (2026-12-23)
+## Next steps (2026-12-25)
 
 Released: v0.1.0 (2026-12-06), v0.2.0 (2026-12-20), v0.2.1 (2026-12-21),
-v0.3.0 (2026-12-22, without a macOS build: owner, PR #234) and v0.3.1
-(2026-12-23, fixes only); how each went is in
-[`docs/releasing.md`](releasing.md). Every milestone of v0.1, v0.2 and v0.3 is
+v0.3.0 (2026-12-22, without a macOS build: owner, PR #234), v0.3.1
+(2026-12-23, fixes only) and v0.4.0 (2026-12-25); how each went is in
+[`docs/releasing.md`](releasing.md). Every milestone of v0.1 to v0.4 is
 done.
 
-**Next: the release of 0.4.0** (v0.4 Viewer; owner, 2026-12-22): its pull request is #312, and what is
-left are the owner's steps ([`docs/releasing.md`](releasing.md)).
-After it: v0.5 People and stops (owner, 2026-12-24), before Calibrate.
+**Next: v0.5 People and stops** (owner, 2026-12-24), before Calibrate.
 
-The review of the architecture is done: no rebuild is needed before v0.4, and
-what it found is under "Before v0.4". Beside it, as a parallel track:
-the first half of the Claude Code plugin ("v0.4 Viewer"). The container image
-is published for 0.3.0 and 0.3.1 (PR #235, ADR-0059); each publishing is the
+The container image
+is published for 0.3.0, 0.3.1 and 0.4.0 (PR #235, ADR-0059); each publishing is the
 owner's step ([`docs/releasing.md`](releasing.md)).
 
 Waiting for the owner (do not do without a go-ahead): making
@@ -41,8 +37,7 @@ Milestones that need nothing from each other may be built side by side
 (owner, 2026-10-25 and 2026-12-06). Each track has its own branch, pull
 request and ADR number. A track does not edit the roadmap, the ADR index or
 CLAUDE.md; the lead session integrates. A Try it step that needs another
-track's milestone is done when that milestone lands. Planned: the first half of the Claude Code plugin, and
-M29 beside M28 ("v0.4 Viewer").
+track's milestone is done when that milestone lands.
 
 ---
 
@@ -543,7 +538,7 @@ to that look on 2026-12-22, for one small line, and judges it again on two
 larger models (M28) before most of the viewer is built. The acceptance criteria are spec §11's row
 "v0.4 Viewer".
 
-Status: done but for the owner's steps of the release (M33); the acceptance checklist is
+Status: done, released as 0.4.0 on 2026-12-25; the acceptance checklist is
 [`docs/v0.4-acceptance.md`](v0.4-acceptance.md). The milestones
 continue v0.3's numbers and come one at a time, but for M29, which can run
 beside M28. Each ends with a step on the Try it page; M29
@@ -806,7 +801,7 @@ own.
 
 ### M33 — v0.4 release
 
-Status: the release pull request is #312 (2026-12-24); what is left are the owner's steps.
+Status: done (2026-12-25): PR #312; 0.4.0 is published ([`docs/releasing.md`](releasing.md)).
 
 - Acceptance checklist `docs/v0.4-acceptance.md`: each of D2 to D9, linked to
   its test or report.
@@ -864,7 +859,7 @@ comes before Calibrate because a model without them can match today's output and
 still predict a change wrongly. The acceptance criteria are spec §11's row
 "v0.5 People and stops".
 
-Status: planned; it starts after 0.4.0. Each milestone gets its full plan and
+Status: planned. Each milestone gets its full plan and
 its ADR when it starts. Each ends with a step on the Try it page.
 
 | Milestone | What a user can do after it | From |
@@ -896,7 +891,7 @@ The CSV adapter, the former M11, is no longer here: it came with M15a
 
 ### Left by the viewer (2026-12-23)
 
-None of it holds up v0.4.
+None of it held up v0.4.
 
 - **Smoothness on battery with 500 stations:** the highest speed, zooming and scrubbing miss
   the target for the time between pictures there (`docs/v0.4-acceptance.md`).
