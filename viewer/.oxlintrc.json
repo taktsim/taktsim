@@ -11,6 +11,15 @@
   "env": { "builtin": true, "browser": true, "node": true },
   "ignorePatterns": ["node_modules", "src/generated/model.ts"],
   "rules": {
+    // What may import what, as ci/check-crates.sh says it of the crates: no cycles, not of types either, and below, in
+    // "overrides", what single files may do.
+    "import/no-cycle": ["error", { "ignoreTypes": false }],
+    // A type written as `import('./x.ts').Y` would get past the rules on imports.
+    "typescript/consistent-type-imports": "error",
+    "no-restricted-imports": [
+      "error",
+      { "patterns": [{ "regex": "^three(/|$)", "message": "Only src/draw.ts knows three.js (ADR-0062 §1)." }] }
+    ],
     // The tests assert with `node:assert`, also through functions of their own, which this rule does not see.
     "vitest/expect-expect": "off",
     "constructor-super": "error",
@@ -166,5 +175,25 @@
     "typescript/unbound-method": "error",
     "typescript/unified-signatures": "error",
     "typescript/use-unknown-in-catch-callback-variable": "error"
-  }
+  },
+  "overrides": [
+    { "files": ["src/draw.ts"], "rules": { "no-restricted-imports": "off" } },
+    {
+      // What reads a run knows neither the drawing nor the words nor the page. This takes the place of the rule above.
+      "files": ["src/{model,run,tracks,waits,events}.ts", "src/recording/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**", "!**/{model,run,tracks,waits,events}.ts", "!**/{beats,blocks,overview,recording}.ts"],
+                "message": "What reads a run imports only what reads a run too (viewer/README.md)."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

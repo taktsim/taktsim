@@ -40,9 +40,19 @@ The built page is committed, so that `cargo build` needs no Node. Run `npm run b
 | `src/settings.ts`                  | the language and the theme the person chose, kept by the browser                              |
 | `src/playback.ts`, `src/notice.ts` | the clock, the change to a new version of the model, what is wrong, and the lines that say so |
 | `src/connection.ts`                | the open answer of the local server                                                           |
+| `src/error.ts`                     | an error as the program tells it                                                              |
 | `src/app.ts`                       | the page itself: pictures, hands, and what the parts above say                                |
 
 Colours and fonts come from `website/theme`.
+
+## What may import what
+
+Oxlint checks this, types included (`.oxlintrc.json`):
+
+- No module imports another in a circle. So only `main.ts` can import `app.ts`, which imports nearly all the others.
+- Only `draw.ts` imports three.js.
+- What reads a run (`model.ts`, `run.ts`, `tracks.ts`, `waits.ts`, `events.ts` and `recording/`) imports only these, and no
+  package: neither the drawing nor the words. A new file in `recording/` is added to the list in `.oxlintrc.json`.
 
 ## Pictures
 
