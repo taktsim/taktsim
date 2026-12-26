@@ -10,7 +10,7 @@ use taktsim_model::{Format, Loader};
 use taktsim_run::text::{self, Detail};
 use taktsim_run::{Metric, Moment, ResultDocument, RunRequest, UnstoredRequest, run_unstored};
 
-/// The case worked by hand in ADR-0068: one fitter who walks a minute. `a` jams at 10 min and
+/// Worked out by hand: one fitter who walks a minute. `a` jams at 10 min and
 /// `b` at 11 min, each for 3 min. `a` waits from 10 to 11 min, `b` from 11 to 15 min.
 const SHARED: &str = "format: \"1.0\"\nmodel: {name: m}\n\
     experiment: {type: terminating, horizon: 20min, start: \"2026-03-02T06:00:00Z\"}\n\
@@ -250,4 +250,85 @@ fn the_text_says_what_people_do_who_do_not_walk() {
     for line in ["fitter     50 %  50 %", "mover     >99 %  <1 %"] {
         assert!(full.contains(line), "{line}: {full}");
     }
+}
+
+/// One person who loads a machine without a walk is busy or free, and both are said.
+#[test]
+#[allow(clippy::unwrap_used)] // Test helper.
+fn the_text_says_what_people_do_who_load() {
+    let yaml = "format: \"1.0\"\nmodel: {name: m}\n\
+        experiment: {type: terminating, horizon: 20min}\n\
+        components:\n\
+        - {id: s, type: Source}\n\
+        - {id: a, type: Machine, cycle_time: 45s, load: {time: 15s, by: loader}}\n\
+        - {id: b, type: Machine, cycle_time: 45s, cycle_by: worker}\n\
+        - {id: sink, type: Sink}\n\
+        - {id: loader, type: Operator, people: 1}\n\
+        - {id: worker, type: Operator, people: 1}\n\
+        flow: [{from: s, to: [a, b]}, [a, sink], [b, sink]]\n";
+    let dir = TempDir::new();
+    let store = dir.store();
+    let response = run_text(yaml, &RunRequest::new(), &store).unwrap();
+    let registry = standard().unwrap();
+    let plain = text::run(&response, &registry, Detail::Plain);
+    for line in [
+        "  loader  working 25 % · free 75 %",
+        "  worker  working 100 %",
+    ] {
+        assert!(plain.contains(line), "{line}: {plain}");
+    }
+    let full = text::run(&response, &registry, Detail::Full);
+    for line in ["loader     25 %  75 %", "worker    100 %     –"] {
+        assert!(full.contains(line), "{line}: {full}");
+    }
+}
+
+/// Says after each record what `a` does, for which task, and since when.
+struct Since {
+    moment: Moment<Flow>,
+    said: Vec<String>,
+}
+
+#[allow(clippy::unwrap_used)] // Test helper.
+impl TraceSink<FlowMessage> for Since {
+    fn record(&mut self, record: &TraceRecord<'_, FlowMessage>) {
+        self.moment.push(record).unwrap();
+        let a = self.moment.component(ComponentId::from_index(1)).unwrap();
+        let state = a.state().map_or("nothing", |state| state.name);
+        self.said
+            .push(format!("{state} {:?} {}", a.wants(), a.held_since()));
+    }
+}
+
+/// `a` waits for its loader from 105 s on, breaks down at 2 min, and waits for its repair
+/// from then on, though it stood still before. The loader and fitter are at `b` meanwhile.
+#[test]
+#[allow(clippy::unwrap_used)] // Test helper.
+fn a_wait_counts_from_when_it_is_for_this_task() {
+    let yaml = "format: \"1.0\"\nmodel: {name: m}\n\
+        experiment: {type: terminating, horizon: 3min}\n\
+        components:\n\
+        - {id: s, type: Source}\n\
+        - {id: a, type: Machine, cycle_time: 90s, load: {time: 15s, by: hands}, stops: [{stop: power, every: {calendar_time: 2min}, duration: 1min, by: hands}]}\n\
+        - {id: b, type: Machine, cycle_time: 10min, cycle_by: hands}\n\
+        - {id: sink, type: Sink}\n\
+        - {id: hands, type: Operator, people: 1}\n\
+        flow: [{from: s, to: [a, b]}, [a, sink], [b, sink]]\n";
+    let registry = standard().unwrap();
+    let model = Loader::new(registry.catalog())
+        .load_str(yaml, Format::Yaml)
+        .unwrap();
+    let mut watch = Since {
+        moment: Moment::new(&registry, model.document()),
+        said: Vec::new(),
+    };
+    run_unstored(&registry, &model, &UnstoredRequest::default(), &mut watch).unwrap();
+    assert!(
+        watch
+            .said
+            .contains(&"unattended Some(Load) 105s".to_owned()),
+        "{:?}",
+        watch.said
+    );
+    assert_eq!(watch.said.last().unwrap(), "unattended Some(Stop(0)) 2min");
 }
