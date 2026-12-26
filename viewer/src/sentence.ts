@@ -3,9 +3,9 @@
 import { duration } from './format.ts';
 import type { Sign } from './icons.ts';
 import type { Part } from './model.ts';
-import { CHANGEOVER, CYCLE, LOAD, PERSON_STATES, REPAIR, UNLOAD } from './run.ts';
-import type { Crew, Tracks } from './run.ts';
-import { countInside, headcount, lastAt, peopleAt, stateIndex, stopAt } from './tracks.ts';
+import { CHANGEOVER, CYCLE, LOAD, PERSON_STATES, PIECE_STATES, REPAIR, UNLOAD } from './run.ts';
+import type { Crew, Gear, Tracks, Wait } from './run.ts';
+import { countInside, headcount, heldAt, lastAt, peopleAt, pieceCount, stateIndex, stopAt } from './tracks.ts';
 import { FOR_ITS_LINE, waitAt } from './waits.ts';
 import type { Does } from './waits.ts';
 import type { Words } from './words.ts';
@@ -59,8 +59,37 @@ function sinceWhen(part: Part, tracks: Tracks, time: number): Pick<Doing, 'since
 }
 
 /** How long it has lasted. */
-export const lasted = (words: Words, { since, over }: Doing, time: number): string =>
+export const lasted = (words: Words, { since, over }: Pick<Doing, 'since' | 'over'>, time: number): string =>
   over ? words.over(duration(time - since)) : duration(time - since);
+
+/**
+ * Since when a station has waited for the equipment `gear` without a break. One that needs two kinds has perhaps waited
+ * for the other for longer.
+ */
+function wantsSince(part: Part, gear: Part, tracks: Tracks, time: number): Pick<Doing, 'since' | 'over'> {
+  const { station, waits } = tracks.components[part.index]!;
+  const wants = (wait: Wait | null | undefined): boolean =>
+    wait?.reason === 'equipment' && wait.on.includes(gear.index);
+  const state = station!.since[stateIndex(station!, time)]!;
+  let i = lastAt(waits.at, time);
+  while (i > 0 && wants(waits.wait[i - 1])) i--;
+  const since = Math.max(waits.at[i]!, state);
+  return { since, over: i === 0 && since > state && since <= tracks.from };
+}
+
+/** The stations that wait for a piece of the equipment `gear`, each with how long it has. */
+export const whoWants = (
+  words: Words,
+  parts: readonly Part[],
+  gear: Part,
+  tracks: Tracks,
+  time: number,
+): [string, string][] =>
+  parts.flatMap((part): [string, string][] => {
+    const wait = waitAt(tracks.components[part.index]!, time);
+    if (wait?.reason !== 'equipment' || !wait.on.includes(gear.index)) return [];
+    return [[part.id, lasted(words, wantsSince(part, gear, tracks, time), time)]];
+  });
 
 /** What people do at a station: end one of its own stops, or what else they come for; `null` for nothing. */
 export function taskName(words: Words, part: Part, task: number): string | null {
@@ -93,10 +122,26 @@ function peopleDo(words: Words, crew: Crew, time: number): Doing {
   };
 }
 
+/** What the pieces of equipment do: how many of them what. */
+function piecesDo(words: Words, gear: Gear, time: number): Doing {
+  const count = pieceCount(gear, time);
+  const some = PIECE_STATES.filter((state) => count[state] > 0).map((state) => words.pieces[state](count[state]));
+  return {
+    sign: 'gear',
+    words: some.join(', '),
+    brief: words.freeOf(count.free, gear.pieces.length),
+    stop: null,
+    since: 0,
+    over: false,
+    quiet: true,
+  };
+}
+
 /** What the component does; `null` for one without states. */
 export function doingAt(words: Words, part: Part, tracks: Tracks, time: number): Doing | null {
-  const { station, line, calendar, crew } = tracks.components[part.index]!;
+  const { station, line, calendar, crew, gear } = tracks.components[part.index]!;
   if (crew !== null) return peopleDo(words, crew, time);
+  if (gear !== null) return piecesDo(words, gear, time);
   if (station !== null) {
     const i = stateIndex(station, time);
     const state = station.state[i]!;
@@ -139,9 +184,18 @@ export function doingAt(words: Words, part: Part, tracks: Tracks, time: number):
 const coming = ({ crew }: Tracks['components'][number], station: number, time: number): number =>
   crew === null ? 0 : peopleAt(crew, time).filter((person) => person.station === station).length;
 
+/** What equipment does that a station waits for, and where the units are that have it, most of it first. */
+function gearDoes(words: Words, parts: readonly Part[], part: Part, gear: Gear, tracks: Tracks, time: number): string {
+  const held = [...heldAt(tracks, gear, time)].sort(([a, m], [b, n]) => n - m || a - b);
+  const places = held.slice(0, NAMED).map(([place, count]) => words.piecesAt(count, parts[place]!.id));
+  if (held.length > NAMED) places.push('…');
+  return words.gearDoes(part.id, pieceCount(gear, time), places.join(', '));
+}
+
 /** What one that `waits` waits on does, as a sentence. */
-function other(words: Words, waits: Part, part: Part, tracks: Tracks, time: number): string {
+function other(words: Words, parts: readonly Part[], waits: Part, part: Part, tracks: Tracks, time: number): string {
   const track = tracks.components[part.index]!;
+  if (track.gear !== null) return gearDoes(words, parts, part, track.gear, tracks, time);
   if (track.crew !== null) {
     const come = coming(track, waits.index, time);
     return come > 0 ? words.comes(part.id, come) : words.groupDoes(part.id, headcount(track.crew, time));
@@ -205,14 +259,15 @@ function holdsUp(tracks: Tracks, index: number, time: number): boolean {
 export function sentence(words: Words, parts: readonly Part[], part: Part, tracks: Tracks, time: number): string {
   const doing = doingAt(words, part, tracks, time);
   if (doing === null) return '';
-  const isGroup = tracks.components[part.index]!.crew !== null;
+  const { crew, gear } = tracks.components[part.index]!;
+  const isGroup = crew !== null || gear !== null;
   const text = isGroup ? doing.words : words.since(doing.words, lasted(words, doing, time));
   const first = `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
   if (onlyTakt(part, tracks, time)) return `${first} ${words.nextAdvance}`;
   const others = waitsOn(parts, part, tracks, time);
   return [
     first,
-    ...others.slice(0, NAMED).map((on) => other(words, part, parts[on]!, tracks, time)),
+    ...others.slice(0, NAMED).map((on) => other(words, parts, part, parts[on]!, tracks, time)),
     ...(others.length > NAMED ? [words.andMore(others.length - NAMED)] : []),
   ].join(' ');
 }

@@ -40,9 +40,13 @@ fn known_state(word: &str) -> Option<&'static str> {
         "empty" => "empty",
         "overrun" => "waiting for a late station",
         "unattended" => "waiting for people",
+        "unequipped" => "waiting for equipment",
         // What the people of a group do, beside `busy`.
         "walking" => "walking",
         "free" => "free",
+        // What the pieces of an Equipment do, beside `free`.
+        "held" => "in use",
+        "returning" => "on the way back",
         _ => return None,
     })
 }
@@ -483,6 +487,7 @@ mod tests {
             "break",
             "overrun",
             "unattended",
+            "unequipped",
         ] {
             assert_ne!(state(word), word, "{word}");
         }

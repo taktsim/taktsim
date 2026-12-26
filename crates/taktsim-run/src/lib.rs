@@ -1009,6 +1009,11 @@ fn no_draw_claim_false(how: &dyn std::fmt::Display, fold: &Fold) -> Failure {
     )
 }
 
+/// Whether the run ended because no event was left, before or after its end.
+fn has_come_to_rest(report: &RunReport) -> bool {
+    report.summary.outcome == RunOutcome::Idle && !report.wait_never_ends
+}
+
 /// The checks of a run that has ended, however it was read: the trace against the
 /// engine's own counts, and how it ended (ADR-0024 §3): the stop reason, and whether the
 /// run is complete.
@@ -1477,6 +1482,8 @@ fn work_one<D: Domain>(
     let (fold, warm_up) = warm_up::own_warm_up(rule, first, |start| {
         fold_trace::<D>(&trace_path, &places, Window::from(start))
     })?;
+    let nothing_happens = has_come_to_rest(&report);
+    waiting::standstill::check(registry, document, &trace_path, seed, nothing_happens)?;
     let (stop_reason, complete) = checked_ending(document, &report, &fold)?;
     let finished = |id| Finished {
         id,

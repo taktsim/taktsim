@@ -178,7 +178,7 @@ pub(crate) struct TraceQueryArgs {
     #[arg(value_name = "RUN_ID")]
     pub(crate) run_id: RunId,
     /// Which records: a condition over index, kind, time, component, from, seq, item,
-    /// age, how, message, state, variant, order, person and station, such as `kind == 'item_disposed' and age > 20min`.
+    /// age, how, message, state, variant, order, person, station and piece, such as `kind == 'item_disposed' and age > 20min`.
     /// A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every
     /// note, `not (item == 5)` for no record without an item. Without a filter, the page
     /// holds every record.

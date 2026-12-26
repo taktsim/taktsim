@@ -105,7 +105,7 @@
                 }
               ]
             },
-            "description": "For `state_shares`: each code in the data, as text, and the model's state or states it stands for. A stop that waits for people is `unattended` until they are there: a code for the whole stop is `[down, unattended]`.",
+            "description": "For `state_shares`: each code in the data, as text, and the model's state or states it stands for. A stop that waits for people is `unattended` until they are there: a code for the whole stop is `[down, unattended]`. A cycle that waits for equipment is `unequipped`.",
             "propertyNames": {
               "pattern": "^(0|[1-9][0-9]*)$"
             },

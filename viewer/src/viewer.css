@@ -370,6 +370,12 @@ ul {
   box-shadow: inset 0 0 0 2px var(--ink);
   background: none;
 }
+.bar.unequipped::before {
+  background: repeating-linear-gradient(var(--ink) 0 2px, transparent 2px 4px);
+}
+.bar.returning::before {
+  background: repeating-linear-gradient(135deg, var(--ink-muted) 0 3px, transparent 3px 6px);
+}
 .bar.setup::before,
 .bar.stopped::before {
   background: radial-gradient(var(--ink-muted) 1.3px, transparent 1.6px) 0 0 / 5px 5px;

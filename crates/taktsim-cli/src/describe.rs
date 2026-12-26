@@ -296,6 +296,7 @@ const RUN_EXITS: &[(u32, &[&str])] = &[
             "run.failed",
             "run.metrics_differ",
             "run.stalled",
+            "run.standstill",
             "run.clock_stopped",
             "run.too_many_items",
             "run.no_draw_claim_false",

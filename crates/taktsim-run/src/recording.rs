@@ -16,7 +16,8 @@
 //! After them comes why components wait ([`Moment::waiting`]): a column with three kinds of
 //! numbers per component and a table with the same after event and component. They are what
 //! it waits for (0 if it does not wait, 1 a unit, 2 room, 3 the advance of its Line, 4 a
-//! late station, 5 that its Line runs empty, 6 the changeover of its Line, 7 people), how many
+//! late station, 5 that its Line runs empty, 6 the changeover of its Line, 7 people, 8
+//! equipment), how many
 //! components it waits on, and in the last column of the table, or here right after, each
 //! of these. A row belongs to the last event of its instant: in the middle of one, units
 //! are on their way.
@@ -24,7 +25,9 @@
 //! The very last is where the people of each group are (ADR-0068 §6): a column with four
 //! numbers for each person of each group, in the model's order: what they do by its
 //! position in the group's states plus 1, for how long, the station they walk to or are at
-//! plus 1, and its task ([`task_number`]); then a table with event, group, person, and the
+//! plus 1, and its task ([`task_number`]). Equipment is there in the same way, each piece
+//! as a person, with the number of the unit that has it plus 1 for the station, and no task
+//! (ADR-0069 §6). Then a table with event, group, person, and the
 //! same without the time.
 //!
 //! What the rows of each table say is at [`Tables`]. A reader applies the changes of one
@@ -738,6 +741,8 @@ impl<'a, D: Domain> Recorder<'a, D> {
             Changed::State(place)
             | Changed::Entry(place)
             | Changed::Wants(place)
+            // A piece of equipment that comes free is no longer what a station lacks.
+            | Changed::Person(place, _)
             | Changed::Left(_, _, place) => (of_component(place), None),
             Changed::Place(item)
             | Changed::Classes(item)
@@ -750,9 +755,7 @@ impl<'a, D: Domain> Recorder<'a, D> {
                     before.map(ComponentId::index),
                 )
             }
-            Changed::Shift(_) | Changed::Takt(_) | Changed::Order(..) | Changed::Person(..) => {
-                (None, None)
-            }
+            Changed::Shift(_) | Changed::Takt(_) | Changed::Order(..) => (None, None),
         };
         for index in first.into_iter().chain(second) {
             self.waits.touch(index);
@@ -925,8 +928,8 @@ fn task_number(task: StationTask) -> u64 {
     }
 }
 
-/// What a person of `group` does, the station they are for, and the task there: from 1, and
-/// 0 for none.
+/// What a person of `group` does, the station they are for, or the unit that has the piece,
+/// and the task there: from 1, and 0 for none.
 fn person_numbers(group: &ComponentNow, person: &PersonNow) -> [u64; 3] {
     let state = person.state.map_or(0, |name| {
         let state = group
@@ -937,7 +940,11 @@ fn person_numbers(group: &ComponentNow, person: &PersonNow) -> [u64; 3] {
     let at = person.at;
     [
         state,
-        at.map_or(0, |(station, _)| position(station.index()) + 1),
+        // One is where a station is, the other where its unit is: no component has both.
+        person.unit.map_or_else(
+            || at.map_or(0, |(station, _)| position(station.index()) + 1),
+            |unit| unit.saturating_add(1),
+        ),
         at.map_or(0, |(_, task)| task_number(task)),
     ]
 }

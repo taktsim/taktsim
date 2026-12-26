@@ -890,7 +890,11 @@ export class App implements Listener {
     const [right, up] = project(place.x, place.z, 0.8);
     const [x, z] = unproject(right, up);
     const across =
-      part.type === 'Line' || part.type === 'Operator' || isBuffer(part) || place.shape !== null
+      part.type === 'Line' ||
+      part.type === 'Operator' ||
+      part.type === 'Equipment' ||
+      isBuffer(part) ||
+      place.shape !== null
         ? Math.max(8.5, (place.left + place.right + place.back + place.front) * 0.9)
         : 8.5;
     this.#goal = { x, z, zoom: Math.min(this.#size.width / across, 86) };

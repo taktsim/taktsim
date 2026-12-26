@@ -222,12 +222,14 @@ impl ByHand {
             .with_optional("unload", self.unload.as_ref())
     }
 
-    /// The steps of its cycles, if people do any of them.
+    /// The steps of its cycles, if people do any of them, or if they `can_wait` for
+    /// something else.
     pub(crate) fn at_run_time(
         &self,
+        can_wait: bool,
         wiring: &Wiring<'_, FlowShared>,
     ) -> Result<Option<Box<Steps>>, BuildError> {
-        if self.is_none() {
+        if self.is_none() && !can_wait {
             return Ok(None);
         }
         let time = |handling: &Option<Handling>| {

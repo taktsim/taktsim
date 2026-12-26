@@ -634,7 +634,7 @@ impl ComponentParams for Split {
     }
 
     fn references(&self) -> Vec<&ComponentRef> {
-        self.machine.groups_named().collect()
+        self.machine.others_named().collect()
     }
 }
 
@@ -648,6 +648,9 @@ impl ComponentType<Flow> for Split {
         "cycle_time_by_variant",
         "load",
         "unload",
+        "uses",
+        "attaches",
+        "releases",
         "capacity",
         "mtbf",
         "mttr",

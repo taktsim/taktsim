@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use taktsim_components::{Flow, FlowMessage, MaterialId, RunOptions, standard};
+use taktsim_components::{EquipmentMessage, Flow, FlowMessage, MaterialId, RunOptions, standard};
 use taktsim_core::{
     ComponentId, Disposal, EngineConfig, ItemId, NoTrace, RunLimits, RunOutcome, TraceRecord,
     TraceSink,
@@ -50,6 +50,9 @@ fn reference_models() -> Vec<(String, Model)> {
     models
 }
 
+/// What a person or a piece does, since when, at which station, and with which unit.
+type Person = (&'static str, SimTime, Option<ComponentId>, Option<u64>);
+
 /// What the notes of the domain say, read here without the bridge.
 #[derive(Default)]
 struct Notes {
@@ -58,8 +61,9 @@ struct Notes {
     states: BTreeMap<usize, (&'static str, SimTime, u32, Option<u16>)>,
     /// The time in each state that is over.
     times: BTreeMap<(usize, &'static str), u64>,
-    /// What each person of a group does, since when, and where.
-    people: BTreeMap<(usize, u16), (&'static str, SimTime, Option<ComponentId>)>,
+    /// What each person of a group does, since when, and where; of a piece of equipment,
+    /// with the unit that has it.
+    people: BTreeMap<(usize, u16), Person>,
     shifts: BTreeMap<usize, Option<u32>>,
     /// What each component last changed over to.
     changes: BTreeMap<usize, u16>,
@@ -80,6 +84,12 @@ impl Notes {
         self.states.insert(by, (state, since, busy, to));
     }
 
+    fn person(&mut self, who: (usize, u16), now: Person) {
+        if let Some((before, since, ..)) = self.people.insert(who, now) {
+            *self.times.entry((who.0, before)).or_default() += now.1.as_nanos() - since.as_nanos();
+        }
+    }
+
     fn read(&mut self, record: &TraceRecord<'_, FlowMessage>) {
         match record {
             TraceRecord::Note { time, by, message } => {
@@ -89,11 +99,12 @@ impl Notes {
                     self.note(by, *time, note.state.as_str(), note.units_in_cycle, to);
                 } else if let FlowMessage::PersonState(note) = message {
                     let at = note.at.map(|(station, _)| station);
-                    let now = (note.state.as_str(), *time, at);
-                    if let Some((before, since, _)) = self.people.insert((by, note.person), now) {
-                        *self.times.entry((by, before)).or_default() +=
-                            time.as_nanos() - since.as_nanos();
-                    }
+                    let now = (note.state.as_str(), *time, at, None);
+                    self.person((by, note.person), now);
+                } else if let FlowMessage::Equipment(EquipmentMessage::State(note)) = message {
+                    let unit = note.unit.map(ItemId::as_u64);
+                    let now = (note.state.as_str(), *time, None, unit);
+                    self.person((by, note.piece), now);
                 } else if let FlowMessage::SourceState(note) = message {
                     self.note(by, *time, note.state.as_str(), 0, None);
                 } else if let FlowMessage::LineState(state) = message {
@@ -126,7 +137,7 @@ impl Notes {
         let people = self.people.iter().filter(|((of, _), _)| *of == by);
         let own = self.states.get(&by).map(|(open, since, ..)| (open, since));
         people
-            .map(|(_, (open, since, _))| (open, since))
+            .map(|(_, (open, since, ..))| (open, since))
             .chain(own)
             .filter(|(open, _)| **open == state)
             .fold(over, |all, (_, since)| {
@@ -233,7 +244,7 @@ fn states_agree(name: &str, both: &Both, components: usize, now: SimTime) {
             let person = u16::try_from(person).unwrap();
             let read = now.state.map(|state| {
                 let at = now.at.map(|(station, _)| station);
-                (state, now.since, at)
+                (state, now.since, at, now.unit)
             });
             assert_eq!(
                 read.as_ref(),

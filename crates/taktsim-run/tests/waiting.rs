@@ -613,6 +613,10 @@ fn holds(name: &str, now: SimTime, id: &str, waiting: &Waiting, conditions: bool
             let a_group = |o: &taktsim_run::WaitsOn| o.state.is_none() && o.capacity.is_none();
             assert!(waiting.on.iter().all(a_group), "{}", what());
         }
+        WaitReason::Equipment => {
+            assert_eq!(waiting.state, "unequipped", "{}", what());
+            assert!(waiting.on[0].capacity.is_none(), "{}", what());
+        }
         WaitReason::Units | WaitReason::Room | WaitReason::Advance => {}
     }
 }
@@ -706,7 +710,7 @@ impl<'a> Ahead<'a> {
                 }
                 // It gives away a unit that it has beside the one it waits for, or that it
                 // had finished before its stop.
-                WaitReason::Units | WaitReason::People => {}
+                WaitReason::Units | WaitReason::People | WaitReason::Equipment => {}
                 // No finished unit waits for one of these.
                 WaitReason::LateStation | WaitReason::LineEmpty | WaitReason::LineChangeover => {
                     assert_eq!(None, Some(waiting), "{}", what());
@@ -826,7 +830,8 @@ impl Entrance {
                 | WaitReason::LateStation
                 | WaitReason::LineEmpty
                 | WaitReason::LineChangeover
-                | WaitReason::People => true,
+                | WaitReason::People
+                | WaitReason::Equipment => true,
             };
             if agrees {
                 *self.held.entry(waiting.reason).or_default() += 1;
@@ -935,7 +940,9 @@ fn every_wait_of_a_reference_model_has_a_reason_that_holds() {
                             let state = moment.component(at).unwrap().state().map(|s| s.name);
                             let line = component.type_name() == "Line";
                             let waits = state.is_some_and(|state| match state {
-                                "blocked" | "idle" | "starved" | "unattended" => true,
+                                "blocked" | "idle" | "starved" | "unattended" | "unequipped" => {
+                                    true
+                                }
                                 "empty" | "overrun" => line,
                                 _ => false,
                             });
@@ -957,5 +964,5 @@ fn every_wait_of_a_reference_model_has_a_reason_that_holds() {
         }
     });
     // None goes untested.
-    assert_eq!(reasons.len(), 7, "{reasons:?}");
+    assert_eq!(reasons.len(), 8, "{reasons:?}");
 }

@@ -55,7 +55,7 @@ const CURSOR_FORMAT: u32 = 1;
 /// ```
 /// assert_eq!(taktsim_run::TRACE_FIELDS[0], "index");
 /// ```
-pub const TRACE_FIELDS: [&str; 15] = [
+pub const TRACE_FIELDS: [&str; 16] = [
     "index",
     "kind",
     "time",
@@ -71,6 +71,7 @@ pub const TRACE_FIELDS: [&str; 15] = [
     "order",
     "person",
     "station",
+    "piece",
 ];
 
 /// The record kinds a filter's `kind` takes.
@@ -143,12 +144,15 @@ pub struct PageRecord {
     pub person: Option<u64>,
     /// The station that person walks to or is at.
     pub station: Option<String>,
+    /// Which piece of the Equipment it is about, from 1.
+    pub piece: Option<u64>,
 }
 
-/// Which person of a group a record is about, as [`PageRecord::person`] counts them.
-struct PersonNumber(u64);
+/// Which person of a group, or piece of an Equipment, a record is about, as
+/// [`PageRecord::person`] and [`PageRecord::piece`] count them.
+struct FromOne(u64);
 
-impl Decode for PersonNumber {
+impl Decode for FromOne {
     const EXPECTED: &'static str = "a whole number from 1";
     const EXAMPLE: &'static str = "2";
 
@@ -184,6 +188,7 @@ impl Encode for PageRecord {
             .with_optional("order", self.order.as_ref())
             .with_optional("person", self.person.as_ref())
             .with_optional("station", self.station.as_ref())
+            .with_optional("piece", self.piece.as_ref())
     }
 }
 
@@ -207,8 +212,9 @@ impl Record for PageRecord {
         let state = fields.optional("state");
         let variant = fields.optional("variant");
         let order = fields.optional("order");
-        let person = fields.optional::<PersonNumber>("person");
+        let person = fields.optional::<FromOne>("person");
         let station = fields.optional("station");
+        let piece = fields.optional::<FromOne>("piece");
         fields.describe_key("index", "Its position in the trace, from 0.");
         fields.describe_key(
             "kind",
@@ -254,6 +260,10 @@ impl Record for PageRecord {
             "station",
             "For a `person_state`: the station that the person walks to or is at.",
         );
+        fields.describe_key(
+            "piece",
+            "For a `piece_state`: which piece of `component`, an Equipment, from 1. The `state` is then that of this piece, and `item` the unit that has it, if one does.",
+        );
         Some(Self {
             index: index?,
             kind: kind?,
@@ -270,6 +280,7 @@ impl Record for PageRecord {
             order: order?,
             person: person?.map(|person| person.0),
             station: station?,
+            piece: piece?.map(|piece| piece.0),
         })
     }
 }
@@ -475,6 +486,9 @@ fn filter_env<D: Domain>(
                 .with_path("person", Type::Int)?
                 .with_path("station", Type::Enum("component".into()))?;
         }
+        if names.pieces {
+            env = env.with_path("piece", Type::Int)?;
+        }
         // Nor has a model without variants or orders one of these.
         for (field, known) in [("variant", &names.variants), ("order", &names.orders)] {
             if !known.is_empty() {
@@ -631,6 +645,7 @@ struct RecordFields<'a> {
     order: Option<&'a str>,
     person: Option<u64>,
     station: Option<&'a str>,
+    piece: Option<u64>,
 }
 
 /// A whole number as a filter's `int`; no trace holds 2^63 records or items.
@@ -656,6 +671,7 @@ impl Values for RecordFields<'_> {
             "order" => self.order.map(Value::Text),
             "person" => self.person.map(int),
             "station" => self.station.map(Value::Text),
+            "piece" => self.piece.map(int),
             _ => None,
         }
     }
@@ -679,6 +695,7 @@ impl RecordFields<'_> {
             order: self.order.map(str::to_owned),
             person: self.person,
             station: self.station.map(str::to_owned),
+            piece: self.piece,
         }
     }
 }
@@ -703,7 +720,7 @@ const VARIANT: &str = "variant";
 const UNNAMED: &str = "default";
 
 /// Adds what a message states (ADR-0025 §1): a state, a variant, an order, a person with
-/// their station, and the item it names, if it names one and not several.
+/// their station, a piece of equipment, and the item it names, if it names one and not several.
 fn say<'a, D: Domain>(fields: &mut RecordFields<'a>, message: &D::Message, names: &'a Names) {
     fields.message = Some(D::message_name(message));
     let (mut item, mut others) = (None, false);
@@ -717,6 +734,13 @@ fn say<'a, D: Domain>(fields: &mut RecordFields<'a>, message: &D::Message, names
             fields.state = Some(state);
             fields.person = Some(u64::from(person) + 1);
             fields.station = at.and_then(|(station, _)| name_of(&names.components, station));
+        }
+        MessageFact::Piece { piece, state, item } => {
+            fields.state = Some(state);
+            fields.piece = Some(u64::from(piece) + 1);
+            if let Some(item) = item {
+                about(item);
+            }
         }
         MessageFact::Class {
             dimension: VARIANT,
@@ -770,6 +794,8 @@ struct Names {
     states: bool,
     /// Whether the model has people.
     people: bool,
+    /// Whether it has equipment.
+    pieces: bool,
 }
 
 impl Names {
@@ -780,6 +806,7 @@ impl Names {
             "variant" => !self.variants.is_empty(),
             "order" => !self.orders.is_empty(),
             "person" | "station" => self.people,
+            "piece" => self.pieces,
             _ => true,
         };
         TRACE_FIELDS.into_iter().filter(known).collect()
@@ -799,6 +826,7 @@ impl Names {
             orders: D::groups(document).into_iter().map(|g| g.name).collect(),
             states: !registry.roles().all_states().is_empty(),
             people: document.components().iter().any(|c| D::people(c).is_some()),
+            pieces: document.components().iter().any(|c| D::pieces(c).is_some()),
         }
     }
 }
@@ -834,6 +862,7 @@ fn fields_of<'a, D: Domain>(
         order: None,
         person: None,
         station: None,
+        piece: None,
     };
     match record {
         TraceRecord::Event {

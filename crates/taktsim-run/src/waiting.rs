@@ -11,6 +11,8 @@ use taktsim_model::Document;
 use crate::facts::Places;
 use crate::moment::{ComponentNow, UnitNow};
 
+pub(crate) mod standstill;
+
 /// What a waiting component waits for.
 ///
 /// ```
@@ -44,6 +46,9 @@ pub enum WaitReason {
     /// People: its task needs more of them than are there (ADR-0068 §4). It waits on the
     /// groups that can do the task, the preferred one first.
     People,
+    /// Equipment: its unit has not all it needs, and others have it (ADR-0069 §4). It waits on
+    /// the equipment that is missing.
+    Equipment,
 }
 
 impl WaitReason {
@@ -57,6 +62,7 @@ impl WaitReason {
             Self::LineEmpty => 5,
             Self::LineChangeover => 6,
             Self::People => 7,
+            Self::Equipment => 8,
         }
     }
 }
@@ -127,6 +133,8 @@ pub(crate) struct Links(Vec<Link>);
 struct Link {
     before: Vec<usize>,
     after: Vec<usize>,
+    /// Those that send units back to it, whatever comes before it.
+    back: Vec<usize>,
     roles: WaitRoles,
     /// The states in which it works or changes over.
     working: [Option<&'static str>; 2],
@@ -136,6 +144,8 @@ struct Link {
     needs: Vec<Need>,
     /// Its tasks that need people, with the groups that can do each.
     tasks: Vec<(StationTask, Vec<usize>)>,
+    /// The equipment it needs for each cycle.
+    equipment: Vec<usize>,
     /// The classes that can be there, in the dimension of the needs of what is after it.
     brings: Vec<u16>,
     /// The Line it is in.
@@ -172,6 +182,7 @@ impl Links {
                 Link {
                     before: Vec::new(),
                     after: Vec::new(),
+                    back: Vec::new(),
                     working: [times.productive, times.changeover],
                     capacity: D::capacity(component),
                     places: registry.places(component).into(),
@@ -184,6 +195,11 @@ impl Links {
                             let groups = groups.filter_map(|id| position.get(id.as_str()).copied());
                             (task.task, groups.collect())
                         })
+                        .collect(),
+                    equipment: places
+                        .equipment(index)
+                        .iter()
+                        .filter_map(|need| position.get(need.equipment.as_str()).copied())
                         .collect(),
                     brings: Vec::new(),
                     line: None,
@@ -217,6 +233,9 @@ impl Links {
         let only_back: Vec<bool> = links.iter().map(|link| link.before.is_empty()).collect();
         for (from, component) in components.iter().enumerate() {
             let to = D::sends_back_to(component).and_then(|to| position.get(to.as_str()).copied());
+            if let Some(link) = to.and_then(|to| links.get_mut(to)) {
+                push_new(&mut link.back, from);
+            }
             let to = to.filter(|to| only_back.get(*to) == Some(&true));
             if let Some(link) = to.and_then(|to| links.get_mut(to)) {
                 push_new(&mut link.before, from);
@@ -257,15 +276,16 @@ impl Links {
     }
 
     /// Whose changes can change what [`View::waits`] says of the component at `index`: its
-    /// own, those of its Line, and those of its neighbours along the flow, past Buffers. A
-    /// Line looks at all its stations, and so does the first of those that change over as
-    /// one. Of a neighbour only its state and units count, not what it waits for in turn.
+    /// own, those of its Line and of the equipment it needs, and those of its neighbours along
+    /// the flow, past Buffers. A Line looks at all its stations, and so does the first of
+    /// those that change over as one. Of a neighbour only its state and units count, not what it waits for in turn.
     fn read_by(&self, index: usize) -> BTreeSet<usize> {
         let mut read = BTreeSet::from([index]);
         let Some(own) = self.0.get(index) else {
             return read;
         };
         read.extend(&own.members);
+        read.extend(&own.equipment);
         if let Some((at, line)) = own.line.and_then(|at| Some((at, self.0.get(at)?))) {
             read.insert(at);
             if line.joint && line.members.first() == Some(&index) {
@@ -362,6 +382,7 @@ impl<'a> View<'a> {
                 others
             }),
             WaitReason::People => self.groups_wanted(index),
+            WaitReason::Equipment => self.equipment_missing(index),
         };
         Some((reason, on))
     }
@@ -383,6 +404,8 @@ impl<'a> View<'a> {
             Some(WaitReason::LateStation)
         } else if link.roles.people == Some(state) {
             Some(WaitReason::People)
+        } else if link.roles.equipment == Some(state) {
+            Some(WaitReason::Equipment)
         } else {
             None
         }
@@ -394,6 +417,27 @@ impl<'a> View<'a> {
         let tasks = self.link(index).map_or(&[][..], |link| &link.tasks);
         let task = tasks.iter().find(|(task, _)| Some(*task) == wants);
         task.map_or_else(Vec::new, |(_, groups)| groups.clone())
+    }
+
+    /// The equipment that the station at `index` needs and that its unit has not.
+    fn equipment_missing(self, index: usize) -> Vec<usize> {
+        let needs = self.link(index).map_or(&[][..], |link| &link.equipment);
+        let units = self.units_with_ids(index);
+        let mut in_work = units.filter(|(_, unit)| unit.is_in_a_cycle());
+        let unit = in_work.next().map(|(item, _)| item);
+        let of = |kind: usize| {
+            self.components
+                .get(kind)
+                .map_or(&[][..], ComponentNow::people)
+        };
+        let mut missing = needs.to_vec();
+        missing.retain(|kind| unit.is_none() || of(*kind).iter().all(|piece| piece.unit != unit));
+        // One that is there does not keep it waiting, but it is not given without the other.
+        let is_free = |kind: &usize| of(*kind).iter().any(|piece| piece.state == Some("free"));
+        if !missing.iter().all(is_free) {
+            missing.retain(|kind| !is_free(kind));
+        }
+        missing
     }
 
     /// Why a component that holds a unit does not pass it on, or does not begin it.
@@ -650,8 +694,13 @@ impl<'a> View<'a> {
 
     /// The units there, in the order they came.
     fn units_of(self, index: usize) -> impl Iterator<Item = &'a UnitNow> {
+        self.units_with_ids(index).map(|(_, unit)| unit)
+    }
+
+    /// The units there with their numbers, in the order they came.
+    fn units_with_ids(self, index: usize) -> impl Iterator<Item = (u64, &'a UnitNow)> {
         let here = self.here.get(index).into_iter().flat_map(BTreeMap::values);
-        here.filter_map(move |item| self.units.get(item))
+        here.filter_map(move |item| Some((*item, self.units.get(item)?)))
     }
 
     fn is_a(self, unit: &UnitNow, need: &Need) -> bool {

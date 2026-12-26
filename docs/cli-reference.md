@@ -45,7 +45,7 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 | `outcome_shares` | `outcome_shares(<id>)` | `Inspection` | share | no |  |
 | `setup_share` | `setup_share(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | share | yes | Of planned time, without `off`. |
 | `setups` | `setups(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | setups | no |  |
-| `state_shares` | `state_shares(<id>)` | `Assembly`, `Inspection`, `Line`, `Machine`, `Operator`, `ShiftCalendar`, `Source`, `Split` | share | yes | Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between. Of an Operator: of the time of all its people. |
+| `state_shares` | `state_shares(<id>)` | `Assembly`, `Equipment`, `Inspection`, `Line`, `Machine`, `Operator`, `ShiftCalendar`, `Source`, `Split` | share | yes | Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between. Of an Operator: of the time of all its people. |
 | `stop_length` | `stop_length(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | s | yes | How long each stop that ended took, without `off` and planned stops of the calendar; one still under way has none. |
 | `stop_share` | `stop_share(<id>)` | `Assembly`, `Inspection`, `Line`, `Machine`, `Split` | share | no | Of planned time, without `off`. |
 | `stops` | `stops(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | stops | yes | Stops that began, one still under way at the end included. |
@@ -106,7 +106,7 @@ Print a JSON Schema: `all` or `model`, a section of a model file such as `orders
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Inspection`, `Line`, `Machine`, `Operator`, `ShiftCalendar`, `Sink`, `Source`, `Split`, `components`, `control`, `experiment`, `flow`, `include`, `materials`, `observe`, `orders`, `products`, `shifts` | What to print the schema of |
+| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Equipment`, `Inspection`, `Line`, `Machine`, `Operator`, `ShiftCalendar`, `Sink`, `Source`, `Split`, `components`, `control`, `experiment`, `flow`, `include`, `materials`, `observe`, `orders`, `products`, `shifts` | What to print the schema of |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:
@@ -188,7 +188,7 @@ Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `run.no_seed`, `run.seed_out_of_range`, `run.duplicate_seed`, `run.no_budget`, `run.budget_too_small`, `run.budget_too_large`, `run.seed_list_with_precision`, `run.no_traces_with_detected_warm_up`, `run.build`, `set.*`.
-- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.component_failed`, `run.invariant_violated`, `run.conservation_violated`, `run.item_not_received`, `run.engine`, `run.failed`, `run.metrics_differ`, `run.stalled`, `run.clock_stopped`, `run.too_many_items`, `run.no_draw_claim_false`, `run.store_differs`, `run.stored_run_differs`, `run.trace_format`, `run.replay_differs`, `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end`, `run.windows_differ`, `run.thread_pool`.
+- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.component_failed`, `run.invariant_violated`, `run.conservation_violated`, `run.item_not_received`, `run.engine`, `run.failed`, `run.metrics_differ`, `run.stalled`, `run.standstill`, `run.clock_stopped`, `run.too_many_items`, `run.no_draw_claim_false`, `run.store_differs`, `run.stored_run_differs`, `run.trace_format`, `run.replay_differs`, `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end`, `run.windows_differ`, `run.thread_pool`.
 - **3**: budget exhausted: partial result printed, with the stop reason.
 - **4**: interrupted: partial result printed, with the stop reason.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.format`, `store.not_a_store`, `store.read`, `store.result`, `store.write`.
@@ -412,7 +412,7 @@ Print one page of the records of a stored run's trace that a filter matches, and
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
 | `<run-id>` | run_id | yes |  |  | The run, a `runs[].run_id` of its result with `--format json`. For one run of a list of seeds, `run` with that one `--seed` and `--format json-summary` prints its id without running again; not for a model with `experiment.precision`, where one seed starts another experiment |
-| `--filter` | filter | no |  |  | Which records: a condition over index, kind, time, component, from, seq, item, age, how, message, state, variant, order, person and station, such as `kind == 'item_disposed' and age > 20min`. A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no record without an item. Without a filter, the page holds every record |
+| `--filter` | filter | no |  |  | Which records: a condition over index, kind, time, component, from, seq, item, age, how, message, state, variant, order, person, station and piece, such as `kind == 'item_disposed' and age > 20min`. A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no record without an item. Without a filter, the page holds every record |
 | `--limit` | integer | no | `100` |  | The most records on the page, from 1 to 10000 |
 | `--cursor` | cursor | no |  |  | The previous page's `next_cursor`, passed back as given, for the next page |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |

@@ -9,7 +9,10 @@ use taktsim_model::{
 };
 
 use crate::calendar::{self, Plan, ShiftCalendar};
+use crate::equipment::Equipment;
+use crate::flow::kit_keys;
 use crate::flow::{StationFacts, stop_kinds};
+use crate::kit::KitKeys;
 use crate::line::Line;
 use crate::operator::Operator;
 use crate::run::{CalendarShifts, Roles, ShiftWindow};
@@ -414,7 +417,8 @@ fn has_planned_stop(component: &taktsim_model::Component) -> bool {
 /// The states of `component` no run of `document` reaches (ADR-0041 §5, §8): a calendar's
 /// `planned_stop` when it declares no planned stop; anyone else's `stopped` unless the
 /// calendar it follows has a stop that counts as a loss, or it has a planned stop itself;
-/// and a station's `unattended` when people do none of its tasks (ADR-0068 §4).
+/// a station's `unattended` when people do none of its tasks (ADR-0068 §4), and its
+/// `unequipped` when it needs no equipment (ADR-0069 §4).
 pub(crate) fn unreachable_states(
     document: &Document,
     component: &taktsim_model::Component,
@@ -466,9 +470,19 @@ pub(crate) fn unreachable_states(
             vec!["walking"]
         };
     }
+    if let Some(equipment) = component.params::<Equipment>() {
+        return if equipment.is_ever_away() {
+            Vec::new()
+        } else {
+            vec!["returning"]
+        };
+    }
     let mut never = Vec::new();
     if crate::people::tasks(document, component).is_empty() {
         never.push("unattended");
+    }
+    if !kit_keys(component).is_some_and(KitKeys::needs_any) {
+        never.push("unequipped");
     }
     if !has_planned_stop(component)
         && !calendar_of(document, component.id()).is_some_and(ShiftCalendar::has_loss_stops)

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "A taktsim model of the standard production catalog: Assembly, Buffer, Inspection, Line, Machine, Operator, ShiftCalendar, Sink, Source, Split. Generated from the Rust types; do not edit.",
+  "description": "A taktsim model of the standard production catalog: Assembly, Buffer, Equipment, Inspection, Line, Machine, Operator, ShiftCalendar, Sink, Source, Split. Generated from the Rust types; do not edit.",
   "if": {
     "not": {
       "required": [
@@ -238,6 +238,10 @@
             }
           ],
           "properties": {
+            "attaches": {
+              "$ref": "#/$defs/ComponentId",
+              "description": "An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. At a station that also `uses` another, see there how long it can wait. Needs a `capacity` of 1. Absent: none."
+            },
             "capacity": {
               "$ref": "#/$defs/Count",
               "description": "From 1 to 65535 parts."
@@ -308,6 +312,10 @@
             "produces": {
               "$ref": "#/$defs/ComponentId",
               "description": "The product it makes, an id of `products`: its parts list says what one unit takes."
+            },
+            "releases": {
+              "$ref": "#/$defs/ComponentId",
+              "description": "The Equipment that a unit gives back as its cycle ends here, which a station before this one `attaches`. A unit that is scrapped or taken apart gives back all it has without this. Absent: none."
             },
             "repair_by": {
               "$ref": "#/$defs/By"
@@ -394,6 +402,10 @@
                 "by"
               ],
               "type": "object"
+            },
+            "uses": {
+              "$ref": "#/$defs/ComponentId",
+              "description": "An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. A station that also `attaches` another starts once both are free at the same time, and while others use either of them that can take very long. Needs a `capacity` of 1. Absent: none."
             }
           },
           "required": [
@@ -430,6 +442,33 @@
             "id",
             "type",
             "capacity"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "description": "How many pieces there are, all alike. It is on no edge of `flow`: the stations name it, in `uses`, `attaches` and `releases`.",
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "id": {
+              "$ref": "#/$defs/ComponentId"
+            },
+            "return_time": {
+              "$ref": "#/$defs/Distribution",
+              "description": "The time from when a piece is given back until a station can have it again: its way back, or being cleaned. Drawn for each time. A bare duration is a constant. Absent: no time."
+            },
+            "type": {
+              "const": "Equipment"
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "count"
           ],
           "type": "object"
         },
@@ -569,6 +608,10 @@
             }
           ],
           "properties": {
+            "attaches": {
+              "$ref": "#/$defs/ComponentId",
+              "description": "An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. At a station that also `uses` another, see there how long it can wait. Needs a `capacity` of 1. Absent: none."
+            },
             "capacity": {
               "$ref": "#/$defs/Count",
               "description": "From 1 to 65535 parts."
@@ -641,6 +684,10 @@
             "mttr": {
               "$ref": "#/$defs/Distribution",
               "description": "The time a repair takes, drawn at each failure. While down the machine starts nothing, takes nothing in and passes nothing on; each unit in its cycle pauses and, once repaired, resumes with the time it had left, so nothing is lost or restarted. A bare duration is a constant. Comes with `mtbf`."
+            },
+            "releases": {
+              "$ref": "#/$defs/ComponentId",
+              "description": "The Equipment that a unit gives back as its cycle ends here, which a station before this one `attaches`. A unit that is scrapped or taken apart gives back all it has without this. Absent: none."
             },
             "repair_by": {
               "$ref": "#/$defs/By"
@@ -726,6 +773,10 @@
                 "by"
               ],
               "type": "object"
+            },
+            "uses": {
+              "$ref": "#/$defs/ComponentId",
+              "description": "An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. A station that also `attaches` another starts once both are free at the same time, and while others use either of them that can take very long. Needs a `capacity` of 1. Absent: none."
             }
           },
           "required": [
@@ -931,6 +982,10 @@
             }
           ],
           "properties": {
+            "attaches": {
+              "$ref": "#/$defs/ComponentId",
+              "description": "An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. At a station that also `uses` another, see there how long it can wait. Needs a `capacity` of 1. Absent: none."
+            },
             "capacity": {
               "$ref": "#/$defs/Count",
               "description": "From 1 to 65535 parts."
@@ -997,6 +1052,10 @@
             "mttr": {
               "$ref": "#/$defs/Distribution",
               "description": "The time a repair takes, drawn at each failure. While down the machine starts nothing, takes nothing in and passes nothing on; each unit in its cycle pauses and, once repaired, resumes with the time it had left, so nothing is lost or restarted. A bare duration is a constant. Comes with `mtbf`."
+            },
+            "releases": {
+              "$ref": "#/$defs/ComponentId",
+              "description": "The Equipment that a unit gives back as its cycle ends here, which a station before this one `attaches`. A unit that is scrapped or taken apart gives back all it has without this. Absent: none."
             },
             "repair_by": {
               "$ref": "#/$defs/By"
@@ -1083,6 +1142,10 @@
                 "by"
               ],
               "type": "object"
+            },
+            "uses": {
+              "$ref": "#/$defs/ComponentId",
+              "description": "An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. A station that also `attaches` another starts once both are free at the same time, and while others use either of them that can take very long. Needs a `capacity` of 1. Absent: none."
             }
           },
           "required": [
@@ -1404,6 +1467,10 @@
             }
           ],
           "properties": {
+            "attaches": {
+              "$ref": "#/$defs/ComponentId",
+              "description": "An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. At a station that also `uses` another, see there how long it can wait. Needs a `capacity` of 1. Absent: none."
+            },
             "capacity": {
               "$ref": "#/$defs/Count",
               "description": "From 1 to 65535 parts."
@@ -1478,6 +1545,10 @@
             "mttr": {
               "$ref": "#/$defs/Distribution",
               "description": "The time a repair takes, drawn at each failure. While down the machine starts nothing, takes nothing in and passes nothing on; each unit in its cycle pauses and, once repaired, resumes with the time it had left, so nothing is lost or restarted. A bare duration is a constant. Comes with `mtbf`."
+            },
+            "releases": {
+              "$ref": "#/$defs/ComponentId",
+              "description": "The Equipment that a unit gives back as its cycle ends here, which a station before this one `attaches`. A unit that is scrapped or taken apart gives back all it has without this. Absent: none."
             },
             "repair_by": {
               "$ref": "#/$defs/By"
@@ -1568,6 +1639,10 @@
                 "by"
               ],
               "type": "object"
+            },
+            "uses": {
+              "$ref": "#/$defs/ComponentId",
+              "description": "An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. A station that also `attaches` another starts once both are free at the same time, and while others use either of them that can take very long. Needs a `capacity` of 1. Absent: none."
             }
           },
           "required": [

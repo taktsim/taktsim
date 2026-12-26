@@ -13,7 +13,8 @@
 /// assert_eq!(MachineState::from_code(6), Some(MachineState::Off));
 /// assert_eq!(MachineState::from_code(7), Some(MachineState::Stopped));
 /// assert_eq!(MachineState::from_code(8), Some(MachineState::Unattended));
-/// assert_eq!(MachineState::from_code(9), None);
+/// assert_eq!(MachineState::from_code(9), Some(MachineState::Unequipped));
+/// assert_eq!(MachineState::from_code(10), None);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum MachineState {
@@ -43,6 +44,9 @@ pub enum MachineState {
     /// Its stop, repair or changeover waits for people, or for them to arrive (ADR-0068
     /// §4). Only a machine with a task that needs people enters it.
     Unattended,
+    /// The cycle of its unit waits for equipment that others have (ADR-0069 §4). Only a
+    /// machine that needs some enters it.
+    Unequipped,
 }
 
 impl MachineState {
@@ -52,12 +56,12 @@ impl MachineState {
     /// ```
     /// use taktsim_components::MachineState;
     ///
-    /// assert_eq!(MachineState::ALL.len(), 9);
+    /// assert_eq!(MachineState::ALL.len(), 10);
     /// assert_eq!(MachineState::ALL[0], MachineState::Idle);
-    /// assert_eq!(MachineState::ALL[7], MachineState::Stopped);
-    /// assert_eq!(MachineState::ALL[8], MachineState::Off);
+    /// assert_eq!(MachineState::ALL[8], MachineState::Stopped);
+    /// assert_eq!(MachineState::ALL[9], MachineState::Off);
     /// ```
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Idle,
         Self::Busy,
         Self::Blocked,
@@ -65,13 +69,14 @@ impl MachineState {
         Self::Down,
         Self::Setup,
         Self::Unattended,
+        Self::Unequipped,
         Self::Stopped,
         Self::Off,
     ];
 
     /// The name of each state, in that order: `off` last, `stopped` before it; a
     /// machine lists only those it can enter (ADR-0037 §4, ADR-0041 §5).
-    pub(crate) const NAMES: [&'static str; 9] = [
+    pub(crate) const NAMES: [&'static str; 10] = [
         Self::Idle.as_str(),
         Self::Busy.as_str(),
         Self::Blocked.as_str(),
@@ -79,6 +84,7 @@ impl MachineState {
         Self::Down.as_str(),
         Self::Setup.as_str(),
         Self::Unattended.as_str(),
+        Self::Unequipped.as_str(),
         Self::Stopped.as_str(),
         Self::Off.as_str(),
     ];
@@ -90,9 +96,9 @@ impl MachineState {
     ///
     /// let codes = [MachineState::Idle, MachineState::Busy, MachineState::Blocked,
     ///     MachineState::Starved, MachineState::Down, MachineState::Setup, MachineState::Off,
-    ///     MachineState::Stopped, MachineState::Unattended]
+    ///     MachineState::Stopped, MachineState::Unattended, MachineState::Unequipped]
     ///     .map(MachineState::code);
-    /// assert_eq!(codes, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    /// assert_eq!(codes, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     /// ```
     #[must_use]
     pub const fn code(self) -> u8 {
@@ -106,6 +112,7 @@ impl MachineState {
             Self::Off => 6,
             Self::Stopped => 7,
             Self::Unattended => 8,
+            Self::Unequipped => 9,
         }
     }
 
@@ -129,6 +136,7 @@ impl MachineState {
             6 => Self::Off,
             7 => Self::Stopped,
             8 => Self::Unattended,
+            9 => Self::Unequipped,
             _ => return None,
         })
     }
@@ -139,7 +147,8 @@ impl MachineState {
     /// turn into each other. Every state may go to `off`, and `off` to every other,
     /// since what the machine holds when working time begins decides which (ADR-0037
     /// §4); so with `stopped`, and `off` and `stopped` go to each other (ADR-0041 §5).
-    /// `unattended` ends as its people arrive or its task stands still (ADR-0068 §4).
+    /// `unattended` ends as its people arrive or its task stands still (ADR-0068 §4),
+    /// and `unequipped` as the station gets its equipment or stands still (ADR-0069 §4).
     ///
     /// ```
     /// use taktsim_components::MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Stopped, Unattended};
@@ -159,6 +168,7 @@ impl MachineState {
                 Self::Off,
                 Self::Stopped,
                 Self::Unattended,
+                Self::Unequipped,
             ],
             Self::Setup => &[
                 Self::Busy,
@@ -166,6 +176,7 @@ impl MachineState {
                 Self::Off,
                 Self::Stopped,
                 Self::Unattended,
+                Self::Unequipped,
             ],
             Self::Unattended => &[
                 Self::Busy,
@@ -173,6 +184,14 @@ impl MachineState {
                 Self::Setup,
                 Self::Off,
                 Self::Stopped,
+                Self::Unequipped,
+            ],
+            Self::Unequipped => &[
+                Self::Busy,
+                Self::Down,
+                Self::Off,
+                Self::Stopped,
+                Self::Unattended,
             ],
             Self::Busy => &[
                 Self::Blocked,
@@ -191,6 +210,7 @@ impl MachineState {
                 Self::Off,
                 Self::Stopped,
                 Self::Unattended,
+                Self::Unequipped,
             ],
             Self::Down => &[
                 Self::Idle,
@@ -201,6 +221,7 @@ impl MachineState {
                 Self::Off,
                 Self::Stopped,
                 Self::Unattended,
+                Self::Unequipped,
             ],
             Self::Off => &[
                 Self::Idle,
@@ -211,6 +232,7 @@ impl MachineState {
                 Self::Setup,
                 Self::Stopped,
                 Self::Unattended,
+                Self::Unequipped,
             ],
             Self::Stopped => &[
                 Self::Idle,
@@ -221,6 +243,7 @@ impl MachineState {
                 Self::Setup,
                 Self::Off,
                 Self::Unattended,
+                Self::Unequipped,
             ],
         }
     }
@@ -242,6 +265,79 @@ impl MachineState {
             Self::Off => "off",
             Self::Stopped => "stopped",
             Self::Unattended => "unattended",
+            Self::Unequipped => "unequipped",
+        }
+    }
+}
+
+/// What one piece of an Equipment does (ADR-0069 §7).
+///
+/// ```
+/// use taktsim_components::PieceState;
+///
+/// assert_eq!(PieceState::from_code(1), Some(PieceState::Returning));
+/// assert_eq!(PieceState::from_code(3), None);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PieceState {
+    /// A unit has it, at a station or on its way.
+    Held,
+    /// It was given back and cannot be used yet.
+    Returning,
+    /// A station can have it.
+    Free,
+}
+
+impl PieceState {
+    /// The name of each state, in the order of an Equipment's `state_shares` rows.
+    pub(crate) const NAMES: [&'static str; 3] = [
+        Self::Held.as_str(),
+        Self::Returning.as_str(),
+        Self::Free.as_str(),
+    ];
+
+    /// The state's code in the trace.
+    ///
+    /// ```
+    /// assert_eq!(taktsim_components::PieceState::Free.code(), 2);
+    /// ```
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::Held => 0,
+            Self::Returning => 1,
+            Self::Free => 2,
+        }
+    }
+
+    /// The state with `code`, if there is one.
+    ///
+    /// ```
+    /// use taktsim_components::PieceState;
+    ///
+    /// assert_eq!(PieceState::from_code(0), Some(PieceState::Held));
+    /// ```
+    #[must_use]
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::Held),
+            1 => Some(Self::Returning),
+            2 => Some(Self::Free),
+            _ => None,
+        }
+    }
+
+    /// The state's name.
+    ///
+    /// ```
+    /// assert_eq!(taktsim_components::PieceState::Held.as_str(), "held");
+    /// ```
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Held => "held",
+            Self::Returning => "returning",
+            Self::Free => "free",
         }
     }
 }

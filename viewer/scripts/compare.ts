@@ -17,7 +17,7 @@ import { peek, taskOf } from '../src/recording/blocks.ts';
 import { BlockRecording, LOOK_BACK } from '../src/recording/recording.ts';
 import type { Header } from '../src/recording/recording.ts';
 import { pathKey } from '../src/run.ts';
-import type { ComponentTrack, PersonState, Tracks } from '../src/run.ts';
+import type { ComponentTrack, Tracks } from '../src/run.ts';
 import {
   cycleProgress,
   delivered,
@@ -25,9 +25,12 @@ import {
   lastAt,
   peopleAt,
   peopleSoFar,
+  piecesAt,
+  piecesSoFar,
   scrapped,
   sharesSoFar,
   stateIndex,
+  whereAre,
 } from '../src/tracks.ts';
 import { waitAt } from '../src/waits.ts';
 
@@ -50,7 +53,10 @@ interface Component {
   scrapped: number;
   takt: number | null;
   units: Unit[];
-  /** Of a group of people, what each of them does; the state is empty for whom nothing is said yet. */
+  /**
+   * Of a group of people, what each of them does, and of equipment what each piece does and where its unit is; the state
+   * is empty for whom nothing is said yet.
+   */
   people: { state: string; since: number; station: number; task: number }[];
   /** The task for which a station needs people, there or not, as the recording counts them; 0 for none. */
   wants: number;
@@ -140,18 +146,24 @@ function numberOf(task: number): number {
   for (let number = 0; ; number++) if (taskOf(number) === task) return number;
 }
 
-/** What each person of a group does, where and since when, and how they all spent their time. */
+/** What each person of a group or each piece of equipment does, where and since when, and how they all spent their time. */
 function comparePeople(
   tracks: Tracks,
-  { crew }: ComponentTrack,
+  { crew, gear }: ComponentTrack,
   engine: Component,
   times: Map<string, number>,
   time: number,
   say: Say,
 ): void {
-  if ((crew === null) !== (engine.people.length === 0)) say('has people', crew !== null, engine.people.length);
-  if (crew === null) return;
-  const page = peopleAt(crew, time);
+  const all = crew?.people ?? gear?.pieces ?? [];
+  if (all.length !== engine.people.length) say('has people', all.length, engine.people.length);
+  if (all.length === 0) return;
+  const pieces = gear === null ? [] : piecesAt(gear, time);
+  const where = whereAre(tracks, new Set(pieces.flatMap(({ unit }) => (unit < 0 ? [] : [unit]))), time);
+  const page =
+    crew !== null
+      ? peopleAt(crew, time)
+      : pieces.map(({ state, unit, since }) => ({ state, since, station: where.get(unit) ?? -1, task: -1 }));
   const says = engine.people.filter(({ state }) => state !== '');
   if (page.length !== says.length) {
     say('people', page.length, says.length);
@@ -164,9 +176,10 @@ function comparePeople(
     if (station !== person.station) say('person at', station, person.station);
     if (numberOf(task) !== person.task) say('person does', numberOf(task), person.task);
   });
-  const shares = peopleSoFar(tracks, crew, time);
+  const shares: Readonly<Record<string, number>> =
+    crew !== null ? peopleSoFar(tracks, crew, time) : gear !== null ? piecesSoFar(tracks, gear, time) : {};
   for (const [state, spent] of times) {
-    const sum = shares[state as PersonState] * time * crew.people.length;
+    const sum = shares[state]! * time * all.length;
     if (!near(sum, spent, NEAR_SUM)) say(`people's time ${state}`, sum, spent);
   }
 }
@@ -470,20 +483,23 @@ const all = readdirSync(join(root, 'benchmarks/models'))
 // A Line that changes over as one, which no reference model has, and the line of the reality check.
 all.push(join(root, 'benchmarks/try-it/joint-changeover/line.yaml'));
 all.push(join(root, 'benchmarks/reality-check/heavy_clay.yaml'));
-// The day and a bit with people fits into the first blocks, and a jump reads it from the start. Three days do not: what
-// each person did before the first block that is read then comes from the recording's sums. It always runs to its end.
+// The day and a bit with people and the one with equipment fit into the first blocks, and a jump reads it from the start. Three days do not: what
+// each person and each piece did before the first block that is read then comes from the recording's sums. They always run to their end.
 const folder = mkdtempSync(join(tmpdir(), 'taktsim-compare-'));
 process.on('exit', () => {
   rmSync(folder, { recursive: true, force: true });
 });
-const threeDays = readFileSync(join(root, 'benchmarks/models/shared_people.yaml'), 'utf8')
-  .replace(/horizon: \w+/, 'horizon: 72h')
-  .replaceAll(/days: \[[^\]]*\]/g, 'days: [mon, tue, wed]');
-if (!threeDays.includes('horizon: 72h') || !threeDays.includes('days: [mon, tue, wed]'))
-  throw new Error('shared_people.yaml is written in another way: its run of three days needs other replacements');
-const people = join(folder, 'people_three_days.yaml');
-writeFileSync(people, threeDays);
-all.push(people);
+const long = ['shared_people', 'shared_equipment'].map((name) => {
+  const threeDays = readFileSync(join(root, `benchmarks/models/${name}.yaml`), 'utf8')
+    .replace(/horizon: \w+/, 'horizon: 72h')
+    .replaceAll(/days: \[[^\]]*\]/g, 'days: [mon, tue, wed]');
+  if (!threeDays.includes('horizon: 72h') || !threeDays.includes('days: [mon, tue, wed]'))
+    throw new Error(`${name}.yaml is written in another way: its run of three days needs other replacements`);
+  const model = join(folder, `${name.replace('shared_', '')}_three_days.yaml`);
+  writeFileSync(model, threeDays);
+  return model;
+});
+all.push(...long);
 
 const given = process.argv.slice(2);
 const whole = given.includes('--whole');
@@ -507,7 +523,7 @@ const program = built
   .find(({ target, executable }) => target?.name === 'moments' && typeof executable === 'string')?.executable;
 if (typeof program !== 'string') throw new Error('cargo did not build the program');
 let differences = 0;
-for (const model of models) differences += await compareModel(program, model, whole || model === people);
+for (const model of models) differences += await compareModel(program, model, whole || long.includes(model));
 if (differences > 0) {
   console.error('the page does not read what the engine says');
   process.exitCode = 1;

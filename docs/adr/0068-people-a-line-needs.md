@@ -1,6 +1,7 @@
 # ADR-0068: The people a line needs
 
 - Status: accepted (2026-12-26, PRs #325 and #327)
+- Changed since by ADR-0069 (§5, who gives out equipment; §6, the priority of `PeopleDue`)
 - Blocks: M36, M37
 - Amends: spec §4, §14; ADR-0022 §5, §8; ADR-0033 §2; ADR-0037 §5; ADR-0061 §3; ADR-0067 §1, §4
 
@@ -33,13 +34,13 @@ components:
   without `by` needs nobody, and a model without `by` keeps every byte of its trace and results.
 - In a list the first group that can go goes, so a second one covers for the first one's break. It means
   "or": `{people: 2, of: [setter, fitters]}` can be two fitters.
-- The duration of a task with `by` starts when its people are there. A plant's repair times often
-  include the wait, which would count twice; the schema says so.
+- The duration of a task with `by` starts when its people are there. Repair
+  times that include the wait would count it twice.
 - A Line that changes over together needs its `by` at every station.
 
 ### 2. Who is served first
 
-- **The task that has waited longest;** of two that began to wait at one instant, that of the station
+- **The task that has waited longest;** of two since one instant, that of the station
   written first in the model.
 - A person finishes a task before the next: nobody is called away.
 - **A task gets all its people at once, or none,** so no two tasks can wait for each other. While a task
@@ -69,21 +70,22 @@ components:
 
 - A station whose task waits for people, or for them to arrive, is `unattended`: not `down`, `stopped`
   or `setup`, which begin when the work on it does. It is inside planned time and lowers availability.
-- **A stop still begins when it falls due.** `stops`, `stop_length` and `stop_share` include the wait, as
-  a plant's list of stops does.
+- **A stop still begins when it falls due.** `stops`, `stop_length` and `stop_share` include the wait.
 - To its Line, a station that waits with a stop is stopped by it.
 
 ### 5. One mechanism for people and shared equipment
 
-Inside they are one: a pool with a number and the rule of §2. The first pool written gives out all of
-them, because only one place can give a task a person *and* a gripper at once. M37 adds its own word.
+Both follow §2. The first `Operator`
+written gives out all people, and the first `Equipment` all equipment (ADR-0069). A cycle that needs
+both gets its equipment first and calls its people then, so no person waits beside a station that has
+no pallet.
 
 ### 6. Trace
 
 | Tag | Message | Priority |
 | --- | --- | --- |
 | 56, 57 | `PeopleWanted`, `PeopleReleased`: station to the first pool | 5 |
-| 58 | `PeopleDue`: the first pool to itself | 11, the last |
+| 58 | `PeopleDue`: the first pool to itself | 12, the last |
 | 59, 60 | `PersonGoes`, with whether the group gets more, `PeopleReturn`: first pool to a group | 5 |
 | 61 | `WalkOver`: a group to itself | 1 |
 | 62 | `PersonArrived`: group to station | 1 |
@@ -99,7 +101,7 @@ them, because only one place can give a task a person *and* a gripper at once. M
 
 ### 7. Results
 
-`state_shares(<group>)` has `busy` (at a station, also while waiting there for a second person),
+`state_shares(<group>)` has `busy` (at a station, also waiting for a second person),
 `walking`, `free` and `off`: shares of the time of all its people. `state_shares(<station>)` has
 `unattended` if it has a `by`. Both work per shift, in `compare`, `what-if` and `observe`.
 
@@ -139,5 +141,5 @@ them, because only one place can give a task a person *and* a gripper at once. M
 | `Operator`, `people`, `walking_time`, `by`, `repair_by`, `cycle_by`, `inspect_by`, `load`, `unload`, and that the last two come on top | a model format migration |
 | Who is served first, all at once, and the end of a shift (§2, §3) | every result with people |
 | `unattended`, and that a stop includes the wait (§4) | every such trace and result, and comparisons with stop lists |
-| Tags 56 to 66, state code 8, priority 11, the streams `walking_time`, `loading_time`, `unloading_time` | a new message format, or every such draw |
+| Tags 56 to 66, state code 8, priority 12, the streams `walking_time`, `loading_time`, `unloading_time` | a new message format, or every such draw |
 | The states of a group (§7) | every such result |

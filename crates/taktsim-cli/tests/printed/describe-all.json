@@ -113,6 +113,7 @@
             "describe",
             "Assembly",
             "Buffer",
+            "Equipment",
             "Inspection",
             "Line",
             "Machine",
@@ -475,6 +476,7 @@
             "run.failed",
             "run.metrics_differ",
             "run.stalled",
+            "run.standstill",
             "run.clock_stopped",
             "run.too_many_items",
             "run.no_draw_claim_false",
@@ -1280,7 +1282,7 @@
         },
         {
           "allowed": [],
-          "help": "Which records: a condition over index, kind, time, component, from, seq, item, age, how, message, state, variant, order, person and station, such as `kind == 'item_disposed' and age > 20min`. A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no record without an item. Without a filter, the page holds every record",
+          "help": "Which records: a condition over index, kind, time, component, from, seq, item, age, how, message, state, variant, order, person, station and piece, such as `kind == 'item_disposed' and age > 20min`. A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no record without an item. Without a filter, the page holds every record",
           "name": "--filter",
           "positional": false,
           "repeatable": false,
@@ -2386,6 +2388,7 @@
       "observable": true,
       "takes": [
         "Assembly",
+        "Equipment",
         "Inspection",
         "Line",
         "Machine",

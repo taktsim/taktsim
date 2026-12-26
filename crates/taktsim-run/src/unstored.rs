@@ -6,7 +6,7 @@ use std::sync::atomic::AtomicBool;
 
 use taktsim_components::{Domain, Registry, RunOptions, RunReport};
 use taktsim_core::{NoTrace, TraceRecord, TraceSink};
-use taktsim_model::Model;
+use taktsim_model::{Document, Model};
 use taktsim_trace::{TraceHash, TraceWriter};
 use taktsim_units::SimTime;
 
@@ -15,9 +15,10 @@ use crate::facts::{BridgeError, Places};
 use crate::metrics::{Fold, FoldError, Folding, Window, no_fold};
 use crate::result::ResultDocument;
 use crate::seeds::check_seed;
+use crate::waiting::standstill::Watch;
 use crate::{
-    Finished, checked_ending, from_fold_error, from_run_failure, no_draw_claim_false,
-    result_document, warm_up,
+    Finished, checked_ending, from_fold_error, from_run_failure, has_come_to_rest,
+    no_draw_claim_false, result_document, warm_up,
 };
 
 /// How a run without a store is asked for.
@@ -206,6 +207,7 @@ fn once<D: Domain>(
     let prepared = registry
         .prepare(model, options)
         .map_err(|e| from_run_failure(e, model.document()))?;
+    let seed = prepared.header().seed;
     let writer = if hashed {
         let writer = TraceWriter::new(sink(), prepared.header()).map_err(|e| unwritten(&e))?;
         Some(writer)
@@ -214,6 +216,8 @@ fn once<D: Domain>(
     };
     let mut listening = Listening::<D> {
         folding,
+        watch: Watch::of(registry, model.document(), seed),
+        document: model.document(),
         trace,
         writer,
         records: 0,
@@ -224,6 +228,7 @@ fn once<D: Domain>(
         .map_err(|e| from_run_failure(e, model.document()))?;
     let Listening {
         folding,
+        watch,
         writer,
         records,
         failed,
@@ -232,6 +237,11 @@ fn once<D: Domain>(
     if let Some(error) = failed {
         let error = folding.failed(&error, Vec::new());
         return Err(from_fold(error));
+    }
+    let nothing_happens = has_come_to_rest(&report);
+    let standstill = watch.and_then(|w| w.finish(nothing_happens, model.document()));
+    if let Some(failure) = standstill {
+        return Err(failure);
     }
     let hash = writer
         .map(|mut writer| {
@@ -252,6 +262,9 @@ fn once<D: Domain>(
 /// Gives each record to the caller's sink, then folds it.
 struct Listening<'a, D: Domain> {
     folding: Folding<'a>,
+    /// Looks for a standstill, in a model whose units keep equipment.
+    watch: Option<Watch<D>>,
+    document: &'a Document,
     trace: &'a mut dyn TraceSink<D::Message>,
     writer: Option<TraceWriter<Sink, D::Message>>,
     records: u64,
@@ -266,6 +279,9 @@ impl<D: Domain> TraceSink<D::Message> for Listening<'_, D> {
         self.trace.record(record);
         if let Some(writer) = &mut self.writer {
             writer.record(record);
+        }
+        if let Some(watch) = &mut self.watch {
+            watch.push(record, self.document);
         }
         if self.failed.is_none() {
             self.failed = self.folding.push::<D>(record).err();
