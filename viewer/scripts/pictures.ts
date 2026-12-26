@@ -19,6 +19,8 @@ interface Picture {
   readonly at: number | null;
   readonly width?: number;
   readonly height?: number;
+  /** The page of `taktsim explain --view`. */
+  readonly explain?: true;
   /** What the person chose before. */
   readonly settings?: Readonly<Record<string, string>>;
   /** What the person does then, on the page or in the file of the model. */
@@ -62,6 +64,12 @@ const near =
     await page.mouse.move(x, y);
     await page.mouse.wheel(0, wheel);
   };
+
+/** That page opens at the start, and soon plays: a step to the next event makes it stand, in the middle of the run. */
+const stand = async (page: Page): Promise<void> => {
+  await page.click('#time');
+  await page.click('#on');
+};
 
 const ALL: readonly Picture[] = [
   ...referenceModels().map((model) => ({ name: model, model, at: 0.4 })),
@@ -110,6 +118,19 @@ const ALL: readonly Picture[] = [
     at: 0.5521,
     settings: { theme: 'light', language: 'de' },
     does: press('text=pallets'),
+  },
+  // What to change first, with its place in the line and beside it; and what the runs show of it (ADR-0071).
+  { name: 'first', model: EQUIPMENT, explain: true, at: 0.5, does: stand },
+  {
+    name: 'first_evidence',
+    model: EQUIPMENT,
+    explain: true,
+    at: 0.5,
+    settings: { theme: 'light', language: 'de' },
+    does: async (page) => {
+      await stand(page);
+      await page.click('.first .station');
+    },
   },
   {
     name: 'broken',
@@ -213,7 +234,7 @@ async function take(browser: Browser, picture: Picture): Promise<Taken> {
     const cost = work === null ? '' : [work.calls, work.boxes, work.bytes, ...work.pixels].join(' ');
     return { webp: await smaller(browser, png), work: cost };
   };
-  return at === null ? view(picture.model, use) : view(picture.model, use, moment(picture.model, at));
+  return at === null ? view(picture.model, use) : view(picture.model, use, moment(picture.model, at), picture.explain);
 }
 
 /** The picture as the repository keeps it: a tenth of the size, and the same for the same picture. */

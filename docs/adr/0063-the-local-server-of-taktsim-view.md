@@ -1,7 +1,8 @@
 # ADR-0063: `taktsim view` serves one page, to this machine only
 
 - Status: accepted (2026-12-23, PR #266); §2, §3 and §6 extended by ADR-0064 (`view focus`, stored
-  runs), §2 and §3 by ADR-0065 (the layout file), §2 by ADR-0066 (shapes)
+  runs), §2 and §3 by ADR-0065 (the layout file), §2 by ADR-0066 (shapes) and ADR-0071 (what to change
+  first)
 - Changes: spec §12, §14 and §15 (async boundary); ADR-0019 §7, which gains `view`; the roadmap (M30, D7, M32)
 
 ## Context
@@ -37,6 +38,7 @@ endian, of what follows), a kind (one byte), and the payload.
 | 5 | where a person put the components (ADR-0065) |
 | 6 | where the page is to go (ADR-0064) |
 | 7 | the shapes a person gave to stations and units (ADR-0066) |
+| 8 | what to change first, for the page of `explain --view`: the document of `explain` (ADR-0071 §7) |
 | 4 | nothing; sent after 5 s of silence, so that both sides notice a lost connection |
 
 The payloads of 0 to 2 are ADR-0061's; the messages in 3 are the loader's, in English, under a

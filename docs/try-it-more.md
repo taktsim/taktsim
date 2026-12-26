@@ -1741,6 +1741,9 @@ may be cheaper than a press that is a tenth faster, or not.
 Reading the times of the run would have led you astray: the presses work most of the time, so
 they look like what holds the line back.
 
+To see it on the line, add `--view`: the pallets carry a 1, the presses a 2 and a 3, and a click on
+one shows what was tried there and what the runs show of it. Ctrl+C ends the page.
+
 If the best ones are too close to tell apart, `explain` says so. More runs then tell more. For
 something else than parts per hour, name it:
 

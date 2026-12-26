@@ -73,9 +73,15 @@ impl View {
     }
 
     fn showing(dir: &Dir, args: &[&str], late: Duration) -> (Self, Vec<String>) {
+        Self::of(dir, &[&["view"], args].concat(), late)
+    }
+
+    /// The page of `view`, or of `explain --view`.
+    fn of(dir: &Dir, args: &[&str], late: Duration) -> (Self, Vec<String>) {
         let mut process = Command::new(env!("CARGO_BIN_EXE_taktsim"))
-            .args(["view", "--no-open", "--format", "json"])
+            .args(["--format", "json"])
             .args(args)
+            .arg("--no-open")
             .current_dir(dir.path())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -877,6 +883,54 @@ fn view_and_its_command_are_told_apart() {
     let said = dir.taktsim(&["view", "--format", "json", "focus", "cut", "--port", "1"]);
     let error = json(said.stderr.as_bytes());
     assert_eq!(error["type"], "view.not_running");
+}
+
+/// `explain --view` shows the run it explained with its answer, the same bytes as printed; and
+/// whether the run can be shown is known before anything is tried.
+#[test]
+fn an_explained_run_is_shown_with_the_answer() {
+    let dir = dir();
+    let ran = |more: &[&str]| {
+        let run = ["run", "line.yaml", "--seed", "1..2", "--format", "json"];
+        let ran = dir.taktsim(&[&run[..], more].concat());
+        let id = json(ran.stdout.as_bytes())["experiment_id"].clone();
+        id.as_str().unwrap().to_owned()
+    };
+    let id = ran(&["--store", "runs"]);
+    let asked = ["explain", &id, "--store", "runs", "--max-changes", "1"];
+    let printed = dir.taktsim(&[&asked[..], &["--format", "json"]].concat());
+
+    let (view, before) = View::of(&dir, &[&asked[..], &["--view"]].concat(), Duration::ZERO);
+    assert_eq!(before[0], "explain.change", "{before:?}");
+    // A page that comes later is told as well.
+    for _ in 0..2 {
+        let mut page = view.page();
+        let (kind, header) = page.next();
+        assert_eq!((kind, &json(&header)["file"]), (0, &Json::Null));
+        assert_eq!(json(&header)["seed"], Json::from(1));
+        assert_eq!(page.next().0, 3);
+        let (kind, answer) = page.next();
+        assert_eq!(kind, 8);
+        assert_eq!(json(&answer), json(printed.stdout.as_bytes()));
+        assert_eq!([page.next().0, page.next().0], [1, 2]);
+    }
+
+    let refused = |args: &[&str]| {
+        let said = dir.taktsim(&[&["explain", "--format", "json"], args].concat());
+        assert_eq!(said.stdout, "");
+        let error = json(said.stderr.as_bytes());
+        let part = |name: &str| error[name].as_str().unwrap_or_default().to_owned();
+        (said.code, part("type"), part("path"))
+    };
+    let bare = ran(&["--store", "bare", "--no-traces"]);
+    assert_eq!(
+        refused(&[&bare, "--store", "bare", "--view"]),
+        (1, "trace.not_kept".to_owned(), "<id>".to_owned())
+    );
+    for alone in [&["--no-open"][..], &["--port", "8300"]] {
+        let said = refused(&[&[&*id, "--store", "runs"], alone].concat());
+        assert_eq!(said.0, 2, "{said:?}");
+    }
 }
 
 /// A stored run is shown as it was, whatever became of its file, and the page opens at the

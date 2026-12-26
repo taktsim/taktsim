@@ -1,5 +1,5 @@
 // What the scripts beside this share: the real program with a model, and a browser on its page.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -77,8 +77,16 @@ export function moment(model: Shown, part: number): number {
   return Math.round(seconds(experiment.horizon) * part);
 }
 
-/** `taktsim view` with a model, for as long as `use` takes. With a time the page opens at that moment and stands. */
-export async function view<T>(model: Shown, use: (url: string, file: string) => Promise<T>, at?: number): Promise<T> {
+/**
+ * `taktsim view` with a model, for as long as `use` takes. With a time the page opens at that moment and stands. With
+ * `explain` it is the page of `taktsim explain --view` for five runs, which opens at the start.
+ */
+export async function view<T>(
+  model: Shown,
+  use: (url: string, file: string) => Promise<T>,
+  at?: number,
+  explain = false,
+): Promise<T> {
   const folder = mkdtempSync(join(tmpdir(), 'taktsim-view-'));
   let file = typeof model === 'string' ? fileOf(model) : join(folder, 'line.yaml');
   if (typeof model !== 'string') {
@@ -86,13 +94,18 @@ export async function view<T>(model: Shown, use: (url: string, file: string) => 
     if (model.shapes !== undefined) writeFileSync(join(folder, 'line.shapes.yaml'), model.shapes);
   }
   file = file.replaceAll('\\', '/');
-  const program = spawn(
-    PROGRAM,
-    ['view', file, '--no-open', '--format', 'json', ...(at === undefined ? [] : ['--at', `${String(at)}s`])],
-    {
-      stdio: ['ignore', 'pipe', 'pipe'],
-    },
-  );
+  const store = ['--store', join(folder, 'runs'), '--format', 'json'];
+  const experiment = (): string => {
+    const said = execFileSync(PROGRAM, ['run', file, '--seed', '1..5', ...store], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 2 ** 28,
+    });
+    return (JSON.parse(said.toString()) as { experiment_id: string }).experiment_id;
+  };
+  const args = explain
+    ? ['explain', experiment(), '--view', '--no-open', ...store]
+    : ['view', file, '--no-open', '--format', 'json', ...(at === undefined ? [] : ['--at', `${String(at)}s`])];
+  const program = spawn(PROGRAM, args, { stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     const url = await new Promise<string>((resolve, reject) => {
       let said = '';

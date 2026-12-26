@@ -1495,6 +1495,36 @@
         },
         {
           "allowed": [],
+          "help": "Then show the run in the browser, the first one of an experiment, with the first changes marked in the line, until Ctrl+C. It must have been kept with its trace",
+          "name": "--view",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [],
+          "help": "The port of this machine that the page of `--view` is on; without it 8300, or any free one if that is taken",
+          "name": "--port",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "With `--view`, only say the page's address, and open no browser",
+          "name": "--no-open",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [],
           "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
           "name": "--store",
           "positional": false,
@@ -1540,7 +1570,10 @@
       "exit_codes": [
         {
           "code": 0,
-          "error_types": []
+          "error_types": [
+            "trace.read",
+            "view.recording_too_long"
+          ]
         },
         {
           "code": 1,
@@ -1550,6 +1583,7 @@
             "run.no_budget",
             "run.no_traces_with_detected_warm_up",
             "explain.*",
+            "trace.not_kept",
             "what_if.metric_syntax",
             "what_if.no_replication_values",
             "what_if.not_numeric",
@@ -1559,27 +1593,10 @@
         {
           "code": 2,
           "error_types": [
-            "run.component_failed",
-            "run.invariant_violated",
-            "run.conservation_violated",
-            "run.item_not_received",
-            "run.engine",
-            "run.failed",
-            "run.metrics_differ",
-            "run.stalled",
-            "run.standstill",
-            "run.clock_stopped",
-            "run.too_many_items",
-            "run.no_draw_claim_false",
-            "run.store_differs",
             "run.stored_run_differs",
-            "run.trace_format",
-            "run.replay_differs",
             "run.kpi_conservation",
             "run.kpi_undeclared_state",
-            "run.kpi_no_end",
-            "run.windows_differ",
-            "run.thread_pool"
+            "run.kpi_no_end"
           ]
         },
         {
@@ -1594,12 +1611,10 @@
           "code": 7,
           "error_types": [
             "io.stdout",
-            "model.io",
-            "store.format",
-            "store.not_a_store",
-            "store.read",
-            "store.result",
-            "store.write"
+            "store.*",
+            "trace.format",
+            "trace.read",
+            "view.port"
           ]
         },
         {
@@ -1614,7 +1629,8 @@
       "name": "explain",
       "needs_person": false,
       "progress_types": [
-        "explain.change"
+        "explain.change",
+        "view.ready"
       ],
       "purpose": "Say which change brings most in a model that was run: try a small improvement of each station, person, buffer and equipment, and rank them by what each gains, with its accuracy and what the run shows of it; no model file is changed",
       "result_schemas": [
@@ -1627,7 +1643,8 @@
       "warning_types": [
         "explain.not_judged",
         "run.large_traces",
-        "run.no_signal_handler"
+        "run.no_signal_handler",
+        "view.lines_left_out"
       ],
       "writes": "a run or an experiment per change in the run store"
     },

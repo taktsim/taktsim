@@ -7,8 +7,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// Set once a signal arrives.
 static CANCEL: AtomicBool = AtomicBool::new(false);
 
-/// Installs the handler and returns its flag, or why it could not.
+/// Whether the handler is there already: `explain --view` tries and then shows.
+static INSTALLED: AtomicBool = AtomicBool::new(false);
+
+/// Installs the handler, once, and returns its flag, or why it could not.
 pub(crate) fn install() -> Result<&'static AtomicBool, ctrlc::Error> {
-    ctrlc::set_handler(|| CANCEL.store(true, Ordering::Relaxed))?;
+    if !INSTALLED.load(Ordering::Relaxed) {
+        ctrlc::set_handler(|| CANCEL.store(true, Ordering::Relaxed))?;
+        INSTALLED.store(true, Ordering::Relaxed);
+    }
     Ok(&CANCEL)
 }

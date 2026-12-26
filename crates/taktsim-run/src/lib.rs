@@ -100,9 +100,9 @@ use taktsim_units::{SimDuration, SimTime};
 
 pub use admin::{
     KeptRun, ListedExperiment, ListedRun, REMOVAL_FORMAT, Removal, RemoveRequest, RemoveResponse,
-    Removed, STORE_LISTING_FORMAT, ShowResponse, StoreListing, TmpUse, Unreadable, list_store,
-    removal_schema, remove_from_store, remove_selected, show_stored, store_listing_schema,
-    traces_missing_text,
+    Removed, STORE_LISTING_FORMAT, ShowResponse, StoreListing, TmpUse, Unreadable, first_run,
+    list_store, removal_schema, remove_from_store, remove_selected, show_stored,
+    store_listing_schema, traces_missing_text,
 };
 pub use checks::{CHECKS_FORMAT, checks_schema};
 pub use compare::{CompareRequest, CompareResponse, ObservationSource, compare};

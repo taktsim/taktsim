@@ -25,12 +25,13 @@ use clap::FromArgMatches;
 use taktsim_components::{Flow, Registry, standard, standard_schema};
 use taktsim_model::Json;
 use taktsim_run::{
-    Budget, Diagnostic, Ended, Failure, ModelSource, RunRequest, Store, TraceQuery, schema_named,
+    Budget, Diagnostic, Ended, Failure, ModelSource, RunId, RunRequest, Store, TraceQuery,
+    schema_named,
 };
 
 use crate::args::{
     Cli, Command, CompareArgs, ExplainArgs, Format, RunArgs, StoreCommand, StoreListArgs,
-    StoreRemoveArgs, StoreShowArgs, SweepArgs, TraceCommand, TraceQueryArgs, ViewCommand,
+    StoreRemoveArgs, StoreShowArgs, SweepArgs, TraceCommand, TraceQueryArgs, ViewArgs, ViewCommand,
     WhatIfArgs,
 };
 use crate::render::{exit_for_failure, exit_for_result};
@@ -600,6 +601,16 @@ fn explain(args: &ExplainArgs, format: Format) -> u8 {
         Ok(store) => store,
         Err(failure) => return fail(&failure, format),
     };
+    // Before anything is tried: whether the run can be shown afterwards.
+    let shown = match args
+        .page
+        .view
+        .then(|| to_view(args, &store, format))
+        .transpose()
+    {
+        Ok(shown) => shown,
+        Err(code) => return code,
+    };
     let request = taktsim_run::ExplainRequest {
         base: &args.id,
         metric: metrics.first(),
@@ -641,9 +652,51 @@ fn explain(args: &ExplainArgs, format: Format) -> u8 {
             taktsim_run::text::Detail::from_flag(args.details),
         ),
     };
-    match print(&text, format) {
-        0 => exit_for_result(response.ended),
-        code => code,
+    let printed = print(&text, format);
+    if printed != 0 {
+        return printed;
+    }
+    // A signal has ended it already.
+    if response.ended != Ended::Cancelled
+        && let Some((run, shown)) = shown
+    {
+        let code = shown.show(Some(&response.text), &view_of(args, run), format);
+        if code != 0 {
+            return code;
+        }
+    }
+    exit_for_result(response.ended)
+}
+
+/// The run that `explain --view` shows: the one explained, or the first of the experiment.
+fn to_view(args: &ExplainArgs, store: &Store, format: Format) -> Result<(RunId, view::Stored), u8> {
+    let registry = registry(format)?;
+    taktsim_run::first_run(store, &args.id)
+        .and_then(|run| {
+            let shown = view::Stored::open(registry, store, &run)?;
+            Ok((run, shown))
+        })
+        .map_err(|mut failure| {
+            for line in &mut failure.diagnostics {
+                if line.path.as_deref() == Some("<run-id>") {
+                    line.path = Some("<id>".to_owned());
+                }
+            }
+            fail(&failure, format)
+        })
+}
+
+/// `view --run` with what `explain --view` was given.
+fn view_of(args: &ExplainArgs, run: RunId) -> ViewArgs {
+    ViewArgs {
+        command: None,
+        model: None,
+        run: Some(run),
+        at: None,
+        store: args.store.clone(),
+        set: Vec::new(),
+        port: args.page.port,
+        no_open: args.page.no_open,
     }
 }
 
