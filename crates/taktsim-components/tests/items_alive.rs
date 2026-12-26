@@ -594,10 +594,17 @@ fn every_types_entry_to_hold_fewer_loads_in_an_entry_of_that_type() {
         ("Inspection", "inspection_time: 30s"),
         ("Sink", ""),
     ];
-    // A calendar, a Line and a group of people hold no loads and are in no flow (ADR-0037
-    // §2, ADR-0057 §1, ADR-0068 §1). An Assembly turns
+    // A calendar, a Line, a group of people and equipment hold no loads and are in no flow
+    // (ADR-0037 §2, ADR-0057 §1, ADR-0068 §1, ADR-0069 §1). An Assembly turns
     // several parts into one and a Split one into several, and they give no example.
-    let outside_the_line = ["Assembly", "Line", "Operator", "ShiftCalendar", "Split"];
+    let outside_the_line = [
+        "Assembly",
+        "Equipment",
+        "Line",
+        "Operator",
+        "ShiftCalendar",
+        "Split",
+    ];
     for name in outside_the_line {
         assert_eq!(registry.roles().hold_fewer(name), None, "{name}");
     }

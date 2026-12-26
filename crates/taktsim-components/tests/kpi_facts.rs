@@ -1,12 +1,12 @@
 //! What a domain states for the KPIs, and what its types declare (ADR-0025 §1, §2).
 
 use taktsim_components::{
-    CalendarState, CalendarStateNote, ComponentType, Creation, DispatchDecision, Domain, Flow,
-    FlowMessage, InspectionDecision, ItemAttrs, JointSetup, Kpi, LineState, MachineState,
-    MachineStateNote, MaterialId, MessageFact, OfferedUnit, Outcome, OutcomeBounds, PersonState,
-    PersonStateNote, Registry, Rest, RouteDecision, RouteRule, ShiftRef, Sink, Source, SourceState,
-    SourceStateNote, StationReport, StationTask, StationUnit, StopStep, TargetStatus, VariantId,
-    standard,
+    CalendarState, CalendarStateNote, ComponentType, Creation, DispatchDecision, Domain,
+    EquipmentMessage, Flow, FlowMessage, InspectionDecision, ItemAttrs, JointSetup, Kpi, LineState,
+    MachineState, MachineStateNote, MaterialId, MessageFact, OfferedUnit, Outcome, OutcomeBounds,
+    PersonState, PersonStateNote, PieceState, PieceStateNote, Registry, Rest, RouteDecision,
+    RouteRule, ShiftRef, Sink, Source, SourceState, SourceStateNote, StationReport, StationTask,
+    StationUnit, StopStep, TargetStatus, VariantId, standard,
 };
 use taktsim_core::{ComponentId, ItemId};
 use taktsim_model::DispatchRule;
@@ -220,6 +220,38 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             at: Some((ComponentId::from_index(2), StationTask::Setup)),
         }),
         FlowMessage::StepDone,
+        FlowMessage::Equipment(EquipmentMessage::Wanted {
+            call: 1,
+            unit: ItemId::from_raw(3),
+        }),
+        FlowMessage::Equipment(EquipmentMessage::NotWanted { call: 1 }),
+        FlowMessage::Equipment(EquipmentMessage::Due),
+        FlowMessage::Equipment(EquipmentMessage::Goes {
+            unit: ItemId::from_raw(3),
+        }),
+        FlowMessage::Equipment(EquipmentMessage::Given { call: 1 }),
+        FlowMessage::Equipment(EquipmentMessage::WorkOver {
+            unit: ItemId::from_raw(3),
+            gone: false,
+        }),
+        FlowMessage::Equipment(EquipmentMessage::PartOf {
+            part: ItemId::from_raw(3),
+            unit: ItemId::from_raw(5),
+        }),
+        FlowMessage::Equipment(EquipmentMessage::Move {
+            from: ItemId::from_raw(3),
+            to: ItemId::from_raw(5),
+        }),
+        FlowMessage::Equipment(EquipmentMessage::Comes {
+            unit: ItemId::from_raw(3),
+        }),
+        FlowMessage::Equipment(EquipmentMessage::ReturnOver { piece: 1 }),
+        FlowMessage::Equipment(EquipmentMessage::Freed),
+        FlowMessage::Equipment(EquipmentMessage::State(PieceStateNote {
+            piece: 1,
+            state: PieceState::Held,
+            unit: Some(ItemId::from_raw(3)),
+        })),
     ];
     messages
         .into_iter()
@@ -271,7 +303,20 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 | FlowMessage::WalkOver { .. }
                 | FlowMessage::PersonArrived { .. }
                 | FlowMessage::PeopleLeft { .. }
-                | FlowMessage::GroupWorks { .. } => vec![],
+                | FlowMessage::GroupWorks { .. }
+                | FlowMessage::Equipment(
+                    EquipmentMessage::Wanted { .. }
+                    | EquipmentMessage::NotWanted { .. }
+                    | EquipmentMessage::Due
+                    | EquipmentMessage::Goes { .. }
+                    | EquipmentMessage::Given { .. }
+                    | EquipmentMessage::WorkOver { .. }
+                    | EquipmentMessage::PartOf { .. }
+                    | EquipmentMessage::Move { .. }
+                    | EquipmentMessage::Comes { .. }
+                    | EquipmentMessage::ReturnOver { .. }
+                    | EquipmentMessage::Freed,
+                ) => vec![],
                 FlowMessage::PeopleWanted { .. } => {
                     vec!["Wants { task: Some(Setup) }".to_owned()]
                 }
@@ -279,6 +324,10 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 FlowMessage::PersonState(_) => vec![
                     "Person { person: 1, state: \"busy\", at: Some((2, Setup)) }".to_owned(),
                 ],
+                // Where each piece is, and who has it (ADR-0069 §6).
+                FlowMessage::Equipment(EquipmentMessage::State(_)) => {
+                    vec!["Piece { piece: 1, state: \"held\", item: Some(3) }".to_owned()]
+                }
                 FlowMessage::StationStop { .. } => {
                     vec!["Stop { stop: 1, step: Begins }".to_owned()]
                 }
@@ -374,14 +423,15 @@ fn states_match_the_enums() {
     let source: Vec<&str> = SourceState::ALL.map(SourceState::as_str).to_vec();
     assert_eq!(roles.states("Source"), source);
     assert_eq!(roles.states("Operator"), ["busy", "walking", "free", "off"]);
+    assert_eq!(roles.states("Equipment"), ["held", "returning", "free"]);
     assert_eq!(roles.states("Buffer"), [] as [&str; 0]);
     assert_eq!(roles.states("Sink"), [] as [&str; 0]);
     // `ALL` holds each state once, `off` last (ADR-0041 §5), so a new state must join
     // it: every code up to the last is in it.
     let mut codes: Vec<u8> = MachineState::ALL.iter().map(|s| s.code()).collect();
     codes.sort_unstable();
-    assert_eq!(codes, (0..9).collect::<Vec<u8>>());
-    assert_eq!(MachineState::from_code(9), None);
+    assert_eq!(codes, (0..10).collect::<Vec<u8>>());
+    assert_eq!(MachineState::from_code(10), None);
     let mut codes: Vec<u8> = SourceState::ALL.iter().map(|s| s.code()).collect();
     codes.sort_unstable();
     assert_eq!(codes, (0..4).collect::<Vec<u8>>());
@@ -506,6 +556,7 @@ fn the_standard_kpis_of_adr_0025() {
                 // ADR-0037 §8: a calendar's working, break and off.
                 words(&[
                     "Assembly",
+                    "Equipment",
                     "Inspection",
                     "Line",
                     "Machine",

@@ -126,7 +126,8 @@ pub struct ComponentNow {
     unattended: Option<&'static str>,
 }
 
-/// One person of a group at a moment (ADR-0068 §6).
+/// One person of a group at a moment (ADR-0068 §6), or one piece of equipment (ADR-0069
+/// §6).
 ///
 /// ```
 /// use taktsim_run::PersonNow;
@@ -137,13 +138,15 @@ pub struct ComponentNow {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PersonNow {
-    /// What they do: `busy`, `walking`, `free` or `off`. `None` before the run says it, in
-    /// the first events.
+    /// What they do: `busy`, `walking`, `free` or `off`; of a piece, `held`, `returning` or
+    /// `free`. `None` before the run says it, in the first events.
     pub state: Option<&'static str>,
     /// Since when they do it, there.
     pub since: SimTime,
     /// The station they walk to or are at, and its task.
     pub at: Option<(ComponentId, StationTask)>,
+    /// The unit that has it, for a piece of equipment: it is where that unit is.
+    pub unit: Option<u64>,
 }
 
 /// The state a component is in.
@@ -336,7 +339,8 @@ impl ComponentNow {
         self.shift
     }
 
-    /// Its people, by their place in the group; none for every other component.
+    /// Its people, by their place in the group, or its pieces, for equipment; none for every
+    /// other component.
     ///
     /// ```
     /// use taktsim_run::ComponentNow;
@@ -486,6 +490,11 @@ impl ComponentNow {
 }
 
 impl UnitNow {
+    /// Whether a station works on it, or waits with it for what the work needs.
+    pub(crate) const fn is_in_a_cycle(&self) -> bool {
+        self.cycle.is_some()
+    }
+
     /// The component that holds it. Between two events of one instant it may have been
     /// handed on already, and is on its way from here to the next.
     ///
@@ -605,6 +614,7 @@ impl<D: Domain> Moment<D> {
                         state: None,
                         since: SimTime::START,
                         at: None,
+                        unit: None,
                     };
                     places.people(index)
                 ],
@@ -715,6 +725,11 @@ impl<D: Domain> Moment<D> {
                     }
                     Stated::Entry { station, waits } => now.component(station)?.entry = waits,
                     Stated::Person { group, person, at } => now.place_person(group, person, at)?,
+                    Stated::Piece {
+                        equipment,
+                        piece,
+                        item,
+                    } => now.place_piece(equipment, piece, item)?,
                     Stated::Wants { station, task } => {
                         let time = now.time;
                         let station = now.component(station)?;
@@ -1056,7 +1071,10 @@ impl Now {
                 Fact::Outcome { .. } | Fact::HeldUp { .. } => return None,
             },
             // Where units join groups says what changes, and what a person does follows.
-            Stated::ClassName { .. } | Stated::Grouped { .. } | Stated::Person { .. } => {
+            Stated::ClassName { .. }
+            | Stated::Grouped { .. }
+            | Stated::Person { .. }
+            | Stated::Piece { .. } => {
                 return None;
             }
             Stated::Started { item, .. } => Changed::Started(item),
@@ -1304,6 +1322,19 @@ impl Now {
             let station = usize::try_from(station).unwrap_or(usize::MAX);
             (ComponentId::from_index(station), task)
         });
+        Ok(())
+    }
+
+    /// The unit `item` has the piece of `equipment` from now on, or none has it.
+    fn place_piece(
+        &mut self,
+        equipment: u32,
+        piece: u16,
+        item: Option<u64>,
+    ) -> Result<(), BridgeError> {
+        let unknown = self.unknown("piece", piece.into());
+        let pieces = &mut self.component(equipment)?.people;
+        pieces.get_mut(usize::from(piece)).ok_or(unknown)?.unit = item;
         Ok(())
     }
 

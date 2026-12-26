@@ -111,6 +111,7 @@ impl Component<FlowMessage> for SinkBehaviour {
             | FlowMessage::CycleDone { .. }
             | FlowMessage::SetupDone
             | FlowMessage::StepDone
+            | FlowMessage::Equipment(_)
             | FlowMessage::NextArrival
             | FlowMessage::Accept
             | FlowMessage::MachineState(_)

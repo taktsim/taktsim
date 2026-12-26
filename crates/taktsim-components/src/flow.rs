@@ -18,7 +18,10 @@ use crate::buffer::Buffer;
 use crate::by_hand::ByHand;
 use crate::calendar::ShiftCalendar;
 use crate::dispatch::TakerPlan;
+use crate::equipment::Equipment;
+use crate::equipment_message::{EquipmentMessage, PieceStateNote};
 use crate::inspection::Inspection;
+use crate::kit::{self, EquipmentPlan, KitKeys};
 use crate::line::{Line, LinePlace};
 use crate::machine::{Machine, Setup};
 use crate::message::{
@@ -30,7 +33,8 @@ use crate::people::{self, By, PeoplePlan};
 use crate::quality::{QualityState, SHARE_TOLERANCE};
 use crate::route::{Pick, RouteEdge, RouteTable, StatusRule, TargetPlan};
 use crate::run::{
-    BuildError, ClassesAt, Domain, Kpi, MessageFact, Need, OwnStop, Ports, Registry, TaskOfPeople,
+    BuildError, ClassesAt, Domain, EquipmentNeed, Kpi, MessageFact, Need, OwnStop, Ports, Registry,
+    TaskOfPeople,
 };
 use crate::sink::Sink;
 use crate::source::Source;
@@ -334,6 +338,9 @@ pub struct FlowShared {
     /// The groups of people and what each station needs them for, in a model with some
     /// (ADR-0068).
     people: Option<Arc<PeoplePlan>>,
+    /// The equipment and what each station has to do with it, in a model with some
+    /// (ADR-0069).
+    equipment: Option<Arc<EquipmentPlan>>,
 }
 
 impl FlowShared {
@@ -415,6 +422,11 @@ impl FlowShared {
         self.people.as_ref()
     }
 
+    /// The equipment and what each station has to do with it.
+    pub(crate) const fn equipment(&self) -> Option<&Arc<EquipmentPlan>> {
+        self.equipment.as_ref()
+    }
+
     /// What the Split `id` takes and gives.
     pub(crate) fn split_plan(&self, id: &str) -> Option<&SplitPlan> {
         self.splits.get(id)
@@ -475,7 +487,7 @@ fn add_names<'a>(names: &mut BTreeSet<&'a str>, c: &'a Entry, releases: &orders:
 }
 
 /// The flow as a graph.
-struct Graph<'a> {
+pub(crate) struct Graph<'a> {
     /// Targets of each component, in declared order, with the reference that
     /// names each.
     down: BTreeMap<&'a str, Vec<&'a ComponentRef>>,
@@ -510,13 +522,17 @@ impl<'a> Graph<'a> {
         }
     }
 
-    fn targets(&self, id: &str) -> impl Iterator<Item = &'a ComponentRef> + '_ {
+    pub(crate) fn targets(&self, id: &str) -> impl Iterator<Item = &'a ComponentRef> + '_ {
         self.down.get(id).into_iter().flatten().copied()
     }
 
     /// Every component reachable from `start`, passing only what `through`
     /// lets through; `start` counts only if a path comes back to it.
-    fn reached(&self, start: &'a str, through: impl Fn(&str) -> bool) -> BTreeSet<&'a str> {
+    pub(crate) fn reached(
+        &self,
+        start: &'a str,
+        through: impl Fn(&str) -> bool,
+    ) -> BTreeSet<&'a str> {
         let mut seen = BTreeSet::new();
         let mut stack = vec![start];
         while let Some(id) = stack.pop() {
@@ -2153,6 +2169,7 @@ impl Domain for Flow {
             materials::check_reworks_past_a_split(document, &graph, findings);
             materials::check_supply(document, roles, &facts, env.as_ref(), &returns, findings);
         }
+        check_kits(document, &graph, &facts, holds, findings);
         observed::check(document, findings);
         lines::check(document, &graph, &facts, findings);
     }
@@ -2195,6 +2212,7 @@ impl Domain for Flow {
             &gate_returns,
             (&variants, &materials),
         );
+        let equipment = EquipmentPlan::of(document, &graph.with_reworks(&reworks(&graph, &facts)));
         let splits = materials::split_plans(document, (&variants, &materials));
         let idle = near
             .iter()
@@ -2250,6 +2268,7 @@ impl Domain for Flow {
             releases: orders::plans(document),
             members: lines::plans(document),
             people: PeoplePlan::of(document, |id| starts_off.contains(id)),
+            equipment,
         })
     }
 
@@ -2319,6 +2338,18 @@ impl Domain for Flow {
         component
             .params::<Operator>()
             .map(|operator| u32::from(operator.people()))
+    }
+
+    /// How many pieces an Equipment has.
+    fn pieces(component: &Entry) -> Option<u32> {
+        component
+            .params::<Equipment>()
+            .map(|equipment| u32::from(equipment.count()))
+    }
+
+    /// The equipment a station needs for each cycle (ADR-0069 §1).
+    fn equipment(component: &Entry) -> Vec<EquipmentNeed> {
+        kit_keys(component).map_or_else(Vec::new, KitKeys::needed)
     }
 
     /// The tasks of a station that people do (ADR-0068 §1).
@@ -2475,6 +2506,7 @@ impl Domain for Flow {
                 step: *step,
             }),
             FlowMessage::PersonState(note) => facts(person_fact(note)),
+            FlowMessage::Equipment(message) => read_equipment(message, facts),
             FlowMessage::PeopleWanted { task, .. } => facts(wants(Some(*task))),
             FlowMessage::PeopleReleased { .. } => facts(wants(None)),
             FlowMessage::StationReport(report) => facts(MessageFact::Entry {
@@ -2589,6 +2621,18 @@ impl Domain for Flow {
         "group_works",
         "person_state",
         "step_done",
+        "equipment_wanted",
+        "equipment_not_wanted",
+        "equipment_due",
+        "piece_goes",
+        "equipment_given",
+        "work_over",
+        "part_of",
+        "pieces_move",
+        "piece_comes",
+        "return_over",
+        "piece_free",
+        "piece_state",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -2657,6 +2701,7 @@ impl Domain for Flow {
             FlowMessage::GroupWorks { .. } => "group_works",
             FlowMessage::PersonState(_) => "person_state",
             FlowMessage::StepDone => "step_done",
+            FlowMessage::Equipment(message) => message.name(),
         }
     }
 }
@@ -2667,6 +2712,52 @@ fn machine_keys(component: &Entry) -> Option<&Machine> {
         .params::<Machine>()
         .or_else(|| component.params::<Assembly>().map(Assembly::machine))
         .or_else(|| component.params::<Split>().map(Split::machine))
+}
+
+/// The equipment a station needs and gives back, for a component of a type that can have
+/// some (ADR-0069 §1).
+pub(crate) fn kit_keys(component: &Entry) -> Option<&KitKeys> {
+    match component.params::<Inspection>() {
+        Some(inspection) => Some(inspection.kit()),
+        None => machine_keys(component).map(Machine::kit),
+    }
+}
+
+/// Checks what the stations say of equipment; the parts of an Assembly only if the flow
+/// `holds`.
+fn check_kits(
+    document: &Document,
+    graph: &Graph<'_>,
+    facts: &BTreeMap<&str, (&str, StationFacts)>,
+    holds: bool,
+    findings: &mut Findings,
+) {
+    let has_kits = document
+        .components()
+        .iter()
+        .filter_map(kit_keys)
+        .any(|keys| keys.references().next().is_some());
+    if !has_kits {
+        return;
+    }
+    let assemblies = if holds && findings.is_empty() {
+        let materials: Vec<String> = document
+            .material_ids()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        materials::plans(
+            document,
+            facts,
+            env_of_conditions(document, facts).as_ref(),
+            &gate_returns(document, &loops(document, graph, facts)),
+            (&variant_names(document), &materials),
+        )
+    } else {
+        BTreeMap::new()
+    };
+    let graph = graph.with_reworks(&reworks(graph, facts));
+    kit::check(document, &graph, &assemblies, findings);
 }
 
 /// Whether a component is of a type that may have `stops`.
@@ -2991,6 +3082,22 @@ fn person_fact(note: &PersonStateNote) -> MessageFact<'static> {
     }
 }
 
+/// Of what stations and equipment tell each other, only where each piece is states anything.
+fn read_equipment(message: &EquipmentMessage, facts: &mut dyn FnMut(MessageFact<'_>)) {
+    if let EquipmentMessage::State(note) = message {
+        facts(piece_fact(note));
+    }
+}
+
+/// What a piece of equipment does now, and which unit has it.
+fn piece_fact(note: &PieceStateNote) -> MessageFact<'static> {
+    MessageFact::Piece {
+        piece: note.piece,
+        state: note.state.as_str(),
+        item: note.unit.map(ItemId::as_u64),
+    }
+}
+
 const fn change_over(from: VariantId, to: VariantId) -> MessageFact<'static> {
     MessageFact::Change {
         dimension: VARIANT,
@@ -3058,7 +3165,7 @@ pub const RENAMED_KPIS: [(&str, &str); 3] = [
 ];
 
 /// The standard catalog of production components: Source, Machine, Assembly, Buffer, Sink,
-/// Inspection, `ShiftCalendar`, Line and Operator, and the KPIs of spec §4 as ADR-0025 §2 and ADR-0035 §8 settle them. The schema generator calls it, so it picks up every
+/// Inspection, `ShiftCalendar`, Line, Operator and Equipment, and the KPIs of spec §4 as ADR-0025 §2 and ADR-0035 §8 settle them. The schema generator calls it, so it picks up every
 /// registered type with no list of its own.
 ///
 /// # Errors
@@ -3071,8 +3178,8 @@ pub const RENAMED_KPIS: [(&str, &str); 3] = [
 /// assert_eq!(
 ///     registry.catalog().types().collect::<Vec<_>>(),
 ///     [
-///         "Assembly", "Buffer", "Inspection", "Line", "Machine", "Operator",
-///         "ShiftCalendar", "Sink", "Source", "Split",
+///         "Assembly", "Buffer", "Equipment", "Inspection", "Line", "Machine",
+///         "Operator", "ShiftCalendar", "Sink", "Source", "Split",
 ///     ]
 /// );
 /// assert_eq!(
@@ -3114,6 +3221,7 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         "Line",
         "Machine",
         "Operator",
+        "Equipment",
         "ShiftCalendar",
         "Source",
         "Split",
@@ -3145,6 +3253,7 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         .with::<ShiftCalendar>()?
         .with::<Line>()?
         .with::<Operator>()?
+        .with::<Equipment>()?
         .with_kpi("throughput", throughput, Kpi::Deliveries)?
         .with_kpi("lead_time", lead_time, Kpi::Transit)?
         .with_kpi("wip", wip, Kpi::Occupancy)?

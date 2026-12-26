@@ -16,11 +16,13 @@ use taktsim_units::{Count, SimDuration, SimTime};
 use crate::assembly::Assembler;
 use crate::by_hand::{ByHand, Steps};
 use crate::clock::{self, Timer};
+use crate::equipment_message::EquipmentMessage;
 use crate::flow::{
     Flow, FlowShared, IdealTime, MeanTimes, SetupMeans, StationFacts, StatusFact, variant_id,
 };
 use crate::inspection::Inspector;
 use crate::kept::{Carries, Entry, KeptMap, KeptQueue};
+use crate::kit::{Kit, KitKeys};
 use crate::line::{InLine, Pace};
 use crate::message::{
     FlowMessage, ItemAttrs, JointSetup, MachineStateNote, Rest, StationTask, StationUnit, VariantId,
@@ -419,6 +421,7 @@ pub struct Machine {
     repair_by: Option<By>,
     stops: Option<StopKinds>,
     by_hand: ByHand,
+    kit: KitKeys,
     setup: Option<Setup>,
     capacity: Option<Count>,
     ideal_cycle_time: Option<SimDuration>,
@@ -452,6 +455,7 @@ impl Machine {
         let stops = fields.optional::<StopKinds>("stops");
         let setup = fields.optional::<SetupEntry>("setup");
         let by_hand = ByHand::read(fields, ("cycle_by", "cycle_time"));
+        let kit = KitKeys::read(fields);
         let capacity = fields.optional::<Units>("capacity");
         let ideal_cycle_time = fields.optional::<IdealDuration>("ideal_cycle_time");
         let ideal_by_variant =
@@ -501,12 +505,14 @@ impl Machine {
             repair_by: repair_by?,
             stops: stops?,
             by_hand: by_hand?,
+            kit: kit?,
             setup: setup?.map(|s| s.0),
             capacity: capacity?.map(|c| c.0),
             ideal_cycle_time: ideal_cycle_time?.map(|t| t.0),
             ideal_cycle_time_by_variant: ideal_by_variant?,
         };
-        let fits = machine.by_hand.fits(machine.capacity, fields);
+        let fits = machine.by_hand.fits(machine.capacity, fields)
+            && machine.kit.fits(machine.capacity, fields);
         (machine.ideals().within_means(fields) && fits).then_some(machine)
     }
 
@@ -530,7 +536,7 @@ impl Machine {
             behaviour.setup_times = setup.times(wiring)?;
         }
         behaviour.has_setup = self.setup.is_some();
-        behaviour.steps = self.by_hand.at_run_time(wiring)?;
+        behaviour.steps = self.by_hand.at_run_time(self.kit.needs_any(), wiring)?;
         behaviour.time_by_variant(self.cycle_time_by_variant.as_ref(), wiring)?;
         Ok(behaviour)
     }
@@ -550,8 +556,8 @@ impl Machine {
         self.repair_by.as_ref()
     }
 
-    /// The groups of people its keys name.
-    pub(crate) fn groups_named(&self) -> impl Iterator<Item = &ComponentRef> {
+    /// The groups of people and the equipment its keys name.
+    pub(crate) fn others_named(&self) -> impl Iterator<Item = &ComponentRef> {
         let repair = self.repair_by.iter().flat_map(By::groups);
         let stops = self.stops.iter().flat_map(StopKinds::groups_named);
         let setup = self.setup.iter().flat_map(Setup::groups_named);
@@ -559,6 +565,12 @@ impl Machine {
             .chain(stops)
             .chain(setup)
             .chain(self.by_hand.groups_named())
+            .chain(self.kit.references())
+    }
+
+    /// The equipment it needs and gives back.
+    pub(crate) const fn kit(&self) -> &KitKeys {
+        &self.kit
     }
 
     /// What people do in each cycle.
@@ -690,7 +702,8 @@ impl Encode for Machine {
                 "ideal_cycle_time_by_variant",
                 self.ideal_cycle_time_by_variant.as_ref(),
             );
-        self.by_hand.encode_into("cycle_by", station)
+        self.kit
+            .encode_into(self.by_hand.encode_into("cycle_by", station))
     }
 }
 
@@ -726,7 +739,7 @@ impl ComponentParams for Machine {
     }
 
     fn references(&self) -> Vec<&ComponentRef> {
-        self.groups_named().collect()
+        self.others_named().collect()
     }
 }
 
@@ -739,6 +752,9 @@ impl ComponentType<Flow> for Machine {
         "cycle_time_by_variant",
         "load",
         "unload",
+        "uses",
+        "attaches",
+        "releases",
         "capacity",
         "mtbf",
         "mttr",
@@ -755,6 +771,7 @@ impl ComponentType<Flow> for Machine {
         room: Some(MachineState::Blocked.as_str()),
         members: None,
         people: Some(MachineState::Unattended.as_str()),
+        equipment: Some(MachineState::Unequipped.as_str()),
     };
     const CREATION: Creation = Creation::Never;
 
@@ -774,6 +791,7 @@ impl ComponentType<Flow> for Machine {
             repair_by: _,
             stops,
             by_hand,
+            kit: _,
             setup,
             capacity: _,
             ideal_cycle_time: _,
@@ -1022,7 +1040,9 @@ pub(crate) struct MachineBehaviour {
     pace: Option<Box<Pace>>,
     /// How it asks for the people of its tasks, if any of them needs some.
     people: Option<Box<Caller>>,
-    /// The steps of its cycle, if people do any of them.
+    /// How it asks for equipment and gives it back, if it has to do with any.
+    kit: Option<Box<Kit>>,
+    /// The steps of its cycle, if people do any of them, or if it waits for equipment.
     pub(crate) steps: Option<Box<Steps>>,
     /// What it does when working time ends, if it follows a calendar (ADR-0037 §5).
     follow: Option<Follow>,
@@ -1170,6 +1190,7 @@ impl MachineBehaviour {
             line: InLine::of(shared, wiring.id()),
             pace: Pace::of(shared, wiring.id()),
             people: Caller::of(shared, wiring.id()),
+            kit: Kit::of(shared, wiring.id()),
             steps: None,
         })
     }
@@ -1207,16 +1228,41 @@ impl MachineBehaviour {
     }
 
     /// Whether a cycle is under way. One whose step people do is not while they are not
-    /// there, nor during a stop, which sends them away (ADR-0068 §8).
+    /// there, nor during a stop, which sends them away (ADR-0068 §8), and none is before it
+    /// has its equipment (ADR-0069 §3).
     fn works_on_now(&self) -> bool {
         !self.cycles.is_empty()
+            && !self.lacks_equipment()
             && self.steps.as_deref().is_none_or(|steps| {
                 !self.needs_people(steps.now()) || !self.down && self.attends(steps.now())
             })
     }
 
-    /// The step of the cycle under way, unless it ends now; `None` without steps.
+    /// Whether the cycle under way waits for equipment, or stands before it can ask.
+    fn lacks_equipment(&self) -> bool {
+        self.kit.as_deref().is_some_and(Kit::lacks)
+    }
+
+    /// Whether it stands still because its unit has not the equipment it needs.
+    fn is_unequipped(&self) -> bool {
+        self.lacks_equipment() && !self.down && !self.is_off()
+    }
+
+    /// Asks for the equipment of its cycle, or stops asking while it stands still.
+    fn call_equipment(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        let works = self.is_unequipped();
+        match &mut self.kit {
+            Some(kit) => kit.sync(works, ctx),
+            None => Ok(()),
+        }
+    }
+
+    /// The step of the cycle under way, unless it ends now; `None` without steps, and
+    /// before it has its equipment.
     fn step_now(&self) -> Option<StationTask> {
+        if self.lacks_equipment() {
+            return None;
+        }
         let steps = self.steps.as_deref()?;
         let (_, timer, _) = self.cycles.values().next()?;
         (!matches!(timer, Timer::Due)).then(|| steps.now())
@@ -1308,7 +1354,7 @@ impl MachineBehaviour {
         let Some((step, last)) = self.steps.as_deref().map(|s| (s.now(), s.is_last())) else {
             return Ok(());
         };
-        let runs = self.timers_run() && self.attends(step);
+        let runs = self.timers_run() && self.attends(step) && !self.lacks_equipment();
         let theirs = self.needs_people(step);
         // At most one: `capacity` is 1.
         for (item, (attrs, timer, _)) in self.cycles.iter_mut() {
@@ -1432,7 +1478,10 @@ impl MachineBehaviour {
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
         let off = self.is_off();
-        let busy = self.timers_run() && !self.cycles.is_empty() && !self.is_unattended();
+        let busy = self.timers_run()
+            && !self.cycles.is_empty()
+            && !self.is_unattended()
+            && !self.lacks_equipment();
         let attended = self.stop_now().is_none_or(|stop| self.attends(stop));
         let follow = self.follow;
         match &mut self.stops {
@@ -1467,6 +1516,8 @@ impl MachineBehaviour {
             }
         } else if self.is_unattended() {
             MachineState::Unattended
+        } else if self.is_unequipped() {
+            MachineState::Unequipped
         } else if self.is_stopped_as_planned() {
             MachineState::Stopped
         } else if self.down {
@@ -1777,6 +1828,9 @@ impl MachineBehaviour {
         self.cycles
             .insert(item, (attrs, timer, self.started), &mut self.ledger);
         self.started += 1;
+        if let Some(kit) = &mut self.kit {
+            kit.begin(item);
+        }
         Ok(())
     }
 
@@ -1837,7 +1891,11 @@ impl MachineBehaviour {
         let Some(assembler) = &mut self.assembler else {
             return Ok(());
         };
-        let (item, attrs) = assembler.assemble(&mut self.ledger, ctx)?;
+        let mut parts = Vec::new();
+        let (item, attrs) = assembler.assemble(&mut self.ledger, |part| parts.push(part), ctx)?;
+        if let Some(kit) = &self.kit {
+            kit.made_of(&parts, item, ctx)?;
+        }
         self.begin_cycle(item, attrs, ctx)
     }
 
@@ -1866,6 +1924,7 @@ impl MachineBehaviour {
         picking: bool,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
+        self.call_equipment(ctx)?;
         self.call_people(ctx)?;
         self.sync_work_timers(ctx)?;
         self.sync_changeover(ctx)?;
@@ -1922,6 +1981,7 @@ impl MachineBehaviour {
             }
         }
         // For a changeover or a cycle that has just begun.
+        self.call_equipment(ctx)?;
         self.call_people(ctx)?;
         self.sync_steps(ctx)?;
         self.sync_stop_clocks(ctx)?;
@@ -1963,7 +2023,10 @@ impl MachineBehaviour {
             let elapsed = now.checked_duration_since(self.worked_at)?;
             self.worked += u128::from(self.running) * u128::from(elapsed.as_nanos());
             self.worked_at = now;
-            self.running = if self.timers == Timers::Running && !self.is_unattended() {
+            self.running = if self.timers == Timers::Running
+                && !self.is_unattended()
+                && !self.lacks_equipment()
+            {
                 u32::try_from(self.cycles.len()).unwrap_or(u32::MAX)
             } else {
                 0
@@ -2024,7 +2087,10 @@ impl MachineBehaviour {
             units_in_cycle: if self.down
                 || matches!(
                     state,
-                    MachineState::Off | MachineState::Stopped | MachineState::Unattended
+                    MachineState::Off
+                        | MachineState::Stopped
+                        | MachineState::Unattended
+                        | MachineState::Unequipped
                 ) {
                 0
             } else {
@@ -2039,7 +2105,8 @@ impl MachineBehaviour {
                 | MachineState::Down
                 | MachineState::Off
                 | MachineState::Stopped
-                | MachineState::Unattended => None,
+                | MachineState::Unattended
+                | MachineState::Unequipped => None,
             },
         };
         if self.noted == Some(note) {
@@ -2126,6 +2193,9 @@ impl Component<FlowMessage> for MachineBehaviour {
         }
         if let Some(people) = &mut self.people {
             people.connect(ctx)?;
+        }
+        if let Some(kit) = &mut self.kit {
+            kit.connect(ctx)?;
         }
         self.cycle_stream = Some(ctx.stream(self.cycle_purpose)?);
         if let Some(steps) = &mut self.steps {
@@ -2217,6 +2287,10 @@ impl Component<FlowMessage> for MachineBehaviour {
             FlowMessage::PeopleLeft { call } => match &mut self.people {
                 Some(people) => people.left(*call),
                 None => return Err(self.unexpected(d.message)),
+            },
+            FlowMessage::Equipment(message) => match (&mut self.kit, message) {
+                (Some(kit), EquipmentMessage::Given { call }) => kit.given(*call),
+                (Some(_) | None, _) => return Err(self.unexpected(d.message)),
             },
             message @ (FlowMessage::NextArrival
             | FlowMessage::MachineState(_)
@@ -2342,6 +2416,7 @@ impl Component<FlowMessage> for MachineBehaviour {
         }
         self.check_stops()?;
         self.check_people()?;
+        self.check_equipment()?;
         self.check_calendar_invariants()?;
         self.check_line_invariants()?;
         if !self.down && !self.outside() {
@@ -2396,6 +2471,22 @@ impl MachineBehaviour {
             }
             Some(_) | None => Ok(()),
         }
+    }
+
+    /// ADR-0069 §1, §3: its cycle goes on only with its equipment, which it asks for exactly
+    /// while it could go on.
+    fn check_equipment(&self) -> Result<(), Violation> {
+        let Some(kit) = self.kit.as_deref().filter(|kit| kit.lacks()) else {
+            return Ok(());
+        };
+        let runs = self.cycles.values().any(|(_, timer, _)| timer.is_running());
+        if runs || kit.has_asked() != self.is_unequipped() {
+            return Err(Violation {
+                invariant: "a cycle goes on only with its equipment, and its station asks for it while nothing else is in the way",
+                detail: format!("runs: {runs}, has asked: {}", kit.has_asked()),
+            });
+        }
+        Ok(())
     }
 
     /// ADR-0068 §1, §3: it asks for people exactly for the task that goes on, and that task
@@ -2531,6 +2622,13 @@ impl MachineBehaviour {
             Some(inspector) => inspector.decide(item, &mut attrs, ctx)?,
             None => Outcome::Pass,
         };
+        if let Some(kit) = &mut self.kit {
+            kit.over(
+                item,
+                outcome == Outcome::Scrap || self.splitter.is_some(),
+                ctx,
+            )?;
+        }
         if outcome != Outcome::Pass {
             return self.leave_at_once(item, attrs, outcome, ctx);
         }
@@ -2780,6 +2878,7 @@ mod tests {
             line: None,
             pace: None,
             people: None,
+            kit: None,
             steps: None,
             follow: None,
             closed: None,

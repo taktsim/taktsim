@@ -16,6 +16,7 @@ export const LOOKS = [
   'held',
   'blocked',
   'unattended',
+  'unequipped',
   'setup',
   'down',
 ] as const;
@@ -35,6 +36,7 @@ export const LOOK_OF: Readonly<Record<StationState | LineState | CalendarState, 
   overrun: 'held',
   blocked: 'blocked',
   unattended: 'unattended',
+  unequipped: 'unequipped',
   setup: 'setup',
   down: 'down',
   stopped: 'stopped',
@@ -48,7 +50,7 @@ const STOPS: readonly number[] = (['down', 'setup', 'stopped', 'unattended'] as 
 );
 
 /** The looks that count as lost time. */
-const LOST: readonly number[] = (['down', 'setup', 'blocked', 'unattended'] as const).map((look) =>
+const LOST: readonly number[] = (['down', 'setup', 'blocked', 'unattended', 'unequipped'] as const).map((look) =>
   LOOKS.indexOf(look),
 );
 
@@ -117,7 +119,7 @@ export class Overview {
   readonly courses: readonly Course[];
   /** Oldest first. */
   readonly stops: Stop[] = [];
-  /** Seconds each component was down, changing over, stuck or without the people it needs. */
+  /** Seconds each component was down, changing over, stuck, or without the people or the equipment it needs. */
   readonly lost: Float64Array;
   readonly #stretch: number;
   readonly #looks: readonly (readonly number[])[];

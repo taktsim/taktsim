@@ -17,7 +17,7 @@ import { ALL, STEP, TOP } from './shaders.ts';
 import { MOTIONS, NO_SHAPES } from './shapes.ts';
 import type { Mesh, Shapes, StationShape, UnitShape } from './shapes.ts';
 import type { Theme } from './theme.ts';
-import { countInside, cycleProgress, delivered, lastAt, openCycle, scrapped, stateIndex } from './tracks.ts';
+import { countInside, cycleProgress, delivered, lastAt, openCycle, piecesAt, scrapped, stateIndex } from './tracks.ts';
 
 /** Of the units that have left a component, how many of the latest are drawn on their way at most. */
 const MOST_GLIDING = 400;
@@ -75,7 +75,9 @@ const piece = (x: number, y: number, z: number, width: number, height: number, d
 });
 
 const bench = piece(0, 0, 0, 2.4, 0.42, 2.4);
-const SYMBOLS: Readonly<Record<Exclude<ComponentType, 'Buffer' | 'Line' | 'Operator'>, readonly Piece[]>> = {
+const SYMBOLS: Readonly<
+  Record<Exclude<ComponentType, 'Buffer' | 'Line' | 'Operator' | 'Equipment'>, readonly Piece[]>
+> = {
   Machine: [
     bench,
     piece(0, 0.42, 0, 1.7, 0.1, 1.5, true),
@@ -146,6 +148,8 @@ const TOO_FAST = 0.1;
 const TOOL_BACK = 1 / 3;
 /** People are drawn from this zoom on. */
 const PEOPLE_NEAR = 4;
+/** How high a piece of equipment is. */
+const TRAY = 0.1;
 /** The steps of the cycle are drawn from this zoom on. */
 const STEPS_NEAR = 8;
 /** The strokes of an Assembly in a cycle that has the time for them. */
@@ -224,6 +228,8 @@ export class SceneBuilder {
   #dark = 0;
   #ink = 0;
   #outline = 0;
+  /** How many pieces of equipment each unit has now. */
+  readonly #carried = new Map<number, number>();
   /** What boxes are put into: other than the units, what stands on the floor may not hide a plate. */
   #to: Batch;
 
@@ -255,6 +261,7 @@ export class SceneBuilder {
     this.#dark = pack(theme.ink, 0);
     this.#ink = pack(theme.ink, 1);
     this.#outline = pack(theme.ground, 0.8);
+    this.#count();
     for (const path of this.#layout.paths) this.#path(path);
     for (const part of this.#model.parts) {
       const place = this.#layout.places[part.index]!;
@@ -267,13 +274,14 @@ export class SceneBuilder {
       if (part.type === 'Line') this.#line(part, place, track, rise);
       else if (isBuffer(part)) this.#buffer(part, place, track, rise);
       else if (part.type === 'ShiftCalendar') this.#calendar(part, place, track, rise);
-      else if (part.type === 'Operator') this.#group(part, place, rise);
+      else if (part.type === 'Operator' || part.type === 'Equipment') this.#group(part, place, rise);
       else this.#station(part, place, track, rise, age);
       this.#to = boxes;
       if (track !== null && (calm || age > 900) && part.type !== 'Line' && !isAside(part))
         this.#units(part, place, track);
     }
     this.#people();
+    this.#pieces();
   }
 
   #seen(x: number, z: number, reach: number): boolean {
@@ -615,12 +623,13 @@ export class SceneBuilder {
 
   // ---------- people ----------
 
-  /** The floor of a group, with a mark for each person: an empty one is that of somebody at a station or at home. */
+  /** The floor of a group, with a mark for each person or piece: an empty one is that of somebody who is at a station or at home. */
   #group(part: Part, place: Place, rise: number): void {
     const { x, z, left, front } = place;
+    const many = part.people + part.pieces;
     this.#box(x, 0, z, 2 * left, 0.06 * rise, 2 * front, this.#plain, this.#dark, TOP.plain);
-    for (let i = 0; i < Math.min(part.people, MARKS); i++) {
-      const [markX, markZ] = markOf(place, i, part.people);
+    for (let i = 0; i < Math.min(many, MARKS); i++) {
+      const [markX, markZ] = markOf(place, i, many);
       this.#box(markX, 0.06 * rise, markZ, 0.46, 0.03, 0.46, this.#plain, this.#dark, TOP.plain);
     }
   }
@@ -642,6 +651,34 @@ export class SceneBuilder {
         this.#box(x, 0.69, z, 0.2, 0.2, 0.2, this.#outline, light, ALL.plain);
       });
     }
+  }
+
+  /** What is free lies on its mark, and what is on its way back is hatched there. What a unit has goes with the unit. */
+  #pieces(): void {
+    if (this.#tracks === null || this.#frame.camera.zoom < PEOPLE_NEAR) return;
+    const { time, theme } = this.#frame;
+    for (const part of this.#model.parts) {
+      const { gear } = this.#tracks.components[part.index]!;
+      if (gear === null) continue;
+      const place = this.#layout.places[part.index]!;
+      piecesAt(gear, time)
+        .slice(0, MARKS)
+        .forEach(({ state }, i) => {
+          if (state === 'held') return;
+          const [x, z] = markOf(place, i, part.pieces);
+          const [light, kind] = state === 'free' ? [0.92, ALL.plain] : [0.55, ALL.hatched];
+          if (this.#seen(x, z, 1)) this.#box(x, 0.09, z, 0.42, TRAY, 0.42, this.#outline, pack(theme.ink, light), kind);
+        });
+    }
+  }
+
+  /** How many pieces of equipment each unit has. */
+  #count(): void {
+    this.#carried.clear();
+    for (const { gear } of this.#tracks?.components ?? [])
+      if (gear !== null)
+        for (const { unit } of piecesAt(gear, this.#frame.time))
+          if (unit >= 0) this.#carried.set(unit, (this.#carried.get(unit) ?? 0) + 1);
   }
 
   // ---------- units ----------
@@ -785,6 +822,9 @@ export class SceneBuilder {
     const own = this.#ofUnits[material] ?? null;
     const [w, h, d] = own === null ? SHAPES[shape]! : [own.width, own.height, own.depth];
     const near = this.#frame.camera.zoom >= NEAR;
+    // Under it the equipment that it has, a plate for each piece.
+    for (let i = this.#carried.get(unit) ?? 0; i > 0; i--, at[2]! += TRAY)
+      this.#box(x, at[2]!, z, w + 0.2, TRAY, d + 0.2, this.#outline, this.#ink, ALL.plain);
     if (own === null || !near || !addCopy(this.#copies.get(own.mesh)!, x, at[2]!, z, 1, this.#outline, this.#ink))
       this.#box(x, at[2]!, z, w, h, d, this.#outline, this.#ink, ALL.plain);
     if (!near) return;

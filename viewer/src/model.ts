@@ -22,6 +22,8 @@ export interface Part {
   readonly stops: readonly StationStop[];
   /** How many people a group has; 0 for everything else. */
   readonly people: number;
+  /** How many pieces there are of an Equipment; 0 for everything else. */
+  readonly pieces: number;
   /** Which unit of a Buffer leaves next: the first or the last that came, or `null` where more than that decides. */
   readonly leaves: 'first' | 'last' | null;
 }
@@ -135,6 +137,7 @@ export function readModel(document: ModelDocument, materials: readonly string[])
       makes: makes === undefined ? -1 : (number.get(makes) ?? -1),
       stops: 'stops' in component ? (component.stops ?? []) : [],
       people: component.type === 'Operator' ? component.people : 0,
+      pieces: component.type === 'Equipment' ? component.count : 0,
       leaves: leaves(component),
     };
   });

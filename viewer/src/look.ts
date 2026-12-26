@@ -80,6 +80,9 @@ function setLight(state: StationState, isSource: boolean, look: Look): void {
     case 'unattended':
       set(TOP.framed, 'ink', 0.7, 1);
       break;
+    case 'unequipped':
+      set(TOP.slatted, 'ink', 0.7, 1);
+      break;
     case 'setup':
       set(TOP.dotted, 'muted', 0.55, 1);
       break;

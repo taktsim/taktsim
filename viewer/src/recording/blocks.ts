@@ -16,7 +16,7 @@ const SHIFT = 7;
 export const FURTHER_ORDER = 8;
 /** Why a component waits. Its last column holds the lists of all rows; the one before says where each ends. */
 export const WAIT = 9;
-/** What a person of a group does, and where. */
+/** What a person of a group does, and where; or a piece of equipment, and which unit has it. */
 export const PERSON = 10;
 
 /** Within one event the changes apply in this order. */
@@ -54,6 +54,7 @@ export interface Block {
   /** Per component why it waits at the start: the reason, how many others it waits on, and those. */
   readonly waits: Column;
   /** Per person of each group at the start: what they do, for how long, the station, and what they do there. */
+  /** Of a piece of equipment the unit in place of the station. */
   readonly people: Column;
   readonly eventTimes: Column;
   readonly tables: readonly (readonly Column[])[];

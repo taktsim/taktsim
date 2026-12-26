@@ -93,6 +93,7 @@ model: {name: x}
 const TYPES: Readonly<Record<ComponentType, true>> = {
   Assembly: true,
   Buffer: true,
+  Equipment: true,
   Inspection: true,
   Line: true,
   Machine: true,

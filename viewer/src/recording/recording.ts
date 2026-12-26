@@ -6,8 +6,11 @@ import { pathKey, WAIT_REASONS } from '../run.ts';
 import type {
   ComponentTrack,
   Crew,
+  Gear,
   PersonState,
   PersonTrack,
+  PieceState,
+  PieceTrack,
   Recording,
   StateTrack,
   StationState,
@@ -15,7 +18,7 @@ import type {
   VisitEnd,
   Wait,
 } from '../run.ts';
-import { lastAt, noPeople, noTime } from '../tracks.ts';
+import { lastAt, noPeople, noPieces, noTime } from '../tracks.ts';
 import { BeatKeeper } from './beats.ts';
 import * as blocks from './blocks.ts';
 import { Overview } from './overview.ts';
@@ -300,6 +303,8 @@ export class BlockRecording implements Recording {
     let cycle = 0;
     let wait = 0;
     let person = 0;
+    // Who has a piece can be at a component that comes later in the model.
+    const held: [track: PieceTrack, since: number, state: string, unit: number][] = [];
     for (const [i, part] of this.model.parts.entries()) {
       if (i % 32 === 31) yield;
       const states = this.#states[i]!;
@@ -316,8 +321,10 @@ export class BlockRecording implements Recording {
       });
       const before = noTime();
       const crew: Crew | null = part.type === 'Operator' ? { people: [], before: noPeople() } : null;
+      const gear: Gear | null = part.type === 'Equipment' ? { pieces: [], before: noPieces() } : null;
       states.forEach((name, k) => {
         if (crew !== null) crew.before[name as PersonState] = times[time + k]! * NANO;
+        else if (gear !== null) gear.before[name as PieceState] = times[time + k]! * NANO;
         else if (part.type !== 'Line' && part.type !== 'ShiftCalendar')
           before[this.#station(i, name)] += times[time + k]! * NANO;
       });
@@ -328,6 +335,7 @@ export class BlockRecording implements Recording {
         line: part.type === 'Line' ? begin() : null,
         calendar: part.type === 'ShiftCalendar' ? begin() : null,
         crew,
+        gear,
         before,
         waits: { at: [block.start], wait: [readWait(block.waits, wait)] },
         visits: { arrived: [], left: [], leftMax: [], unit: [], from: [], end: [] },
@@ -345,8 +353,14 @@ export class BlockRecording implements Recording {
         if (does! > 0) goesOn(track, moment(-since!), this.#states[i]![does! - 1]!, station!, task!);
         crew?.people.push(track);
       }
-      if (state !== undefined && crew === null && component.line === null && component.calendar === null)
-        component.station = { ...begin(), state: [this.#station(i, state)] };
+      for (let k = 0; k < part.pieces; k++, person += 4) {
+        const [does, since, unit] = block.people.subarray(person, person + 4);
+        const track: PieceTrack = { at: [], state: [], unit: [] };
+        if (does! > 0) held.push([track, moment(-since!), this.#states[i]![does! - 1]!, unit!]);
+        gear?.pieces.push(track);
+      }
+      const isStation = crew === null && gear === null && component.line === null && component.calendar === null;
+      if (state !== undefined && isStation) component.station = { ...begin(), state: [this.#station(i, state)] };
       tracks.components.push(component);
       for (let k = 0; k < units[i]!; k++, row++) {
         const unit = tracks.units.material.length;
@@ -371,6 +385,7 @@ export class BlockRecording implements Recording {
       tracks.keepers.push(keeper);
       component.beats = keeper?.beats ?? null;
     }
+    for (const [track, since, state, unit] of held) staysWith(track, since, state, tracks.living, unit);
     for (let i = 0; i < block.orders.length; i += 2)
       tracks.units.orders[tracks.living.get(block.orders[i]!)!.unit]!.push(block.orders[i + 1]!);
     yield* this.#apply(tracks, block);
@@ -481,8 +496,10 @@ export class BlockRecording implements Recording {
         }
         case blocks.PERSON: {
           const [, , who, does, station, task] = columns;
-          const track = components[first]!.crew!.people[who![row]!]!;
-          goesOn(track, time, this.#states[first]![does![row]! - 1]!, station![row]!, task![row]!);
+          const { crew, gear } = components[first]!;
+          const state = this.#states[first]![does![row]! - 1]!;
+          if (gear !== null) staysWith(gear.pieces[who![row]!]!, time, state, living, station![row]!);
+          else goesOn(crew!.people[who![row]!]!, time, state, station![row]!, task![row]!);
           break;
         }
         case blocks.ADVANCE:
@@ -529,6 +546,19 @@ function goesOn(track: PersonTrack, time: number, state: string, station: number
   track.state.push(state as PersonState);
   track.station.push(station - 1);
   track.task.push(blocks.taskOf(task));
+}
+
+/** From `time` on a piece of equipment does this. The unit that has it is a number of a block, or 0. */
+function staysWith(
+  track: PieceTrack,
+  time: number,
+  state: string,
+  living: ReadonlyMap<number, Living>,
+  unit: number,
+): void {
+  track.at.push(time);
+  track.state.push(state as PieceState);
+  track.unit.push(living.get(unit - 1)?.unit ?? -1);
 }
 
 const ENDS: readonly VisitEnd[] = ['consumed', 'delivered', 'scrapped'];

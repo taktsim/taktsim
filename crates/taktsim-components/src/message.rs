@@ -8,6 +8,7 @@ use taktsim_model::DispatchRule;
 use taktsim_trace::{DecodeError, Decoder, Encoder, TraceMessage};
 use taktsim_units::{SimDuration, SimTime};
 
+use crate::equipment_message::EquipmentMessage;
 use crate::quality::{Outcome, OutcomeBounds, Quality, QualityState};
 use crate::state::{CalendarState, LineState, MachineState, PersonState, SourceState};
 
@@ -1041,6 +1042,9 @@ pub enum FlowMessage {
     /// before the unit is unloaded (ADR-0068 §8). The last step ends with
     /// [`FlowMessage::CycleDone`].
     StepDone,
+    /// What the stations and the equipment of a model tell each other, and what each piece
+    /// does (ADR-0069 §6).
+    Equipment(EquipmentMessage),
 }
 
 /// A task of a station that people do (ADR-0068 §1).
@@ -1261,7 +1265,8 @@ impl Message for FlowMessage {
             | Self::StationStop { .. }
             | Self::PersonState(_) => 9,
             Self::StopDue => 10,
-            Self::PeopleDue => 11,
+            Self::PeopleDue => 12,
+            Self::Equipment(message) => message.priority(),
         }
     }
 }
@@ -1432,7 +1437,7 @@ fn decode_change(input: &mut Decoder<'_>) -> Result<(VariantId, VariantId), Deco
 fn decode_machine_state(input: &mut Decoder<'_>) -> Result<MachineStateNote, DecodeError> {
     let code = input.u8()?;
     let Some(state) = MachineState::from_code(code) else {
-        return Err(input.invalid("machine state", code.into(), "0 to 8"));
+        return Err(input.invalid("machine state", code.into(), "0 to 9"));
     };
     let units_in_cycle = input.u32()?;
     let has_variant = input.bool()?;
@@ -2055,7 +2060,7 @@ fn encode_walk_over(person: u16, out: &mut Encoder<'_>) {
 }
 
 /// A tag with a call of a station (ADR-0068 §6).
-fn encode_call(tag: u8, call: u32, out: &mut Encoder<'_>) {
+pub(crate) fn encode_call(tag: u8, call: u32, out: &mut Encoder<'_>) {
     out.u8(tag);
     out.u32(call);
 }
@@ -2148,7 +2153,7 @@ fn decode_people_message(tag: u8, input: &mut Decoder<'_>) -> Result<FlowMessage
         }
         PERSON_STATE => FlowMessage::PersonState(decode_person_state(input)?),
         STEP_DONE => FlowMessage::StepDone,
-        other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 66")),
+        _ => FlowMessage::Equipment(EquipmentMessage::decode(tag, input)?),
     })
 }
 
@@ -2255,6 +2260,7 @@ impl TraceMessage for FlowMessage {
             Self::GroupWorks { works, leave } => encode_group_works(*works, *leave, out),
             Self::PersonState(note) => encode_person_state(*note, out),
             Self::StepDone => out.u8(STEP_DONE),
+            Self::Equipment(message) => message.encode(out),
         }
     }
 

@@ -99,6 +99,7 @@ const component = (visits: Partial<Visits>): ComponentTrack => ({
   line: null,
   calendar: null,
   crew: null,
+  gear: null,
   before: noTime(),
   waits: { at: [0], wait: [null] },
   visits: { arrived: [], left: [], leftMax: [], unit: [], from: [], end: [], ...visits },

@@ -1,0 +1,40 @@
+# Equipment that stations share (ADR-0069): pallets that stay with a unit from `load` to
+# `unload` and are cleaned on their way back, a fixture that a lid keeps until the housing it
+# is in is tested, and a gripper that three stations need for their cycles.
+format: "1.0"
+model: {name: shared-equipment, seed: 37}
+experiment: {type: terminating, start: "2026-03-02T06:00:00Z", horizon: 18h}
+components:
+  - id: shifts
+    type: ShiftCalendar
+    pattern:
+      - {shift: early, days: [mon, tue], from: "06:00", to: "14:00", breaks: [{from: "09:00", to: "09:30"}]}
+      - {shift: late, days: [mon], from: "14:00", to: "22:00", breaks: [{from: "18:00", to: "18:30"}]}
+  - {id: pallets, type: Equipment, count: 5, return_time: {dist: uniform, min: 60s, max: 150s}}
+  - {id: fixtures, type: Equipment, count: 4}
+  - {id: gripper, type: Equipment, count: 1}
+  - {id: operator, type: Operator, people: 1}
+  - {id: bodies, type: Source, material: body}
+  - {id: lids, type: Source, material: lid}
+  - {id: load, type: Machine, cycle_time: 40s, uses: gripper, attaches: pallets, unload: {time: 10s, by: operator}}
+  - {id: mill, type: Machine, cycle_time: {dist: lognormal, mean: 85s, sigma: 0.2}, mtbf: {dist: exponential, mean: 2h}, mttr: {dist: exponential, mean: 8min}}
+  - {id: rack, type: Buffer, capacity: 2 parts}
+  - {id: clamp, type: Machine, cycle_time: 30s, uses: gripper, attaches: fixtures}
+  - {id: join, type: Assembly, produces: housing, cycle_time: 70s}
+  - {id: test, type: Inspection, inspection_time: 60s, releases: fixtures, scrap_rate: 3%, rework_rate: 5%, rework_to: rework}
+  - {id: rework, type: Machine, cycle_time: 3min}
+  - {id: unload, type: Machine, cycle_time: 35s, uses: gripper, releases: pallets}
+  - {id: sink, type: Sink}
+flow:
+  - [bodies, load, mill, rack, join]
+  - [lids, clamp, join]
+  - [join, test, unload, sink]
+  - [rework, test]
+materials:
+  - {id: body, unit: parts}
+  - {id: lid, unit: parts}
+products:
+  - {id: housing, bom: [{material: body, qty: 1 parts}, {material: lid, qty: 1 parts}]}
+shifts:
+  - {calendar: shifts, applies_to: [load, mill, clamp, join, test, rework, unload], work: pause, repairs: pause, failures: pause}
+  - {calendar: shifts, applies_to: [operator], work: pause}

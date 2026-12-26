@@ -286,6 +286,7 @@ impl ComponentType<Flow> for Line {
         room: Some(LineState::Blocked.as_str()),
         members: Some(LineState::Overrun.as_str()),
         people: None,
+        equipment: None,
     };
 
     fn places(&self) -> u32 {
@@ -954,6 +955,7 @@ impl Component<FlowMessage> for LineBehaviour {
             | FlowMessage::CycleDone { .. }
             | FlowMessage::SetupDone
             | FlowMessage::StepDone
+            | FlowMessage::Equipment(_)
             | FlowMessage::NextArrival
             | FlowMessage::Arrive(_)
             | FlowMessage::Accept

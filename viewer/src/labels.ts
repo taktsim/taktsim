@@ -212,8 +212,8 @@ export class Labels {
     const doing = doingAt(this.#words, part, tracks, time);
     if (doing === null) return { sign: null, detail: '', tone: '' };
     const { sign, stop } = doing;
-    const waits = sign === 'unattended';
-    // The sign beside it says whether the stop is a breakdown or planned. Where people are missing, the words say it: the
+    const waits = sign === 'unattended' || sign === 'unequipped';
+    // The sign beside it says whether the stop is a breakdown or planned. Where people or equipment are missing, the words say it: the
     // name alone would read as if the repair were under way. How long they have been is in the panel.
     const brief = waits ? doing.brief : (stop ?? doing.brief);
     const long = track.station !== null && !waits && (sign === 'down' || sign === 'setup' || stop !== null);

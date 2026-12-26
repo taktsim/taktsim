@@ -20,6 +20,7 @@ const station: Readonly<Record<Exclude<StationState, 'waiting'>, true>> = {
   blocked: true,
   starved: true,
   unattended: true,
+  unequipped: true,
   down: true,
   setup: true,
   stopped: true,
@@ -39,7 +40,7 @@ const line: Readonly<Record<LineState, true>> = {
 const calendar: Readonly<Record<CalendarState, true>> = { working: true, break: true, off: true, planned_stop: true };
 
 /** The only state of each that goes without a sign: the one in which it simply works. */
-type State = Exclude<Sign, 'crew'>;
+type State = Exclude<Sign, 'crew' | 'gear'>;
 const KINDS: readonly (readonly [string, object, State, Readonly<Record<string, string>>])[] = [
   ['Source', source, 'waiting', english.station],
   ['station', station, 'busy', english.station],

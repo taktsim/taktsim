@@ -4,8 +4,8 @@
 export const STEP = 0.56;
 
 /** What a box's `kind` says about its light: the pattern, and whether its sides are lit too. */
-export const TOP = { plain: 1, hatched: 2, dotted: 3, crossed: 4, framed: 5 } as const;
-export const ALL = { plain: 11, hatched: 12, dotted: 13, crossed: 14, framed: 15 } as const;
+export const TOP = { plain: 1, hatched: 2, dotted: 3, crossed: 4, framed: 5, slatted: 6 } as const;
+export const ALL = { plain: 11, hatched: 12, dotted: 13, crossed: 14, framed: 15, slatted: 16 } as const;
 
 const PRECISION = 'precision highp float;\n';
 /** The isometric view: how far x and z move a point to the side and down, and y up. */
@@ -53,6 +53,8 @@ void main() {
   } else if (pattern > 2.5 && pattern < 3.5) {
     vec2 h = abs(fract(onFloor * 2.6) - .5);
     mask = 1. - smoothstep(.2, .27, max(h.x, h.y));
+  } else if (pattern > 5.5) {
+    mask = 1. - smoothstep(.44, .56, fract(onFace.y / faceSize.y * 2.5 + .001));
   } else if (pattern > 4.5) {
     vec2 u = min(onFace, faceSize - onFace);
     mask = 1. - smoothstep(.2, .26, min(u.x, u.y));

@@ -2,11 +2,12 @@
 //! (ADR-0022 §8, §9).
 
 use taktsim_components::{
-    CalendarState, CalendarStateNote, DispatchCandidate, DispatchDecision, FlowMessage,
-    InspectionDecision, ItemAttrs, JointSetup, LineState, MachineState, MachineStateNote,
-    MaterialId, OfferedUnit, Outcome, OutcomeBounds, PersonState, PersonStateNote, Quality,
-    QualityState, Rest, RouteCandidate, RouteDecision, RouteRule, ShiftRef, SourceState,
-    SourceStateNote, StationReport, StationTask, StationUnit, TargetStatus, VariantId,
+    CalendarState, CalendarStateNote, DispatchCandidate, DispatchDecision, EquipmentMessage,
+    FlowMessage, InspectionDecision, ItemAttrs, JointSetup, LineState, MachineState,
+    MachineStateNote, MaterialId, OfferedUnit, Outcome, OutcomeBounds, PersonState,
+    PersonStateNote, PieceState, PieceStateNote, Quality, QualityState, Rest, RouteCandidate,
+    RouteDecision, RouteRule, ShiftRef, SourceState, SourceStateNote, StationReport, StationTask,
+    StationUnit, TargetStatus, VariantId,
 };
 use taktsim_core::{ComponentId, ItemId, Message};
 use taktsim_model::DispatchRule;
@@ -514,7 +515,7 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         assert!(e.to_string().contains(text), "{e} for {bytes:?}");
     };
     // The first tag after the last one in use.
-    reject(&[67], "FlowMessage tag");
+    reject(&[79], "FlowMessage tag");
     // A stop that is planned by a flag of 2, and one that takes a step of none.
     reject(&[54, 0, 0, 2, 1, 0, b'a'], "planned flag");
     reject(&[55, 0, 0, 4], "0 to 3");
@@ -532,7 +533,7 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         &[5, 0, 0, 0, 1, 255, 255, 255, 255, 255, 255, 255, 255],
         "due date at the end of the clock",
     );
-    reject(&[9, 9, 0, 0, 0, 0, 0, 0, 0], "machine state");
+    reject(&[9, 10, 0, 0, 0, 0, 0, 0, 0], "machine state");
     reject(&[10, 4, 0, 0, 0, 0], "source state");
     // A machine off with units in a cycle or a setup variant (ADR-0037 §6).
     reject(
@@ -618,60 +619,69 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
 
 #[test]
 fn state_codes_are_pinned_and_the_table_is_ads_table() {
-    use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved, Stopped, Unattended};
+    use MachineState::{
+        Blocked, Busy, Down, Idle, Off, Setup, Starved, Stopped, Unattended, Unequipped,
+    };
     let all = [
-        Idle, Busy, Blocked, Starved, Down, Setup, Off, Stopped, Unattended,
+        Idle, Busy, Blocked, Starved, Down, Setup, Off, Stopped, Unattended, Unequipped,
     ];
     for (code, state) in all.iter().enumerate() {
         assert_eq!(usize::from(state.code()), code);
         assert_eq!(MachineState::from_code(state.code()), Some(*state));
     }
-    assert_eq!(MachineState::from_code(9), None);
+    assert_eq!(MachineState::from_code(10), None);
     // `stopped` came after `off` with ADR-0041, so it is code 7, but comes before
     // `off` in the list of states, which ends with `off` (ADR-0041 §5).
     assert_eq!(
         MachineState::ALL,
         [
-            Idle, Busy, Blocked, Starved, Down, Setup, Unattended, Stopped, Off
+            Idle, Busy, Blocked, Starved, Down, Setup, Unattended, Unequipped, Stopped, Off
         ]
     );
     // ADR-0022 §5's table, with `off` reachable from every state and reaching every
     // other (ADR-0037 §4).
-    assert_eq!(
-        Idle.successors(),
-        [Busy, Setup, Down, Off, Stopped, Unattended]
-    );
-    assert_eq!(
-        Starved.successors(),
-        [Busy, Setup, Down, Off, Stopped, Unattended]
-    );
-    assert_eq!(Setup.successors(), [Busy, Down, Off, Stopped, Unattended]);
-    assert_eq!(
-        Busy.successors(),
-        [Blocked, Setup, Down, Off, Stopped, Unattended]
-    );
-    assert_eq!(
-        Blocked.successors(),
-        [Busy, Setup, Idle, Starved, Down, Off, Stopped, Unattended]
-    );
-    assert_eq!(
-        Down.successors(),
-        [
-            Idle, Starved, Busy, Blocked, Setup, Off, Stopped, Unattended
-        ]
-    );
-    assert_eq!(
-        Off.successors(),
-        [
-            Idle, Busy, Blocked, Starved, Down, Setup, Stopped, Unattended
-        ]
-    );
-    assert_eq!(
-        Stopped.successors(),
-        [Idle, Busy, Blocked, Starved, Down, Setup, Off, Unattended]
-    );
-    // A wait for people ends in what they came for, or as the task stands still.
-    assert_eq!(Unattended.successors(), [Busy, Down, Setup, Off, Stopped]);
+    for (state, next) in [
+        (
+            Idle,
+            &[Busy, Setup, Down, Off, Stopped, Unattended, Unequipped][..],
+        ),
+        (
+            Starved,
+            &[Busy, Setup, Down, Off, Stopped, Unattended, Unequipped],
+        ),
+        (Setup, &[Busy, Down, Off, Stopped, Unattended, Unequipped]),
+        (Busy, &[Blocked, Setup, Down, Off, Stopped, Unattended]),
+        (
+            Blocked,
+            &[
+                Busy, Setup, Idle, Starved, Down, Off, Stopped, Unattended, Unequipped,
+            ],
+        ),
+        (
+            Down,
+            &[
+                Idle, Starved, Busy, Blocked, Setup, Off, Stopped, Unattended, Unequipped,
+            ],
+        ),
+        (
+            Off,
+            &[
+                Idle, Busy, Blocked, Starved, Down, Setup, Stopped, Unattended, Unequipped,
+            ],
+        ),
+        (
+            Stopped,
+            &[
+                Idle, Busy, Blocked, Starved, Down, Setup, Off, Unattended, Unequipped,
+            ],
+        ),
+        // A wait for people ends in what they came for, or as the task stands still.
+        (Unattended, &[Busy, Down, Setup, Off, Stopped, Unequipped]),
+        // One for equipment ends in the cycle, or in the wait for who does its first step.
+        (Unequipped, &[Busy, Down, Off, Stopped, Unattended]),
+    ] {
+        assert_eq!(state.successors(), next, "{state:?}");
+    }
     assert_eq!(
         all.map(MachineState::as_str),
         [
@@ -683,7 +693,8 @@ fn state_codes_are_pinned_and_the_table_is_ads_table() {
             "setup",
             "off",
             "stopped",
-            "unattended"
+            "unattended",
+            "unequipped"
         ]
     );
     assert_eq!(SourceState::Waiting.as_str(), "waiting");
@@ -1037,13 +1048,103 @@ fn tags_56_to_66_round_trip() {
     // Whether more follow is 0 or 1.
     let goes = [59, 5, 0, 0, 0, 2, 1, 0, 0, 2, 0, 0, 2];
     assert!(decode_message::<FlowMessage>(&goes).is_err());
-    let e = decode_message::<FlowMessage>(&[67]).unwrap_err();
-    assert!(e.to_string().contains("0 to 66"), "{e}");
     // A step ends as a cycle does: after a change of shift, before what arrives.
     assert_eq!(FlowMessage::StepDone.priority(), 3);
     // Who arrives as a shift ends is there in time: before every change of shift.
     assert_eq!(FlowMessage::WalkOver { person: 0 }.priority(), 1);
     assert_eq!(FlowMessage::PersonArrived { call: 0 }.priority(), 1);
+}
+
+/// ADR-0069 §6: what the stations and the equipment say.
+#[test]
+fn tags_67_to_78_round_trip() {
+    let unit = ItemId::from_raw(258);
+    let id = [2, 1, 0, 0, 0, 0, 0, 0];
+    let part = ItemId::from_raw(3);
+    let part_id = [3, 0, 0, 0, 0, 0, 0, 0];
+    let bytes = |parts: &[&[u8]]| parts.concat();
+    for (message, bytes, priority) in [
+        (
+            FlowMessage::Equipment(EquipmentMessage::Wanted { call: 7, unit }),
+            bytes(&[&[67, 7, 0, 0, 0], &id]),
+            5,
+        ),
+        (
+            FlowMessage::Equipment(EquipmentMessage::NotWanted { call: 7 }),
+            vec![68, 7, 0, 0, 0],
+            5,
+        ),
+        // After everything of an instant but people.
+        (FlowMessage::Equipment(EquipmentMessage::Due), vec![69], 11),
+        (
+            FlowMessage::Equipment(EquipmentMessage::Goes { unit }),
+            bytes(&[&[70], &id]),
+            5,
+        ),
+        (
+            FlowMessage::Equipment(EquipmentMessage::Given { call: 7 }),
+            vec![71, 7, 0, 0, 0],
+            5,
+        ),
+        (
+            FlowMessage::Equipment(EquipmentMessage::WorkOver { unit, gone: true }),
+            bytes(&[&[72], &id, &[1]]),
+            5,
+        ),
+        (
+            FlowMessage::Equipment(EquipmentMessage::PartOf { part, unit }),
+            bytes(&[&[73], &part_id, &id]),
+            5,
+        ),
+        (
+            FlowMessage::Equipment(EquipmentMessage::Move {
+                from: part,
+                to: unit,
+            }),
+            bytes(&[&[74], &part_id, &id]),
+            5,
+        ),
+        (
+            FlowMessage::Equipment(EquipmentMessage::Comes { unit }),
+            bytes(&[&[75], &id]),
+            5,
+        ),
+        // Before a shift ends, as whoever arrives then.
+        (
+            FlowMessage::Equipment(EquipmentMessage::ReturnOver { piece: 258 }),
+            vec![76, 2, 1],
+            1,
+        ),
+        (FlowMessage::Equipment(EquipmentMessage::Freed), vec![77], 5),
+        (
+            FlowMessage::Equipment(EquipmentMessage::State(PieceStateNote {
+                piece: 258,
+                state: PieceState::Held,
+                unit: Some(unit),
+            })),
+            bytes(&[&[78, 2, 1, 0], &id]),
+            9,
+        ),
+        (
+            FlowMessage::Equipment(EquipmentMessage::State(PieceStateNote {
+                piece: 0,
+                state: PieceState::Returning,
+                unit: None,
+            })),
+            vec![78, 0, 0, 1],
+            9,
+        ),
+    ] {
+        round_trips(&message, &bytes);
+        assert_eq!(message.priority(), priority, "{message:?}");
+    }
+    assert!(
+        FlowMessage::PeopleDue.priority()
+            > FlowMessage::Equipment(EquipmentMessage::Due).priority()
+    );
+    assert!(decode_message::<FlowMessage>(&[78, 0, 0, 3]).is_err());
+    let e = decode_message::<FlowMessage>(&[79]).unwrap_err();
+    assert!(e.to_string().contains("0 to 78"), "{e}");
 }
 
 /// ADR-0057 §7, ADR-0058 §6: what a Line and its stations say, by bytes and priority. The decision to

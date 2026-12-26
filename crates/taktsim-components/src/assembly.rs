@@ -108,7 +108,7 @@ impl ComponentParams for Assembly {
     }
 
     fn references(&self) -> Vec<&ComponentRef> {
-        self.machine.groups_named().collect()
+        self.machine.others_named().collect()
     }
 }
 
@@ -122,6 +122,9 @@ impl ComponentType<Flow> for Assembly {
         "cycle_time_by_variant",
         "load",
         "unload",
+        "uses",
+        "attaches",
+        "releases",
         "capacity",
         "mtbf",
         "mttr",
@@ -364,6 +367,7 @@ impl Assembler {
     pub(crate) fn assemble(
         &mut self,
         ledger: &mut Ledger,
+        mut used: impl FnMut(ItemId),
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(ItemId, ItemAttrs), ComponentError> {
         let too_few = || ComponentError::Unexpected {
@@ -387,6 +391,7 @@ impl Assembler {
             for _ in 0..line.plan.qty_of(of_main.variant) {
                 let (part, _) = line.parts.pop_front(ledger).ok_or_else(too_few)?;
                 ctx.dispose(part, Disposal::Consumed)?;
+                used(part);
             }
         }
         let mut attrs = of_main;

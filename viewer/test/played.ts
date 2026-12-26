@@ -82,7 +82,14 @@ export function played(run: Played): { track: ComponentTrack; ready: number[]; e
     station.stop.push(-1);
     station.working.push(works);
   }
-  const track = { beats: keeper.beats, cycles, station, before: noTime(), crew: null } as unknown as ComponentTrack;
+  const track = {
+    beats: keeper.beats,
+    cycles,
+    station,
+    before: noTime(),
+    crew: null,
+    gear: null,
+  } as unknown as ComponentTrack;
   return { track, ready, end: time };
 }
 

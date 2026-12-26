@@ -27,6 +27,7 @@ function nearest(tracks: Tracks, time: number, direction: 1 | -1, part: number):
     take(beside(component.visits.arrived, time, direction));
     take(beside(component.advances, time, direction));
     for (const { at } of component.crew?.people ?? []) take(beside(at, time, direction));
+    for (const { at } of component.gear?.pieces ?? []) take(beside(at, time, direction));
     for (const left of component.visits.left) if (direction > 0 ? left > time + SAME : left < time - SAME) take(left);
   };
   const chosen = tracks.components[part];
@@ -60,7 +61,7 @@ export function* findEvent(
 
 /** Whether breakdowns, changeovers or planned stops can befall it. */
 export const canStop = (part: Part | undefined): boolean =>
-  part !== undefined && !['Source', 'Sink', 'Buffer', 'Operator'].includes(part.type);
+  part !== undefined && !['Source', 'Sink', 'Buffer', 'Operator', 'Equipment'].includes(part.type);
 
 /** The start of the breakdown, changeover or planned stop after `time`, or with -1 before it. */
 export function stopBeside(stops: readonly Stop[], time: number, direction: 1 | -1, part: number): number | null {
