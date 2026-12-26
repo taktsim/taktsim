@@ -1034,6 +1034,10 @@ pub enum FlowMessage {
     },
     /// Note: what one person of a group does, at the start and at each change.
     PersonState(PersonStateNote),
+    /// Timer: a step of a cycle is over, and another one follows: loading, or the work
+    /// before the unit is unloaded (ADR-0068 §8). The last step ends with
+    /// [`FlowMessage::CycleDone`].
+    StepDone,
 }
 
 /// A task of a station that people do (ADR-0068 §1).
@@ -1054,6 +1058,12 @@ pub enum StationTask {
     Stop(u16),
     /// A changeover.
     Setup,
+    /// Loading the unit of a cycle.
+    Load,
+    /// The whole work of a cycle, by hand.
+    Cycle,
+    /// Unloading the unit of a cycle.
+    Unload,
 }
 
 impl StationTask {
@@ -1068,6 +1078,9 @@ impl StationTask {
             Self::Repair => (0, 0),
             Self::Stop(stop) => (1, stop),
             Self::Setup => (2, 0),
+            Self::Load => (3, 0),
+            Self::Cycle => (4, 0),
+            Self::Unload => (5, 0),
         }
     }
 
@@ -1084,6 +1097,9 @@ impl StationTask {
             (0, 0) => Some(Self::Repair),
             (1, stop) => Some(Self::Stop(stop)),
             (2, 0) => Some(Self::Setup),
+            (3, 0) => Some(Self::Load),
+            (4, 0) => Some(Self::Cycle),
+            (5, 0) => Some(Self::Unload),
             _ => None,
         }
     }
@@ -1195,7 +1211,7 @@ impl Message for FlowMessage {
             | Self::StopEnds
             | Self::PeopleLeft { .. }
             | Self::GroupWorks { .. } => 2,
-            Self::CycleDone { .. } | Self::SetupDone => 3,
+            Self::CycleDone { .. } | Self::SetupDone | Self::StepDone => 3,
             Self::NextArrival => 4,
             Self::Arrive(_)
             | Self::Status(_)
@@ -1313,6 +1329,7 @@ const PERSON_ARRIVED: u8 = 62;
 const PEOPLE_LEFT: u8 = 63;
 const GROUP_WORKS: u8 = 64;
 const PERSON_STATE: u8 = 65;
+const STEP_DONE: u8 = 66;
 
 /// A tag with one byte: a state's code or a flag.
 fn encode_code(tag: u8, code: u8, out: &mut Encoder<'_>) {
@@ -2022,8 +2039,8 @@ fn encode_task(task: StationTask, out: &mut Encoder<'_>) {
 fn decode_task(input: &mut Decoder<'_>) -> Result<StationTask, DecodeError> {
     let kind = input.u8()?;
     let number = input.u16()?;
-    if kind > 2 {
-        return Err(input.invalid("task of a station", kind.into(), "0 to 2"));
+    if kind > 5 {
+        return Err(input.invalid("task of a station", kind.into(), "0 to 5"));
     }
     StationTask::from_code(kind, number)
         .ok_or_else(|| input.invalid("number of a task that is no stop", number.into(), 0))
@@ -2124,7 +2141,8 @@ fn decode_people_message(tag: u8, input: &mut Decoder<'_>) -> Result<FlowMessage
             FlowMessage::GroupWorks { works, leave }
         }
         PERSON_STATE => FlowMessage::PersonState(decode_person_state(input)?),
-        other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 65")),
+        STEP_DONE => FlowMessage::StepDone,
+        other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 66")),
     })
 }
 
@@ -2229,6 +2247,7 @@ impl TraceMessage for FlowMessage {
             Self::PeopleLeft { call } => encode_call(PEOPLE_LEFT, *call, out),
             Self::GroupWorks { works, leave } => encode_group_works(*works, *leave, out),
             Self::PersonState(note) => encode_person_state(*note, out),
+            Self::StepDone => out.u8(STEP_DONE),
         }
     }
 

@@ -1,0 +1,25 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0{{"shifts<br/>ShiftCalendar<br/>pattern: {breaks: [{from: #quot;09:00#quot;, to: #quot;09:30#quot;}], days: [mon, tue], from: #quot;06:00#quot;, shift: early, to: #quot;14:00#quot;}<br/>pattern: {breaks: [{from: #quot;18:00#quot;, to: #quot;18:30#quot;}], days: [mon], from: #quot;14:00#quot;, shift: late, to: #quot;22:00#quot;}"}}
+    c1{{"hands<br/>Operator<br/>people: 2<br/>walking_time: {dist: uniform, max: 25s, min: 5s}<br/>calendar: shifts"}}
+    c2{{"fitter<br/>Operator<br/>people: 1"}}
+    c3(["source<br/>Source<br/>sequence: {count: 40 parts, variant: a}<br/>sequence: {count: 25 parts, variant: b}"])
+    c4["mill<br/>Machine<br/>cycle_time: 3min<br/>cycle_time_by_variant: {b: 4min}<br/>stops: [{by: hands, duration: 2min, every: {running_time: {dist: exponential, mean: 40min}}, stop: chips}]<br/>setup: {by: fitter, per_variant: 8min}<br/>calendar: shifts"]
+    c5["rack<br/>Buffer<br/>capacity: 6 parts"]
+    c6["bench<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 150s, sigma: 0.3}<br/>calendar: shifts"]
+    c7["look<br/>Inspection<br/>inspection_time: 40s<br/>scrap_rate: 3%<br/>calendar: shifts"]
+    c8(["sink<br/>Sink"])
+    c3 --> c4
+    c4 --> c5
+    c5 --> c6
+    c6 --> c7
+    c7 --> c8
+    c4 -.->|"by"| c1
+    c4 -.->|"by"| c2
+    c6 -.->|"cycle_by"| c1
+    c6 -.->|"cycle_by"| c2
+    c7 -.->|"inspect_by"| c1
+    c7 -.->|"by"| c1

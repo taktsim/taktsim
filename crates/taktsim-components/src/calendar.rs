@@ -2060,6 +2060,7 @@ impl Component<FlowMessage> for CalendarBehaviour {
             | FlowMessage::Repaired
             | FlowMessage::CycleDone { .. }
             | FlowMessage::SetupDone
+            | FlowMessage::StepDone
             | FlowMessage::NextArrival
             | FlowMessage::Arrive(_)
             | FlowMessage::Accept

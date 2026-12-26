@@ -14,6 +14,7 @@ use taktsim_model::{
 use taktsim_units::{Count, SimDuration, SimTime};
 
 use crate::assembly::Assembler;
+use crate::by_hand::{ByHand, Steps};
 use crate::clock::{self, Timer};
 use crate::flow::{
     Flow, FlowShared, IdealTime, MeanTimes, SetupMeans, StationFacts, StatusFact, variant_id,
@@ -417,6 +418,7 @@ pub struct Machine {
     mttr: Option<Distribution>,
     repair_by: Option<By>,
     stops: Option<StopKinds>,
+    by_hand: ByHand,
     setup: Option<Setup>,
     capacity: Option<Count>,
     ideal_cycle_time: Option<SimDuration>,
@@ -449,6 +451,7 @@ impl Machine {
         let repair_by = fields.optional::<By>("repair_by");
         let stops = fields.optional::<StopKinds>("stops");
         let setup = fields.optional::<SetupEntry>("setup");
+        let by_hand = ByHand::read(fields, ("cycle_by", "cycle_time"));
         let capacity = fields.optional::<Units>("capacity");
         let ideal_cycle_time = fields.optional::<IdealDuration>("ideal_cycle_time");
         let ideal_by_variant =
@@ -497,12 +500,14 @@ impl Machine {
             mttr: mttr?.map(|m| m.0),
             repair_by: repair_by?,
             stops: stops?,
+            by_hand: by_hand?,
             setup: setup?.map(|s| s.0),
             capacity: capacity?.map(|c| c.0),
             ideal_cycle_time: ideal_cycle_time?.map(|t| t.0),
             ideal_cycle_time_by_variant: ideal_by_variant?,
         };
-        machine.ideals().within_means(fields).then_some(machine)
+        let fits = machine.by_hand.fits(machine.capacity, fields);
+        (machine.ideals().within_means(fields) && fits).then_some(machine)
     }
 
     /// The behaviour its keys describe.
@@ -525,6 +530,7 @@ impl Machine {
             behaviour.setup_times = setup.times(wiring)?;
         }
         behaviour.has_setup = self.setup.is_some();
+        behaviour.steps = self.by_hand.at_run_time(wiring)?;
         behaviour.time_by_variant(self.cycle_time_by_variant.as_ref(), wiring)?;
         Ok(behaviour)
     }
@@ -549,7 +555,15 @@ impl Machine {
         let repair = self.repair_by.iter().flat_map(By::groups);
         let stops = self.stops.iter().flat_map(StopKinds::groups_named);
         let setup = self.setup.iter().flat_map(Setup::groups_named);
-        repair.chain(stops).chain(setup)
+        repair
+            .chain(stops)
+            .chain(setup)
+            .chain(self.by_hand.groups_named())
+    }
+
+    /// What people do in each cycle.
+    pub(crate) const fn by_hand(&self) -> &ByHand {
+        &self.by_hand
     }
 
     /// Its `setup`, if written.
@@ -590,7 +604,7 @@ impl Machine {
         self.ideals()
             .own
             .iter()
-            .find(|(own, ideal)| *own == name && *ideal > mean_of(&like))
+            .find(|(own, ideal)| *own == name && *ideal > self.by_hand.mean_with(mean_of(&like)))
             .map_or(like, |(_, ideal)| Distribution::Constant(*ideal))
     }
 
@@ -598,9 +612,12 @@ impl Machine {
     fn ideals(&self) -> Ideals<'_> {
         Ideals {
             keys: ("ideal_cycle_time", "ideal_cycle_time_by_variant"),
-            mean: mean_of(&self.cycle_time),
+            mean: self.by_hand.mean_with(mean_of(&self.cycle_time)),
             has_mean: self.has_default_time,
-            means: means_of(self.cycle_time_by_variant.as_ref()),
+            means: means_of(self.cycle_time_by_variant.as_ref())
+                .into_iter()
+                .map(|(name, mean)| (name, self.by_hand.mean_with(mean)))
+                .collect(),
             ideal: self.ideal_cycle_time,
             own: self
                 .ideal_cycle_time_by_variant
@@ -656,7 +673,7 @@ impl VariantKey for CycleTimes {
 
 impl Encode for Machine {
     fn encode(&self) -> Json {
-        Json::object([])
+        let station = Json::object([])
             .with_optional(
                 "cycle_time",
                 self.has_default_time.then_some(&self.cycle_time),
@@ -672,7 +689,8 @@ impl Encode for Machine {
             .with_optional(
                 "ideal_cycle_time_by_variant",
                 self.ideal_cycle_time_by_variant.as_ref(),
-            )
+            );
+        self.by_hand.encode_into("cycle_by", station)
     }
 }
 
@@ -753,6 +771,7 @@ impl ComponentType<Flow> for Machine {
             mttr,
             repair_by: _,
             stops,
+            by_hand,
             setup,
             capacity: _,
             ideal_cycle_time: _,
@@ -765,6 +784,7 @@ impl ComponentType<Flow> for Machine {
             || mtbf.as_ref().is_some_and(draws)
             || mttr.as_ref().is_some_and(draws)
             || stops.as_ref().is_some_and(StopKinds::draws_random)
+            || by_hand.draws_random()
             || setup.as_ref().is_some_and(Setup::draws_random)
     }
 
@@ -780,10 +800,10 @@ impl ComponentType<Flow> for Machine {
             places: Some(self.capacity.map_or(1, Count::get)),
             takes_rule: true,
             mean_time: Some(MeanTimes {
-                default: mean_of(&self.cycle_time),
+                default: self.by_hand.mean_with(mean_of(&self.cycle_time)),
                 by_variant: means_of(self.cycle_time_by_variant.as_ref())
                     .into_iter()
-                    .map(|(name, mean)| (name.to_owned(), mean))
+                    .map(|(name, mean)| (name.to_owned(), self.by_hand.mean_with(mean)))
                     .collect(),
             }),
             setup: Some(
@@ -1000,6 +1020,8 @@ pub(crate) struct MachineBehaviour {
     pace: Option<Box<Pace>>,
     /// How it asks for the people of its tasks, if any of them needs some.
     people: Option<Box<Caller>>,
+    /// The steps of its cycle, if people do any of them.
+    pub(crate) steps: Option<Box<Steps>>,
     /// What it does when working time ends, if it follows a calendar (ADR-0037 §5).
     follow: Option<Follow>,
     /// Outside working time, its calendar not working: what it had when working time
@@ -1062,6 +1084,19 @@ impl Entry<ItemId> for (ItemAttrs, Timer, u64) {
     fn item(key: &ItemId, _: &Self) -> ItemId {
         *key
     }
+}
+
+/// Whether a unit with `attrs` may leave a station without an `Accept` as its cycle ends: into
+/// a loop, by the outcome of an inspection, or because it gives no pieces.
+fn may_leave_at_once(
+    outlet: &Outlet,
+    inspector: Option<&Inspector>,
+    splitter: Option<&Splitter>,
+    attrs: &ItemAttrs,
+) -> bool {
+    outlet.has_returns()
+        || inspector.is_some_and(|i| i.may_send_away(attrs))
+        || splitter.is_some_and(|s| s.may_give_none(attrs.variant))
 }
 
 impl MachineBehaviour {
@@ -1133,6 +1168,7 @@ impl MachineBehaviour {
             line: InLine::of(shared, wiring.id()),
             pace: Pace::of(shared, wiring.id()),
             people: Caller::of(shared, wiring.id()),
+            steps: None,
         })
     }
 
@@ -1156,7 +1192,7 @@ impl MachineBehaviour {
     /// is off when the last ends.
     fn is_off(&self) -> bool {
         let finishing = self.follow.and_then(|f| f.work) == Some(WorkRule::Finish)
-            && (!self.cycles.is_empty() || self.changes_over_now());
+            && (self.works_on_now() || self.changes_over_now());
         self.outside() && !finishing
     }
 
@@ -1166,6 +1202,22 @@ impl MachineBehaviour {
         self.changeover.is_some()
             && (!self.needs_people(StationTask::Setup)
                 || !self.down && self.attends(StationTask::Setup))
+    }
+
+    /// Whether a cycle is under way. One whose step people do is not while they are not
+    /// there, nor during a stop, which sends them away (ADR-0068 §8).
+    fn works_on_now(&self) -> bool {
+        !self.cycles.is_empty()
+            && self.steps.as_deref().is_none_or(|steps| {
+                !self.needs_people(steps.now()) || !self.down && self.attends(steps.now())
+            })
+    }
+
+    /// The step of the cycle under way, unless it ends now; `None` without steps.
+    fn step_now(&self) -> Option<StationTask> {
+        let steps = self.steps.as_deref()?;
+        let (_, timer, _) = self.cycles.values().next()?;
+        (!matches!(timer, Timer::Due)).then(|| steps.now())
     }
 
     /// Whether people do `task`.
@@ -1197,7 +1249,8 @@ impl MachineBehaviour {
         }
         let ends_now = |changeover: &Changeover| matches!(changeover.timer, Timer::Due);
         let changeover = self.changeover.as_ref().filter(|c| !ends_now(c));
-        changeover.filter(|_| !off).map(|_| StationTask::Setup)
+        let changeover = changeover.map(|_| StationTask::Setup);
+        changeover.or_else(|| self.step_now()).filter(|_| !off)
     }
 
     /// Whether the task under way waits for people.
@@ -1246,6 +1299,41 @@ impl MachineBehaviour {
         }
     }
 
+    /// Lets the timer of a cycle with steps run while the step can go on: while its people
+    /// are there, if it needs some. A step of theirs that ends as they leave has ended
+    /// (ADR-0068 §8).
+    fn sync_steps(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        let Some((step, last)) = self.steps.as_deref().map(|s| (s.now(), s.is_last())) else {
+            return Ok(());
+        };
+        let runs = self.timers_run() && self.attends(step);
+        let theirs = self.needs_people(step);
+        // At most one: `capacity` is 1.
+        for (item, (attrs, timer, _)) in self.cycles.iter_mut() {
+            if runs {
+                let message = if last {
+                    FlowMessage::CycleDone { item: *item }
+                } else {
+                    FlowMessage::StepDone
+                };
+                timer.resume(message, &self.clock_end, ctx)?;
+            } else if theirs
+                || last
+                    && may_leave_at_once(
+                        &self.outlet,
+                        self.inspector.as_deref(),
+                        self.splitter.as_deref(),
+                        attrs,
+                    )
+            {
+                timer.pause_unless_due(ctx)?;
+            } else {
+                timer.pause(ctx)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Outside working time: its calendar is not working.
     const fn outside(&self) -> bool {
         self.closed.is_some()
@@ -1271,7 +1359,7 @@ impl MachineBehaviour {
     /// Pauses every cycle and changeover timer when the machine goes down or off, and
     /// resumes them when it is neither, in the order the cycles started, so units with
     /// equal remaining times finish in that order (ADR-0022 §6, ADR-0037 §5). A changeover
-    /// that people do is `sync_changeover`'s.
+    /// that people do is `sync_changeover`'s, and a cycle with steps `sync_steps`'s.
     fn sync_work_timers(
         &mut self,
         ctx: &mut Context<'_, FlowMessage>,
@@ -1281,8 +1369,9 @@ impl MachineBehaviour {
         };
         self.timers = timers;
         let changes_alone = !self.needs_people(StationTask::Setup);
+        let cycles_alone = self.steps.is_none();
         if timers == Timers::Running {
-            let mut cycles: Vec<_> = self.cycles.iter_mut().collect();
+            let mut cycles: Vec<_> = self.cycles.iter_mut().filter(|_| cycles_alone).collect();
             cycles.sort_by_key(|(_, (_, _, started))| *started);
             for (item, (_, timer, _)) in cycles {
                 timer.resume(FlowMessage::CycleDone { item: *item }, &self.clock_end, ctx)?;
@@ -1293,20 +1382,15 @@ impl MachineBehaviour {
                     .resume(FlowMessage::SetupDone, &self.clock_end, ctx)?;
             }
         } else {
-            let returns = self.outlet.has_returns();
-            for (attrs, timer, _) in self.cycles.values_mut() {
+            for (attrs, timer, _) in self.cycles.values_mut().filter(|_| cycles_alone) {
                 // A unit that may leave without an `Accept` must not wait until the station
                 // is back, so its cycle ends if it ends now (ADR-0037 §5).
-                let may_leave = returns
-                    || self
-                        .inspector
-                        .as_deref()
-                        .is_some_and(|i| i.may_send_away(attrs))
-                    || self
-                        .splitter
-                        .as_deref()
-                        .is_some_and(|s| s.may_give_none(attrs.variant));
-                if may_leave {
+                if may_leave_at_once(
+                    &self.outlet,
+                    self.inspector.as_deref(),
+                    self.splitter.as_deref(),
+                    attrs,
+                ) {
                     timer.pause_unless_due(ctx)?;
                 } else {
                     timer.pause(ctx)?;
@@ -1346,7 +1430,7 @@ impl MachineBehaviour {
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
         let off = self.is_off();
-        let busy = self.timers_run() && !self.cycles.is_empty();
+        let busy = self.timers_run() && !self.cycles.is_empty() && !self.is_unattended();
         let attended = self.stop_now().is_none_or(|stop| self.attends(stop));
         let follow = self.follow;
         match &mut self.stops {
@@ -1680,12 +1764,40 @@ impl MachineBehaviour {
             .get(&attrs.variant)
             .unwrap_or(&self.cycle_time);
         let after = clock::draw(distribution, stream)?;
-        ctx.note(&FlowMessage::CycleStarted { item, work: after });
-        let timer = Timer::start(after, FlowMessage::CycleDone { item }, &self.clock_end, ctx)?;
+        let timer = if let Some(steps) = &mut self.steps {
+            let (work, first) = steps.begin(after)?;
+            ctx.note(&FlowMessage::CycleStarted { item, work });
+            Timer::standing(first, &self.clock_end)
+        } else {
+            ctx.note(&FlowMessage::CycleStarted { item, work: after });
+            Timer::start(after, FlowMessage::CycleDone { item }, &self.clock_end, ctx)?
+        };
         self.cycles
             .insert(item, (attrs, timer, self.started), &mut self.ledger);
         self.started += 1;
         Ok(())
+    }
+
+    /// A step of its cycle is over, and the next one begins.
+    fn step_done(
+        &mut self,
+        message: &FlowMessage,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let next = self.steps.as_deref_mut().and_then(Steps::next);
+        let (Some(step), Some((_, timer, _))) = (next, self.cycles.values_mut().next()) else {
+            return Err(self.unexpected(message));
+        };
+        *timer = Timer::standing(step.time, &self.clock_end);
+        self.step_over(ctx)
+    }
+
+    /// The people of a step that has ended are free. During a stop those here are its own.
+    fn step_over(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        if self.steps.is_none() || self.down {
+            return Ok(());
+        }
+        self.let_people_go(ctx)
     }
 
     /// Starts every new unit an Assembly can start: a work place is free, no unit that
@@ -1755,6 +1867,7 @@ impl MachineBehaviour {
         self.call_people(ctx)?;
         self.sync_work_timers(ctx)?;
         self.sync_changeover(ctx)?;
+        self.sync_steps(ctx)?;
         self.sync_failure_clock(ctx)?;
         if let Some(pace) = &mut self.pace {
             pace.at(ctx.now());
@@ -1806,8 +1919,9 @@ impl MachineBehaviour {
                 self.outlet.offer(ctx)?;
             }
         }
-        // For a changeover that has just begun.
+        // For a changeover or a cycle that has just begun.
         self.call_people(ctx)?;
+        self.sync_steps(ctx)?;
         self.sync_stop_clocks(ctx)?;
         let off = self.is_off();
         if let Some(stops) = &mut self.stops {
@@ -1847,7 +1961,7 @@ impl MachineBehaviour {
             let elapsed = now.checked_duration_since(self.worked_at)?;
             self.worked += u128::from(self.running) * u128::from(elapsed.as_nanos());
             self.worked_at = now;
-            self.running = if self.timers == Timers::Running {
+            self.running = if self.timers == Timers::Running && !self.is_unattended() {
                 u32::try_from(self.cycles.len()).unwrap_or(u32::MAX)
             } else {
                 0
@@ -2012,6 +2126,9 @@ impl Component<FlowMessage> for MachineBehaviour {
             people.connect(ctx)?;
         }
         self.cycle_stream = Some(ctx.stream(self.cycle_purpose)?);
+        if let Some(steps) = &mut self.steps {
+            steps.start(ctx)?;
+        }
         if self.has_setup {
             self.setup_stream = Some(ctx.stream("setup")?);
         }
@@ -2049,6 +2166,7 @@ impl Component<FlowMessage> for MachineBehaviour {
             FlowMessage::StopOver => self.stop_over(ctx)?,
             FlowMessage::CycleDone { item } => self.cycle_done(*item, d.message, ctx)?,
             FlowMessage::SetupDone => self.setup_done(d.message, ctx)?,
+            FlowMessage::StepDone => self.step_done(d.message, ctx)?,
             FlowMessage::Pick => self.inlet.pick_came(),
             // Working time ends at `OffBegins` or `StopBegins`; between `off` and
             // `stopped` nothing under way changes (ADR-0041 §4).
@@ -2291,16 +2409,20 @@ impl MachineBehaviour {
                 detail: format!("asks for {:?}, needs {wanted:?}", people.asks_for()),
             });
         }
-        let runs = match self.stop_now() {
+        let runs = match self.task_now() {
             Some(StationTask::Stop(_)) => self.stops.as_deref().is_some_and(Stops::runs_down),
             Some(StationTask::Repair) => self
                 .failures
                 .as_ref()
                 .is_some_and(|process| process.clock.is_running()),
-            Some(StationTask::Setup) | None => self
+            Some(StationTask::Setup) => self
                 .changeover
                 .as_ref()
                 .is_some_and(|changeover| changeover.timer.is_running()),
+            Some(StationTask::Load | StationTask::Cycle | StationTask::Unload) => {
+                self.cycles.values().any(|(_, timer, _)| timer.is_running())
+            }
+            None => false,
         };
         if runs && wanted.is_some_and(|task| !people.attends(task)) {
             return Err(Violation {
@@ -2399,6 +2521,7 @@ impl MachineBehaviour {
         let Some((mut attrs, _, _)) = self.cycles.remove(&item, &mut self.ledger) else {
             return Err(self.unexpected(message));
         };
+        self.step_over(ctx)?;
         if let Some(stops) = &mut self.stops {
             stops.cycle_ended(ctx)?;
         }
@@ -2655,6 +2778,7 @@ mod tests {
             line: None,
             pace: None,
             people: None,
+            steps: None,
             follow: None,
             closed: None,
             timers: Timers::Running,

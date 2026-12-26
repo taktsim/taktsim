@@ -953,6 +953,7 @@ impl Component<FlowMessage> for LineBehaviour {
             | FlowMessage::Repaired
             | FlowMessage::CycleDone { .. }
             | FlowMessage::SetupDone
+            | FlowMessage::StepDone
             | FlowMessage::NextArrival
             | FlowMessage::Arrive(_)
             | FlowMessage::Accept

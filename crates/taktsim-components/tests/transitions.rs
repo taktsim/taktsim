@@ -129,6 +129,7 @@ fn down_after(message: &FlowMessage, down: bool) -> bool {
         FlowMessage::Repaired => false,
         FlowMessage::CycleDone { .. }
         | FlowMessage::SetupDone
+        | FlowMessage::StepDone
         | FlowMessage::NextArrival
         | FlowMessage::Arrive(_)
         | FlowMessage::Accept

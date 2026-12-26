@@ -4603,6 +4603,7 @@ impl<'a> ProtocolWalk<'a> {
             FlowMessage::Failure
             | FlowMessage::Repaired
             | FlowMessage::SetupDone
+            | FlowMessage::StepDone
             | FlowMessage::NextArrival
             | FlowMessage::MachineState(_)
             | FlowMessage::SourceState(_)
