@@ -62,6 +62,21 @@ function sinceWhen(part: Part, tracks: Tracks, time: number): Pick<Doing, 'since
 export const lasted = (words: Words, { since, over }: Doing, time: number): string =>
   over ? words.over(duration(time - since)) : duration(time - since);
 
+/** The stations that wait for a piece of the equipment `gear`, each with how long it has. */
+export const whoWants = (
+  words: Words,
+  parts: readonly Part[],
+  gear: Part,
+  tracks: Tracks,
+  time: number,
+): [string, string][] =>
+  parts.flatMap((part): [string, string][] => {
+    const wait = waitAt(tracks.components[part.index]!, time);
+    if (wait?.reason !== 'equipment' || !wait.on.includes(gear.index)) return [];
+    const doing = doingAt(words, part, tracks, time);
+    return doing === null ? [] : [[part.id, lasted(words, doing, time)]];
+  });
+
 /** What people do at a station: end one of its own stops, or what else they come for; `null` for nothing. */
 export function taskName(words: Words, part: Part, task: number): string | null {
   const name = TASK_NAMES.find(([one]) => one === task)?.[1];

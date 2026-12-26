@@ -7,7 +7,7 @@ import { isBuffer, isStation } from './layout.ts';
 import type { Part } from './model.ts';
 import { PERSON_STATES, PIECE_STATES, STATION_STATES } from './run.ts';
 import type { ComponentTrack, Recording, Tracks } from './run.ts';
-import { doingAt, lasted, sentence, taskName } from './sentence.ts';
+import { doingAt, lasted, sentence, taskName, whoWants } from './sentence.ts';
 import {
   countInside,
   cycleProgress,
@@ -269,6 +269,7 @@ export class Panel {
     const crews = model.parts.filter((other) => other.people > 0);
     const pieces = new Rows(isGear ? words.equipment : words.equipmentHere);
     const gears = isGear ? [part] : model.parts.filter((other) => other.pieces > 0);
+    const wanting = new Rows(words.wantIt);
     const given = new Rows(words.fromTheModel);
     given.set(this.#parameters(part));
     const kinds = new Rows(words.kindsOfStop);
@@ -293,6 +294,7 @@ export class Panel {
       why,
       people.node,
       pieces.node,
+      wanting.node,
       trays.node,
       front.node,
       inside.node,
@@ -340,6 +342,7 @@ export class Panel {
       );
       people.set(isGroup ? this.#crew(part, tracks, at) : this.#here(part, crews, tracks, at));
       pieces.set(this.#pieces(part, gears, tracks, at));
+      wanting.set(isGear ? this.#some(whoWants(words, model.parts, part, tracks, at)) : []);
       const happened = part.type === 'Source' ? [] : lastStops(track, at, 8);
       const key = happened.map((one) => String(one.time)).join();
       if (key !== told) {

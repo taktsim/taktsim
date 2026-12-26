@@ -130,6 +130,7 @@ export const german: Words = {
   pieceHere: (duration) => `seit ${duration} bei seinem Teil`,
   equipment: 'Betriebsmittel',
   equipmentHere: 'Betriebsmittel hier',
+  wantIt: 'Warten auf ein Stück',
   pieceShares: 'Zeit der Stücke bisher',
   pieceShare: { held: 'in Benutzung', returning: 'auf dem Rückweg', free: 'frei' },
   by: (who) => `von ${who}`,

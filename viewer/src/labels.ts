@@ -187,6 +187,11 @@ export class Labels {
       return at(place.x, place.z, shape.height + (shape.width + shape.depth) / 4 + 0.15);
     if (place.turned) return isBuffer(part) ? at(place.x + 1.3, place.z) : at(place.x, place.z - 1.9, 1.4);
     if (part.type === 'ShiftCalendar') return at(place.x, place.z + 0.7);
+    if (part.type === 'Equipment') {
+      // Above its floor, as high as its farthest corner: the line is in front of it.
+      const [x] = at(place.x, place.z - place.back);
+      return [x, at(place.x - place.left, place.z - place.back)[1]];
+    }
     const front = isBuffer(part)
       ? 0.8
       : part.type === 'Sink'
@@ -200,7 +205,8 @@ export class Labels {
   /** How far a name is from its point: in pixels to the right and down, and in parts of its width and its height. */
   #anchor(part: Part): readonly [right: number, down: number, across: number, along: number] {
     if (part.type === 'Line') return [12, 0, 0, -0.6];
-    return this.#layout.places[part.index]!.turned && !isBuffer(part) ? [0, 0, -0.5, -1] : [0, 0, -0.5, 0];
+    const isAbove = part.type === 'Equipment' || (this.#layout.places[part.index]!.turned && !isBuffer(part));
+    return isAbove ? [0, 0, -0.5, -1] : [0, 0, -0.5, 0];
   }
 
   #say(part: Part, tracks: Tracks | null, time: number): { sign: Sign | null; detail: string; tone: string } {

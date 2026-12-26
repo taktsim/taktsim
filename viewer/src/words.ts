@@ -46,6 +46,8 @@ export interface Words {
   readonly pieceHere: (duration: string) => string;
   readonly equipment: string;
   readonly equipmentHere: string;
+  /** The stations that wait for a piece of it. */
+  readonly wantIt: string;
   readonly pieceShares: string;
   readonly pieceShare: Readonly<Record<PieceState, string>>;
   /** Who does a task, from the model. */
@@ -280,6 +282,7 @@ export const english: Words = {
   pieceHere: (duration) => `with its unit for ${duration}`,
   equipment: 'Equipment',
   equipmentHere: 'Equipment here',
+  wantIt: 'Waiting for one',
   pieceShares: 'Time of the pieces so far',
   pieceShare: { held: 'in use', returning: 'on the way back', free: 'free' },
   by: (who) => `by ${who}`,
