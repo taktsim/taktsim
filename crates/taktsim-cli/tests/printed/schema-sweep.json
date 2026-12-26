@@ -232,7 +232,7 @@
             "type": "array"
           },
           "highest": {
-            "description": "The setting with the highest value, and those that cannot be told from it; absent when no difference was judged.",
+            "description": "The setting with the highest value, and those that cannot be told from it. Absent when no difference was judged, or when another is significantly higher than each, which can happen when not every two settings share the same seeds.",
             "properties": {
               "level_with": {
                 "description": "The settings whose difference to it is not significant, in the order of `settings`. Not significant does not mean equal: more seeds can tell them apart.",
@@ -243,8 +243,17 @@
                 },
                 "type": "array"
               },
+              "not_judged": {
+                "description": "The settings of which nothing is known against it, in the order of `settings`: the difference is not judged, or there is none because one failed or was cut short.",
+                "items": {
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
               "setting": {
-                "description": "Which entry of `settings`, from 0; of several with the same value the first.",
+                "description": "Which entry of `settings`, from 0: of those that no other is significantly beyond, the one with the highest (lowest) mean, the first of several.",
                 "maximum": 4294967295,
                 "minimum": 0,
                 "type": "integer"
@@ -252,7 +261,8 @@
             },
             "required": [
               "setting",
-              "level_with"
+              "level_with",
+              "not_judged"
             ],
             "type": "object"
           },
@@ -275,8 +285,17 @@
                 },
                 "type": "array"
               },
+              "not_judged": {
+                "description": "The settings of which nothing is known against it, in the order of `settings`: the difference is not judged, or there is none because one failed or was cut short.",
+                "items": {
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
               "setting": {
-                "description": "Which entry of `settings`, from 0; of several with the same value the first.",
+                "description": "Which entry of `settings`, from 0: of those that no other is significantly beyond, the one with the highest (lowest) mean, the first of several.",
                 "maximum": 4294967295,
                 "minimum": 0,
                 "type": "integer"
@@ -284,7 +303,8 @@
             },
             "required": [
               "setting",
-              "level_with"
+              "level_with",
+              "not_judged"
             ],
             "type": "object"
           },

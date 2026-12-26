@@ -6,12 +6,13 @@
 mod support;
 
 use std::cell::RefCell;
+use std::num::{NonZeroU32, NonZeroU64};
 
 use proptest::prelude::*;
 use support::TempDir;
 use taktsim_model::{Format, decode_str, parse_overrides};
 use taktsim_run::{
-    Ended, Failure, FailureClass, ModelSource, RunRequest, SeedSpec, Store, StoredId,
+    Budget, Ended, Failure, FailureClass, ModelSource, RunRequest, SeedSpec, Store, StoredId,
     SweepDocument, SweepRequest, SweepResponse, SweepRow, Vary, WhatIfRequest, list_store,
     parse_what_if_args, run, sweep, what_if,
 };
@@ -433,16 +434,281 @@ fn what_vary_takes_and_refuses() {
             .type_name
             .clone()
     };
-    for text in ["", "a.b", "=1,2", "a=1,,2", "a=1,", "a=6..2"] {
+    for text in [
+        "",
+        "a.b",
+        "=1,2",
+        "a=1,,2",
+        "a=1,",
+        "a=6..2",
+        "a=[2,3",
+        "a='2,3",
+        "a=2..",
+        "a=2..6..2",
+    ] {
         assert_eq!(kind(text), "sweep.syntax", "{text}");
     }
     for text in ["a=1", "a=3..3", "a=1..21", "a=0..18446744073709551615"] {
         assert_eq!(kind(text), "sweep.settings", "{text}");
     }
+    // What a modeller types first, and it is told that a range is of whole numbers.
+    for text in ["a=50s..60s", "a=0.5..1.5", "a=-2..2", "a=2..4,8"] {
+        let failure = Vary::parse(text).unwrap_err();
+        assert_eq!(failure.diagnostics[0].type_name, "sweep.syntax", "{text}");
+        let message = &failure.diagnostics[0].message;
+        assert!(message.contains("whole numbers"), "{message}");
+    }
+    for text in ["a=../b.csv,../c.csv", "a='1..2','2..3'"] {
+        assert_eq!(Vary::parse(text).unwrap().values().len(), 2, "{text}");
+    }
     let quoted = Vary::parse("components.\"a=b\".x='1,2',[3, 4],\"5\"").unwrap();
     assert_eq!(quoted.path(), "components.\"a=b\".x");
     assert_eq!(quoted.values(), ["'1,2'", "[3, 4]", "\"5\""]);
     assert_eq!(Vary::parse("a = 1 .. 3").unwrap().values(), ["1", "2", "3"]);
+}
+
+/// A Machine between a Buffer and a Sink, with the times and the experiment given.
+fn one_machine(experiment: &str, interarrival: &str, cycle_time: &str) -> String {
+    format!(
+        "format: \"1.0\"\nmodel: {{name: one, seed: 1}}\nexperiment: {{{experiment}}}\n\
+         components: [{{id: source, type: Source, interarrival: {interarrival}}}, \
+         {{id: b, type: Buffer, capacity: 1000 parts}}, \
+         {{id: a, type: Machine, cycle_time: {cycle_time}}}, {{id: sink, type: Sink}}]\n\
+         flow: [[source, b, a, sink]]\n"
+    )
+}
+
+fn view(response: &SweepResponse) -> String {
+    taktsim_run::text::sweep(response, taktsim_run::text::Detail::from_flag(false))
+}
+
+/// In a short run a slow machine finishes no part with some seeds, so the means are over
+/// other seeds than the difference. The verdict counts.
+#[test]
+fn the_best_is_never_one_that_a_verdict_puts_behind() {
+    let dir = TempDir::new();
+    let model = one_machine(
+        "type: terminating, horizon: 10min",
+        "{dist: exponential, mean: 5min}",
+        "{dist: lognormal, mean: 3min, sigma: 0.8}",
+    );
+    let seeds: Vec<u64> = (221..=230).collect();
+    let vary = "components.a.cycle_time.mean=3min,8min";
+    let metric = ["lead_time(sink)[statistic=mean]"];
+    let response = ask(&dir.store(), &model, vary, &metric, seeded(&seeds)).unwrap();
+    let row = &response.result.rows[0];
+    // The two disagree: else this shows nothing.
+    assert!(row.values[1].value < row.values[0].value);
+    assert_eq!(row.differences[0].verdict, "higher");
+    let lowest = row.lowest.as_ref().unwrap();
+    assert_eq!((lowest.setting, lowest.level_with.len()), (0, 0));
+    assert_eq!(row.highest.as_ref().unwrap().setting, 1);
+    let text = view(&response);
+    assert!(text.contains("is lowest at 3min, and at every other setting it is higher"));
+    assert!(
+        text.contains("need not have the best value in the table"),
+        "{text}"
+    );
+}
+
+fn until_precise(max_runs: u32) -> RunRequest<'static> {
+    RunRequest {
+        budget: Budget {
+            max_runs: NonZeroU32::new(max_runs),
+            max_seconds: NonZeroU64::new(600),
+        },
+        ..seeded(&[1400])
+    }
+}
+
+/// Settings that ran until they were precise have different numbers of runs, and are
+/// compared over the seeds that both have.
+#[test]
+fn the_best_agrees_with_the_verdicts_for_different_numbers_of_runs() {
+    let dir = TempDir::new();
+    let experiment = "type: terminating, horizon: 8h, precision: {throughput(sink): 2%}";
+    let times = "{dist: exponential, mean: 60s}";
+    let model = one_machine(experiment, times, "{dist: exponential, mean: 55s}");
+    let vary = "components.a.cycle_time.mean=55s,55.5s,56s";
+    let response = ask(
+        &dir.store(),
+        &model,
+        vary,
+        &["throughput(sink)"],
+        until_precise(300),
+    )
+    .unwrap();
+    let document = &response.result;
+    let runs: std::collections::BTreeSet<u32> =
+        document.settings.iter().map(|s| s.replications).collect();
+    assert!(runs.len() > 1, "{runs:?}");
+    let row = &document.rows[0];
+    let highest = row.highest.as_ref().unwrap();
+    for d in &row.differences {
+        assert!(d.other != highest.setting || d.verdict != "lower", "{d:?}");
+        assert!(d.base != highest.setting || d.verdict != "higher", "{d:?}");
+    }
+}
+
+/// One that is stopped before it is precise is in the store, but is no answer.
+#[test]
+fn a_setting_whose_budget_ran_out_is_compared_with_no_other() {
+    let dir = TempDir::new();
+    let experiment = "type: terminating, horizon: 1h, precision: {throughput(sink): 0.01%}";
+    let model = one_machine(experiment, "30s", "{dist: exponential, mean: 55s}");
+    let vary = "components.a.cycle_time.mean=55s,80s";
+    let response = ask(&dir.store(), &model, vary, &[], until_precise(12)).unwrap();
+    assert_eq!(response.ended, Ended::BudgetExhausted);
+    let document = &response.result;
+    assert!(!document.complete);
+    assert!(
+        document
+            .settings
+            .iter()
+            .all(|s| !s.complete && s.id.is_none())
+    );
+    assert!(
+        document
+            .rows
+            .iter()
+            .all(|row| row.values.len() == 2 && row.differences.is_empty())
+    );
+}
+
+/// Whether a run is long enough for two parts more depends on its seed or not: a difference
+/// that is the same in every run is not judged, and the setting is not called worse.
+#[test]
+fn a_setting_without_a_verdict_is_named() {
+    let dir = TempDir::new();
+    let model = "format: \"1.0\"\nmodel: {name: two, seed: 1}\n\
+        experiment: {type: terminating, horizon: 1h}\n\
+        components: [{id: source, type: Source}, {id: a, type: Machine, cycle_time: 60s}, \
+        {id: b, type: Machine, cycle_time: {dist: normal, mean: 30s, sd: 3s}}, {id: sink, type: Sink}]\n\
+        flow: [[source, a, b, sink]]\n";
+    let vary = "components.a.cycle_time=40s,60s,70s";
+    let metric = ["throughput(sink)"];
+    let response = ask(&dir.store(), model, vary, &metric, seeded(&[1, 2, 3])).unwrap();
+    let row = &response.result.rows[0];
+    let highest = row.highest.as_ref().unwrap();
+    let unjudged: Vec<u32> = row
+        .differences
+        .iter()
+        .filter(|d| d.base == 0 && d.verdict == "not_judged")
+        .map(|d| d.other)
+        .collect();
+    assert_eq!(unjudged, [1]);
+    assert_eq!((highest.setting, &highest.not_judged), (0, &unjudged));
+    let text = view(&response);
+    assert!(
+        text.contains(
+            "highest at 40s; at 60s the difference is not judged, at the others it is lower."
+        ),
+        "{text}"
+    );
+
+    // Three runs each, and none of the two differs from run to run.
+    let vary = "components.a.cycle_time=60s,50s";
+    let response = ask(&dir.store(), model, vary, &metric, seeded(&[1, 2, 3])).unwrap();
+    assert_eq!(response.result.rows[0].highest, None);
+    let text = view(&response);
+    assert!(!text.contains("one run each"), "{text}");
+    assert!(
+        text.contains("every pair differs by the same number"),
+        "{text}"
+    );
+    assert_eq!(response.warnings.len(), 1);
+    assert_eq!(response.warnings[0].example, None);
+}
+
+/// One setting that draws nothing does not take the common start from the others.
+#[test]
+fn a_setting_that_draws_nothing_leaves_the_others_their_window() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let model = one_machine(
+        "type: steady_state, horizon: 20h, warm_up: 0s",
+        "60s",
+        "50s",
+    );
+    let seeds: Vec<u64> = (1..=8).collect();
+    let vary = "components.a.cycle_time=50s,{dist: lognormal, mean: 65s, sigma: 0.5},\
+                {dist: lognormal, mean: 62s, sigma: 0.5}";
+    let metrics = ["throughput(sink)"];
+    let document = ask(&store, &model, vary, &metrics, seeded(&seeds))
+        .unwrap()
+        .result;
+    let registry = taktsim_components::standard().unwrap();
+    let (selectors, targets) = parse_what_if_args::<_, &str>(&metrics, &[]).unwrap();
+    for d in &document.rows[0].differences {
+        let at = |setting: u32| id_of(&document, usize::try_from(setting).unwrap());
+        let (base, other) = (at(d.base), at(d.other));
+        let request = WhatIfRequest {
+            base: &base,
+            other: Some(&other),
+            metrics: &selectors,
+            targets: &targets,
+        };
+        let alone = what_if(&registry, &store, &request).unwrap().result;
+        assert_eq!(d.value, alone.values[0].difference.value, "{d:?}");
+        assert_eq!(d.claim_reason, alone.values[0].claim_reason);
+    }
+}
+
+/// A model that draws, although nothing differs, is not said to draw nothing; and a setting
+/// that failed is not said to be the same.
+#[test]
+fn what_is_the_same_in_every_run_is_not_called_exact() {
+    let dir = TempDir::new();
+    let model = STUCK_WITH_TWO
+        .replace("name: box}\n", "name: box, seed: 1}\n")
+        .replace(
+            "{id: fix-lid, type: Machine, cycle_time: 1min",
+            "{id: fix-lid, type: Machine, cycle_time: {dist: lognormal, mean: 1min, sigma: 0.5}",
+        );
+    let vary = "components.fixtures.count=2,5,6";
+    let response = ask(&dir.store(), &model, vary, &[], seeded(&[1, 2, 3, 4, 5])).unwrap();
+    let text = view(&response);
+    assert!(!text.contains("draws no random numbers"), "{text}");
+    assert!(
+        text.contains("is the same at every setting that has a result."),
+        "{text}"
+    );
+    let highest = response.result.rows[0].highest.as_ref().unwrap();
+    assert_eq!(
+        (&highest.level_with, &highest.not_judged),
+        (&vec![2], &vec![0])
+    );
+}
+
+#[test]
+fn both_ends_the_same_are_said_once() {
+    let dir = TempDir::new();
+    let metric = ["state_shares(load)"];
+    let vary = "components.pallets.count=5,6";
+    let response = ask(&dir.store(), ROUND, vary, &metric, seeded(&[1, 2, 3])).unwrap();
+    let text = view(&response);
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|l| l.contains("the same at every"))
+        .collect();
+    let mut once = lines.clone();
+    once.dedup();
+    assert_ne!(lines.first(), None);
+    assert_eq!(lines, once);
+}
+
+#[test]
+fn a_wrong_metric_is_said_also_when_no_setting_finishes() {
+    let dir = TempDir::new();
+    let request = RunRequest {
+        max_events: Some(100),
+        ..RunRequest::new()
+    };
+    let vary = "components.pallets.count=1,2";
+    let failure = ask(&dir.store(), ROUND, vary, &["nope(x)"], request).unwrap_err();
+    assert_eq!(failure.diagnostics[0].type_name, "what_if.unknown_metric");
+    let short = ask(&dir.store(), ROUND, vary, &["throughput(sink)"], request).unwrap();
+    assert_eq!(short.ended, Ended::EventLimit);
 }
 
 proptest! {

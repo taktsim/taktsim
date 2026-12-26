@@ -637,6 +637,7 @@ fn every_listed_schema_name_gives_a_schema() {
             "shapes-check",
             "comparison",
             "what-if",
+            "sweep",
             "result-summary",
             "comparison-summary",
             "what-if-summary",

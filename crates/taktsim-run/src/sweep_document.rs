@@ -82,17 +82,19 @@ record! {
 }
 
 record! {
-    /// The setting with the highest or the lowest mean, and those that cannot be told from
-    /// it.
+    /// The setting at one end of a value, by the verdicts: none says that another setting is
+    /// farther out. Every other setting is in one of the two lists, or its verdict says that
+    /// it is significantly lower (of the highest) or higher (of the lowest).
     ///
     /// ```
     /// // Of 2 to 6 pallets, 6 give the most, and 5 cannot be told from them.
-    /// let highest = taktsim_run::SweepExtreme { setting: 4, level_with: vec![3] };
+    /// let highest = taktsim_run::SweepExtreme { setting: 4, level_with: vec![3], not_judged: vec![] };
     /// assert_eq!(highest.level_with, [3]);
     /// ```
-    pub struct SweepExtreme ("an end of a sweep", "{setting: 4, level_with: [3]}") {
-        req setting: u32 => "Which entry of `settings`, from 0; of several with the same value the first.",
+    pub struct SweepExtreme ("an end of a sweep", "{setting: 4, level_with: [3], not_judged: []}") {
+        req setting: u32 => "Which entry of `settings`, from 0: of those that no other is significantly beyond, the one with the highest (lowest) mean, the first of several.",
         req level_with: Vec<u32> => "The settings whose difference to it is not significant, in the order of `settings`. Not significant does not mean equal: more seeds can tell them apart.",
+        req not_judged: Vec<u32> => "The settings of which nothing is known against it, in the order of `settings`: the difference is not judged, or there is none because one failed or was cut short.",
     }
 }
 
@@ -110,7 +112,7 @@ record! {
         req unit: String => "The unit, the results' base unit.",
         req values: Vec<SweepValue> => "One entry per setting whose result has this row, in the order of `settings`.",
         req differences: Vec<SweepDifference> => "One entry per two settings that finished, each earlier one with each later one.",
-        opt highest: Option<SweepExtreme> => "The setting with the highest value, and those that cannot be told from it; absent when no difference was judged.",
+        opt highest: Option<SweepExtreme> => "The setting with the highest value, and those that cannot be told from it. Absent when no difference was judged, or when another is significantly higher than each, which can happen when not every two settings share the same seeds.",
         opt lowest: Option<SweepExtreme> => "The same for the lowest value.",
     }
 }
@@ -170,6 +172,24 @@ impl SweepDocument {
         let mut text = self.encode().to_pretty();
         text.push('\n');
         text
+    }
+
+    /// Whether a difference is not judged because a setting has only one run.
+    pub(crate) fn needs_more_runs(&self) -> bool {
+        let single = |setting: u32| {
+            let setting = usize::try_from(setting).ok();
+            let setting = setting.and_then(|at| self.settings.get(at));
+            setting.is_some_and(|s| s.replications == 1)
+        };
+        self.rows.iter().flat_map(|row| &row.differences).any(|d| {
+            let of = |reason: &str| matches!(reason, "single_replication" | "too_few_pairs");
+            d.verdict == "not_judged"
+                && (single(d.base) || single(d.other))
+                && d.accuracy
+                    .iter()
+                    .filter_map(|a| a.reason.as_deref())
+                    .any(of)
+        })
     }
 }
 

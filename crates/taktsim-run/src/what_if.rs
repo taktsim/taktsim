@@ -947,33 +947,36 @@ fn one_window<D: Domain>(
 }
 
 /// The one window of every paired difference between any two of `runs`, as [`one_window`]
-/// has it for two: from the latest of all their warm-ups, and no earlier than a tenth of the
-/// shortest horizon. Each run is folded again once, whatever the number of pairs.
-/// Per pair `(i, j)` of `pairs`, in their order.
+/// has it for two: from the latest of the warm-ups of those in steady state that draw, and
+/// no earlier than a tenth of their shortest horizon. Each of them is folded again once,
+/// whatever the number of pairs. Per pair `(i, j)` of `pairs`, in their order; `None` for a
+/// pair with any other run, which `one_window` gives no window either.
 pub(crate) fn one_window_for_all<D: Domain>(
     registry: &Registry<D>,
     store: &Store,
     runs: &[Run<'_>],
     pairs: &[(usize, usize)],
 ) -> Result<Vec<Option<OneWindow>>, Failure> {
-    let none = || Ok(pairs.iter().map(|_| None).collect());
-    let cut = |run: &Run<'_>| run.stored.result.warm_up.as_ref().map(|w| w.length);
-    let cuts: Option<Vec<SimDuration>> = runs.iter().map(cut).collect();
-    let horizons = runs
+    // Per run its own warm-up, if it has a part in the window.
+    let cuts: Vec<Option<SimDuration>> = runs
         .iter()
-        .map(|run| run.stored.model.document().experiment().horizon());
-    let (Some(cuts), Some(shortest)) = (cuts, horizons.min()) else {
-        return none();
+        .map(|run| {
+            let length = run.stored.result.warm_up.as_ref().map(|w| w.length);
+            length.filter(|_| run.steady && !run.exact)
+        })
+        .collect();
+    let horizons = runs.iter().zip(&cuts).filter(|(_, cut)| cut.is_some());
+    let shortest = horizons
+        .map(|(run, _)| run.stored.model.document().experiment().horizon())
+        .min();
+    let (Some(latest), Some(shortest)) = (cuts.iter().copied().flatten().max(), shortest) else {
+        return Ok(pairs.iter().map(|_| None).collect());
     };
-    if runs.iter().any(|run| run.exact || !run.steady) {
-        return none();
-    }
-    let latest = cuts.iter().copied().max().unwrap_or(SimDuration::ZERO);
     let from = paired_window_start(latest, latest, shortest);
     let mut folded: Option<Vec<Option<Rc<Refold>>>> = Some(Vec::new());
     for (run, own) in runs.iter().zip(&cuts) {
         let all: Vec<usize> = (0..run.seeds.len()).collect();
-        let again = if *own >= from {
+        let again = if own.is_none_or(|own| own >= from) {
             Some(None)
         } else {
             refold(registry, store, run, &all, from)?.map(|again| Some(Rc::new(again)))
@@ -985,7 +988,7 @@ pub(crate) fn one_window_for_all<D: Domain>(
         }
     }
     let windows = pairs.iter().map(|&(i, j)| {
-        let (base, other) = (cuts.get(i).copied()?, cuts.get(j).copied()?);
+        let (base, other) = (cuts.get(i).copied()??, cuts.get(j).copied()??);
         let of = |at: usize| {
             folded
                 .as_ref()
@@ -1722,13 +1725,11 @@ fn select<'r>(
         }
         for (i, selector) in request.metrics.iter().enumerate() {
             if !rows.iter().any(|row| selector.matches(row)) {
-                errors.push(unknown_metric(
-                    &format!("--metric[{i}]"),
-                    selector,
-                    rows,
-                    side,
-                    run,
-                ));
+                let result = format!("{side} result {}", run.id);
+                let path = format!("--metric[{i}]");
+                let mut line = unknown_metric(&path, selector, rows, &result);
+                line.file = Some(run.reader.argument.to_owned());
+                errors.push(line);
             }
         }
         rows.iter()
@@ -1789,13 +1790,13 @@ pub(crate) fn copy<'r>(row: &Row<'r>) -> Row<'r> {
     }
 }
 
-/// `--metric` names no row of the `side` result.
+/// `--metric` names no row of `result`, such as `base result run-…`. The caller adds the
+/// argument that names it.
 pub(crate) fn unknown_metric(
     path: &str,
     selector: &MetricSelector,
     rows: &[Row<'_>],
-    side: &str,
-    run: &Run<'_>,
+    result: &str,
 ) -> Diagnostic {
     let names: Vec<&str> = {
         let mut names: Vec<&str> = rows.iter().map(|r| r.metric.name.as_str()).collect();
@@ -1804,19 +1805,16 @@ pub(crate) fn unknown_metric(
     };
     if selector.name() == IN_FULL && names.contains(&ON_TIME) && !names.contains(&IN_FULL) {
         // No other metric says the same, so none is suggested.
-        let mut line = Diagnostic::error(
+        return Diagnostic::error(
             "what_if.unknown_metric",
             format!(
-                "the {side} result {} was stored before taktsim reported `{IN_FULL}`: run its \
-                 model again with this version",
-                run.id
+                "the {result} was stored before taktsim reported `{IN_FULL}`: run its model \
+                 again with this version"
             ),
         )
         .at(path)
         .found(selector.text())
         .allowed(names.join(", "));
-        line.file = Some(run.reader.argument.to_owned());
-        return line;
     }
     let (allowed, example, close) = if names.contains(&selector.name()) {
         label_fix(selector, rows)
@@ -1842,20 +1840,14 @@ pub(crate) fn unknown_metric(
     } else {
         String::new()
     };
-    let mut line = Diagnostic::error(
+    Diagnostic::error(
         "what_if.unknown_metric",
-        format!(
-            "`{}` matches no row of the {side} result {}{hint}",
-            selector.text(),
-            run.id
-        ),
+        format!("`{}` matches no row of the {result}{hint}", selector.text()),
     )
     .at(path)
     .found(selector.text())
     .allowed(allowed)
-    .example(example);
-    line.file = Some(run.reader.argument.to_owned());
-    line
+    .example(example)
 }
 
 /// For a metric that exists with labels no row holds: the labels its rows hold, those
@@ -1944,7 +1936,10 @@ fn target_entry(
             .collect();
         match matching.as_slice() {
             [] => {
-                errors.push(unknown_metric(&path, target.selector(), rows, side, run));
+                let result = format!("{side} result {}", run.id);
+                let mut line = unknown_metric(&path, target.selector(), rows, &result);
+                line.file = Some(run.reader.argument.to_owned());
+                errors.push(line);
                 None
             }
             [one] => Some(*one),
