@@ -166,9 +166,12 @@ export class Overview {
     const stop = blocks.ownStop(LOOKS[look], about);
     // One stop can follow another at once: each has a start to jump to.
     if (this.#now[component] === look && this.#stop[component] === stop) return;
+    // When a stop ends, or the calendar begins one during it, the state's note comes later:
+    // until then the look stays and names no stop, which is no start.
+    const begins = this.#now[component] !== look || stop >= 0;
     this.#now[component] = look;
     this.#stop[component] = stop;
-    if (STOPS.includes(look)) this.stops.push({ time, component });
+    if (begins && STOPS.includes(look)) this.stops.push({ time, component });
   }
 
   /** Counts what the component does now, up to `time`, and writes the stretches that end before. */
