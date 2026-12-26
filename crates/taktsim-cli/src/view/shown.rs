@@ -27,9 +27,11 @@ pub(super) enum Kind {
     Focus = 6,
     /// The shapes that stations and units have of their own (ADR-0066).
     Shapes = 7,
+    /// What to change first in the stored run that is shown (ADR-0071 §7).
+    Explained = 8,
 }
 
-/// What a file beside the model says, for every page, also one that opens later.
+/// What is said beside the recording, for every page, also one that opens later.
 #[derive(Debug, Default)]
 struct Beside {
     said: Option<Arc<[u8]>>,
@@ -37,12 +39,13 @@ struct Beside {
     news: u32,
 }
 
-/// The files beside the model, in the order in which a page hears of them: the shapes say
-/// how much room a station needs.
+/// What is beside the recording: the files beside the model, and the answer of `explain`; in
+/// the order in which a page hears of them. The shapes say how much room a station needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum File {
+pub(super) enum Aside {
     Shapes = 0,
     Layout = 1,
+    Explained = 2,
 }
 
 /// A frame: the length of what follows as a little-endian `u32`, the kind, the payload.
@@ -130,8 +133,8 @@ struct State {
     /// The pages that are open, by number, and how many there ever were.
     pages: BTreeSet<u64>,
     opened: u64,
-    /// What the files beside the model say, by [`File`].
-    beside: [Beside; 2],
+    /// What is said beside the recording, by [`Aside`].
+    beside: [Beside; 3],
     /// Where the pages were last sent, and how often they were sent anywhere.
     focus: Option<Goal>,
     focuses: u32,
@@ -140,8 +143,8 @@ struct State {
 }
 
 impl State {
-    /// How often each file beside the model was new.
-    fn news(&self) -> [u32; 2] {
+    /// How often each of what is beside the recording was new.
+    fn news(&self) -> [u32; 3] {
         self.beside.each_ref().map(|beside| beside.news)
     }
 
@@ -183,9 +186,9 @@ pub(super) struct Place {
     /// The page's number; `None` in a test without one.
     page: Option<u64>,
     focuses: u32,
-    /// How often each file beside the model was new as this page heard of it, during this
+    /// How often each of what is beside the recording was new as this page heard of it, during this
     /// recording.
-    beside: [u32; 2],
+    beside: [u32; 3],
 }
 
 /// An open page.
@@ -341,14 +344,15 @@ impl Shown {
         self.add(recording, Kind::End, payload);
     }
 
-    /// Says what a file beside the model has now.
-    pub(super) fn says(&self, file: File, payload: &[u8]) {
-        let kind = match file {
-            File::Shapes => Kind::Shapes,
-            File::Layout => Kind::Layout,
+    /// Says what is beside the recording now.
+    pub(super) fn says(&self, aside: Aside, payload: &[u8]) {
+        let kind = match aside {
+            Aside::Shapes => Kind::Shapes,
+            Aside::Layout => Kind::Layout,
+            Aside::Explained => Kind::Explained,
         };
         let mut state = self.lock();
-        let beside = &mut state.beside[file as usize];
+        let beside = &mut state.beside[aside as usize];
         beside.news += 1;
         beside.said = Some(frame(kind, payload));
         drop(state);
@@ -474,10 +478,10 @@ impl Shown {
             return state.errors.clone();
         }
         if place.frames > 0
-            && let Some(file) = (0..2).find(|file| state.news()[*file] != place.beside[*file])
+            && let Some(one) = (0..3).find(|one| state.news()[*one] != place.beside[*one])
         {
-            place.beside[file] = state.news()[file];
-            return state.beside[file].said.clone();
+            place.beside[one] = state.news()[one];
+            return state.beside[one].said.clone();
         }
         if place.frames > 0 && state.focuses != place.focuses {
             place.focuses = state.focuses;
@@ -574,21 +578,34 @@ mod tests {
     #[test]
     fn the_files_beside_the_model_come_with_each_recording() {
         let shown = Shown::new(b"well");
-        shown.says(File::Layout, b"l1");
-        shown.says(File::Shapes, b"s1");
+        shown.says(Aside::Layout, b"l1");
+        shown.says(Aside::Shapes, b"s1");
         let mut place = Place::default();
         assert_eq!(read(&shown, &mut place), []);
         begin(&shown, 1, b"h");
         shown.add(1, Kind::Block, b"b").unwrap();
         let whole = text(&[(0, "h"), (3, "well"), (7, "s1"), (5, "l1"), (1, "b")]);
         assert_eq!(read(&shown, &mut place), whole);
-        shown.says(File::Layout, b"l2");
+        shown.says(Aside::Layout, b"l2");
         assert_eq!(read(&shown, &mut place), text(&[(5, "l2")]));
-        shown.says(File::Shapes, b"s2");
+        shown.says(Aside::Shapes, b"s2");
         assert_eq!(read(&shown, &mut place), text(&[(7, "s2")]));
         begin(&shown, 2, b"h2");
         let whole = text(&[(0, "h2"), (3, "well"), (7, "s2"), (5, "l2")]);
         assert_eq!(read(&shown, &mut place), whole);
+    }
+
+    /// The answer of `explain` comes with the recording, to a page that comes later too.
+    #[test]
+    fn what_to_change_first_comes_with_the_recording() {
+        let shown = Shown::new(b"well");
+        shown.says(Aside::Explained, b"e");
+        begin(&shown, 1, b"h");
+        shown.add(1, Kind::Block, b"b").unwrap();
+        for _ in 0..2 {
+            let whole = text(&[(0, "h"), (3, "well"), (8, "e"), (1, "b")]);
+            assert_eq!(read(&shown, &mut Place::default()), whole);
+        }
     }
 
     /// What waits for a page is dropped when an edit takes the station or the moment away.

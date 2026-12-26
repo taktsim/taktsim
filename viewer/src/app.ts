@@ -8,6 +8,8 @@ import type { View } from './draw.ts';
 import type { LoadError } from './error.ts';
 import { canStop, findEvent, stopBeside } from './events.ts';
 import { clock } from './format.ts';
+import { marksOf } from './first.ts';
+import type { Explained } from './first.ts';
 import { hand } from './icons.ts';
 import { Labels } from './labels.ts';
 import { canMove, isAside, isBuffer, layOut, nudged, settle, shapeUnder } from './layout.ts';
@@ -85,6 +87,8 @@ export class App implements Listener {
   #shapes = NO_SHAPES;
   /** What the program said last of their file. */
   #shapesFile: ShapesFile | null = null;
+  /** What to change first in the run that is shown, if `taktsim explain` shows it. */
+  #explained: Explained | null = null;
   /** From the hand to the middle of the component it holds. */
   #held: { readonly id: string; readonly x: number; readonly z: number } | null = null;
   /** What a hand is moving, and where it has it. */
@@ -226,6 +230,16 @@ export class App implements Listener {
     this.#scene(shown);
   }
 
+  explained(answer: Explained): void {
+    this.#explained = answer;
+    const shown = this.#shown;
+    if (shown !== null) {
+      Object.assign(shown, this.#wordy(shown.recording, shown.layout));
+      this.#select(this.#selected);
+    }
+    this.#wake();
+  }
+
   link(state: Link): void {
     this.#link = state;
     // A stored run has no file to follow.
@@ -337,8 +351,8 @@ export class App implements Listener {
       },
     };
     return {
-      labels: new Labels(byId('labels'), recording.model, layout, this.#words, actions),
-      panel: new Panel(byId('panel'), recording, this.#words, actions),
+      labels: new Labels(byId('labels'), recording.model, layout, this.#words, actions, marksOf(this.#explained)),
+      panel: new Panel(byId('panel'), recording, this.#words, actions, this.#explained),
     };
   }
 

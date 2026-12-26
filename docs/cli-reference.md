@@ -438,23 +438,26 @@ Say which change brings most in a model that was run: try a small improvement of
 | `--threads` | integer | no |  |  | The most replications at once; otherwise as many as there are cores |
 | `--max-memory-mib` | integer | no |  |  | The memory replications at once may take, in MiB; 2048 otherwise |
 | `--no-traces` | boolean | no |  |  | Keep the runs of the changes without their trace; the answer is the same, but `view` cannot show them. Refused for a warm-up MSER-5 detects |
+| `--view` | boolean | no |  |  | Then show the run in the browser, the first one of an experiment, with the first changes marked in the line, until Ctrl+C. It must have been kept with its trace |
+| `--port` | integer | no |  |  | The port of this machine that the page of `--view` is on; without it 8300, or any free one if that is taken |
+| `--no-open` | boolean | no |  |  | With `--view`, only say the page's address, and open no browser |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
 | `--details` | boolean | no |  |  | As text, also every change with its values and its run, what was not tried, and what the answer assumes. `--format json` holds all of it either way |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
 
 Exit codes:
 
-- **0**: success.
-- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `run.no_budget`, `run.no_traces_with_detected_warm_up`, `explain.*`, `what_if.metric_syntax`, `what_if.no_replication_values`, `what_if.not_numeric`, `what_if.unknown_metric`.
-- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.component_failed`, `run.invariant_violated`, `run.conservation_violated`, `run.item_not_received`, `run.engine`, `run.failed`, `run.metrics_differ`, `run.stalled`, `run.standstill`, `run.clock_stopped`, `run.too_many_items`, `run.no_draw_claim_false`, `run.store_differs`, `run.stored_run_differs`, `run.trace_format`, `run.replay_differs`, `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end`, `run.windows_differ`, `run.thread_pool`.
+- **0**: success. Errors: `trace.read`, `view.recording_too_long`.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `run.no_budget`, `run.no_traces_with_detected_warm_up`, `explain.*`, `trace.not_kept`, `what_if.metric_syntax`, `what_if.no_replication_values`, `what_if.not_numeric`, `what_if.unknown_metric`.
+- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`, `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end`.
 - **3**: budget exhausted: partial result printed, with the stop reason.
 - **4**: interrupted: partial result printed, with the stop reason.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.format`, `store.not_a_store`, `store.read`, `store.result`, `store.write`.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.*`, `trace.format`, `trace.read`, `view.port`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `explain.not_judged`, `run.large_traces`, `run.no_signal_handler`.
+Warnings: `explain.not_judged`, `run.large_traces`, `run.no_signal_handler`, `view.lines_left_out`.
 
-Progress lines: `explain.change`.
+Progress lines: `explain.change`, `view.ready`.
 
 ```sh
 taktsim explain exp-0000000000000000000000000000000000000000000000000000000000000000 --metric "throughput(sink)" --format json

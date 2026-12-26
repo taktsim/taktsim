@@ -371,9 +371,9 @@ const SWEEP_EXITS: &[(u32, &[&str])] = &[
 ];
 
 /// The exit codes of `explain`, with the error types of each (ADR-0071 §6). A change whose
-/// run fails is part of the answer.
+/// run fails is part of the answer. With `--view` come those of `view --run`.
 const EXPLAIN_EXITS: &[(u32, &[&str])] = &[
-    (0, &[]),
+    (0, &["trace.read", "view.recording_too_long"]),
     (
         1,
         &[
@@ -382,16 +382,34 @@ const EXPLAIN_EXITS: &[(u32, &[&str])] = &[
             "run.no_budget",
             "run.no_traces_with_detected_warm_up",
             "explain.*",
+            "trace.not_kept",
             "what_if.metric_syntax",
             "what_if.no_replication_values",
             "what_if.not_numeric",
             "what_if.unknown_metric",
         ],
     ),
-    (2, RUN_FAILED),
+    (
+        2,
+        &[
+            "run.stored_run_differs",
+            "run.kpi_conservation",
+            "run.kpi_undeclared_state",
+            "run.kpi_no_end",
+        ],
+    ),
     (3, &[]),
     (4, &[]),
-    (7, RUN_IO),
+    (
+        7,
+        &[
+            "io.stdout",
+            "store.*",
+            "trace.format",
+            "trace.read",
+            "view.port",
+        ],
+    ),
     INTERNAL,
 ];
 
@@ -860,6 +878,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "explain.not_judged",
             "run.large_traces",
             "run.no_signal_handler",
+            "view.lines_left_out",
         ],
         Command::WhatIf(_) => &[
             "what_if.not_judged",
@@ -904,7 +923,7 @@ const fn progress_lines(command: &Command) -> &'static [&'static str] {
             "run.ended",
         ],
         Command::Sweep(_) => &["sweep.setting"],
-        Command::Explain(_) => &["explain.change"],
+        Command::Explain(_) => &["explain.change", "view.ready"],
         Command::View(ViewArgs { command: None, .. }) => &["view.ready"],
         Command::View(ViewArgs {
             command: Some(ViewCommand::Focus(_)),
@@ -1060,6 +1079,11 @@ pub(crate) fn every_command() -> Vec<Command> {
             no_traces: false,
             store: None,
             details: false,
+            page: crate::args::ExplainPage {
+                view: false,
+                port: None,
+                no_open: false,
+            },
         }));
     }
     if let Ok(base) = <taktsim_run::ExperimentId as Decode>::EXAMPLE.parse() {

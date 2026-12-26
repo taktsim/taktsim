@@ -1,6 +1,8 @@
 // The names on the drawing: page elements, so that they can be selected, read aloud and translated (ADR-0062 §5).
 import { toPixels } from './camera.ts';
 import type { Camera, Size } from './camera.ts';
+import { badge } from './first.ts';
+import type { Mark } from './first.ts';
 import { makeSign, setSign } from './icons.ts';
 import type { Sign } from './icons.ts';
 import { isBuffer } from './layout.ts';
@@ -50,8 +52,18 @@ export class Labels {
   readonly #parts: readonly Part[];
   readonly #actions: LabelActions;
   readonly #plates: Plates;
+  /** What to change first, by the id of the component. */
+  readonly #marks: ReadonlyMap<string, Mark>;
 
-  constructor(host: HTMLElement, model: Model, layout: Layout, words: Words, actions: LabelActions) {
+  constructor(
+    host: HTMLElement,
+    model: Model,
+    layout: Layout,
+    words: Words,
+    actions: LabelActions,
+    marks: ReadonlyMap<string, Mark>,
+  ) {
+    this.#marks = marks;
     this.#host = host;
     this.#layout = layout;
     this.#words = words;
@@ -73,10 +85,13 @@ export class Labels {
   ): boolean {
     this.#host.classList.toggle('far', camera.zoom < FAR);
     this.#host.classList.toggle('close', camera.zoom > CLOSE);
-    if (camera.zoom < FAR) return true;
+    // From far away only the marked ones have their names.
+    const far = camera.zoom < FAR;
+    if (far && this.#marks.size === 0) return true;
     let made = 0;
     const shown: Label[] = [];
     for (const part of this.#parts) {
+      if (far && !this.#marks.has(part.id)) continue;
       const [x, y] = this.#at(part, camera, size, selected === part.index);
       const visible = x > -90 && y > -30 && x < size.width + 90 && y < size.height + 20 && risen(part.index);
       let label = this.#labels[part.index];
@@ -91,7 +106,7 @@ export class Labels {
       if (!visible) continue;
       const { sign, detail, tone } = this.#say(part, tracks, time);
       setSign(label.sign, sign);
-      const name = `label ${tone}${selected === part.index ? ' selected' : ''}`;
+      const name = `label ${tone}${selected === part.index ? ' selected' : ''}${this.#marks.has(part.id) ? ' first' : ''}`;
       if (label.detail.textContent !== detail || label.button.className !== name) {
         label.detail.textContent = detail;
         label.button.className = name;
@@ -108,8 +123,8 @@ export class Labels {
     this.#plates.look(camera, size);
     const { any } = this.#plates;
     // Sizes are asked for all together, before anything is moved: the page is then laid out once at most.
-    const close = camera.zoom > CLOSE;
-    for (const label of shown) if (any || label.part.index === selected) measure(label, close);
+    const level = camera.zoom > CLOSE ? 'close' : camera.zoom < FAR ? 'far' : '';
+    for (const label of shown) if (any || label.part.index === selected) measure(label, level);
     const placed: Box[] = [];
     const covering: [Label, Box][] = [];
     for (const label of shown) {
@@ -164,6 +179,8 @@ export class Labels {
     const name = document.createElement('b');
     const sign = makeSign();
     const detail = document.createElement('span');
+    const mark = this.#marks.get(part.id);
+    if (mark !== undefined) name.append(badge(mark));
     name.append(sign, part.id);
     button.append(name, detail);
     button.addEventListener('click', () => {
@@ -231,10 +248,10 @@ export class Labels {
   }
 }
 
-/** Asks for the size of a name, unless it is known: all letters are as wide, so that it changes with their number and the sign. */
-function measure(label: Label, close: boolean): void {
+/** Asks for the size of a name, unless it is known: all letters are as wide, so that it changes with their number, the sign and the zoom. */
+function measure(label: Label, level: string): void {
   const { button, detail, sign } = label;
-  const measured = `${String(detail.textContent.length)} ${button.className} ${sign.getAttribute('class') ?? ''} ${String(close)}`;
+  const measured = `${String(detail.textContent.length)} ${button.className} ${sign.getAttribute('class') ?? ''} ${level}`;
   if (label.measured === measured) return;
   label.measured = measured;
   [label.width, label.height] = [button.offsetWidth, button.offsetHeight];
