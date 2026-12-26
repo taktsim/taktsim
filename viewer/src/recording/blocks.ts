@@ -48,7 +48,8 @@ export const FULL = {
   state: 0,
   since: 1,
   working: 2,
-  changingTo: 3,
+  /** What the state is about, from 1 (`ownStop`). */
+  about: 3,
   delivered: 4,
   scrapped: 5,
   advance: 6,
@@ -66,7 +67,7 @@ export const FULL = {
   cycle: 18,
 } as const;
 
-const PLACES: readonly number[] = [FULL.state, FULL.units, FULL.unit];
+const PLACES: readonly number[] = [FULL.state, FULL.about, FULL.units, FULL.unit];
 const SECOND = 1e9;
 const NONE = new Float64Array(0);
 
@@ -93,6 +94,13 @@ export function peek(bytes: Uint8Array): { index: number; start: number; end: nu
     end: moments(BigInt(view.getFloat64(36 + view.getUint32(32, true), true)))(0),
   };
 }
+
+/**
+ * The place in the model of the station's own stop that a state is about, or -1. Of other states the same number says
+ * which variant the station changes over to.
+ */
+export const ownStop = (state: string | undefined, about: number): number =>
+  state === 'down' || state === 'stopped' ? about - 1 : -1;
 
 /** Unpacks a block; with `only`, just these tables and, of the full state, what says where things are and in which state. */
 export function decode(bytes: Uint8Array, only?: readonly number[]): Block {

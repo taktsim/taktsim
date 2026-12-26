@@ -57,6 +57,8 @@ export type Component = {
     /** The changeover time of any change of variant the `matrix` does not list. */
     per_variant?: Distribution;
   };
+  /** The kinds of stop of this station, each with its own name, count and length. Instead of `mtbf` and `mttr`, which are one kind without a name, counted in calendar time. One stop at a time: another that falls due meanwhile follows it. */
+  stops?: [(StationStop), ...(StationStop)[]];
   type: "Assembly";
 } | {
   /** The places of the buffer, at least 1. A buffer of no places is a direct edge. The buffers an on-demand Source reaches through buffers alone hold at most 65535 places together. */
@@ -107,6 +109,8 @@ export type Component = {
   scrap_rate_by_variant?: {
     [name: string]: Ratio;
   };
+  /** The kinds of stop of this station, each with its own name, count and length. Instead of `mtbf` and `mttr`, which are one kind without a name, counted in calendar time. One stop at a time: another that falls due meanwhile follows it. */
+  stops?: [(StationStop), ...(StationStop)[]];
   type: "Inspection";
 } | {
   id: ComponentId;
@@ -173,6 +177,8 @@ export type Component = {
     /** The changeover time of any change of variant the `matrix` does not list. */
     per_variant?: Distribution;
   };
+  /** The kinds of stop of this station, each with its own name, count and length. Instead of `mtbf` and `mttr`, which are one kind without a name, counted in calendar time. One stop at a time: another that falls due meanwhile follows it. */
+  stops?: [(StationStop), ...(StationStop)[]];
   type: "Machine";
 } | {
   /** Local dates on which no shift starts: a shift begun the day before runs in full. */
@@ -270,6 +276,8 @@ export type Component = {
     /** The changeover time of any change of variant the `matrix` does not list. */
     per_variant?: Distribution;
   };
+  /** The kinds of stop of this station, each with its own name, count and length. Instead of `mtbf` and `mttr`, which are one kind without a name, counted in calendar time. One stop at a time: another that falls due meanwhile follows it. */
+  stops?: [(StationStop), ...(StationStop)[]];
   /** The one material it takes, an id of `materials` or `products`: every edge to it brings this and nothing else. */
   takes: ComponentId;
   type: "Split";
@@ -423,7 +431,7 @@ export type Model = {
   time_unit?: "d" | "h" | "min" | "s" | "ms";
 };
 
-/** An observable: a call of held, inspected, lead_time, oee, order_completion, order_lateness, order_lead_time, order_on_time, order_on_time_in_full, order_scrapped, order_status, outcome_shares, setup_share, setups, state_shares, stop_share, throughput, utilization, wip on component ids, e.g. `held(<id>)`. The loader checks its arguments and type. */
+/** An observable: a call of held, inspected, lead_time, oee, order_completion, order_lateness, order_lead_time, order_on_time, order_on_time_in_full, order_scrapped, order_status, outcome_shares, setup_share, setups, state_shares, stop_length, stop_share, stops, throughput, utilization, wip on component ids, e.g. `held(<id>)`. The loader checks its arguments and type. */
 export type Observable = string;
 
 /** A reference to an observable: a call on component ids, e.g. `throughput(sink)`. The schema only requires the shape of a call; the loader checks that the catalog declares the function, and its arguments and type. */
@@ -536,6 +544,27 @@ export type Shifts = (ShiftRule)[];
 
 /** The calendar instant simulation time zero stands for: an RFC 3339 date-time with `Z` or a UTC offset `±hh:mm`, between 1677 and 2262, such as "2026-03-02T06:00:00+01:00". Not `-00:00`, no leap second. Quote it in YAML. */
 export type Start = string;
+
+/** A kind of stop of one station: after `every`, counted from the end of its last stop, the station stops for `duration`. The units inside pause and then go on with the time they had left. A stop that falls due during another follows it; of several due at one instant, the one written first goes first. */
+export type StationStop = {
+  /** How long each stop of this kind lasts, drawn as it begins. A bare duration is a constant; not a constant 0s. */
+  duration: Distribution;
+  every: StopEvery;
+  /** Whether the stop is planned, as a tool change is: the station is then `stopped` and not `down`. Absent: no, it is a breakdown. Both cost availability. */
+  planned?: boolean;
+  /** The name of this kind of stop, as a component id; once per station. Results, comparisons and the viewer call it by this name. */
+  stop: ComponentId;
+};
+
+/** What counts towards the next stop, exactly one of three: `calendar_time` passes always, whatever the station does; `running_time` only while a unit is in its cycle; `cycles` counts the cycles that ended. */
+export type StopEvery = {
+  /** The time from the end of one stop of this kind (or time zero) to the next. A bare duration is a constant; not a constant 0s. */
+  calendar_time?: Distribution;
+  /** The cycles the station ends from one stop of this kind (or time zero) to the next, over all its work places. The part of the last cycle may leave and the next one may be put in before the stop begins. */
+  cycles?: number;
+  /** The time from the end of one stop of this kind (or time zero) to the next. A bare duration is a constant; not a constant 0s. */
+  running_time?: Distribution;
+};
 
 /** A taktsim model of the standard production catalog: Assembly, Buffer, Inspection, Line, Machine, ShiftCalendar, Sink, Source, Split. Generated from the Rust types; do not edit. */
 export type ModelDocument = {

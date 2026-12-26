@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
+import { lastStops } from '../src/events.ts';
 import type { BlockRecording } from '../src/recording/recording.ts';
-import { countInside, cycleProgress, delivered, openCycle, scrapped, sharesSoFar, stateIndex } from '../src/tracks.ts';
+import {
+  countInside,
+  cycleProgress,
+  delivered,
+  openCycle,
+  scrapped,
+  sharesSoFar,
+  stateIndex,
+  stopAt,
+} from '../src/tracks.ts';
 import { waitAt } from '../src/waits.ts';
 import { block } from './block.ts';
-import { FURTHER_ORDER, WAIT, ATTRIBUTES, MOVE } from '../src/recording/blocks.ts';
+import { FURTHER_ORDER, WAIT, ATTRIBUTES, MOVE, STATE } from '../src/recording/blocks.ts';
 import { BLOCKS, run } from './run.ts';
 
 /** Everything the page reads about the machine and the sink at a moment. */
@@ -208,4 +218,58 @@ test('a unit has every order it is of, and a component the reason it waits', () 
   assert.equal(waitAt(cut!, 66), null);
   assert.deepEqual([waitAt(source!, 64), waitAt(source!, 66)], [null, { reason: 'room', on: [1, 2] }]);
   assert.equal(waitAt(sink!, 66), null);
+});
+
+test('a stop of its own is told from the next, from a stop of the calendar and from a changeover', () => {
+  const [DOWN, SETUP, STOPPED] = [4, 5, 6];
+  const stops =
+    ', stops: [{stop: jam, every: {running_time: 9s}, duration: 5s}, {stop: power, every: {calendar_time: 9s}, duration: 5s}]';
+  const machine = (state: number, since: number, about: number) => ({
+    state,
+    since,
+    about,
+    times: [0, 0, 0, 0, 0, 0, 0],
+  });
+  const recording = run(
+    [
+      block(
+        0,
+        0,
+        20,
+        [{ times: [0, 0] }, machine(DOWN, 0, 1), {}],
+        [
+          // The power fails as the jam is cleared.
+          [5, STATE, 1, DOWN, 0, 2],
+          [10, STATE, 1, SETUP, 0, 1],
+          [15, STATE, 1, STOPPED, 0, 0],
+          [18, STATE, 1, DOWN, 0, 2],
+        ],
+      ),
+      block(1, 20, 60, [{ times: [20, 0] }, machine(DOWN, 18, 2), {}], []),
+    ],
+    stops,
+  );
+  const at = (time: number): unknown => {
+    const track = recording.at(time)!.components[1]!;
+    const { station } = track;
+    return [stopAt(track, time), station!.since[stateIndex(station!, time)]];
+  };
+  assert.deepEqual([1, 6, 11, 16, 19, 30].map(at), [
+    [0, 0],
+    [1, 5],
+    [-1, 10],
+    [-1, 15],
+    [1, 18],
+    [1, 18],
+  ]);
+  while (recording.survey());
+  assert.deepEqual(
+    recording.overview.stops.map(({ time }) => time),
+    [0, 5, 10, 15, 18],
+  );
+  const last = lastStops(recording.at(19)!.components[1]!, 19, 8);
+  assert.deepEqual(
+    last.map(({ time }) => time),
+    [18, 15, 10, 5, 0],
+  );
 });

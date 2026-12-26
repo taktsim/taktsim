@@ -109,7 +109,8 @@ export function lastStops(component: ComponentTrack, time: number, most: number)
   for (let i = lastAt(track.at, time); i >= 0 && found.length < most; i--) {
     const state = track.state[i]!;
     // An entry can repeat its state, when only the work in it changed. One that another follows at once never held.
-    if (RUNS.includes(state) || state === track.state[i - 1] || track.at[i + 1] === track.at[i]) continue;
+    const same = state === track.state[i - 1] && track.stop[i] === track.stop[i - 1];
+    if (RUNS.includes(state) || same || track.at[i + 1] === track.at[i]) continue;
     found.push(...changes(component, track.at[i]!, track.at[i + 1] ?? Infinity, time, state));
     found.push({ time: track.since[i]!, state });
   }
