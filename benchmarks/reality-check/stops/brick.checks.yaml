@@ -18,7 +18,7 @@ checks:
     data: {entity: Extruder, signal: CLEANING, kind: events}
     threshold: {relative: 25%}
   - metric: stops(extruder)[stop=other]
-    data: {entity: Extruder, signal: [CLEANING (unplanned), KILN CAR STARVATION, MATERIAL STARVATION, METAL DETECTOR, OTHER, OTHER CALIBRATION, OTHER FAILURE, RACKS, WATER SHORTAGE, WIRE ROLL REPLACEMENT], kind: events}
+    data: {entity: Extruder, signal: [KILN CAR STARVATION, MATERIAL STARVATION, METAL DETECTOR, OTHER, OTHER CALIBRATION, OTHER FAILURE, RACKS, WATER SHORTAGE, WIRE ROLL REPLACEMENT], kind: events}
     threshold: {relative: 25%}
   - metric: stop_length(extruder)[stop=mechanical]
     data: {entity: Extruder, signal: MECHANICAL FAILURE, kind: events}
@@ -33,5 +33,5 @@ checks:
     data: {entity: Extruder, signal: CLEANING, kind: events}
     threshold: {relative: 25%}
   - metric: stop_length(extruder)[stop=other]
-    data: {entity: Extruder, signal: [CLEANING (unplanned), KILN CAR STARVATION, MATERIAL STARVATION, METAL DETECTOR, OTHER, OTHER CALIBRATION, OTHER FAILURE, RACKS, WATER SHORTAGE, WIRE ROLL REPLACEMENT], kind: events}
+    data: {entity: Extruder, signal: [KILN CAR STARVATION, MATERIAL STARVATION, METAL DETECTOR, OTHER, OTHER CALIBRATION, OTHER FAILURE, RACKS, WATER SHORTAGE, WIRE ROLL REPLACEMENT], kind: events}
     threshold: {relative: 25%}

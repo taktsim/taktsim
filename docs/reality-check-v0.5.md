@@ -40,8 +40,8 @@ hours in which the machine waited or was off, so a period here is 40 hours of wo
 `compare` asks for 20 % and says "can't tell yet" for all eight values: ten periods with such a
 spread are too few to show that a value is that close. It marks the number of
 `A_101`, which came more than half as often again in the later weeks: the model has 57 too few in
-40 hours, with a 95 % interval from 14 to 100. The other 26 alarms of the list are named under
-`unused`; in the model they are one kind, `other`.
+40 hours. The interval for it, chosen so that all eight hold together at 95 %, goes from 14 to 100.
+The other 26 alarms of the list are named under `unused`; in the model they are one kind, `other`.
 
 ## 2. The brick plant
 
@@ -71,6 +71,7 @@ repository.
 
 - **Running time is the right clock for most stops.** Of about 91,800 stops of the five
   packaging machines, 10 began while the machine was idle, in about 10,300 idle hours.
+  Stops that follow one another directly count as one here.
 - **A constant rate is a simplification.** The stops of a week follow the running hours well on
   two of the five machines (correlation 0.76 and 0.57), and hardly or not on the other three.
 - **The same word can mean two things.** The brick plant has `CLEANING` as a planned stop and,
