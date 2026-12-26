@@ -57,7 +57,7 @@ between the two.
 - **`leading` is every change that no other is significantly better than.** The order follows that
   first and the gain second, so the first entry never has a better one behind it.
 - **The promise, at 95 % for the whole answer:** each gain called better or worse is so, and the
-  change that brings most of those tried is among the leading ones. It takes n gains and the
+  change that brings most of those tried and judged is among the leading ones. It takes n gains and the
   differences of the true best with the n − 1 others, whichever that is: 2n − 1 for n changes, and
   not the n(n + 1)/2 that are looked at. Bonferroni over these. Which of two that are both not the
   best is the better one (`behind`) is judged at the same level, but is not part of the promise.
@@ -67,7 +67,8 @@ between the two.
 - **A gain that is the same in every run** of a model that draws random numbers has no interval, so
   it is not judged: nothing says how sure it is. It happens where a constant station holds the line
   back, and more seeds do not change it. As long as no other change is shown to help, the answer is
-  then `not_judged` and never `none`, and such changes come first.
+  then `not_judged` and never `none`, and such changes come first,
+  unless one has a verdict against another change and stands among the leading ones.
 - The intervals are those of `what-if`. For strongly skewed values over few runs they are too narrow,
   so a wrong gain is more frequent than stated.
 
