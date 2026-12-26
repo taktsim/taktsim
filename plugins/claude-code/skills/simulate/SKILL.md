@@ -54,6 +54,9 @@ If `describe run` is refused, the program is older than 0.3.0: offer to update i
    file if a station or a path is added. Then compare the two runs with
    `taktsim what-if`: it gives the difference with its own range and says whether it is
    more than luck. Don't judge that yourself from the two ranges.
+   For "how many" or "how large", try one value at several settings with
+   `taktsim sweep`: it says which is best and which can't be told from the best. If
+   `describe sweep` is refused, the program is older than 0.5.0.
 
 ## When the person wants to see the line
 

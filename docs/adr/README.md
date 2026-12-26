@@ -84,6 +84,7 @@ measurements.
 | [0067](0067-several-kinds-of-stop.md) | A station can have several kinds of stop, each with its own count, and results and `compare` know them by name | accepted | M35, M36 |
 | [0068](0068-people-a-line-needs.md) | Groups of people do the tasks that a station waits for, the longest wait first | accepted | M36, M37 |
 | [0069](0069-equipment-that-stations-share.md) | Stations share pallets, fixtures and grippers; a line that stands still for good because of them fails and says why | proposed | M37 |
+| [0070](0070-one-value-at-several-settings.md) | `sweep` runs a model with one value at several settings and compares every two | proposed | M37 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters; roadmap,

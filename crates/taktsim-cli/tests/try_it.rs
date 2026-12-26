@@ -980,14 +980,39 @@ fn more_21_one_person_for_several_machines() {
     assert!(share(1, "workers", "free") > 0.4);
 }
 
-/// Explore more, step 22: with four pallets the first station waits for one almost half of
-/// the day; two more take most of that wait.
+/// Explore more, step 22: each pallet up to the fifth brings more, the sixth a little, and
+/// from there on nothing shows.
 #[test]
 fn more_22_how_many_pallets() {
     let walk = walk(&Page::More.step(22));
-    let waits = |run: usize| state_share(&walk, run, "load", "unequipped").unwrap();
-    assert!((waits(0) - 0.45).abs() < 0.02, "{}", waits(0));
-    assert!(waits(1) < 0.2, "{}", waits(1));
+    let json = walk.ok(&[
+        "sweep",
+        "line.yaml",
+        "--vary",
+        "components.pallets.count=2..8",
+        "--seed",
+        "1..20",
+        "--format",
+        "json",
+    ]);
+    let document = json.json();
+    let mut rows = document["rows"].as_array().unwrap().iter();
+    let rate = rows.find(|r| r["metric"] == "throughput(done)").unwrap();
+    let verdict = |base: f64, other: f64| {
+        let mut all = rate["differences"].as_array().unwrap().iter();
+        let of = |d: &&taktsim_model::Json| {
+            d["base"].as_f64() == Some(base) && d["other"].as_f64() == Some(other)
+        };
+        all.find(of).unwrap()["verdict"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    for setting in [0.0, 1.0, 2.0, 3.0] {
+        assert_eq!(verdict(setting, setting + 1.0), "higher", "{setting}");
+    }
+    assert_eq!(verdict(4.0, 5.0), "no_significant_difference");
+    assert_eq!(verdict(4.0, 6.0), "no_significant_difference");
 }
 
 /// A share of `state_shares(<id>)` in the experiment of the walk's run `run`.

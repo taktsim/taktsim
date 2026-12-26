@@ -32,7 +32,7 @@ One of each for the runs `fit-1` and `fit-2`, which the model is fitted on, and
 
 | File | What it is |
 | --- | --- |
-| `factory-<run>.yaml` | the model over that run; only the start, the length and the order list differ |
+| `factory-<run>.yaml` | the model over that run; only the start, the length and the order list differ. Its `gripper` came with v0.5; `--set components.gripper.count=3` gives the model of v0.3 |
 | `orders-<run>.csv` | the jobs, with their kind and the minute they were asked for |
 | `observed-<run>.csv` | what the log shows, for `compare` |
 | `jobs-<run>.csv` | per job, the seconds from the run's start to its release, to the rack being free again and to the review (when it asked for that station; none had to wait there); empty where the job did not get there |
