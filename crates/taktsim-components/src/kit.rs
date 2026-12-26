@@ -52,15 +52,17 @@ equipment_key!(
     Uses,
     "An Equipment of which the station needs a piece for each cycle, such as a gripper: from \
      the start of the cycle, with loading and unloading, to its end. Until it has one it is \
-     `unequipped`. A finished unit that waits for room keeps none. Needs a `capacity` of 1. \
-     Absent: none."
+     `unequipped`. A finished unit that waits for room keeps none. A station that also \
+     `attaches` another starts once both are free at the same time, and while others use \
+     either of them that can take very long. Needs a `capacity` of 1. Absent: none."
 );
 equipment_key!(
     /// The key `attaches`.
     Attaches,
     "An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, \
      and keeps it over the next stations until one `releases` it. Until there is one the \
-     station is `unequipped`. A unit that still has one gets no second. Needs a `capacity` of \
+     station is `unequipped`. A unit that still has one gets no second. At a station that also \
+     `uses` another, see there how long it can wait. Needs a `capacity` of \
      1. Absent: none."
 );
 equipment_key!(
@@ -535,10 +537,27 @@ impl Kit {
         }
     }
 
-    /// It has all it asked for, unless the call was over by then.
-    pub(crate) fn given(&mut self, number: u32) {
-        if matches!(self.phase, Phase::Waits { call: Some(call), .. } if call == number) {
-            self.phase = Phase::Has;
+    /// Whether `message` is for a station: that it has all it asked for, which holds unless
+    /// the call was over by then.
+    pub(crate) fn hears(&mut self, message: &EquipmentMessage) -> bool {
+        match message {
+            EquipmentMessage::Given { call: number } => {
+                if matches!(self.phase, Phase::Waits { call: Some(call), .. } if call == *number) {
+                    self.phase = Phase::Has;
+                }
+                true
+            }
+            EquipmentMessage::Wanted { .. }
+            | EquipmentMessage::NotWanted { .. }
+            | EquipmentMessage::Due
+            | EquipmentMessage::Goes { .. }
+            | EquipmentMessage::WorkOver { .. }
+            | EquipmentMessage::PartOf { .. }
+            | EquipmentMessage::Move { .. }
+            | EquipmentMessage::Comes { .. }
+            | EquipmentMessage::ReturnOver { .. }
+            | EquipmentMessage::Freed
+            | EquipmentMessage::State(_) => false,
         }
     }
 
