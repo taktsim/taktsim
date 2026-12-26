@@ -490,11 +490,22 @@ struct Holds {
     only_at: Option<ComponentId>,
 }
 
+/// What the one that gives out knows of a kind.
+#[derive(Debug, Clone, Copy)]
+struct Stock {
+    /// Its Equipment, once started.
+    pool: Option<ComponentId>,
+    /// How many of its pieces are free.
+    free: u16,
+    /// How many were given back and are not free yet.
+    back: u16,
+}
+
 /// Who gives out the pieces of all Equipment (ADR-0069 §2).
 struct Dispatcher {
     plan: Arc<EquipmentPlan>,
-    /// Each kind, once started, and how many of its pieces are free.
-    kinds: Vec<(Option<ComponentId>, u16)>,
+    /// Each kind.
+    kinds: Vec<Stock>,
     /// What each station needs and gives back, once started.
     stations: BTreeMap<ComponentId, StationKit>,
     calls: BTreeMap<ComponentId, Call>,
@@ -507,7 +518,15 @@ struct Dispatcher {
 impl Dispatcher {
     fn new(plan: Arc<EquipmentPlan>) -> Self {
         Self {
-            kinds: plan.kinds.iter().map(|kind| (None, kind.count)).collect(),
+            kinds: plan
+                .kinds
+                .iter()
+                .map(|kind| Stock {
+                    pool: None,
+                    free: kind.count,
+                    back: 0,
+                })
+                .collect(),
             plan,
             stations: BTreeMap::new(),
             calls: BTreeMap::new(),
@@ -518,7 +537,7 @@ impl Dispatcher {
 
     fn start(&mut self, ctx: &Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         for (kind, planned) in self.kinds.iter_mut().zip(&self.plan.kinds) {
-            kind.0 = Some(ctx.lookup(&planned.id)?);
+            kind.pool = Some(ctx.lookup(&planned.id)?);
         }
         for (station, kit) in &self.plan.stations {
             self.stations.insert(ctx.lookup(station)?, *kit);
@@ -546,8 +565,8 @@ impl Dispatcher {
         message: EquipmentMessage,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
-        if let Some((Some(pool), _)) = self.kinds.get(kind) {
-            ctx.send(*pool, FlowMessage::Equipment(message))?;
+        if let Some(pool) = self.kinds.get(kind).and_then(|kind| kind.pool) {
+            ctx.send(pool, FlowMessage::Equipment(message))?;
         }
         Ok(())
     }
@@ -635,6 +654,9 @@ impl Dispatcher {
             self.held.insert(unit, kept);
         }
         for holds in back {
+            if let Some(kind) = self.kinds.get_mut(holds.kind) {
+                kind.back = kind.back.saturating_add(1);
+            }
             self.tell(holds.kind, EquipmentMessage::Comes { unit }, ctx)?;
         }
         Ok(())
@@ -668,11 +690,15 @@ impl Dispatcher {
         pool: ComponentId,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
-        let kind = self.kinds.iter_mut().find(|(id, _)| *id == Some(pool));
-        let Some((_, free)) = kind else {
+        let kind = self
+            .kinds
+            .iter_mut()
+            .find(|kind| kind.pool == Some(pool) && kind.back > 0);
+        let Some(kind) = kind else {
             return Err(unexpected(&FlowMessage::Equipment(EquipmentMessage::Freed)));
         };
-        *free += 1;
+        kind.back -= 1;
+        kind.free += 1;
         self.fall_due(ctx)
     }
 
@@ -702,7 +728,7 @@ impl Dispatcher {
             .map(|(station, call)| (call.since, *station, call.unit))
             .collect();
         waiting.sort_unstable();
-        let mut free: Vec<u16> = self.kinds.iter().map(|(_, free)| *free).collect();
+        let mut free: Vec<u16> = self.kinds.iter().map(|kind| kind.free).collect();
         let mut gifts = Vec::new();
         for (_, station, unit) in waiting {
             let needs = self.missing(station, unit);
@@ -733,8 +759,8 @@ impl Dispatcher {
             call.given = Some(gift.iter().map(|holds| holds.kind).collect());
             let (unit, number) = (call.unit, call.number);
             for holds in gift {
-                if let Some((_, free)) = self.kinds.get_mut(holds.kind) {
-                    *free = free.saturating_sub(1);
+                if let Some(kind) = self.kinds.get_mut(holds.kind) {
+                    kind.free = kind.free.saturating_sub(1);
                 }
                 self.held.entry(unit).or_default().push(holds);
                 self.tell(holds.kind, EquipmentMessage::Goes { unit }, ctx)?;
@@ -748,13 +774,17 @@ impl Dispatcher {
     }
 
     fn check_invariants(&self) -> Result<(), Violation> {
-        for (place, ((_, free), kind)) in self.kinds.iter().zip(&self.plan.kinds).enumerate() {
+        for (place, (stock, kind)) in self.kinds.iter().zip(&self.plan.kinds).enumerate() {
             let held = self.held.values().flatten();
             let held = held.filter(|holds| holds.kind == place).count();
-            if held + usize::from(*free) > usize::from(kind.count) {
+            let (free, back) = (stock.free, stock.back);
+            if held + usize::from(free) + usize::from(back) != usize::from(kind.count) {
                 return Err(Violation {
-                    invariant: "no more pieces are held and free than there are",
-                    detail: format!("`{}`: {held} held, {free} free", kind.id),
+                    invariant: "pieces given out + free + given back = `count`",
+                    detail: format!(
+                        "`{}`: {held} given out, {free} free, {back} given back, of {}",
+                        kind.id, kind.count
+                    ),
                 });
             }
         }

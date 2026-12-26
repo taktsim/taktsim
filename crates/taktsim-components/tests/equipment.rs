@@ -234,7 +234,7 @@ fn a_stop_keeps_the_gripper_and_ends_a_wait() {
     };
     let r = run(
         &model(
-            "14min",
+            "18min",
             &[
                 "id: in-a, type: Source",
                 "id: in-b, type: Source",
@@ -252,9 +252,129 @@ fn a_stop_keeps_the_gripper_and_ends_a_wait() {
         1,
     );
     // `a` works 3 min, stands 4 and works 2 more; it stands again at 10 min, 3 min of calendar
-    // time after its last stop, while it waits for `b`.
-    assert_eq!(states(&r, "a")[..3], ["0s busy", "3min down", "7min busy"]);
-    assert_eq!(states(&r, "b")[..2], ["0s unequipped", "9min busy"]);
+    // time after its last stop, while it waits for `b`, which then has the gripper for four
+    // cycles until `a` asks again at 14 min.
+    assert_eq!(
+        states(&r, "a"),
+        [
+            "0s busy",
+            "3min down",
+            "7min busy",
+            "9min unequipped",
+            "10min down",
+            "14min busy",
+            "17min down"
+        ]
+    );
+    assert_eq!(
+        states(&r, "b"),
+        ["0s unequipped", "9min busy", "14min unequipped"]
+    );
+}
+
+/// `a` and `b` have the gripper in turn, 2 min each. The 3 min of running time to the stop of
+/// `a` are its cycle and half of the next, without the wait between them.
+#[test]
+fn a_wait_for_the_gripper_is_no_running_time() {
+    let r = run(
+        &model(
+            "9min",
+            &[
+                "id: in-a, type: Source",
+                "id: in-b, type: Source",
+                GRIPPER,
+                "id: a, type: Machine, cycle_time: 2min, uses: gripper, stops: [{stop: jam, \
+                 every: {running_time: 3min}, duration: 1min}]",
+                "id: b, type: Machine, cycle_time: 2min, uses: gripper",
+                "id: out, type: Sink",
+            ],
+            &["[in-a, a, out]", "[in-b, b, out]"],
+            "",
+        ),
+        1,
+    );
+    assert_eq!(
+        states(&r, "a"),
+        [
+            "0s busy",
+            "2min unequipped",
+            "4min busy",
+            "5min down",
+            "6min busy",
+            "7min unequipped",
+            "9min busy"
+        ]
+    );
+}
+
+/// With `work: finish` a cycle that has begun ends after the shift. One that waits for its
+/// gripper has not begun, so `a` goes home, and asks anew the next time.
+#[test]
+fn who_still_waits_as_the_shift_ends_finishes_nothing() {
+    let r = run(
+        &model(
+            "16min",
+            &[
+                "id: day, type: ShiftCalendar, pattern: [{shift: s, days: [mon], from: \"06:00\", \
+                 to: \"06:03\"}, {shift: t, days: [mon], from: \"06:08\", to: \"07:00\"}]",
+                "id: in-a, type: Source",
+                "id: in-b, type: Source",
+                GRIPPER,
+                "id: b, type: Machine, cycle_time: 5min, uses: gripper",
+                "id: a, type: Machine, cycle_time: 1min, uses: gripper",
+                "id: out, type: Sink",
+            ],
+            &["[in-a, a, out]", "[in-b, b, out]"],
+            "shifts:\n  - {calendar: day, applies_to: [a], work: finish}\n",
+        ),
+        1,
+    );
+    assert_eq!(
+        states(&r, "a"),
+        [
+            "0s unequipped",
+            "3min off",
+            "8min unequipped",
+            "10min busy",
+            "11min unequipped",
+            "16min busy"
+        ]
+    );
+}
+
+/// A station asks for the gripper once it has changed over: until then `b` has it.
+#[test]
+fn a_changeover_needs_no_equipment_yet() {
+    let r = run(
+        &model(
+            "8min",
+            &[
+                "id: in-a, type: Source, sequence: [red, blue]",
+                "id: in-b, type: Source",
+                GRIPPER,
+                "id: a, type: Machine, cycle_time: 1min, uses: gripper, setup: {per_variant: 3min}",
+                "id: b, type: Machine, cycle_time: 2min, uses: gripper",
+                "id: out, type: Sink",
+            ],
+            &["[in-a, a, out]", "[in-b, b, out]"],
+            "",
+        ),
+        1,
+    );
+    assert_eq!(
+        states(&r, "a"),
+        [
+            "0s busy",
+            "1min setup",
+            "4min unequipped",
+            "5min busy",
+            "6min setup"
+        ]
+    );
+    assert_eq!(
+        states(&r, "b"),
+        ["0s unequipped", "1min busy", "5min unequipped", "6min busy"]
+    );
 }
 
 /// The shift of `a` ends in its cycle: the gripper stays with its unit until it goes on.
@@ -409,6 +529,84 @@ fn a_new_unit_has_what_its_parts_had_and_a_split_gives_it_back() {
     assert_eq!(
         states(&r, "fix-lid")[..3],
         ["0s busy", "1min unequipped", "3min busy"]
+    );
+}
+
+/// A box of one body and two lids has three fixtures: with two it could never be joined, with
+/// three `clear` gives all of them back at once. The clamp of the body stays with the box
+/// beside them until `loosen`.
+#[test]
+fn an_assembly_needs_a_fixture_for_each_of_its_parts() {
+    let text = |count: u32| {
+        model(
+            "6min",
+            &[
+                "id: in-body, type: Source, material: body",
+                "id: in-lid, type: Source, material: lid",
+                &format!("id: fixtures, type: Equipment, count: {count}"),
+                "id: fix-lid, type: Machine, cycle_time: 1min, attaches: fixtures",
+                "id: fix-body, type: Machine, cycle_time: 1min, attaches: fixtures",
+                "id: clamps, type: Equipment, count: 1",
+                "id: clamp, type: Machine, cycle_time: 1min, attaches: clamps",
+                "id: join, type: Assembly, cycle_time: 1min, produces: box",
+                "id: clear, type: Machine, cycle_time: 1min, releases: fixtures",
+                "id: loosen, type: Machine, cycle_time: 1min, releases: clamps",
+                "id: sink, type: Sink",
+            ],
+            &[
+                "[in-body, fix-body, clamp, join]",
+                "[in-lid, fix-lid, join]",
+                "[join, clear, loosen, sink]",
+            ],
+            "materials:\n  - {id: body, unit: parts}\n  - {id: lid, unit: parts}\nproducts:\n  - \
+             {id: box, bom: [{material: body, qty: 1 parts}, {material: lid, qty: 2 parts}]}\n",
+        )
+    };
+    let Err(errors) = try_load(&text(2)) else {
+        panic!("two fixtures are too few");
+    };
+    assert!(errors.to_string().contains("needs 3 at once"), "{errors}");
+    let r = run(&text(3), 1);
+    // One fixture goes to a body and one to a lid, then to the second lid the third.
+    assert_eq!(delivered(&r), ["5min"]);
+    // At 4 min all three are free, and the two with the lowest numbers go out again.
+    assert_eq!(
+        pieces(&r, "fixtures")[7..10],
+        ["4min 2 free", "4min 0 held", "4min 1 held"]
+    );
+    assert_eq!(
+        pieces(&r, "clamps")[..4],
+        ["0s 0 free", "1min 0 held", "2min 0 held", "5min 0 held"]
+    );
+}
+
+/// `check` stands before the station that gives the pallets, but units come back to it with
+/// one: what it scraps gives it back.
+#[test]
+fn a_unit_that_is_scrapped_on_its_way_back_gives_its_pallet_back() {
+    let r = run(
+        &model(
+            "13min",
+            &[
+                "id: source, type: Source, interarrival: 5min",
+                "id: pallets, type: Equipment, count: 1",
+                "id: prepare, type: Machine, cycle_time: 1min",
+                "id: check, type: Inspection, inspection_time: 1min, scrap_rate: 0%, rework_rate: \
+                 0%, rework_to: prepare, retest: {scrap_rate: 100%, rework_rate: 0%}",
+                "id: load, type: Machine, cycle_time: 1min, attaches: pallets",
+                "id: test, type: Inspection, inspection_time: 1min, rework_rate: 100%, rework_to: \
+                 prepare, retest: {scrap_rate: 0%, rework_rate: 0%}",
+                "id: clear, type: Machine, cycle_time: 1min, releases: pallets",
+                "id: sink, type: Sink",
+            ],
+            &["[source, prepare, check, load, test, clear, sink]"],
+            "",
+        ),
+        1,
+    );
+    assert_eq!(
+        pieces(&r, "pallets"),
+        ["0s 0 free", "7min 0 held", "11min 0 free", "12min 0 held"]
     );
 }
 

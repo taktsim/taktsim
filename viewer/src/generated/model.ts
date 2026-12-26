@@ -24,7 +24,7 @@ export type ChoiceRule = "first_free" | "shortest_queue" | "lowest_utilization" 
 
 /** A component: `id`, `type` and the parameters of that type. */
 export type Component = {
-  /** An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. Needs a `capacity` of 1. Absent: none. */
+  /** An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. At a station that also `uses` another, see there how long it can wait. Needs a `capacity` of 1. Absent: none. */
   attaches?: ComponentId;
   /** From 1 to 65535 parts. */
   capacity?: Count;
@@ -87,7 +87,7 @@ export type Component = {
     /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
     time: Distribution;
   };
-  /** An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. Needs a `capacity` of 1. Absent: none. */
+  /** An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. A station that also `attaches` another starts once both are free at the same time, and while others use either of them that can take very long. Needs a `capacity` of 1. Absent: none. */
   uses?: ComponentId;
 } | {
   /** The places of the buffer, at least 1. A buffer of no places is a direct edge. The buffers an on-demand Source reaches through buffers alone hold at most 65535 places together. */
@@ -104,7 +104,7 @@ export type Component = {
   return_time?: Distribution;
   type: "Equipment";
 } | {
-  /** An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. Needs a `capacity` of 1. Absent: none. */
+  /** An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. At a station that also `uses` another, see there how long it can wait. Needs a `capacity` of 1. Absent: none. */
   attaches?: ComponentId;
   /** From 1 to 65535 parts. */
   capacity?: Count;
@@ -167,7 +167,7 @@ export type Component = {
     /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
     time: Distribution;
   };
-  /** An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. Needs a `capacity` of 1. Absent: none. */
+  /** An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. A station that also `attaches` another starts once both are free at the same time, and while others use either of them that can take very long. Needs a `capacity` of 1. Absent: none. */
   uses?: ComponentId;
 } | {
   id: ComponentId;
@@ -197,7 +197,7 @@ export type Component = {
   takt?: Duration;
   type: "Line";
 } | {
-  /** An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. Needs a `capacity` of 1. Absent: none. */
+  /** An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. At a station that also `uses` another, see there how long it can wait. Needs a `capacity` of 1. Absent: none. */
   attaches?: ComponentId;
   /** From 1 to 65535 parts. */
   capacity?: Count;
@@ -258,7 +258,7 @@ export type Component = {
     /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
     time: Distribution;
   };
-  /** An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. Needs a `capacity` of 1. Absent: none. */
+  /** An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. A station that also `attaches` another starts once both are free at the same time, and while others use either of them that can take very long. Needs a `capacity` of 1. Absent: none. */
   uses?: ComponentId;
 } | {
   id: ComponentId;
@@ -323,7 +323,7 @@ export type Component = {
     [name: string]: Ratio;
   } | [(ComponentId), ...(ComponentId)[]];
 } | {
-  /** An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. Needs a `capacity` of 1. Absent: none. */
+  /** An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. At a station that also `uses` another, see there how long it can wait. Needs a `capacity` of 1. Absent: none. */
   attaches?: ComponentId;
   /** From 1 to 65535 parts. */
   capacity?: Count;
@@ -388,7 +388,7 @@ export type Component = {
     /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
     time: Distribution;
   };
-  /** An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. Needs a `capacity` of 1. Absent: none. */
+  /** An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. A station that also `attaches` another starts once both are free at the same time, and while others use either of them that can take very long. Needs a `capacity` of 1. Absent: none. */
   uses?: ComponentId;
 };
 
