@@ -341,7 +341,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: viewer/package-lock.json
-      # Nothing outside the locked files changes what is checked below.
+      # Nothing outside the gate files changes what is checked below.
       - run: ../ci/check-viewer-settings-test.sh
       - run: ../ci/check-viewer-settings.sh
       # Licences before anything is installed. The check's own tests first.
