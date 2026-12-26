@@ -605,6 +605,7 @@ impl ComponentParams for Inspection {
             (Some(_), Some(_)) | (None, None) => None,
         };
         let has_rework = fields.entry("rework_rate").is_some();
+        let has_stops = fields.entry("stops").is_some();
         let mut ok = true;
         for (lone, other, example) in [
             ("rework_rate", "rework_to", EXAMPLE),
@@ -615,6 +616,10 @@ impl ComponentParams for Inspection {
                  mean: 20h}, mttr: 15min}",
             ),
         ] {
+            // Beside `stops` neither key belongs, which is said below.
+            if lone == "mtbf" && has_stops {
+                continue;
+            }
             if let Some((key, missing)) = pair(lone, other, fields)
                 && let Some(node) = fields.node()
             {

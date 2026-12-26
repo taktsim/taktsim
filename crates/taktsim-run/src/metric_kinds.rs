@@ -26,7 +26,7 @@ const ITEMS_ALIVE: &str = "items_alive";
 /// assert_eq!(throughput.unit, "items/s");
 /// assert!(throughput.comparable);
 /// let lead_time = kinds.iter().find(|k| k.name == "lead_time").ok_or("lead_time")?;
-/// assert!(lead_time.meaning.as_ref().is_some_and(|m| m.starts_with("From entering the first station")));
+/// assert!(lead_time.meaning.as_ref().is_some_and(|m| m.starts_with("From when the first station")));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -148,25 +148,27 @@ pub fn metric_kinds<D: Domain>(registry: &Registry<D>) -> Vec<MetricKind> {
 const fn meaning(kpi: Kpi) -> Option<&'static str> {
     match kpi {
         Kpi::Transit => Some(
-            "From entering the first station or buffer to delivery, nights included. A trace's `age` adds the wait in the Source.",
+            "From when the first station or buffer takes a unit to its delivery, nights included. A trace's `age` also has the wait in the Source.",
         ),
         Kpi::AwaitingRelease => {
             Some("Units created that nothing has room for yet; not in `wip()` nor `lead_time`.")
         }
-        Kpi::StateShares => {
-            Some("Nights count, as `off`. `starved` waits for a station, `idle` for a Source.")
-        }
+        Kpi::StateShares => Some(
+            "Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between.",
+        ),
         Kpi::InProgress => Some("Of the whole time, nights too; units in a cycle over places."),
         Kpi::Oee => Some("Of planned time, without `off`. Waiting and `setup` lower it."),
-        Kpi::ChangeoverShare | Kpi::HeldUpShare => Some("Of planned time."),
-        Kpi::GroupLeadTime => Some("From the release date."),
+        Kpi::ChangeoverShare | Kpi::HeldUpShare => Some("Of planned time, without `off`."),
+        Kpi::Stops => Some("Stops that began, one still under way at the end included."),
+        Kpi::StopLengths => Some(
+            "Planned time, without `off`, of each stop that ended; one still under way has none.",
+        ),
+        Kpi::GroupLeadTime => Some("From the release date, not the first unit's start."),
         Kpi::Deliveries
         | Kpi::Occupancy
         | Kpi::Outcomes
         | Kpi::OutcomeShares
         | Kpi::Changeovers
-        | Kpi::Stops
-        | Kpi::StopLengths
         | Kpi::GroupStatuses
         | Kpi::GroupLateness
         | Kpi::GroupsOnTime

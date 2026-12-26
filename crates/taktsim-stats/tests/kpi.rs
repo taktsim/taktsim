@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use proptest::prelude::*;
 use taktsim_stats::{
     Creation, Fact, Ideal, KpiFold, KpiReport, LeadTimes, PlaceSpec, StateRoles, StatsError,
-    TimeWeightedAccumulator, Window, window_at,
+    StopStep, TimeWeightedAccumulator, Window, window_at,
 };
 use taktsim_units::{SimDuration, SimTime};
 
@@ -1270,4 +1270,42 @@ fn held_up_time_is_counted_once_in_the_total_and_for_each_member() {
         refused,
         Err(StatsError::UnknownPlace { place: 3, .. })
     ));
+}
+
+/// Stops of one kind around the start of the window at 10 s and the bound of two shifts at
+/// 20 s: one from 6 to 12 s, one from 15 to 20 s, one from 20 to 23 s.
+#[test]
+fn a_stop_counts_where_it_begins_and_its_length_where_it_ends() {
+    let mut fold = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], t(10))
+        .with_windows(&[(t(10), t(20)), (t(20), t(30))])
+        .unwrap()
+        .with_ends_of(&[0]);
+    for (time, step) in [
+        (6, StopStep::Begins),
+        (12, StopStep::Ends),
+        (15, StopStep::Begins),
+        (20, StopStep::Ends),
+        (20, StopStep::Begins),
+        (23, StopStep::Ends),
+    ] {
+        fold.push(Fact::Stop {
+            time: t(time),
+            resource: 0,
+            stop: 0,
+            step,
+        })
+        .unwrap();
+    }
+    let report = fold.finish(t(30)).unwrap();
+    let of = |report: &KpiReport| {
+        let place = report.place(0).unwrap();
+        let stops = &place.stops()[&0];
+        let share = place.stop_share(report, Some(0)).unwrap();
+        (stops.begun(), stops.lasted().mean_secs(), share)
+    };
+    // The first began before the window: its length is whole, its time from 10 s on.
+    assert_eq!(of(&report), (2, Some(14.0 / 3.0), 0.5));
+    // The one that ends at 20 s ends in the first shift.
+    assert_eq!(of(&report.windows()[0]), (1, Some(5.5), 0.7));
+    assert_eq!(of(&report.windows()[1]), (1, Some(3.0), 0.3));
 }

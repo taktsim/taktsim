@@ -648,6 +648,11 @@ fn override_kinds() -> Vec<LoadErrorKind> {
             keys: vec!["type".into(), "horizon".into()],
             fix: "experiment.warm_up={detect: mser5}".into(),
         },
+        OverrideProblem::NoSuchEntry {
+            path: "components.weld.stops.tool".into(),
+            names: vec!["jam".into()],
+            fix: "components.weld.stops.jam.duration=5min".into(),
+        },
         OverrideProblem::NotAMapping {
             key: "mean".into(),
             at: "components.weld.cycle_time".into(),

@@ -47,9 +47,9 @@ public logs of stops, both CC BY 4.0, say what matters: five packaging machines 
 - **Every kind counts from the end of its own last stop,** or from time zero. The stops of other
   kinds do not set it back.
 - `calendar_time` passes always; `running_time` only while the station is `busy`, so it stands
-  still in a stop, a changeover and outside working time; `cycles` are the cycles that ended, of
+  still in a stop, in a changeover and while it is `off`; `cycles` are the cycles that ended, of
   all its places together.
-- On a calendar, `shifts[].failures` says whether `calendar_time` passes outside working time, and
+- On a calendar, `shifts[].failures` says whether `calendar_time` passes while the station is `off`, and
   is needed only for that count or `mtbf`. `shifts[].repairs` says whether a stop under way goes
   on then, and is needed for any stop.
 
@@ -82,8 +82,8 @@ loss (ADR-0041): both are inside planned time and lower availability. A station 
 | 55 | `StationStop`, a note at each step | kind u16, step u8: 0 begins, 1 pauses, 2 goes on, 3 ends | |
 
 - A kind's number is its place in the list.
-- A stop pauses when working time ends and goes on when it begins again, whether or not
-  `repairs` let its duration pass meanwhile. One that begins and ends outside working time is not
+- A stop pauses when the station goes `off` and goes on when it comes back, whether or not
+  `repairs` let its duration pass meanwhile. One that begins and ends while it is `off` is not
   noted: nobody lost anything.
 - The message format stays `taktsim-components/4`: a model without `stops` keeps every byte.
 
@@ -97,9 +97,9 @@ Only for a station with `stops`, each in the order of the list, over the run and
 | `stop_length(<id>)`, seconds | `{resource, statistic, stop}` per kind, `mean` and `max` | the planned time of each stop that ended in it; no row for a kind of which none did |
 | `stop_share(<id>)` | the total; `{resource, stop}` per kind | the share of planned time; the kinds add up to `down` + `stopped` of its own |
 
-A stop under way at the end has a number and a share, and no length. The means are of the model as
-stated: a real rate of stops changes from week to week (on two of the five machines the stops of
-a week follow its running hours well, on three hardly), so a constant rate is a simplification.
+A stop under way at the end has a number and a share, and no length. A constant rate
+is a simplification: on three of the five machines the stops of a week hardly follow its running
+hours.
 
 ### 7. `compare` with the plant's list of stops
 
@@ -109,8 +109,10 @@ a week follow its running hours well, on three hardly), so a constant rate is a 
   `statistic=max` its longest, can be checked.
 - `signal` may be a list there, `[jam, foil jam]`: the plant's words for one kind. In every other
   check it stays one name.
-- A reason no check names is listed under `unused`, as every such row is. It is no error: a plant's
-  list holds much that is not a stop of the machine.
+- A reason no check names is listed under `unused`: a plant's list holds much that is not a stop
+  of the machine. A reason that a check names and no row has counts as no stops, with the warning
+  `compare.reason_without_rows`: it may be rare, or mistyped.
+- Each check reads its rows by itself: a reason under two kinds counts for both.
 - A stop counts in the period it began in, and its length in the one it ended in, as in the model.
   The length is taken as planned time, and the comparison says so.
 
@@ -124,7 +126,6 @@ a week follow its running hours well, on three hardly), so a constant rate is a 
 | §3 one after another | stops side by side | a tool would be changed while the power is out |
 | §3 after the instant | a tool change that waits for an empty station | with several places it might never come |
 | §4 `stopped` | a third state for a tool change | every reader of states would need it, and the name of the stop says more |
-| §5 a kind's name in each note | | it is written once, as a variant's is |
 | §7 a new kind of data | | a stop is an event with a duration, as a lead time is |
 | §7 an unknown reason is an error | | it is listed, as others are; a state code has to be known, because its time is part of a share |
 
@@ -138,4 +139,4 @@ a week follow its running hours well, on three hardly), so a constant rate is a 
 | The stream names | every draw of a stop |
 | Tags 52 to 55, the steps, priority 10 | a new message format |
 | The metrics, their rows and what each counts | every such result |
-| A reason is the `signal`, stamped at the start (§7) | every checks file and list of stops |
+| A reason is the `signal`, stamped at the start; the name of the warning (§7) | every checks file and list of stops |
