@@ -16,12 +16,12 @@ const partOf = (capacity: number, index = 0): Part => ({ index, type: 'Machine',
 const tracksOf = (track: ComponentTrack): Tracks => ({ from: 0, components: [track] }) as unknown as Tracks;
 
 const BRIGHTNESS = { ink: 1, muted: 0.55, signal: 0.7 };
-const PATTERNS = [TOP.hatched, TOP.dotted, TOP.crossed];
+const PATTERNS = [TOP.hatched, TOP.dotted, TOP.crossed, TOP.framed];
 /** What a person can see of a look, each a light: every place of the plate, as its patterns cover it; and all else. */
 function lights(look: Look, time: number, speed: number): number[] {
   const bright = look.strength * BRIGHTNESS[look.tone];
-  const places = [0, 1, 2, 3, 4, 5, 6, 7].map((covered) =>
-    look.kind === TOP.plain || ((covered >> PATTERNS.indexOf(look.kind as 2 | 3 | 4)) & 1) === 1 ? bright : 0,
+  const places = Array.from({ length: 16 }, (_, covered) =>
+    look.kind === TOP.plain || ((covered >> PATTERNS.indexOf(look.kind as 2 | 3 | 4 | 5)) & 1) === 1 ? bright : 0,
   );
   const floor = look.down === null ? 0.42 * look.work : 0.6;
   const ring = look.rings && time - look.down! < 0.1 * speed ? 1 : 0;

@@ -3,8 +3,19 @@ import { movesWithLine, readModel } from '../model.ts';
 import type { Model } from '../model.ts';
 import type { ModelDocument } from '../generated/model.ts';
 import { pathKey, WAIT_REASONS } from '../run.ts';
-import type { ComponentTrack, Recording, StateTrack, StationState, Tracks, VisitEnd, Wait } from '../run.ts';
-import { lastAt, noTime } from '../tracks.ts';
+import type {
+  ComponentTrack,
+  Crew,
+  PersonState,
+  PersonTrack,
+  Recording,
+  StateTrack,
+  StationState,
+  Tracks,
+  VisitEnd,
+  Wait,
+} from '../run.ts';
+import { lastAt, noPeople, noTime } from '../tracks.ts';
 import { BeatKeeper } from './beats.ts';
 import * as blocks from './blocks.ts';
 import { Overview } from './overview.ts';
@@ -288,6 +299,7 @@ export class BlockRecording implements Recording {
     let row = 0;
     let cycle = 0;
     let wait = 0;
+    let person = 0;
     for (const [i, part] of this.model.parts.entries()) {
       if (i % 32 === 31) yield;
       const states = this.#states[i]!;
@@ -303,8 +315,10 @@ export class BlockRecording implements Recording {
         working: [working],
       });
       const before = noTime();
+      const crew: Crew | null = part.type === 'Operator' ? { people: [], before: noPeople() } : null;
       states.forEach((name, k) => {
-        if (part.type !== 'Line' && part.type !== 'ShiftCalendar')
+        if (crew !== null) crew.before[name as PersonState] = times[time + k]! * NANO;
+        else if (part.type !== 'Line' && part.type !== 'ShiftCalendar')
           before[this.#station(i, name)] += times[time + k]! * NANO;
       });
       time += states.length;
@@ -313,6 +327,7 @@ export class BlockRecording implements Recording {
         station: null,
         line: part.type === 'Line' ? begin() : null,
         calendar: part.type === 'ShiftCalendar' ? begin() : null,
+        crew,
         before,
         waits: { at: [block.start], wait: [readWait(block.waits, wait)] },
         visits: { arrived: [], left: [], leftMax: [], unit: [], from: [], end: [] },
@@ -323,7 +338,14 @@ export class BlockRecording implements Recording {
         advances: advance > 0 ? [moment(1 - advance)] : [],
       };
       wait += 2 + block.waits[wait + 1]!;
-      if (state !== undefined && component.line === null && component.calendar === null)
+      for (let k = 0; k < part.people; k++, person += 4) {
+        const [does, since, station, task] = block.people.subarray(person, person + 4);
+        const track: PersonTrack = { at: [], state: [], station: [], task: [] };
+        // A person does nothing yet before the first event says so.
+        if (does! > 0) goesOn(track, moment(-since!), this.#states[i]![does! - 1]!, station!, task!);
+        crew?.people.push(track);
+      }
+      if (state !== undefined && crew === null && component.line === null && component.calendar === null)
         component.station = { ...begin(), state: [this.#station(i, state)] };
       tracks.components.push(component);
       for (let k = 0; k < units[i]!; k++, row++) {
@@ -457,6 +479,12 @@ export class BlockRecording implements Recording {
           living.delete(first);
           break;
         }
+        case blocks.PERSON: {
+          const [, , who, does, station, task] = columns;
+          const track = components[first]!.crew!.people[who![row]!]!;
+          goesOn(track, time, this.#states[first]![does![row]! - 1]!, station![row]!, task![row]!);
+          break;
+        }
         case blocks.ADVANCE:
           components[first]!.advances.push(time);
           break;
@@ -493,6 +521,14 @@ function asWait(reason: number, on: Float64Array): Wait | null {
   const name = WAIT_REASONS[reason - 1];
   if (name === undefined) throw new Error(`reason ${String(reason)}`);
   return { reason: name, on: [...on] };
+}
+
+/** From `time` on a person does this. Station and task are the numbers of a block. */
+function goesOn(track: PersonTrack, time: number, state: string, station: number, task: number): void {
+  track.at.push(time);
+  track.state.push(state as PersonState);
+  track.station.push(station - 1);
+  track.task.push(blocks.taskOf(task));
 }
 
 const ENDS: readonly VisitEnd[] = ['consumed', 'delivered', 'scrapped'];

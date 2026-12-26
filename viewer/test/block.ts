@@ -26,14 +26,16 @@ export interface Component {
   way?: [far: number, lasts: number];
   /** The number of the reason it waits for, then those it waits on. */
   wait?: [reason: number, ...on: number[]];
+  /** Of a group: what each person does, from 1, since when, the station from 1, and the number of the task. */
+  people?: [does: number, since: number, station: number, task: number][];
 }
 
 /** A change: the time, the table, and the columns after the event, with units not yet as differences and lists at the end of a row. */
 export type Change = [time: number, table: number, ...columns: number[]];
 
 const NANO = 1e9;
-const COLUMNS = [5, 3, 5, 3, 2, 3, 2, 3, 3, 5];
-const OF_COMPONENTS = [0, 6, 7, 9];
+const COLUMNS = [5, 3, 5, 3, 2, 3, 2, 3, 3, 5, 6];
+const OF_COMPONENTS = [0, 6, 7, 9, 10];
 const zigzag = (v: number): number => (v < 0 ? -v * 2 - 1 : v * 2);
 
 class Bytes {
@@ -144,14 +146,16 @@ export function block(
   out.u32(times.bytes.length);
   out.u32(numbers.bytes.length);
   out.bytes.push(...times.bytes, ...numbers.bytes);
-  // What holds at the start, before the last three tables: shifts, further orders, reasons.
-  const atStart = make(3);
+  // What holds at the start, before the last four tables: shifts, further orders, reasons, people.
+  const atStart = make(4);
   for (const c of components) {
     atStart[0]!.varint(0);
     for (const u of c.units ?? [])
       for (const order of u.orders?.slice(1) ?? []) for (const value of [u.id, order]) atStart[1]!.varint(value);
     const [reason, ...on] = c.wait ?? [0];
     for (const value of [reason, on.length, ...on]) atStart[2]!.varint(value);
+    for (const [does, since, station, task] of c.people ?? [])
+      for (const value of [does, back(since), station, task]) atStart[3]!.varint(value);
   }
   for (const [i, table] of tables.entries()) {
     const first = atStart[i - 7];

@@ -38,6 +38,7 @@ The built page is committed, so that `cargo build` needs no Node. Run `npm run b
 | `src/names.ts`                     | where a name goes that would cover a plate                                                    |
 | `src/words.ts`, `src/words.de.ts`  | every text of the page, in English and in German                                              |
 | `src/settings.ts`                  | the language and the theme the person chose, kept by the browser                              |
+| `src/people.ts`                    | where each person of a group stands and walks                                                 |
 | `src/playback.ts`, `src/notice.ts` | the clock, the change to a new version of the model, what is wrong, and the lines that say so |
 | `src/connection.ts`                | the open answer of the local server                                                           |
 | `src/error.ts`                     | an error as the program tells it                                                              |

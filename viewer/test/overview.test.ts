@@ -3,7 +3,7 @@ import { test } from 'vitest';
 import { canStop, findEvent, lastStops, stopBeside } from '../src/events.ts';
 import { tick } from '../src/format.ts';
 import { layOut } from '../src/layout.ts';
-import { column, STRETCHES } from '../src/recording/overview.ts';
+import { column, LOOKS, STRETCHES } from '../src/recording/overview.ts';
 import type { Look, Overview } from '../src/recording/overview.ts';
 import { moments, STATE } from '../src/recording/blocks.ts';
 import { BlockRecording } from '../src/recording/recording.ts';
@@ -124,7 +124,7 @@ test('a narrow strip shows as much work as a wide one', () => {
 test('a breakdown that ends where a stretch ends leaves nothing in the next', () => {
   const stretch = 28_800 / STRETCHES;
   const overview = turns(LINE, [1, 100 * stretch], [4, 7 * stretch], [1, 28_800 - 107 * stretch]);
-  const red = overview.courses[MACHINE]!.shares[8]!;
+  const red = overview.courses[MACHINE]!.shares[LOOKS.indexOf('down')]!;
   assert.deepEqual(
     [...red.keys()].filter((k) => red[k]! > 0),
     [100, 101, 102, 103, 104, 105, 106],

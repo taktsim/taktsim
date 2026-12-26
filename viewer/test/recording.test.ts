@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
+import { parse } from 'yaml';
 import { lastStops } from '../src/events.ts';
-import type { BlockRecording } from '../src/recording/recording.ts';
+import { BlockRecording } from '../src/recording/recording.ts';
+import type { Header } from '../src/recording/recording.ts';
+import { REPAIR } from '../src/run.ts';
 import {
   countInside,
   cycleProgress,
   delivered,
   openCycle,
+  peopleAt,
+  peopleSoFar,
   scrapped,
   sharesSoFar,
   stateIndex,
@@ -14,7 +19,7 @@ import {
 } from '../src/tracks.ts';
 import { waitAt } from '../src/waits.ts';
 import { block } from './block.ts';
-import { FURTHER_ORDER, WAIT, ATTRIBUTES, MOVE, STATE } from '../src/recording/blocks.ts';
+import { FURTHER_ORDER, WAIT, ATTRIBUTES, MOVE, PERSON, STATE } from '../src/recording/blocks.ts';
 import { BLOCKS, run } from './run.ts';
 
 /** Everything the page reads about the machine and the sink at a moment. */
@@ -275,4 +280,107 @@ test('a stop of its own is told from the next, from a stop of the calendar and f
     last.map(({ time }) => time),
     [18, 15, 10, 5, 0],
   );
+});
+
+/** `cut` jams at 5 s, and the fitter, who has 10 s to walk, clears it from 15 s to 25 s; at 30 s it breaks down. */
+test('the people of a group are where the blocks say, and a stop that waits for them is one stop', () => {
+  const doc = parse(`
+components:
+  - {id: source, type: Source}
+  - {id: cut, type: Machine, cycle_time: 20s, mtbf: 1h, mttr: 5s, repair_by: fitters, stops: [{stop: jam, every: {cycles: 1}, duration: 10s, by: fitters}]}
+  - {id: sink, type: Sink}
+  - {id: fitters, type: Operator, people: 2, walking_time: 10s}
+flow: [[source, cut, sink]]
+model: {name: x}
+`) as Header['doc'];
+  const MACHINE = ['idle', 'busy', 'blocked', 'starved', 'down', 'setup', 'unattended'];
+  const [BUSY, DOWN, UNATTENDED] = [1, 4, 6];
+  const PEOPLE = ['busy', 'walking', 'free', 'off'];
+  const [AT_WORK, WALKING, FREE] = [1, 2, 3];
+  const [REPAIR_NUMBER, JAM] = [1, 3];
+  const recording = new BlockRecording({
+    run: 1,
+    file: 'x.yaml',
+    seed: 1,
+    horizon: 40,
+    doc,
+    states: [['waiting', 'blocked'], MACHINE, [], PEOPLE],
+    variants: [],
+    materials: [],
+    orders: [],
+  });
+  recording.add(
+    block(
+      0,
+      0,
+      20,
+      [
+        { times: [0, 0] },
+        { state: BUSY, times: MACHINE.map(() => 0) },
+        {},
+        {
+          times: [0, 0, 0, 0],
+          people: [
+            [FREE, 0, 0, 0],
+            [FREE, 0, 0, 0],
+          ],
+        },
+      ],
+      [
+        [5, STATE, 1, UNATTENDED, 0, JAM],
+        [5, PERSON, 3, 0, WALKING, 2, JAM],
+        [5, WAIT, 1, 7, 1, 3],
+        [15, STATE, 1, DOWN, 0, 1],
+        [15, PERSON, 3, 0, AT_WORK, 2, JAM],
+        [15, WAIT, 1, 0, 0],
+      ],
+    ),
+  );
+  recording.add(
+    block(
+      1,
+      20,
+      40,
+      [
+        { times: [20, 0] },
+        { state: DOWN, since: 15, about: 1, times: [0, 5, 0, 0, 5, 0, 10] },
+        {},
+        {
+          times: [5, 10, 25, 0],
+          people: [
+            [AT_WORK, 15, 2, JAM],
+            [FREE, 0, 0, 0],
+          ],
+        },
+      ],
+      [
+        [25, STATE, 1, BUSY, 0, 0],
+        [25, PERSON, 3, 0, FREE, 0, 0],
+        [30, STATE, 1, UNATTENDED, 0, REPAIR_NUMBER],
+        [30, PERSON, 3, 0, WALKING, 2, REPAIR_NUMBER],
+      ],
+    ),
+  );
+  const crew = (time: number) => recording.at(time)!.components[3]!.crew!;
+  const says = (time: number): unknown[] =>
+    peopleAt(crew(time), time).map(({ state, station, task, since }) => [state, station, task, since]);
+  assert.deepEqual(says(3), [
+    ['free', -1, -1, 0],
+    ['free', -1, -1, 0],
+  ]);
+  assert.deepEqual(says(10)[0], ['walking', 1, 0, 5]);
+  assert.deepEqual(says(22), [
+    ['busy', 1, 0, 15],
+    ['free', -1, -1, 0],
+  ]);
+  assert.deepEqual(says(35)[0], ['walking', 1, REPAIR, 30]);
+  assert.deepEqual(waitAt(recording.at(10)!.components[1]!, 10), { reason: 'people', on: [3] });
+  // Of 80 s of two people at the end: at work 10 s, on the way 10 s and 10 s.
+  const share = peopleSoFar(recording.at(40)!, crew(40), 40);
+  assert.deepEqual(share, { busy: 10 / 80, walking: 20 / 80, free: 50 / 80, off: 0 });
+  while (recording.survey());
+  assert.deepEqual(recording.overview.stops, [
+    { time: 5, component: 1 },
+    { time: 30, component: 1 },
+  ]);
 });

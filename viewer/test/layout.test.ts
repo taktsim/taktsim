@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { canMove, isStation, layOut, makeWay, nudged, settle } from '../src/layout.ts';
+import { canMove, isAside, isStation, layOut, makeWay, nudged, settle } from '../src/layout.ts';
 import type { Place, Positions } from '../src/layout.ts';
 import type { Three } from '../src/motion.ts';
 import { boxes, read, referenceModels } from './models.ts';
@@ -100,7 +100,7 @@ for (const [name, model] of referenceModels)
       const moved = layout.places[part.index]!;
       assert.deepEqual([moved.x, moved.z], at);
       for (const other of model.parts)
-        if (other.type !== 'Line' && other.type !== 'ShiftCalendar' && other.index !== part.index)
+        if (other.type !== 'Line' && !isAside(other) && other.index !== part.index)
           assert.equal(layout.places[other.index]!.x, before.places[other.index]!.x);
       for (const path of layout.paths) {
         assert.ok(path.length > 0);
@@ -145,7 +145,8 @@ for (const [name, model] of referenceModels)
         for (const two of stands)
           if (one !== two) assert.ok(!overlap(now, layout.places[two.index]!), `${one.id} on ${two.id}`);
         const before = places[one.index]!;
-        if (one !== other && !overlap(before, { ...put })) assert.deepEqual([now.x, now.z], [before.x, before.z]);
+        if (one !== other && !isAside(one) && !overlap(before, { ...put }))
+          assert.deepEqual([now.x, now.z], [before.x, before.z]);
       }
     });
   });
