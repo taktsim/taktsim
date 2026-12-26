@@ -2399,7 +2399,7 @@
       "forms": [
         "stop_length(<id>)"
       ],
-      "meaning": "Planned time, without `off`, of each stop that ended; one still under way has none.",
+      "meaning": "How long each stop that ended took, without `off` and planned stops of the calendar; one still under way has none.",
       "name": "stop_length",
       "observable": true,
       "takes": [

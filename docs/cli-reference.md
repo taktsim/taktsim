@@ -46,7 +46,7 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 | `setup_share` | `setup_share(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | share | yes | Of planned time, without `off`. |
 | `setups` | `setups(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | setups | no |  |
 | `state_shares` | `state_shares(<id>)` | `Assembly`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Source`, `Split` | share | yes | Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between. |
-| `stop_length` | `stop_length(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | s | yes | Planned time, without `off`, of each stop that ended; one still under way has none. |
+| `stop_length` | `stop_length(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | s | yes | How long each stop that ended took, without `off` and planned stops of the calendar; one still under way has none. |
 | `stop_share` | `stop_share(<id>)` | `Assembly`, `Inspection`, `Line`, `Machine`, `Split` | share | no | Of planned time, without `off`. |
 | `stops` | `stops(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | stops | yes | Stops that began, one still under way at the end included. |
 | `throughput` | `throughput(<id>)` | `Sink` | items/s | yes |  |

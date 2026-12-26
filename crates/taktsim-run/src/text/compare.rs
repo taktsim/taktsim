@@ -29,6 +29,8 @@ const NOT_SHOWN_WITHIN: &str = "compare.not_shown_within";
 const VARIES_MORE: &str = "compare.measured_varies_more";
 /// A warning of a check whose shares compare over unequal totals.
 const UNEQUAL_TOTALS: &str = "compare.unequal_totals";
+/// A warning of a reason of a stop that the data do not have.
+const REASON_WITHOUT_ROWS: &str = "compare.reason_without_rows";
 /// The warning of readings that fall short of the compared time, said near the top.
 const BEYOND_READINGS: &str = "compare.beyond_readings";
 /// What a value with no number shows.
@@ -740,9 +742,18 @@ fn warning_note(checks: &[CheckEntry], warning: &Diagnostic) -> Option<String> {
                 format!("{place}, {}: {cause}.", named(e, checks))
             }),
         UNEQUAL_TOTALS => named_check(checks, warning, false).map(|e| unequal_totals(e, warning)),
+        REASON_WITHOUT_ROWS => Some(sentence(&warning.message)),
         _ => None,
     };
     Some(note.unwrap_or_else(|| without_references(&warning.message)))
+}
+
+/// `message` with a capital letter and a full stop.
+fn sentence(message: &str) -> String {
+    let mut chars = message.chars();
+    let first = chars.next().map(char::to_uppercase);
+    let start: String = first.into_iter().flatten().collect();
+    format!("{start}{}.", chars.as_str())
 }
 
 /// The value `warning` names in its `check`: by metric and data, and by `row` too when
