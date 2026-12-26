@@ -1034,6 +1034,9 @@ fn tags_56_to_66_round_trip() {
     ] {
         round_trips(&message, &bytes);
     }
+    // Whether more follow is 0 or 1.
+    let goes = [59, 5, 0, 0, 0, 2, 1, 0, 0, 2, 0, 0, 2];
+    assert!(decode_message::<FlowMessage>(&goes).is_err());
     let e = decode_message::<FlowMessage>(&[67]).unwrap_err();
     assert!(e.to_string().contains("0 to 66"), "{e}");
     // A step ends as a cycle does: after a change of shift, before what arrives.
