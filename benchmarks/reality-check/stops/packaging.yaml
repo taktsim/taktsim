@@ -1,0 +1,28 @@
+# A packaging machine with its stops by alarm (packaging-test.csv, README.md here).
+#
+# The kinds of stop were fitted on weeks 43 to 52 of the log of machine s_2 and are
+# compared with weeks 53 to 62. The list of stops leaves out the hours in which the
+# machine waited, was off or was in scheduled downtime, so the machine here always has
+# work. A cycle stands for ten seconds of it: how long one is does not matter to stops
+# that count running time.
+format: "1.0"
+model: {name: packaging-stops}
+experiment:
+  type: terminating
+  start: "2021-01-04T00:00:00Z"
+  horizon: 40h
+components:
+  - {id: material, type: Source}
+  - id: s-2
+    type: Machine
+    cycle_time: 10s
+    stops:
+      - {stop: A-001, every: {running_time: {dist: exponential, mean: 81.7min}}, duration: {dist: lognormal, mean: 5.99min, sigma: 1.18}}
+      - {stop: A-101, every: {running_time: {dist: exponential, mean: 18.8min}}, duration: {dist: lognormal, mean: 1.18min, sigma: 1.15}}
+      - {stop: A-006, every: {running_time: {dist: exponential, mean: 48.9min}}, duration: {dist: lognormal, mean: 2.63min, sigma: 1.10}}
+      - {stop: A-010, every: {running_time: {dist: exponential, mean: 23.8min}}, duration: {dist: lognormal, mean: 0.52min, sigma: 0.98}}
+      # The other 27 alarms of those weeks together.
+      - {stop: other, every: {running_time: {dist: exponential, mean: 27.2min}}, duration: {dist: lognormal, mean: 1.24min, sigma: 1.21}}
+  - {id: packed, type: Sink}
+flow:
+  - [material, s-2, packed]

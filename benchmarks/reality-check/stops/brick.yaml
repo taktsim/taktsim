@@ -1,0 +1,61 @@
+# The brick plant of ../heavy_clay.yaml, with its stops by reason (brick-test.csv,
+# README.md here). The kinds of stop were fitted on the same seven weeks as that model,
+# and are compared with the five after them, week by week.
+format: "1.0"
+model: {name: heavy-clay-stops}
+experiment:
+  type: terminating
+  start: "2025-11-10T07:15:00+02:00"
+  horizon: 5d
+components:
+  # One shift a day, to 15:30, but to 15:15 on Wednesdays and 15:00 on Fridays, as the
+  # plant's stop log has it.
+  - id: one-shift
+    type: ShiftCalendar
+    pattern:
+      - shift: day
+        days: [mon, tue, thu]
+        from: "07:15"
+        to: "15:30"
+      - shift: day
+        days: [wed]
+        from: "07:15"
+        to: "15:15"
+      - shift: day
+        days: [fri]
+        from: "07:15"
+        to: "15:00"
+  # The clay is always there. Two variants alternate, so that a changeover comes
+  # after the pieces the plant makes between changeovers; the data give no
+  # pieces per product, so the variants share one cycle time.
+  - id: clay
+    type: Source
+    sequence: [{variant: a, count: 24116 parts}, {variant: b, count: 24116 parts}]
+  # The running time of the stop log over the pieces made; the stops and the changeovers
+  # of the stop log. Each kind counts the time the extruder works.
+  - id: extruder
+    type: Machine
+    cycle_time: 639ms
+    stops:
+      - {stop: mechanical, every: {running_time: {dist: exponential, mean: 212.7min}}, duration: {dist: lognormal, mean: 21.79min, sigma: 1.02}}
+      - {stop: automation, every: {running_time: {dist: exponential, mean: 156.4min}}, duration: {dist: lognormal, mean: 12.93min, sigma: 0.76}}
+      - {stop: brick-handling, every: {running_time: {dist: exponential, mean: 196.9min}}, duration: {dist: lognormal, mean: 11.76min, sigma: 0.69}}
+      - {stop: cleaning, every: {running_time: {dist: exponential, mean: 226.3min}}, duration: {dist: lognormal, mean: 16.89min, sigma: 0.85}, planned: true}
+      # The other nine reasons of those weeks together.
+      - {stop: other, every: {running_time: {dist: exponential, mean: 272.7min}}, duration: {dist: lognormal, mean: 11.34min, sigma: 0.66}}
+    setup: {per_variant: {dist: lognormal, mean: 16.57min, sigma: 0.48}}
+  # Good pieces over all pieces; the inspection time is not measured and does not
+  # limit the line.
+  - id: quality
+    type: Inspection
+    inspection_time: 100ms
+    scrap_rate: 1.28%
+  - id: packed
+    type: Sink
+flow:
+  - [clay, extruder, quality, packed]
+shifts:
+  - calendar: one-shift
+    applies_to: [extruder]
+    work: pause
+    repairs: pause

@@ -155,6 +155,9 @@ each with a small line of its own:
   and are tested again (step 6).
 - **"Which station stops the line most?"** On a car line all stations move on together,
   and one that breaks down stops them all (step 16).
+- **"Is it the jams or the tool changes?"** A machine can have several kinds of stop, each
+  with its own times. taktsim says what each one costs, and checks how many there are and how
+  long they last against the plant's list of stops (step 19).
 - **"Bigger lots, or a faster changeover?"** The whole line runs empty and changes over
   as one (step 17).
 

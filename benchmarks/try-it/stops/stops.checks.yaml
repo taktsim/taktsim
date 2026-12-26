@@ -1,0 +1,16 @@
+format: taktsim-checks/1
+observations: {naive_offset: "Z"}
+periods: {every: 24h, count: 12, except: [5, 6]}
+checks:
+  - metric: stops(press)[stop=jam]
+    data: {entity: Press 3, signal: [jam, double sheet], kind: events}
+    threshold: {relative: 25%}
+  - metric: stop_length(press)[stop=jam]
+    data: {entity: Press 3, signal: [jam, double sheet], kind: events}
+    threshold: {relative: 25%}
+  - metric: stops(press)[stop=tool-change]
+    data: {entity: Press 3, signal: new tool, kind: events}
+    threshold: {absolute: 1 stop}
+  - metric: stop_length(press)[stop=tool-change]
+    data: {entity: Press 3, signal: new tool, kind: events}
+    threshold: {relative: 25%}
