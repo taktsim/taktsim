@@ -38,7 +38,7 @@ export interface StateTrack<S extends string> {
   since: number[];
   /**
    * Which of the station's own kinds of stop holds it up (`Part.stops`); -1 for none of them. One that waits for people
-   * can also wait for them for a `REPAIR` or a `CHANGEOVER`.
+   * can also wait for them for a `REPAIR`, a `CHANGEOVER` or a step of its cycle.
    */
   stop: number[];
   /** Whether work goes on: false while a breakdown or a break interrupts a cycle. */
@@ -48,6 +48,9 @@ export interface StateTrack<S extends string> {
 /** In place of a stop: what people do at a station beside clearing one. */
 export const REPAIR = -2;
 export const CHANGEOVER = -3;
+export const LOAD = -4;
+export const CYCLE = -5;
+export const UNLOAD = -6;
 
 /** What one person of a group did, oldest first. */
 export interface PersonTrack {

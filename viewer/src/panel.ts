@@ -479,7 +479,7 @@ export class Panel {
     for (const [key, name] of Object.entries(this.#words.parameters)) {
       const value = document[key];
       if (value === undefined || (key === 'capacity' && isBuffer(part))) continue;
-      rows.push([name, key === 'repair_by' ? who(value as By, this.#words) : parameter(value, this.#words)]);
+      rows.push([name, key.endsWith('_by') ? who(value as By, this.#words) : parameter(value, this.#words)]);
     }
     if (part.takt > 0) rows.unshift([this.#words.takt, duration(part.takt)]);
     return rows;

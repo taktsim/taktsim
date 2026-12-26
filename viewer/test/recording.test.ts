@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { lastStops } from '../src/events.ts';
 import { BlockRecording } from '../src/recording/recording.ts';
 import type { Header } from '../src/recording/recording.ts';
-import { REPAIR } from '../src/run.ts';
+import { LOAD, REPAIR } from '../src/run.ts';
 import {
   countInside,
   cycleProgress,
@@ -297,7 +297,7 @@ model: {name: x}
   const [BUSY, DOWN, UNATTENDED] = [1, 4, 6];
   const PEOPLE = ['busy', 'walking', 'free', 'off'];
   const [AT_WORK, WALKING, FREE] = [1, 2, 3];
-  const [REPAIR_NUMBER, JAM] = [1, 3];
+  const [REPAIR_NUMBER, JAM] = [1, 6];
   const recording = new BlockRecording({
     run: 1,
     file: 'x.yaml',
@@ -383,4 +383,54 @@ model: {name: x}
     { time: 5, component: 1 },
     { time: 30, component: 1 },
   ]);
+});
+
+/** `cut` waits 5 s for a loader, is loaded for 5 s, runs alone, and jams at 15 s while nobody is there. */
+test('a wait for the people of a cycle is lost time, but no stop to jump to', () => {
+  const doc = parse(`
+components:
+  - {id: source, type: Source}
+  - {id: cut, type: Machine, cycle_time: 1min, load: {time: 5s, by: hands}, stops: [{stop: jam, every: {cycles: 1}, duration: 10s}]}
+  - {id: sink, type: Sink}
+  - {id: hands, type: Operator, people: 1, walking_time: 5s}
+flow: [[source, cut, sink]]
+model: {name: x}
+`) as Header['doc'];
+  const MACHINE = ['idle', 'busy', 'blocked', 'starved', 'down', 'setup', 'unattended'];
+  const [BUSY, DOWN, UNATTENDED, LOADING] = [1, 4, 6, 3];
+  const PEOPLE = ['busy', 'walking', 'free', 'off'];
+  const recording = new BlockRecording({
+    run: 1,
+    file: 'x.yaml',
+    seed: 1,
+    horizon: 20,
+    doc,
+    states: [['waiting', 'blocked'], MACHINE, [], PEOPLE],
+    variants: [],
+    materials: [],
+    orders: [],
+  });
+  recording.add(
+    block(
+      0,
+      0,
+      20,
+      [
+        { times: [0, 0] },
+        { state: UNATTENDED, about: LOADING, times: MACHINE.map(() => 0) },
+        {},
+        { times: [0, 0, 0, 0], people: [[2, 0, 2, LOADING]] },
+      ],
+      [
+        [5, STATE, 1, BUSY, 0, 0],
+        [5, PERSON, 3, 0, 1, 2, LOADING],
+        [10, PERSON, 3, 0, 3, 0, 0],
+        [15, STATE, 1, DOWN, 0, 1],
+      ],
+    ),
+  );
+  assert.equal(recording.at(7)!.components[3]!.crew!.people[0]!.task[1], LOAD);
+  while (recording.survey());
+  assert.deepEqual(recording.overview.stops, [{ time: 15, component: 1 }]);
+  assert.deepEqual([...recording.overview.lost], [0, 10, 0, 0]);
 });

@@ -3,7 +3,7 @@
 import { duration } from './format.ts';
 import type { Sign } from './icons.ts';
 import type { Part } from './model.ts';
-import { CHANGEOVER, PERSON_STATES, REPAIR } from './run.ts';
+import { CHANGEOVER, CYCLE, LOAD, PERSON_STATES, REPAIR, UNLOAD } from './run.ts';
 import type { Crew, Tracks } from './run.ts';
 import { countInside, headcount, lastAt, peopleAt, stateIndex, stopAt } from './tracks.ts';
 import { FOR_ITS_LINE, waitAt } from './waits.ts';
@@ -62,13 +62,19 @@ function sinceWhen(part: Part, tracks: Tracks, time: number): Pick<Doing, 'since
 export const lasted = (words: Words, { since, over }: Doing, time: number): string =>
   over ? words.over(duration(time - since)) : duration(time - since);
 
-/** What a station has done to it: one of its own stops, or what else people come for; `null` for nothing. */
-export const taskName = (words: Words, part: Part, task: number): string | null =>
-  task === REPAIR
-    ? words.tasks.repair
-    : task === CHANGEOVER
-      ? words.tasks.changeover
-      : (part.stops[task]?.stop ?? null);
+/** What people do at a station: end one of its own stops, or what else they come for; `null` for nothing. */
+export function taskName(words: Words, part: Part, task: number): string | null {
+  const name = TASK_NAMES.find(([one]) => one === task)?.[1];
+  return name === undefined ? (part.stops[task]?.stop ?? null) : words.tasks[name];
+}
+
+const TASK_NAMES: readonly (readonly [number, keyof Words['tasks']])[] = [
+  [REPAIR, 'repair'],
+  [CHANGEOVER, 'changeover'],
+  [LOAD, 'load'],
+  [CYCLE, 'cycle'],
+  [UNLOAD, 'unload'],
+];
 
 /** What the people of a group do: how many of them what. */
 function peopleDo(words: Words, crew: Crew, time: number): Doing {

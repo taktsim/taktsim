@@ -1,6 +1,6 @@
 // Reads the bytes of one block: the full state at its first moment, then the changes (ADR-0061 §3).
 // Whole nanoseconds, counted from the start of the block, in variable-length integers.
-import { CHANGEOVER, REPAIR } from '../run.ts';
+import { CHANGEOVER, CYCLE, LOAD, REPAIR, UNLOAD } from '../run.ts';
 
 /** The tables of changes, in the order of the bytes. */
 export const STATE = 0;
@@ -112,8 +112,10 @@ export function peek(bytes: Uint8Array): { index: number; start: number; end: nu
 }
 
 /** What people do at a station, from its number in a block: the place in the model of the stop they clear, or what else. */
-export const taskOf = (number: number): number =>
-  number === 0 ? -1 : number === 1 ? REPAIR : number === 2 ? CHANGEOVER : number - 3;
+export const taskOf = (number: number): number => TASKS[number] ?? number - TASKS.length;
+
+/** The tasks before those of the kinds of stop, by their number. */
+const TASKS: readonly number[] = [-1, REPAIR, CHANGEOVER, LOAD, CYCLE, UNLOAD];
 
 /**
  * The place in the model of the station's own stop that a state is about, or -1; for one that waits for people what they

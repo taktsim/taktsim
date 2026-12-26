@@ -2,7 +2,7 @@
 // It takes the blocks one by one as they arrive, and keeps a few bytes per stretch however long the run is.
 import { movesWithLine } from '../model.ts';
 import type { Model } from '../model.ts';
-import { CHANGEOVER, REPAIR } from '../run.ts';
+import { CHANGEOVER, CYCLE, LOAD, REPAIR, UNLOAD } from '../run.ts';
 import type { CalendarState, LineState, StationState } from '../run.ts';
 import * as blocks from './blocks.ts';
 
@@ -90,6 +90,9 @@ export function column(course: Course, first: number, end: number): { look: Look
   return { look, level };
 }
 
+/** What people do in each cycle. */
+const STEPS: readonly number[] = [LOAD, CYCLE, UNLOAD];
+
 /**
  * Whether one look goes on with the stop of the other: it waits for people, and then they are there, or they leave and it
  * waits for others.
@@ -99,6 +102,7 @@ function sameStop(look: Look | undefined, stop: number, then: Look | undefined, 
   const [waits, works, does] = look === 'unattended' ? [stop, next, then] : [next, stop, look];
   if (look !== 'unattended' && then !== 'unattended') return false;
   if (waits === REPAIR) return does === 'down' && works < 0;
+  if (STEPS.includes(waits)) return does === 'lit';
   return waits === CHANGEOVER ? does === 'setup' : waits === works;
 }
 
@@ -203,7 +207,8 @@ export class Overview {
     const begins = (this.#now[component] !== look || stop !== -1) && !same;
     this.#now[component] = look;
     this.#stop[component] = stop;
-    if (begins && STOPS.includes(look)) this.stops.push({ time, component });
+    // People who are part of each cycle are waited for all the time: that is lost time, but nothing to jump to.
+    if (begins && STOPS.includes(look) && !STEPS.includes(stop)) this.stops.push({ time, component });
   }
 
   /** Counts what the component does now, up to `time`, and writes the stretches that end before. */
