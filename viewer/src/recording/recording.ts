@@ -251,6 +251,7 @@ export class BlockRecording implements Recording {
     const moment = blocks.moments(block.origin);
     // Read by name once: there are thousands of units.
     const {
+      about,
       advance: advanceOf,
       arrived,
       cycle: cycles,
@@ -293,10 +294,12 @@ export class BlockRecording implements Recording {
       const since = moment(-sinces[i]!);
       const working = works[i]! > 0;
       const state = states[stateOf[i]!];
+      const stop = blocks.ownStop(state, about[i]!);
       const begin = <S extends string>(): StateTrack<S> => ({
         at: [since],
         state: [state as S],
         since: [since],
+        stop: [stop],
         working: [working],
       });
       const before = noTime();
@@ -321,7 +324,7 @@ export class BlockRecording implements Recording {
       };
       wait += 2 + block.waits[wait + 1]!;
       if (state !== undefined && component.line === null && component.calendar === null)
-        component.station = { at: [since], state: [this.#station(i, state)], since: [since], working: [working] };
+        component.station = { ...begin(), state: [this.#station(i, state)] };
       tracks.components.push(component);
       for (let k = 0; k < units[i]!; k++, row++) {
         const unit = tracks.units.material.length;
@@ -384,7 +387,10 @@ export class BlockRecording implements Recording {
           if (track === null) break;
           const state = component.station === null ? name : this.#station(first, name);
           const i = track.state.length - 1;
-          track.since.push(track.state[i] === state ? track.since[i]! : time);
+          const stop = blocks.ownStop(state, columns[4]![row]!);
+          // One stop can follow another at once.
+          track.since.push(track.state[i] === state && track.stop[i] === stop ? track.since[i]! : time);
+          track.stop.push(stop);
           track.at.push(time);
           track.state.push(state);
           track.working.push(columns[3]![row]! > 0);

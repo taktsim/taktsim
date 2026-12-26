@@ -35,6 +35,9 @@ export interface PanelActions {
 
 type Child = Node | string;
 
+/** What a stop can count towards the next one. */
+const COUNTS = ['calendar_time', 'running_time', 'cycles'] as const;
+
 /** More than a high screen shows. */
 const ROWS_AT_ONCE = 32;
 /** Rows out of view that are brought up to date together, and the milliseconds to the next ones. */
@@ -247,6 +250,9 @@ export class Panel {
     );
     const given = new Rows(words.fromTheModel);
     given.set(this.#parameters(part));
+    const kinds = new Rows(words.kindsOfStop);
+    kinds.node.classList.add('told');
+    kinds.set(this.#stops(part));
     const back = element('button', '', words.wholeLine);
     back.addEventListener('click', () => {
       this.#actions.wholeLine();
@@ -267,6 +273,7 @@ export class Panel {
       front.node,
       inside.node,
       given.node,
+      kinds.node,
       time,
       lately,
       place.node,
@@ -403,6 +410,16 @@ export class Panel {
       materials[need.material] ?? '',
       this.#words.has(have.get(need.material) ?? 0, need.quantity),
     ]);
+  }
+
+  /** The kinds of stop of a station, each with what it counts and how long it takes. */
+  #stops(part: Part): [string, string][] {
+    const words = this.#words;
+    return part.stops.map(({ stop, every, duration: lasts, planned = false }) => {
+      const counts = COUNTS.find((one) => one in every) ?? 'cycles';
+      const after = words.stopAfter[counts](parameter(every[counts], words));
+      return [stop, words.kindOfStop(planned, after, parameter(lasts, words))];
+    });
   }
 
   #parameters(part: Part): [string, string][] {

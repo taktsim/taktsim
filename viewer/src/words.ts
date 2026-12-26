@@ -15,6 +15,8 @@ export interface Words {
   readonly onLine: Readonly<Record<'blocked' | 'starved', string>>;
   /** What another does that a station waits on, as a sentence with its name. */
   readonly stationDoes: Readonly<Record<Does, (name: string) => string>>;
+  /** The same in one of its own stops, with the name of that. */
+  readonly stationStops: Readonly<Record<'breakdown' | 'planned', (name: string, stop: string) => string>>;
   readonly lineDoes: Readonly<Record<LineState, (name: string) => string>>;
   readonly holds: (name: string, count: number, capacity: number) => string;
   /** What an empty Line waits for that has a unit in front of it. */
@@ -46,6 +48,10 @@ export interface Words {
   readonly waitingInFront: string;
   readonly timeSoFar: string;
   readonly fromTheModel: string;
+  readonly kindsOfStop: string;
+  /** What a kind of stop is, by what it counts, and how long it takes. */
+  readonly kindOfStop: (planned: boolean, after: string, lasts: string) => string;
+  readonly stopAfter: Readonly<Record<'calendar_time' | 'running_time' | 'cycles', (count: string) => string>>;
   readonly takt: string;
   readonly scrapped: string;
   readonly parameters: Readonly<Record<string, string>>;
@@ -161,6 +167,10 @@ export const english: Words = {
     lineEmpty: (name) => `${name} is waiting for the line to run empty before the changeover.`,
     lineChangeover: (name) => `${name} is waiting for the line to change over.`,
   },
+  stationStops: {
+    breakdown: (name, stop) => `${name} is broken down: ${stop}.`,
+    planned: (name, stop) => `${name} is in a planned stop: ${stop}.`,
+  },
   lineDoes: {
     empty: (name) => `${name} is empty.`,
     running: (name) => `${name} is running.`,
@@ -204,6 +214,13 @@ export const english: Words = {
   waitingInFront: 'Waiting in front',
   timeSoFar: 'Time so far',
   fromTheModel: 'From the model',
+  kindsOfStop: 'Its stops, from the model',
+  kindOfStop: (planned, after, lasts) => `${planned ? 'planned' : 'breakdown'}, after ${after}, takes ${lasts}`,
+  stopAfter: {
+    calendar_time: (count) => `${count} by the calendar`,
+    running_time: (count) => `${count} while it works`,
+    cycles: (count) => (count === '1' ? 'each cycle' : `${count} cycles`),
+  },
   takt: 'Takt',
   scrapped: 'scrapped so far',
   parameters: {

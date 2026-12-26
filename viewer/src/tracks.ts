@@ -17,6 +17,10 @@ export function lastAt(sorted: readonly number[], time: number): number {
 /** The index of the state that holds at `time`. */
 export const stateIndex = (track: StateTrack<string>, time: number): number => Math.max(0, lastAt(track.at, time));
 
+/** The kind of its own stops that holds a station up at `time`: its place in `Part.stops`, or -1. */
+export const stopAt = ({ station }: ComponentTrack, time: number): number =>
+  station === null ? -1 : station.stop[stateIndex(station, time)]!;
+
 export const noTime = (): Record<StationState, number> => ({
   idle: 0,
   busy: 0,

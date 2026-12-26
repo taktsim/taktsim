@@ -211,8 +211,10 @@ export class Labels {
     if (part.type === 'Sink') return { sign: null, detail: String(delivered(track, time)), tone: 'always' };
     const doing = doingAt(this.#words, part, tracks, time);
     if (doing === null) return { sign: null, detail: '', tone: '' };
-    const { sign, brief } = doing;
-    const long = track.station !== null && (sign === 'down' || sign === 'setup');
+    const { sign, stop } = doing;
+    // The sign beside it says whether the stop is a breakdown or planned.
+    const brief = stop ?? doing.brief;
+    const long = track.station !== null && (sign === 'down' || sign === 'setup' || stop !== null);
     return {
       sign,
       detail: long ? `${brief} ${lasted(this.#words, doing, time)}` : brief,

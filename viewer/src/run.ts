@@ -29,8 +29,10 @@ export type CalendarState = 'working' | 'break' | 'off' | 'planned_stop';
 export interface StateTrack<S extends string> {
   at: number[];
   state: S[];
-  /** When the component came into this state: earlier than `at` where only the work in it changed. */
+  /** When the component came into this state, or into this stop: earlier than `at` where only the work in it changed. */
   since: number[];
+  /** Which of the station's own kinds of stop holds it up (`Part.stops`); -1 for none of them. */
+  stop: number[];
   /** Whether work goes on: false while a breakdown or a break interrupts a cycle. */
   working: boolean[];
 }

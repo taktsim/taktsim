@@ -324,6 +324,18 @@ ul {
   font-family: var(--mono);
   text-align: right;
 }
+/* A name, and a sentence about it below. */
+.told .row {
+  display: block;
+}
+.told .row span {
+  display: block;
+  line-height: 20px;
+}
+.told .row span:last-child {
+  color: var(--ink-muted);
+  text-align: left;
+}
 .shares .row {
   display: grid;
   grid-template-columns: 130px 1fr 44px;

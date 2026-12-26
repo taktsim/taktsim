@@ -52,17 +52,17 @@ export const BLOCKS: readonly Uint8Array[] = [
   ),
 ];
 
-/** One unit is made at 1 s, reaches the machine at 2 s, which works 20 s on it and is down from 10 s to 15 s. */
-export function run(given: readonly Uint8Array[] = BLOCKS): BlockRecording {
+/** With `stops` the machine has these keys as well. One unit is made at 1 s, reaches the machine at 2 s, which works 20 s on it and is down from 10 s to 15 s. */
+export function run(given: readonly Uint8Array[] = BLOCKS, stops = ''): BlockRecording {
   const doc = parse(`
 components:
   - {id: source, type: Source}
-  - {id: cut, type: Machine, cycle_time: 20s}
+  - {id: cut, type: Machine, cycle_time: 20s${stops}}
   - {id: sink, type: Sink}
 flow: [[source, cut, sink]]
 model: {name: x}
 `) as Header['doc'];
-  const states = [['waiting', 'blocked'], MACHINE, []];
+  const states = [['waiting', 'blocked'], stops === '' ? MACHINE : [...MACHINE, 'stopped'], []];
   const recording = new BlockRecording({
     run: 1,
     file: 'x.yaml',

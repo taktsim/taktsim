@@ -52,6 +52,10 @@ export const german: Words = {
     lineEmpty: (name) => `${name} wartet, bis die Linie vor dem Umrüsten leer ist.`,
     lineChangeover: (name) => `${name} wartet, bis die Linie umgerüstet ist.`,
   },
+  stationStops: {
+    breakdown: (name, stop) => `${name} ist gestört: ${stop}.`,
+    planned: (name, stop) => `${name} ist in einem geplanten Halt: ${stop}.`,
+  },
   lineDoes: {
     empty: (name) => `${name} ist leer.`,
     running: (name) => `${name} läuft.`,
@@ -95,6 +99,13 @@ export const german: Words = {
   waitingInFront: 'Wartet davor',
   timeSoFar: 'Zeit bisher',
   fromTheModel: 'Aus dem Modell',
+  kindsOfStop: 'Ihre Stillstände, aus dem Modell',
+  kindOfStop: (planned, after, lasts) => `${planned ? 'geplant' : 'Störung'}, nach ${after}, dauert ${lasts}`,
+  stopAfter: {
+    calendar_time: (count) => `${count} Kalenderzeit`,
+    running_time: (count) => `${count} Arbeit`,
+    cycles: (count) => (count === '1' ? 'jeder Bearbeitung' : `${count} Bearbeitungen`),
+  },
   takt: 'Takt',
   scrapped: 'bisher Ausschuss',
   parameters: {

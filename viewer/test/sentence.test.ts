@@ -12,6 +12,8 @@ interface Given {
   id: string;
   type?: string;
   station?: StationState;
+  /** The stop of its own that holds it up. */
+  stop?: { stop: string; planned?: boolean };
   line?: LineState;
   /** Of how many places are taken. */
   units?: number;
@@ -23,24 +25,25 @@ interface Given {
 
 /** What is said of the first component at 90 s, when all have been as they are since 30 s. */
 function say(words: Words, ...given: Given[]): string {
-  const states = <T>(state: T | undefined) =>
-    state === undefined ? null : { at: [30], state: [state], since: [30], working: [true] };
+  const states = <T>(state: T | undefined, stop = -1) =>
+    state === undefined ? null : { at: [30], state: [state], since: [30], stop: [stop], working: [true] };
   const parts = given.map(
-    ({ id, type, on = -1, capacity = 1 }, index) =>
+    ({ id, type, on = -1, capacity = 1, stop }, index) =>
       ({
         id,
         type,
         index,
         line: on,
         capacity,
+        stops: stop === undefined ? [] : [stop],
         stations: given.flatMap((one, i) => (one.on === index ? [i] : [])),
       }) as unknown as Part,
   );
-  const components = given.map(({ station, line, wait, units = 0 }) => {
+  const components = given.map(({ station, line, wait, stop, units = 0 }) => {
     const inside = Array.from({ length: units }, () => 0);
     const left = inside.map(() => Infinity);
     return {
-      station: states(station),
+      station: states(station, stop === undefined ? -1 : 0),
       line: states(line),
       calendar: null,
       waits: wait === undefined ? { at: [], wait: [] } : { at: [30], wait: [wait] },
@@ -133,6 +136,28 @@ test('a Line that is down names the station that stops it', () => {
   assert.match(said, /^Broken down, for 1 min 0 s\. glass is broken down\.$/);
 });
 
+test('a stop of its own has its name, and a planned one other words than a breakdown', () => {
+  const jam: Given = { id: 'weld', station: 'down', stop: { stop: 'jam' } };
+  const tool: Given = { id: 'weld', station: 'stopped', stop: { stop: 'tool-change', planned: true } };
+  assert.equal(say(english, jam), 'Broken down: jam, for 1 min 0 s.');
+  assert.equal(say(english, tool), 'In a planned stop: tool-change, for 1 min 0 s.');
+  assert.equal(say(german, jam), 'Gestört: jam, seit 1 min 0 s.');
+  assert.equal(say(german, tool), 'In einem geplanten Halt: tool-change, seit 1 min 0 s.');
+  const pack: Given = { id: 'pack', station: 'starved', wait: { reason: 'unit', on: [1] } };
+  assert.match(say(english, pack, jam), /weld is broken down: jam\.$/);
+  assert.match(say(german, pack, tool), /weld ist in einem geplanten Halt: tool-change\.$/);
+});
+
+test('a Line that stands for a planned stop of one station names the station, and otherwise nobody', () => {
+  const body: Given = { id: 'body', station: 'held', on: 1, wait: { reason: 'advance', on: [1] } };
+  const line: Given = { id: 'final', line: 'stopped' };
+  const glass: Given = { id: 'glass', station: 'stopped', on: 1, stop: { stop: 'refill', planned: true } };
+  assert.match(say(english, body, line, glass), /glass is in a planned stop: refill\.$/);
+  assert.match(say(english, line, { ...glass, on: 0 }), /glass is in a planned stop: refill\.$/);
+  // One of the calendar holds all of it.
+  assert.match(say(english, body, line, { id: 'glass', station: 'stopped', on: 1 }), /final is in a planned stop\.$/);
+});
+
 test('nobody holds the Line up who waits for it in turn', () => {
   const said = say(
     english,
@@ -146,11 +171,11 @@ test('nobody holds the Line up who waits for it in turn', () => {
 /** A station of a Line that has been without work since 30 s, for the reasons given, at 90 s; and its stops and waits. */
 function onLine(from: number, waits: ComponentTrack['waits']): { said: string; since: number[] } {
   const parts = [
-    { id: 'fluids', index: 0, line: 1, stations: [] },
-    { id: 'final', index: 1, line: -1, stations: [0] },
+    { id: 'fluids', index: 0, line: 1, stations: [], stops: [] },
+    { id: 'final', index: 1, line: -1, stations: [0], stops: [] },
   ] as unknown as Part[];
   const none = { at: [], wait: [] };
-  const state = (name: string) => ({ at: [30], state: [name], since: [30], working: [true] });
+  const state = (name: string) => ({ at: [30], state: [name], since: [30], stop: [-1], working: [true] });
   const components = [
     { station: state('starved'), line: null, calendar: null, waits },
     { station: null, line: state('running'), calendar: null, waits: none },

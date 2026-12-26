@@ -4,7 +4,7 @@ import { duration } from './format.ts';
 import type { Sign } from './icons.ts';
 import type { Part } from './model.ts';
 import type { Tracks } from './run.ts';
-import { countInside, lastAt, stateIndex } from './tracks.ts';
+import { countInside, lastAt, stateIndex, stopAt } from './tracks.ts';
 import { FOR_ITS_LINE, waitAt } from './waits.ts';
 import type { Does } from './waits.ts';
 import type { Words } from './words.ts';
@@ -17,6 +17,8 @@ export interface Doing {
   readonly words: string;
   /** The same in a few words, where there is little room. */
   readonly brief: string;
+  /** The name of its own stop that holds it up, or `null`. */
+  readonly stop: string | null;
   readonly since: number;
   /** It was so before that already: the recording around the moment does not go back to its start. */
   readonly over: boolean;
@@ -66,9 +68,10 @@ export function doingAt(words: Words, part: Part, tracks: Tracks, time: number):
     const i = stateIndex(station, time);
     const state = station.state[i]!;
     const does = doesAt(part, tracks, time);
-    const said = words.station[does];
+    const stop = part.stops[station.stop[i]!]?.stop ?? null;
+    const said = stop === null ? words.station[does] : `${words.station[does]}: ${stop}`;
     const brief = does === 'lineEmpty' || does === 'lineChangeover' ? words.short[does] : said;
-    return { sign: state, words: said, brief, ...sinceWhen(part, tracks, time), quiet: state === 'busy' };
+    return { sign: state, words: said, brief, stop, ...sinceWhen(part, tracks, time), quiet: state === 'busy' };
   }
   if (line !== null) {
     const i = stateIndex(line, time);
@@ -77,6 +80,7 @@ export function doingAt(words: Words, part: Part, tracks: Tracks, time: number):
       sign: state,
       words: words.line[state],
       brief: words.line[state],
+      stop: null,
       since: line.since[i]!,
       over: false,
       quiet: state === 'running',
@@ -89,6 +93,7 @@ export function doingAt(words: Words, part: Part, tracks: Tracks, time: number):
       sign: state,
       words: words.calendar[state],
       brief: words.calendar[state],
+      stop: null,
       since: calendar.since[i]!,
       over: false,
       quiet: false,
@@ -100,7 +105,12 @@ export function doingAt(words: Words, part: Part, tracks: Tracks, time: number):
 /** What one that others wait on does, as a sentence. */
 function other(words: Words, part: Part, tracks: Tracks, time: number): string {
   const track = tracks.components[part.index]!;
-  if (track.station !== null) return words.stationDoes[doesAt(part, tracks, time)](part.id);
+  if (track.station !== null) {
+    const stop = part.stops[stopAt(track, time)];
+    if (stop !== undefined)
+      return words.stationStops[stop.planned === true ? 'planned' : 'breakdown'](part.id, stop.stop);
+    return words.stationDoes[doesAt(part, tracks, time)](part.id);
+  }
   if (track.line !== null) return words.lineDoes[track.line.state[stateIndex(track.line, time)]!](part.id);
   return words.holds(part.id, countInside(track, time), part.capacity);
 }
@@ -108,16 +118,16 @@ function other(words: Words, part: Part, tracks: Tracks, time: number): string {
 /** The components that one waits on. Its own Line is said with its state already; what holds the Line up stands there. */
 function waitsOn(parts: readonly Part[], part: Part, tracks: Tracks, time: number): readonly number[] {
   const wait = waitAt(tracks.components[part.index]!, time);
-  const down = (line: Part): readonly number[] => line.stations.filter((station) => isDown(tracks, station, time));
+  const down = (line: Part): readonly number[] => line.stations.filter((station) => holdsUp(tracks, station, time));
   // A Line that is down has no reason of its own.
   if (wait === null) return down(part);
   if (wait.reason !== 'advance') return wait.on.filter((on) => on !== part.line);
   const track = tracks.components[part.line]!;
   const line = track.line!;
   const does = line.state[stateIndex(line, time)]!;
-  // In a planned stop all of it stands: there is no station to name.
-  if (does === 'stopped' || does === 'off') return [part.line];
   const held = waitAt(track, time)?.on ?? down(parts[part.line]!);
+  // In a planned stop of the calendar all of it stands: there is no station to name.
+  if (does === 'off' || (does === 'stopped' && held.length === 0)) return [part.line];
   // One that waits for this one in turn does not hold it up: it is only not time for the next advance yet.
   const inTurn = (on: number): boolean => waitAt(tracks.components[on]!, time)?.on.includes(part.index) === true;
   return held.filter((on) => on !== part.index && !inTurn(on));
@@ -134,9 +144,11 @@ function onlyTakt(part: Part, tracks: Tracks, time: number): boolean {
   return first !== undefined && waitAt(first, time)?.reason === 'advance';
 }
 
-function isDown(tracks: Tracks, index: number, time: number): boolean {
-  const { station } = tracks.components[index]!;
-  return station !== null && station.state[stateIndex(station, time)] === 'down';
+/** Whether a station is broken down, or in a planned stop of its own: its Line stands with it. */
+function holdsUp(tracks: Tracks, index: number, time: number): boolean {
+  const track = tracks.components[index]!;
+  const { station } = track;
+  return station !== null && (station.state[stateIndex(station, time)] === 'down' || stopAt(track, time) >= 0);
 }
 
 /** The state with its time, and then what those do that it waits on, the nearest first. */

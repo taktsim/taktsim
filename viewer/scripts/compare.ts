@@ -11,7 +11,7 @@ import { readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import type { Flow } from '../src/model.ts';
+import type { Flow, Part } from '../src/model.ts';
 import { peek } from '../src/recording/blocks.ts';
 import { BlockRecording, LOOK_BACK } from '../src/recording/recording.ts';
 import type { Header } from '../src/recording/recording.ts';
@@ -33,7 +33,7 @@ interface Moment {
   gone: [number, number, string, number][];
 }
 interface Component {
-  state: { name: string; since: number; working: boolean } | null;
+  state: { name: string; since: number; working: boolean; stop: string | null } | null;
   wait: { reason: string; on: number[] } | null;
   delivered: number;
   scrapped: number;
@@ -88,6 +88,7 @@ function compareState(
   track: ComponentTrack,
   engine: Component,
   movesOn: boolean,
+  stops: Part['stops'],
   times: Map<string, number>,
   time: number,
   say: Say,
@@ -106,6 +107,8 @@ function compareState(
   if (name !== engine.state.name) say('state', name, engine.state.name);
   if (!near(states.since[i]!, engine.state.since)) say('state since', states.since[i], engine.state.since);
   if (states.working[i] !== engine.state.working) say('work goes on', states.working[i], engine.state.working);
+  const stop = stops[states.stop[i]!]?.stop ?? null;
+  if (stop !== engine.state.stop) say('stop', stop, engine.state.stop);
   if (track.station === null) return;
   const shares: Record<string, number> = sharesSoFar(tracks, track, time);
   for (const [state, spent] of times) {
@@ -184,12 +187,12 @@ function compareAll(
   const done = (): number => now.done[cycle++]!;
   now.components.forEach((engine, i) => {
     const track = tracks.components[i]!;
-    const { id, type } = recording.model.parts[i]!;
+    const { id, type, stops } = recording.model.parts[i]!;
     const say: Say = (what, page, says) => {
       tell(id, time, what, page, says);
     };
     const times = new Map(states[i]!.map((name) => [name, now.times[state++]!]));
-    compareState(tracks, track, engine, movesOn.has(id), times, time, say);
+    compareState(tracks, track, engine, movesOn.has(id), stops, times, time, say);
     compareUnits(tracks, track, engine, type === 'Source', done, time, say);
     compareCounts(track, type === 'Sink', engine, time, say);
   });
