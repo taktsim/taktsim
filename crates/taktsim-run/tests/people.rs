@@ -219,3 +219,35 @@ fn the_text_says_it_in_words() {
         assert!(text.contains(line), "{line}: {text}");
     }
 }
+
+/// People who do not walk are busy or free, two states as a Source has. Both are said,
+/// also of a group that is never free.
+#[test]
+#[allow(clippy::unwrap_used)] // Test helper.
+fn the_text_says_what_people_do_who_do_not_walk() {
+    let yaml = "format: \"1.0\"\nmodel: {name: m}\n\
+        experiment: {type: terminating, horizon: 20min}\n\
+        components:\n\
+        - {id: s, type: Source}\n\
+        - {id: a, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {running_time: 5min}, duration: 5min, by: fitter}]}\n\
+        - {id: b, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {calendar_time: 1ms}, duration: 1h, by: mover}]}\n\
+        - {id: sink, type: Sink}\n\
+        - {id: fitter, type: Operator, people: 1}\n\
+        - {id: mover, type: Operator, people: 1}\n\
+        flow: [{from: s, to: [a, b]}, [a, sink], [b, sink]]\n";
+    let dir = TempDir::new();
+    let store = dir.store();
+    let response = run_text(yaml, &RunRequest::new(), &store).unwrap();
+    let registry = standard().unwrap();
+    let plain = text::run(&response, &registry, Detail::Plain);
+    for line in [
+        "  fitter  working 50 % · free 50 %",
+        "  mover   working >99 % · free <1 %",
+    ] {
+        assert!(plain.contains(line), "{line}: {plain}");
+    }
+    let full = text::run(&response, &registry, Detail::Full);
+    for line in ["fitter     50 %  50 %", "mover     >99 %  <1 %"] {
+        assert!(full.contains(line), "{line}: {full}");
+    }
+}

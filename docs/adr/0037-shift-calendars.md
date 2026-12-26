@@ -78,7 +78,8 @@ without a calendar keeps its result bytes.
   deadlock because of that second rule.
 - `work: pause` (W1) stops a cycle or changeover, which resumes with what remains.
   `work: finish` (W2) runs it to its end in overtime; the finished part then waits for
-  working time if it needs an `Accept`. Restarting (W3) and starting nothing that cannot
+  working time if it needs an `Accept`. A changeover that people do goes on only while they are there
+  (ADR-0068 §3). Restarting (W3) and starting nothing that cannot
   finish (W4) can be added.
 - `repairs` and `failures` are each `pause` or `continue`. None of the three keys has a
   default: each is required where it acts and refused where it cannot. For a station with

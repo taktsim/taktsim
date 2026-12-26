@@ -154,7 +154,7 @@ const fn meaning(kpi: Kpi) -> Option<&'static str> {
             Some("Units created that nothing has room for yet; not in `wip()` nor `lead_time`.")
         }
         Kpi::StateShares => Some(
-            "Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between.",
+            "Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between. Of an Operator: of the time of all its people.",
         ),
         Kpi::InProgress => Some("Of the whole time, nights too; units in a cycle over places."),
         Kpi::Oee => Some("Of planned time, without `off`. Waiting and `setup` lower it."),
