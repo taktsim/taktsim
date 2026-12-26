@@ -615,6 +615,7 @@ fn holds(name: &str, now: SimTime, id: &str, waiting: &Waiting, conditions: bool
         }
         WaitReason::Equipment => {
             assert_eq!(waiting.state, "unequipped", "{}", what());
+            assert!(waiting.on[0].capacity.is_none(), "{}", what());
         }
         WaitReason::Units | WaitReason::Room | WaitReason::Advance => {}
     }
@@ -939,7 +940,9 @@ fn every_wait_of_a_reference_model_has_a_reason_that_holds() {
                             let state = moment.component(at).unwrap().state().map(|s| s.name);
                             let line = component.type_name() == "Line";
                             let waits = state.is_some_and(|state| match state {
-                                "blocked" | "idle" | "starved" | "unattended" => true,
+                                "blocked" | "idle" | "starved" | "unattended" | "unequipped" => {
+                                    true
+                                }
                                 "empty" | "overrun" => line,
                                 _ => false,
                             });
@@ -961,5 +964,5 @@ fn every_wait_of_a_reference_model_has_a_reason_that_holds() {
         }
     });
     // None goes untested.
-    assert_eq!(reasons.len(), 7, "{reasons:?}");
+    assert_eq!(reasons.len(), 8, "{reasons:?}");
 }
