@@ -705,7 +705,9 @@ impl Repairer<'_> {
                     })
                     .collect()
             }
-            OverrideProblem::NoSuchKey { fix, .. } => vec![fix.clone()],
+            OverrideProblem::NoSuchKey { fix, .. } | OverrideProblem::NoSuchEntry { fix, .. } => {
+                vec![fix.clone()]
+            }
             // The value there as it is: what an override of it looks like.
             OverrideProblem::NotAMapping { .. } => (1..given.segments().len())
                 .rev()

@@ -2547,6 +2547,8 @@ fn schema_of_a_type_stands_alone() {
                 "cycle_time_by_variant",
                 "mtbf",
                 "mttr",
+                // ADR-0067.
+                "stops",
                 "setup",
                 "capacity",
                 // ADR-0039 §3.

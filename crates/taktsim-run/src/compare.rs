@@ -11,7 +11,7 @@ use taktsim_adapters::csv::{
 };
 use taktsim_adapters::observation::{Name, SourceOffset, Timestamp, TimestampError, Unit};
 use taktsim_components::{CalendarShifts, Domain, Kpi, Registry};
-use taktsim_model::{Format, Model, Value, parse};
+use taktsim_model::{Format, Json, Model, Value, parse, suggest_part};
 use taktsim_stats::{
     Basis, ConfidenceInterval, ConfidenceLevel, Judgement, LeadTimes, Method, NotJudged,
     Probability, ShiftSpread, Shifts, Side, StatsError, Verdict, basis, basis_over_shifts, judge,
@@ -29,6 +29,7 @@ use crate::comparison::{
 use crate::coverage::{self, Edges};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::id::{ExperimentId, StoredId, sha256_bytes_hex};
+use crate::metrics::STOP;
 use crate::result::{Accuracy, AccuracyKind, Metric, Over, ResultDocument, SamplingInterval};
 use crate::store::{MODEL_FILE, RESULT_FILE, Store};
 use crate::text::numbers;
@@ -109,7 +110,9 @@ pub struct CompareResponse {
     /// `compare.not_shown_within` per value that the data can neither show to be within
     /// its threshold nor to differ, a `compare.measured_varies_more` per value whose measured shifts vary
     /// clearly more than the model's or in longer runs, a `compare.unequal_totals` per
-    /// check whose ignored codes leave out time a state named by no code holds, and one
+    /// check whose ignored codes leave out time a state named by no code holds, a
+    /// `compare.reason_without_rows` per reason of a stop that the data do not have
+    /// (ADR-0067 §7), and one
     /// `compare.beyond_readings` when the readings fall short of the time compared
     /// (ADR-0051).
     pub warnings: Vec<Diagnostic>,
@@ -216,6 +219,7 @@ pub fn compare<D: Domain>(
     let passed = failed_because.is_empty();
     let mut warnings = judged.warnings(seeds);
     warnings.extend(unequal_totals(&checks, &measured, &stored.result, &frame));
+    warnings.extend(reasons_without_rows(&checks, &rows));
     warnings.extend(coverage.map(beyond_readings_warning));
     let k = judged.k;
     let assumes = assumptions(&checks, &frame, &judged.assumes, stored.sequential);
@@ -315,6 +319,11 @@ fn assumptions(checks: &Checks, frame: &Frame, judged: &[String], sequential: bo
             codes.join(", "),
             check.entity.as_str()
         ));
+    }
+    if checks.list.iter().any(|c| c.kpi == Kpi::StopLengths) {
+        assumes.push(
+            "a stop's length in the data is time the plant was to work: breaks and nights it went through are not in it (ADR-0067 §6)".to_owned(),
+        );
     }
     assumes.extend(oee_assumptions(checks));
     assumes
@@ -463,6 +472,122 @@ fn unequal_totals(
         out.push(warning);
     }
     out
+}
+
+/// `compare.reason_without_rows` (ADR-0067 §7): a reason that a check of stops names and no
+/// row has, once for each, unless the checks name no row at all. It counts as no stops,
+/// which is right for a rare stop and wrong for a mistyped name.
+fn reasons_without_rows(checks: &Checks, rows: &Rows) -> Vec<Diagnostic> {
+    let mut said = BTreeSet::new();
+    let mut said_entities = BTreeSet::new();
+    let mut out = Vec::new();
+    if rows.named_by.iter().all(Vec::is_empty) {
+        return out;
+    }
+    let of_stops = |check: &&Check| [Kpi::Stops, Kpi::StopLengths].contains(&check.kpi);
+    for check in checks.list.iter().filter(of_stops) {
+        let entity = check.entity.as_str();
+        for signal in &check.signals {
+            let has = |row: &Row| row.entity == check.entity && row.signal == *signal;
+            if rows.all.iter().any(has) || !said.insert((entity, signal.as_str())) {
+                continue;
+            }
+            let mut warning = if rows.all.iter().any(|row| row.entity == check.entity) {
+                unknown_reason(check, signal.as_str(), rows)
+            } else if said_entities.insert(entity) {
+                unknown_entity(check, signal.as_str(), rows)
+            } else {
+                continue;
+            };
+            warning.check = Some(CheckRef {
+                index: check.index as u64,
+                metric: check.metric.clone(),
+                row: RowEntry {
+                    statistic: None,
+                    factor: None,
+                    label: None,
+                    code: None,
+                    codes: None,
+                    states: None,
+                },
+                data: data_entry(check),
+            });
+            out.push(warning);
+        }
+    }
+    out
+}
+
+/// The most names a warning about a name lists.
+const NAMES_LISTED: usize = 10;
+
+/// The warning about `reason`, which no row of the check's entity has: with the reasons
+/// that no check names, and the closest of them as the example.
+fn unknown_reason(check: &Check, reason: &str, rows: &Rows) -> Diagnostic {
+    let entity = check.entity.as_str();
+    let others: BTreeSet<&str> = rows
+        .all
+        .iter()
+        .zip(&rows.named_by)
+        .filter(|(row, named_by)| row.entity == check.entity && named_by.is_empty())
+        .map(|(row, _)| row.signal.as_str())
+        .collect();
+    let (listed, closest) = names_beside(reason, &others);
+    let unnamed = listed.map(|names| format!("no check names {names}"));
+    let mut message = format!(
+        "the data have no stop of {entity} with the reason {}, so it counts as none: check its spelling, or leave it if there was no such stop",
+        quoted(reason)
+    );
+    let mut allowed = "a reason the data have".to_owned();
+    if let Some(unnamed) = unnamed {
+        message = format!("{message}; {unnamed}");
+        allowed = format!("{allowed}; {unnamed}");
+    }
+    Diagnostic::warning("compare.reason_without_rows", message)
+        .at(format!("checks[{}].data.signal", check.index))
+        .found(reason.to_owned())
+        .allowed(allowed)
+        .example(format!("signal: {}", quoted(closest.unwrap_or("jam"))))
+}
+
+/// The warning where the data have no row at all of the check's entity, so that it is its
+/// name to look at, not the `reason`'s.
+fn unknown_entity(check: &Check, reason: &str, rows: &Rows) -> Diagnostic {
+    let entity = check.entity.as_str();
+    let others: BTreeSet<&str> = rows.all.iter().map(|row| row.entity.as_str()).collect();
+    let (listed, closest) = names_beside(entity, &others);
+    let listed = listed.unwrap_or_default();
+    Diagnostic::warning(
+        "compare.reason_without_rows",
+        format!(
+            "the data have no row of {}, so its stops, such as {}, count as none: check the spelling of `entity`; the data have {listed}",
+            quoted(entity),
+            quoted(reason)
+        ),
+    )
+    .at(format!("checks[{}].data.entity", check.index))
+    .found(entity.to_owned())
+    .allowed(listed)
+    .example(format!("entity: {}", quoted(closest.unwrap_or("Cut"))))
+}
+
+/// The first of `names` as a list, `None` without any, and the one closest to `word`, or
+/// the first; upper and lower case are the same.
+fn names_beside<'a>(word: &str, names: &BTreeSet<&'a str>) -> (Option<String>, Option<&'a str>) {
+    let lower: Vec<String> = names.iter().map(|name| name.to_lowercase()).collect();
+    let close = suggest_part(&word.to_lowercase(), lower.iter().map(String::as_str));
+    let at = close.and_then(|close| lower.iter().position(|name| *name == close));
+    let closest = names.iter().nth(at.unwrap_or(0)).copied();
+    let mut listed: Vec<String> = names.iter().take(NAMES_LISTED).map(|n| quoted(n)).collect();
+    if names.len() > NAMES_LISTED {
+        listed.push(format!("and {} more", names.len() - NAMES_LISTED));
+    }
+    (closest.map(|_| listed.join(", ")), closest)
+}
+
+/// `name` in quotes, as YAML and JSON both read it: a plant's names have colons and more.
+fn quoted(name: &str) -> String {
+    Json::from(name).to_string()
 }
 
 /// The fewest readings that values read from events and held values are judged on
@@ -641,7 +766,14 @@ fn affected(checks: &Checks, spans: &[CheckSpans], edges: &Edges) -> Vec<Coverag
 fn data_entry(check: &Check) -> DataEntry {
     DataEntry {
         entity: check.entity.as_str().to_owned(),
-        signal: check.signal.as_str().to_owned(),
+        signal: check
+            .signals
+            .first()
+            .map_or_else(String::new, |s| s.as_str().to_owned()),
+        signals: (check.signals.len() > 1).then(|| {
+            let names = check.signals.iter();
+            names.map(|name| name.as_str().to_owned()).collect()
+        }),
         kind: check.kind.word().to_owned(),
     }
 }
@@ -684,11 +816,13 @@ fn reading_windows(
 /// The `compare.beyond_readings` warning of `coverage`: its facts in a sentence, and as
 /// fields.
 fn beyond_readings_warning(coverage: Coverage) -> Diagnostic {
-    let metrics: Vec<&str> = coverage
-        .checks_affected
-        .iter()
-        .map(|c| c.metric.as_str())
-        .collect();
+    let mut metrics: Vec<&str> = Vec::new();
+    for check in &coverage.checks_affected {
+        // Two rows of one metric are one name here.
+        if !metrics.contains(&check.metric.as_str()) {
+            metrics.push(&check.metric);
+        }
+    }
     let mut beyond_edges = Vec::new();
     if coverage.before_first > 0.0 {
         beyond_edges.push(format!(
@@ -1229,7 +1363,7 @@ impl Rows {
         let mut named_by = vec![Vec::new(); rows.len()];
         for (r, row) in rows.iter().enumerate() {
             for (c, check) in checks.list.iter().enumerate() {
-                if row.entity == check.entity && row.signal == check.signal {
+                if row.entity == check.entity && check.signals.contains(&row.signal) {
                     named_by[r].push(c);
                     if row.value.is_some() && !row.implausible {
                         series[c].push(r);
@@ -2062,23 +2196,20 @@ impl<'a> Measure<'a> {
                 .collect()
         };
         match check.kind {
-            DataKind::Events if check.kpi == Kpi::Transit => {
+            // Each row is one stop, and its value how long it took.
+            DataKind::Events if check.kpi == Kpi::Stops => {
                 let inside = events();
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                // Durations at least 0, below 584 years: ADR-0017 flags the rest.
-                let nanos: Vec<u64> = inside
-                    .iter()
-                    .map(|&r| (self.rows.value(r) * 1e9).round() as u64)
-                    .collect();
-                let times = LeadTimes::new(nanos);
-                let value = match check.statistic {
-                    Some((_, Some(p))) => times
-                        .percentile(p)
-                        .map(taktsim_units::SimDuration::as_secs_f64),
-                    Some(("min", None)) => times.min().map(taktsim_units::SimDuration::as_secs_f64),
-                    Some(("max", None)) => times.max().map(taktsim_units::SimDuration::as_secs_f64),
-                    Some(_) | None => times.mean_secs(),
+                #[allow(clippy::cast_precision_loss)] // Far below 2^53 rows.
+                let count = inside.len() as f64;
+                Ok((vec![count], inside, 0.0))
+            }
+            DataKind::Events if [Kpi::Transit, Kpi::StopLengths].contains(&check.kpi) => {
+                let inside = if check.kpi == Kpi::StopLengths {
+                    self.ended_stops(series, (a, b), i)
+                } else {
+                    events()
                 };
+                let value = self.statistic(check, &inside);
                 value
                     .map(|v| (vec![v], inside, 0.0))
                     .ok_or(PeriodUndefined::NoEvents)
@@ -2137,6 +2268,36 @@ impl<'a> Measure<'a> {
             DataKind::Held => self.held(check, series, a, b, length),
             DataKind::Reported { .. } => self.reported(check, series, (a, b)),
         }
+    }
+
+    /// The check's statistic of the durations in `rows`.
+    fn statistic(&self, check: &Check, rows: &[usize]) -> Option<f64> {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        // Durations at least 0, below 584 years: ADR-0017 flags the rest.
+        let nanos = |&r: &usize| (self.rows.value(r) * 1e9).round() as u64;
+        let times = LeadTimes::new(rows.iter().map(nanos).collect());
+        let time = match check.statistic {
+            Some((_, Some(p))) => times.percentile(p),
+            Some(("min", None)) => times.min(),
+            Some(("max", None)) => times.max(),
+            Some(_) | None => return times.mean_secs(),
+        };
+        time.map(taktsim_units::SimDuration::as_secs_f64)
+    }
+
+    /// The stops that ended in the window, as the model's lengths are (ADR-0067 §6): each
+    /// row is stamped with its start, and its value is how long it took. One that lasts to
+    /// the end of a shift ended in it, although a shift does not hold the instant it ends.
+    fn ended_stops(&self, series: &[usize], (a, b): (i128, i128), i: u32) -> Vec<usize> {
+        let ended = |&r: &usize| {
+            #[allow(clippy::cast_possible_truncation)]
+            // A duration below 584 years: ADR-0017 flags the rest.
+            let took = (self.rows.value(r) * 1e9).round() as i128;
+            let end = self.rows.all[r].t + took;
+            let last = end - took.min(1);
+            (a..=b).contains(&end) && self.frame.place(last) == Placement::In(i)
+        };
+        series.iter().copied().filter(ended).collect()
     }
 
     /// The value of the one row whose span is the window (ADR-0039 §10); two are
@@ -2655,8 +2816,11 @@ pub(crate) fn threshold_text(threshold: &ThresholdEntry, unit: &str) -> String {
 
 /// The row of a value in words, for a person: ` code 2`, ` p90`.
 pub(crate) fn row_text(row: &RowEntry) -> String {
-    if let Some(label) = &row.label {
-        return format!("[{label}]");
+    match (&row.label, &row.statistic) {
+        // One kind of stop (ADR-0067 §7).
+        (Some(label), Some(statistic)) => return format!("[{label},statistic={statistic}]"),
+        (Some(label), None) => return format!("[{label}]"),
+        (None, _) => {}
     }
     if let Some(factor) = &row.factor {
         return format!(" {factor}");
@@ -2714,6 +2878,14 @@ fn simulated(metrics: &[Metric], check: &Check, states: Option<&[String]>) -> Si
                     .is_some_and(|labels| labels.get(*dimension) == Some(class)),
             },
             Kpi::Occupancy | Kpi::ChangeoverShare => v.labels.is_none(),
+            Kpi::Stops => {
+                let stop = v.labels.as_ref().and_then(|labels| labels.get(STOP));
+                stop == check.class.as_ref().map(|(_, stop)| stop)
+            }
+            Kpi::StopLengths => v.labels.as_ref().is_some_and(|labels| {
+                labels.get(STOP) == check.class.as_ref().map(|(_, stop)| stop)
+                    && labels.get("statistic").map(String::as_str) == check.statistic.map(|s| s.0)
+            }),
             Kpi::Oee => v
                 .labels
                 .as_ref()

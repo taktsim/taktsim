@@ -927,6 +927,10 @@ impl Domain for Ward {
             | FlowMessage::SetupOver
             | FlowMessage::CycleStarted { .. }
             | FlowMessage::TaktStarted
+            | FlowMessage::StopDue
+            | FlowMessage::StopOver
+            | FlowMessage::StationStopName { .. }
+            | FlowMessage::StationStop { .. }
             | FlowMessage::StartWork => {}
         }
     }

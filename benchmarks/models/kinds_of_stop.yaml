@@ -1,0 +1,32 @@
+# Several kinds of stop on each station (ADR-0067), one of each count and one planned, on
+# a line whose working time ends in the middle of some.
+format: "1.0"
+model: {name: kinds-of-stop, seed: 35}
+experiment: {type: terminating, start: "2026-03-02T06:00:00Z", horizon: 26h}
+components:
+  - id: shifts
+    type: ShiftCalendar
+    pattern:
+      - {shift: early, days: [mon, tue], from: "06:00", to: "14:00", breaks: [{from: "09:00", to: "09:30"}]}
+      - {shift: late, days: [mon], from: "14:00", to: "22:00", breaks: [{from: "18:00", to: "18:30"}]}
+  - {id: source, type: Source}
+  - id: cut
+    type: Machine
+    cycle_time: 55s
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 20min}}, duration: {dist: lognormal, mean: 2min, sigma: 0.8}}
+      - {stop: tool-change, every: {cycles: 60}, duration: 6min, planned: true}
+      - {stop: power, every: {calendar_time: {dist: exponential, mean: 3h}}, duration: {dist: uniform, min: 1min, max: 10min}}
+  - {id: buffer, type: Buffer, capacity: 8 parts}
+  - id: check
+    type: Inspection
+    inspection_time: 50s
+    scrap_rate: 2%
+    stops:
+      - {stop: camera, every: {running_time: {dist: exponential, mean: 40min}}, duration: 90s}
+      - {stop: clean, every: {cycles: 100}, duration: 3min, planned: true}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, buffer, check, sink]
+shifts:
+  - {calendar: shifts, applies_to: [cut, check], work: pause, repairs: pause, failures: pause}

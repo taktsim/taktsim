@@ -153,6 +153,29 @@
                   "mtbf"
                 ]
               }
+            },
+            {
+              "if": {
+                "required": [
+                  "stops"
+                ]
+              },
+              "then": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "mtbf"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "mttr"
+                      ]
+                    }
+                  ]
+                }
+              }
             }
           ],
           "properties": {
@@ -254,6 +277,15 @@
                 }
               },
               "type": "object"
+            },
+            "stops": {
+              "description": "The kinds of stop of this station, each with its own name, count and length. Instead of `mtbf` and `mttr`, which are one kind without a name, counted in calendar time. One stop at a time: another that falls due meanwhile follows it.",
+              "items": {
+                "$ref": "#/$defs/StationStop"
+              },
+              "maxItems": 65535,
+              "minItems": 1,
+              "type": "array"
             },
             "type": {
               "const": "Assembly"
@@ -394,6 +426,29 @@
                   "mtbf"
                 ]
               }
+            },
+            {
+              "if": {
+                "required": [
+                  "stops"
+                ]
+              },
+              "then": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "mtbf"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "mttr"
+                      ]
+                    }
+                  ]
+                }
+              }
             }
           ],
           "properties": {
@@ -499,6 +554,15 @@
                 "$ref": "#/$defs/ComponentId"
               },
               "type": "object"
+            },
+            "stops": {
+              "description": "The kinds of stop of this station, each with its own name, count and length. Instead of `mtbf` and `mttr`, which are one kind without a name, counted in calendar time. One stop at a time: another that falls due meanwhile follows it.",
+              "items": {
+                "$ref": "#/$defs/StationStop"
+              },
+              "maxItems": 65535,
+              "minItems": 1,
+              "type": "array"
             },
             "type": {
               "const": "Inspection"
@@ -666,6 +730,29 @@
                   "mtbf"
                 ]
               }
+            },
+            {
+              "if": {
+                "required": [
+                  "stops"
+                ]
+              },
+              "then": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "mtbf"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "mttr"
+                      ]
+                    }
+                  ]
+                }
+              }
             }
           ],
           "properties": {
@@ -763,6 +850,15 @@
                 }
               },
               "type": "object"
+            },
+            "stops": {
+              "description": "The kinds of stop of this station, each with its own name, count and length. Instead of `mtbf` and `mttr`, which are one kind without a name, counted in calendar time. One stop at a time: another that falls due meanwhile follows it.",
+              "items": {
+                "$ref": "#/$defs/StationStop"
+              },
+              "maxItems": 65535,
+              "minItems": 1,
+              "type": "array"
             },
             "type": {
               "const": "Machine"
@@ -1022,6 +1118,29 @@
                   "mtbf"
                 ]
               }
+            },
+            {
+              "if": {
+                "required": [
+                  "stops"
+                ]
+              },
+              "then": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "mtbf"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "mttr"
+                      ]
+                    }
+                  ]
+                }
+              }
             }
           ],
           "properties": {
@@ -1127,6 +1246,15 @@
                 }
               },
               "type": "object"
+            },
+            "stops": {
+              "description": "The kinds of stop of this station, each with its own name, count and length. Instead of `mtbf` and `mttr`, which are one kind without a name, counted in calendar time. One stop at a time: another that falls due meanwhile follows it.",
+              "items": {
+                "$ref": "#/$defs/StationStop"
+              },
+              "maxItems": 65535,
+              "minItems": 1,
+              "type": "array"
             },
             "takes": {
               "$ref": "#/$defs/ComponentId",
@@ -1767,8 +1895,8 @@
       "type": "object"
     },
     "Observable": {
-      "description": "An observable: a call of held, inspected, lead_time, oee, order_completion, order_lateness, order_lead_time, order_on_time, order_on_time_in_full, order_scrapped, order_status, outcome_shares, setup_share, setups, state_shares, stop_share, throughput, utilization, wip on component ids, e.g. `held(<id>)`. The loader checks its arguments and type.",
-      "pattern": "^[ \\t]*(held|inspected|lead_time|oee|order_completion|order_lateness|order_lead_time|order_on_time|order_on_time_in_full|order_scrapped|order_status|outcome_shares|setup_share|setups|state_shares|stop_share|throughput|utilization|wip)[ \\t]*\\(",
+      "description": "An observable: a call of held, inspected, lead_time, oee, order_completion, order_lateness, order_lead_time, order_on_time, order_on_time_in_full, order_scrapped, order_status, outcome_shares, setup_share, setups, state_shares, stop_length, stop_share, stops, throughput, utilization, wip on component ids, e.g. `held(<id>)`. The loader checks its arguments and type.",
+      "pattern": "^[ \\t]*(held|inspected|lead_time|oee|order_completion|order_lateness|order_lead_time|order_on_time|order_on_time_in_full|order_scrapped|order_status|outcome_shares|setup_share|setups|state_shares|stop_length|stop_share|stops|throughput|utilization|wip)[ \\t]*\\(",
       "type": "string"
     },
     "ObservableRef": {
@@ -2158,6 +2286,76 @@
       "description": "The calendar instant simulation time zero stands for: an RFC 3339 date-time with `Z` or a UTC offset `±hh:mm`, between 1677 and 2262, such as \"2026-03-02T06:00:00+01:00\". Not `-00:00`, no leap second. Quote it in YAML.",
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$",
       "type": "string"
+    },
+    "StationStop": {
+      "additionalProperties": false,
+      "description": "A kind of stop of one station: after `every`, counted from the end of its last stop, the station stops for `duration`. The units inside pause and then go on with the time they had left. A stop that falls due during another follows it; of several due at one instant, the one written first goes first.",
+      "properties": {
+        "duration": {
+          "$ref": "#/$defs/Distribution",
+          "description": "How long each stop of this kind lasts, drawn as it begins. A bare duration is a constant; not a constant 0s."
+        },
+        "every": {
+          "$ref": "#/$defs/StopEvery"
+        },
+        "planned": {
+          "description": "Whether the stop is planned, as a tool change is: the station is then `stopped` and not `down`. Absent: no, it is a breakdown. Both cost availability.",
+          "type": "boolean"
+        },
+        "stop": {
+          "$ref": "#/$defs/ComponentId",
+          "description": "The name of this kind of stop, as a component id; once per station. Results, comparisons and the viewer call it by this name.",
+          "maxLength": 255
+        }
+      },
+      "required": [
+        "stop",
+        "every",
+        "duration"
+      ],
+      "type": "object"
+    },
+    "StopEvery": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "calendar_time"
+              ]
+            },
+            {
+              "required": [
+                "running_time"
+              ]
+            },
+            {
+              "required": [
+                "cycles"
+              ]
+            }
+          ]
+        }
+      ],
+      "description": "What counts towards the next stop, exactly one of three: `calendar_time` passes always, whatever the station does; `running_time` only while a unit is in its cycle; `cycles` counts the cycles that ended.",
+      "properties": {
+        "calendar_time": {
+          "$ref": "#/$defs/Distribution",
+          "description": "The time from the end of one stop of this kind (or time zero) to the next. A bare duration is a constant; not a constant 0s."
+        },
+        "cycles": {
+          "description": "The cycles the station ends from one stop of this kind (or time zero) to the next, over all its work places. The part of the last cycle may leave and the next one may be put in before the stop begins.",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "running_time": {
+          "$ref": "#/$defs/Distribution",
+          "description": "The time from the end of one stop of this kind (or time zero) to the next. A bare duration is a constant; not a constant 0s."
+        }
+      },
+      "type": "object"
     }
   }
 }

@@ -24,6 +24,7 @@ use crate::params::{
 use crate::quality::{Outcome, OutcomeBounds, QualityState, SHARE_TOLERANCE};
 use crate::run::{BuildError, ComponentType, Creation, TimeRoles, WaitRoles, Wiring};
 use crate::state::MachineState;
+use crate::stops::{self, StopKinds};
 
 /// The example of a whole entry, for an error at the entry.
 const EXAMPLE: &str = "{id: qc, type: Inspection, inspection_time: 40s, scrap_rate: 2%, rework_rate: 5%, rework_to: weld}";
@@ -213,7 +214,7 @@ impl Encode for Retest {
 /// `type: Inspection`: `inspection_time`, required; `scrap_rate`; `rework_rate` and
 /// `rework_to`, both or neither; `retest` and `max_reworks`, with rework; the time and
 /// the two rates per variant (ADR-0053 §4); and, as a Machine's, `capacity`, `mtbf` and
-/// `mttr` (ADR-0035).
+/// `mttr` or `stops` (ADR-0035, ADR-0067).
 ///
 /// ```
 /// use taktsim_components::Inspection;
@@ -249,6 +250,7 @@ pub struct Inspection {
     capacity: Option<Count>,
     mtbf: Option<Distribution>,
     mttr: Option<Distribution>,
+    stops: Option<StopKinds>,
     ideal_inspection_time: Option<SimDuration>,
     ideal_inspection_times: Option<ByVariant<IdealInspectionTimes>>,
 }
@@ -444,6 +446,7 @@ impl Encode for Inspection {
             .with_optional("capacity", self.capacity.as_ref())
             .with_optional("mtbf", self.mtbf.as_ref())
             .with_optional("mttr", self.mttr.as_ref())
+            .with_optional("stops", self.stops.as_ref())
             .with_optional("ideal_inspection_time", self.ideal_inspection_time.as_ref())
             .with_optional(
                 "ideal_inspection_time_by_variant",
@@ -557,6 +560,13 @@ fn within_all(cx: &mut Decoder, segments: &[Segment], report: &mut dyn FnMut(&mu
     }
 }
 
+impl Inspection {
+    /// Its `stops`, if written.
+    pub(crate) const fn stops(&self) -> Option<&StopKinds> {
+        self.stops.as_ref()
+    }
+}
+
 impl ComponentParams for Inspection {
     const TYPE: &'static str = "Inspection";
     const EXAMPLE: &'static str = "{id: qc, type: Inspection, inspection_time: 40s}";
@@ -574,6 +584,7 @@ impl ComponentParams for Inspection {
         let capacity = fields.optional::<Units>("capacity");
         let mtbf = fields.optional::<Mtbf>("mtbf");
         let mttr = fields.optional::<Mttr>("mttr");
+        let stops = fields.optional::<StopKinds>("stops");
         let ideal = fields.optional::<IdealDuration>("ideal_inspection_time");
         let ideals =
             fields.optional::<ByVariant<IdealInspectionTimes>>("ideal_inspection_time_by_variant");
@@ -594,6 +605,7 @@ impl ComponentParams for Inspection {
             (Some(_), Some(_)) | (None, None) => None,
         };
         let has_rework = fields.entry("rework_rate").is_some();
+        let has_stops = fields.entry("stops").is_some();
         let mut ok = true;
         for (lone, other, example) in [
             ("rework_rate", "rework_to", EXAMPLE),
@@ -604,6 +616,10 @@ impl ComponentParams for Inspection {
                  mean: 20h}, mttr: 15min}",
             ),
         ] {
+            // Beside `stops` neither key belongs, which is said below.
+            if lone == "mtbf" && has_stops {
+                continue;
+            }
             if let Some((key, missing)) = pair(lone, other, fields)
                 && let Some(node) = fields.node()
             {
@@ -620,6 +636,11 @@ impl ComponentParams for Inspection {
             ok = false;
         }
         ok &= general_rates_written(fields);
+        ok &= stops::refuse_beside_mtbf(
+            fields,
+            "{id: qc, type: Inspection, inspection_time: 40s, stops: [{stop: breakdown, every: \
+             {calendar_time: {dist: exponential, mean: 20h}}, duration: 15min}]}",
+        );
         let inspection = Self {
             time: inspection_time?.0,
             times: times?,
@@ -633,6 +654,7 @@ impl ComponentParams for Inspection {
             capacity: capacity?.map(|c| c.0),
             mtbf: mtbf?.map(|m| m.0),
             mttr: mttr?.map(|m| m.0),
+            stops: stops?,
             ideal_inspection_time: ideal?.map(|t| t.0),
             ideal_inspection_times: ideals?,
         };
@@ -689,6 +711,7 @@ impl ComponentType<Flow> for Inspection {
         "capacity",
         "mtbf",
         "mttr",
+        "stops",
     ];
 
     /// Its capacity: at most 65,535 units, which fits.
@@ -711,6 +734,7 @@ impl ComponentType<Flow> for Inspection {
             capacity: _,
             mtbf,
             mttr,
+            stops,
             ideal_inspection_time: _,
             ideal_inspection_times: _,
         } = self;
@@ -727,6 +751,7 @@ impl ComponentType<Flow> for Inspection {
                 .is_some_and(|times| times.0.iter().any(|(_, time)| draws(time)))
             || mtbf.as_ref().is_some_and(draws)
             || mttr.as_ref().is_some_and(draws)
+            || stops.as_ref().is_some_and(StopKinds::draws_random)
             || draws_outcome(own.chain([first]).chain(retest))
     }
 
@@ -752,7 +777,12 @@ impl ComponentType<Flow> for Inspection {
             takes_returns: true,
             rework_to: self.rework_to.clone(),
             sets_quality: true,
-            fails: self.mtbf.is_some(),
+            stops: self.mtbf.is_some() || self.stops.is_some(),
+            counts_calendar_time: self.mtbf.is_some()
+                || self
+                    .stops
+                    .as_ref()
+                    .is_some_and(StopKinds::counts_calendar_time),
         }
     }
 
@@ -768,6 +798,7 @@ impl ComponentType<Flow> for Inspection {
                 purpose: "inspection_time",
                 mtbf: self.mtbf.as_ref(),
                 mttr: self.mttr.as_ref(),
+                stops: self.stops.as_ref(),
             },
             wiring,
         )?;

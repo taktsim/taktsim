@@ -46,7 +46,9 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 | `setup_share` | `setup_share(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | share | yes | Of planned time, without `off`. |
 | `setups` | `setups(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | setups | no |  |
 | `state_shares` | `state_shares(<id>)` | `Assembly`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Source`, `Split` | share | yes | Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between. |
-| `stop_share` | `stop_share(<id>)` | `Line` | share | no | Of planned time, without `off`. |
+| `stop_length` | `stop_length(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | s | yes | How long each stop that ended took, without `off` and planned stops of the calendar; one still under way has none. |
+| `stop_share` | `stop_share(<id>)` | `Assembly`, `Inspection`, `Line`, `Machine`, `Split` | share | no | Of planned time, without `off`. |
+| `stops` | `stops(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | stops | yes | Stops that began, one still under way at the end included. |
 | `throughput` | `throughput(<id>)` | `Sink` | items/s | yes |  |
 | `utilization` | `utilization(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | share | no | Of the whole time, nights too; units in a cycle over places. |
 | `wip` | `wip(<id>)`, `wip()` | `Assembly`, `Buffer`, `Inspection`, `Machine`, `Split` | items | yes |  |
@@ -360,7 +362,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`, `checks.io`, `observations.io`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`, `compare.beyond_readings`.
+Warnings: `compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`, `compare.reason_without_rows`, `compare.beyond_readings`.
 
 ```sh
 taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json-summary

@@ -92,6 +92,8 @@ export class Overview {
   readonly #places: readonly number[];
   /** Per component: the look it has now, or how many units a Buffer holds. */
   readonly #now: Float64Array;
+  /** Per component: which of its own stops holds it up, or -1. */
+  readonly #stop: Float64Array;
   /** Up to where the component has been read. */
   readonly #at: Float64Array;
   /** Per component and look: seconds in the stretch under way; for a Buffer the most units in it. */
@@ -112,6 +114,7 @@ export class Overview {
     );
     this.#places = model.parts.map((part) => (part.type === 'Buffer' ? part.capacity : 0));
     this.#now = new Float64Array(count).fill(-1);
+    this.#stop = new Float64Array(count).fill(-1);
     this.#at = new Float64Array(count);
     this.#sum = new Float64Array(count * LOOKS.length);
   }
@@ -127,8 +130,7 @@ export class Overview {
         for (let k = 0; k < units; k++) inBuffer.set(full[blocks.FULL.unit]![row + k]!, i);
         this.#now[i] = units;
       } else {
-        const look = this.#looks[i]![full[blocks.FULL.state]![i]!] ?? -1;
-        this.#turn(i, look, block.start);
+        this.#turn(i, full[blocks.FULL.state]![i]!, full[blocks.FULL.about]![i]!, block.start);
       }
       row += units;
     });
@@ -137,7 +139,7 @@ export class Overview {
       const second = columns[2]![change]!;
       if (table === blocks.STATE) {
         this.#spend(first, time);
-        this.#turn(first, this.#looks[first]![second] ?? -1, time);
+        this.#turn(first, second, columns[4]![change]!, time);
         return;
       }
       const from = inBuffer.get(first);
@@ -159,10 +161,17 @@ export class Overview {
     this.till = block.end;
   }
 
-  #turn(component: number, look: number, time: number): void {
-    if (this.#now[component] === look) return;
+  #turn(component: number, state: number, about: number, time: number): void {
+    const look = this.#looks[component]![state] ?? -1;
+    const stop = blocks.ownStop(LOOKS[look], about);
+    // One stop can follow another at once: each has a start to jump to.
+    if (this.#now[component] === look && this.#stop[component] === stop) return;
+    // When a stop ends, or the calendar begins one during it, the state's note comes later:
+    // until then the look stays and names no stop, which is no start.
+    const begins = this.#now[component] !== look || stop >= 0;
     this.#now[component] = look;
-    if (STOPS.includes(look)) this.stops.push({ time, component });
+    this.#stop[component] = stop;
+    if (begins && STOPS.includes(look)) this.stops.push({ time, component });
   }
 
   /** Counts what the component does now, up to `time`, and writes the stretches that end before. */

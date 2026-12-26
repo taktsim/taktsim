@@ -1,7 +1,8 @@
 # ADR-0041: Planned stops at varying times
 
 - Status: accepted (2026-12-07, PR #127), by review; scope by the owner; condensed 2026-12-21
-- Changed since by ADR-0050 (version numbers after v0.2, and stops by operating hours in v0.5); the text below is what holds now
+- Changed since by ADR-0050 (version numbers after v0.2, and stops by operating hours in v0.5) and ADR-0067 (§5: a station's own planned stop is `stopped`
+  too); the text below is what holds now
 - Full text, with the options, the worked brick line and the tests:
   `git show c6c70f4:docs/adr/0041-planned-stops-at-varying-times.md`
 
@@ -114,7 +115,9 @@ offered. Between `off` and `stopped` nothing under way changes.
 
 Availability stays readable from the resource's own shares: `busy` ÷ (1 − `off`).
 `stopped` comes first in the state rule with `off`, so a machine that fails just before a
-loss stop is `stopped`, not `down`. Every state may go to `stopped` and come from it.
+loss stop is `stopped`, not `down`. Every state may go to `stopped` and come from it. A station
+with a planned kind in its `stops` is `stopped` in it as well, with or without a calendar
+(ADR-0067 §4).
 
 | Type | `STATES`, in row order | Code of `stopped` |
 | --- | --- | --- |
@@ -125,7 +128,7 @@ loss stop is `stopped`, not `down`. Every state may go to `stopped` and come fro
 
 `STATES` of a follower still end with `off` (`CatalogError::NoOffState`). `Roles::states_of`
 drops, by name, what a component cannot enter: `off` and `stopped` without a calendar,
-`stopped` when its calendar has no loss stop, `planned_stop` for a calendar without stops.
+`stopped` when neither its calendar has a loss stop nor its own `stops` a planned kind, `planned_stop` for a calendar without stops.
 A type without `stopped` cannot follow a calendar with a loss stop: a load error.
 
 ### 6. Trace

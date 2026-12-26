@@ -313,3 +313,55 @@ fn the_model_factory_is_compared_with_each_of_its_runs() {
         );
     }
 }
+
+/// The two models with stops by reason (`benchmarks/reality-check/stops/`,
+/// docs/reality-check-v0.5.md): each reads its plant's list, checks every kind it names,
+/// and lists the reasons that no check names. Few seeds keep the test short; the
+/// report's numbers come from 100.
+#[test]
+#[allow(clippy::unwrap_used)] // Test.
+fn the_stops_of_two_plants_are_compared_by_reason() {
+    for (name, seeds, checks, unused) in [
+        ("packaging", "1..20", 8, "A_004"),
+        ("brick", "1..4", 10, "MATERIAL CHANGEOVER"),
+    ] {
+        let dir = Dir::new();
+        for committed in ["yaml", "checks.yaml"].map(|end| format!("{name}.{end}")) {
+            dir.write(&committed, &stops_file(&committed));
+        }
+        dir.write("list.csv", &stops_file(&format!("{name}-test.csv")));
+        let model = format!("{name}.yaml");
+        let run = dir.taktsim(&[
+            "run",
+            &model,
+            "--seed",
+            seeds,
+            "--no-traces",
+            "--format",
+            "json",
+        ]);
+        assert_eq!(run.code, 0, "{}", run.stderr);
+        let id = run.json()["experiment_id"].as_str().unwrap().to_owned();
+        let file = format!("{name}.checks.yaml");
+        let compared = dir.taktsim(&[
+            "compare", &id, "list.csv", "--checks", &file, "--format", "json",
+        ]);
+        let document = compared.json();
+        let all = document["checks"].as_array().unwrap();
+        assert_eq!(all.len(), checks, "{}", compared.stdout);
+        for check in all {
+            let row = check["row"]["label"].as_str();
+            assert!(row.unwrap().starts_with("stop="), "{check}");
+            assert!(
+                check["measured"]["value"].as_f64().unwrap() > 0.0,
+                "{check}"
+            );
+        }
+        assert!(document["unused"].to_string().contains(unused), "{name}");
+    }
+}
+
+#[allow(clippy::unwrap_used)] // Test helper.
+fn stops_file(name: &str) -> String {
+    std::fs::read_to_string(repo(&["benchmarks", "reality-check", "stops", name])).unwrap()
+}

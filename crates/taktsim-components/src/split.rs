@@ -618,8 +618,13 @@ impl ComponentParams for Split {
         let gives = fields.optional::<Gives>("gives");
         let machine = Machine::read(
             fields,
-            "{id: cut, type: Split, takes: panel, gives: [{material: board, qty: 8 parts}], \
-             cycle_time: 30s, mtbf: {dist: exponential, mean: 6h}, mttr: 12min}",
+            (
+                "{id: cut, type: Split, takes: panel, gives: [{material: board, qty: 8 parts}], \
+                 cycle_time: 30s, mtbf: {dist: exponential, mean: 6h}, mttr: 12min}",
+                "{id: cut, type: Split, takes: panel, gives: [{material: board, qty: 8 parts}], \
+                 cycle_time: 30s, stops: [{stop: breakdown, every: {calendar_time: {dist: \
+                 exponential, mean: 6h}}, duration: 12min}]}",
+            ),
         );
         Some(Self {
             takes: takes?.0,
@@ -640,6 +645,7 @@ impl ComponentType<Flow> for Split {
         "capacity",
         "mtbf",
         "mttr",
+        "stops",
         "setup",
     ];
     const TIME_ROLES: TimeRoles = <Machine as ComponentType<Flow>>::TIME_ROLES;

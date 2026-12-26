@@ -14,7 +14,7 @@ use regex::Regex;
 use taktsim_model::Json;
 
 /// The keywords `Checker` validates.
-pub const VALIDATION: [&str; 25] = [
+pub const VALIDATION: [&str; 26] = [
     "$ref",
     "type",
     "properties",
@@ -23,6 +23,7 @@ pub const VALIDATION: [&str; 25] = [
     "propertyNames",
     "items",
     "minItems",
+    "maxItems",
     "minProperties",
     "maxLength",
     "uniqueItems",
@@ -128,6 +129,9 @@ impl Checker<'_> {
             "minItems" => value
                 .as_array()
                 .is_none_or(|items| items.len() >= usize::try_from(arg_integer(arg)).unwrap()),
+            "maxItems" => value
+                .as_array()
+                .is_none_or(|items| items.len() <= usize::try_from(arg_integer(arg)).unwrap()),
             // In code points, as JSON Schema counts.
             "maxLength" => value
                 .as_str()

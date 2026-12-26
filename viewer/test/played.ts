@@ -31,7 +31,7 @@ export function played(run: Played): { track: ComponentTrack; ready: number[]; e
     return cycle === 'in turn' && count % 2 === 0 ? mean / 10 : mean;
   };
   const keeper = new BeatKeeper(0, false, 0, 0, { work: [], done: [] });
-  const station: StateTrack<StationState> = { at: [0], state: ['starved'], since: [0], working: [false] };
+  const station: StateTrack<StationState> = { at: [0], state: ['starved'], since: [0], stop: [-1], working: [false] };
   const ready: number[] = [];
   const cycles: Cycles = { start: [], work: [], done: [], end: [], unit: [] };
   /** The work that is left of each cycle, and when each free place gets its next unit. */
@@ -79,6 +79,7 @@ export function played(run: Played): { track: ComponentTrack; ready: number[]; e
     station.at.push(time);
     station.state.push(state);
     station.since.push(time);
+    station.stop.push(-1);
     station.working.push(works);
   }
   const track = { beats: keeper.beats, cycles, station, before: noTime() } as unknown as ComponentTrack;
@@ -111,7 +112,7 @@ export function wild(mean: number, seed: number): { track: ComponentTrack; end: 
   const { track } = played({ capacity: 1, cycle: 'exponential', mean, gap: 0, seed });
   let last = seed;
   const random = (): number => (last = (last * 48271) % 2147483647) / 2147483647;
-  const station = { at: [0], state: ['off'] as StationState[], since: [0], working: [false] };
+  const station = { at: [0], state: ['off'] as StationState[], since: [0], stop: [-1], working: [false] };
   let time = 0;
   while (station.at.length < 2000) {
     time -= Math.log(random()) * mean;
@@ -120,6 +121,7 @@ export function wild(mean: number, seed: number): { track: ComponentTrack; end: 
     station.at.push(time);
     station.state.push(state);
     station.since.push(time);
+    station.stop.push(-1);
     station.working.push(state === 'busy');
   }
   return { track: { ...track, station }, end: time };

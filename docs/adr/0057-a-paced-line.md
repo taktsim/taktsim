@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-12-22, PR #222), by review
 - Changed since by ADR-0058 (`setup`, and a Line without a `takt`, §1; the unit that waits for a
-  changeover, §3, §5, §6; what starts a takt, §3, §7, §8)
+  changeover, §3, §5, §6; what starts a takt, §3, §7, §8) and ADR-0067 (a station's own planned stop, §5; `stop_share` of
+  a station, §6)
 - Blocks: M25a. A changeover that stations make together gets its own record (M25b)
 - Amends: spec §4; ADR-0022 §4, §8, §10; ADR-0054 §3
 
@@ -91,7 +92,7 @@ The first that holds wins.
 | Code | State | When |
 | --- | --- | --- |
 | 5 | `off` | a station is outside working time, but for a planned stop that counts as a loss |
-| 6 | `stopped` | a station is in such a stop |
+| 6 | `stopped` | a station is in such a stop, or in a planned one of its own (ADR-0067) |
 | 4 | `down` | a station is down |
 | 7 | `setup` | its stations change over together (ADR-0058 §3) |
 | 0 | `empty` | no unit is on the line |
@@ -101,9 +102,11 @@ The first that holds wins.
 
 `state_shares(<line>)` has them as rows, in the order `running`, `overrun`, `blocked`, `empty`,
 `setup`, `down`, `stopped`, `off`; `setup` only with that key, and the last two only where a
-station's calendar can cause them (ADR-0037 L2, ADR-0041 §5). The state is not judged while units are between two stations.
+station's calendar, or for `stopped` its own `stops`, can cause them (ADR-0037 L2, ADR-0041 §5). The state is not judged while units are between two stations.
 
 ### 6. Who stopped the line: `stop_share`
+
+Of a station with `stops`, the metric of the same name says which kind held it (ADR-0067 §6).
 
 **`stop_share(<line>)`** is the share of the line's planned time (the window less its `off`) in
 which a station held the line: it was down, in a planned stop that counts as a loss, or not

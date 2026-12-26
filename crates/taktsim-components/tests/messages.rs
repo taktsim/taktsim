@@ -514,7 +514,10 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         assert!(e.to_string().contains(text), "{e} for {bytes:?}");
     };
     // The first tag after the last one in use.
-    reject(&[52], "FlowMessage tag");
+    reject(&[56], "FlowMessage tag");
+    // A stop that is planned by a flag of 2, and one that takes a step of none.
+    reject(&[54, 0, 0, 2, 1, 0, b'a'], "planned flag");
+    reject(&[55, 0, 0, 4], "0 to 3");
     // A cycle without a working time that states one, and a flag of 2.
     reject(
         &[50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
@@ -738,6 +741,10 @@ fn priorities_keep_their_order() {
                         | FlowMessage::SetupOver
                         | FlowMessage::CycleStarted { .. }
                         | FlowMessage::TaktStarted
+                        | FlowMessage::StopDue
+                        | FlowMessage::StopOver
+                        | FlowMessage::StationStopName { .. }
+                        | FlowMessage::StationStop { .. }
                         | FlowMessage::StartWork
                 )
         })
@@ -898,8 +905,8 @@ fn tags_33_to_39_round_trip() {
             assert!(decode_message::<FlowMessage>(&bytes[..cut]).is_err());
         }
     }
-    let e = decode_message::<FlowMessage>(&[52]).unwrap_err();
-    assert!(e.to_string().contains("0 to 51"), "{e}");
+    let e = decode_message::<FlowMessage>(&[56]).unwrap_err();
+    assert!(e.to_string().contains("0 to 55"), "{e}");
 }
 
 /// ADR-0057 §7, ADR-0058 §6: what a Line and its stations say, by bytes and priority. The decision to

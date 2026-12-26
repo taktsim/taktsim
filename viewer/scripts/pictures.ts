@@ -29,9 +29,11 @@ const LINE = 'three_level_assembly';
 const press = (selector: string) => (page: Page) => page.click(selector);
 
 const example = (file: string): string =>
-  readFileSync(new URL(`../../benchmarks/try-it/toasters/${file}`, import.meta.url), 'utf8');
+  readFileSync(new URL(`../../benchmarks/try-it/${file}`, import.meta.url), 'utf8');
 /** A line whose stations and units have shapes of their own (ADR-0066). */
-const TOASTERS = { text: example('toaster-line.yaml'), shapes: example('toaster-line.shapes.yaml') };
+const TOASTERS = { text: example('toasters/toaster-line.yaml'), shapes: example('toasters/toaster-line.shapes.yaml') };
+/** A press that stops for three reasons. */
+const STOPS = { text: example('stops/line.yaml') };
 /** The file as it was before: other shapes, of another size, for fewer stations. */
 const BEFORE = `format: "0.1"
 shapes:
@@ -78,6 +80,15 @@ const ALL: readonly Picture[] = [
   },
   // Through glass, with bars that grow and light that follows a motion.
   { name: 'shapes_glass', model: TOASTERS, at: 0.434, does: near(432, 352, -1250) },
+  // A breakdown and a planned stop of one press, each with its name (ADR-0067).
+  { name: 'stops', model: STOPS, at: 0.6583, does: press('.station') },
+  {
+    name: 'stops_planned',
+    model: STOPS,
+    at: 0.3086,
+    settings: { theme: 'light', language: 'de' },
+    does: press('.station'),
+  },
   {
     name: 'broken',
     model: { text: 'format: "1.0"\nmodel: {name: broken, seed: 1}\ncomponents:\n  - {id: a, type: Machin}\n' },

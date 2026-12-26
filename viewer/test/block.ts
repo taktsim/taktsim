@@ -15,6 +15,8 @@ export interface Component {
   state?: number;
   since?: number;
   working?: boolean;
+  /** From 1: which of its own stops holds it up, or which variant it changes over to. */
+  about?: number;
   delivered?: number;
   scrapped?: number;
   /** Seconds in each state so far, one for each state it can have. */
@@ -69,7 +71,15 @@ export function block(
   let last = 0;
   let units = 0;
   for (const c of components) {
-    const row = [c.state ?? 0, back(c.since ?? 0), c.working === true ? 1 : 0, 0, c.delivered ?? 0, c.scrapped ?? 0, 0];
+    const row = [
+      c.state ?? 0,
+      back(c.since ?? 0),
+      c.working === true ? 1 : 0,
+      c.about ?? 0,
+      c.delivered ?? 0,
+      c.scrapped ?? 0,
+      0,
+    ];
     row.forEach((value, i) => {
       full[i]!.varint(value);
     });

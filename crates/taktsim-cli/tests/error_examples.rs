@@ -2066,6 +2066,9 @@ const NEITHER: &[&str] = &[
     "components/split-pieces-meet-again.yaml: model.not_allowed",
     "components/split-two-materials-over-one-edge.yaml: model.not_allowed",
     "components/split-without-materials.yaml: model.not_allowed",
+    // `stops` and `mtbf`, or two counts of one stop, exclude each other.
+    "components/stops-beside-mtbf.yaml: model.not_allowed",
+    "components/stops-every-two-counts.yaml: model.not_allowed",
     // Another id would be free, but no edge would name the component then.
     "model/component-case-clash.yaml: model.case_clash",
     "model/component-duplicate-id.yaml: model.duplicate_id",

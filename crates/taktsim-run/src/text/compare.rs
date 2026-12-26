@@ -29,6 +29,8 @@ const NOT_SHOWN_WITHIN: &str = "compare.not_shown_within";
 const VARIES_MORE: &str = "compare.measured_varies_more";
 /// A warning of a check whose shares compare over unequal totals.
 const UNEQUAL_TOTALS: &str = "compare.unequal_totals";
+/// A warning of a reason of a stop that the data do not have.
+const REASON_WITHOUT_ROWS: &str = "compare.reason_without_rows";
 /// The warning of readings that fall short of the compared time, said near the top.
 const BEYOND_READINGS: &str = "compare.beyond_readings";
 /// What a value with no number shows.
@@ -262,11 +264,14 @@ fn beyond_readings(document: &ComparisonDocument) -> Option<String> {
         (true, false) => format!("{} come before {first}", duration(c.before_first)),
         (false, _) => format!("{} come after {last_alone}", duration(c.after_last)),
     };
-    let read: Vec<String> = c
-        .checks_affected
-        .iter()
-        .map(|check| read_as(&check.metric))
-        .collect();
+    let mut read: Vec<String> = Vec::new();
+    for check in &c.checks_affected {
+        // Two rows of one metric are read alike.
+        let text = read_as(&check.metric);
+        if !read.contains(&text) {
+            read.push(text);
+        }
+    }
     let with = if read.is_empty() {
         String::new()
     } else {
@@ -365,6 +370,7 @@ fn read_as(metric: &str) -> String {
         "lead_time" => format!("no parts timed at {place}"),
         "state_shares" => format!("{place}'s state kept as last read"),
         "wip" => format!("the parts inside {place} kept as last read"),
+        "stops" | "stop_length" => format!("no stops counted at {place}"),
         _ => format!("{metric} read as no change"),
     }
 }
@@ -449,7 +455,10 @@ fn what(entry: &CheckEntry) -> String {
         .as_deref()
         .or(entry.row.factor.as_deref());
     let class = entry.row.label.as_ref();
-    let class = class.map_or_else(String::new, |label| format!(" [{label}]"));
+    let class = class.map_or_else(String::new, |label| match label.strip_prefix("stop=") {
+        Some(stop) => format!(": {stop}"),
+        None => format!(" [{label}]"),
+    });
     words::metric(kind, row).map_or_else(
         || {
             let named = format!("{}{}", entry.metric, row_text(&entry.row));
@@ -491,7 +500,9 @@ fn data_apart(entry: &CheckEntry, checks: &[CheckEntry]) -> Option<String> {
             d.entity.as_str(),
         ),
         (
-            others.iter().any(|o| o.signal != d.signal),
+            others
+                .iter()
+                .any(|o| (&o.signal, &o.signals) != (&d.signal, &d.signals)),
             d.signal.as_str(),
         ),
         (others.iter().any(|o| o.kind != d.kind), d.kind.as_str()),
@@ -731,9 +742,18 @@ fn warning_note(checks: &[CheckEntry], warning: &Diagnostic) -> Option<String> {
                 format!("{place}, {}: {cause}.", named(e, checks))
             }),
         UNEQUAL_TOTALS => named_check(checks, warning, false).map(|e| unequal_totals(e, warning)),
+        REASON_WITHOUT_ROWS => Some(sentence(&warning.message)),
         _ => None,
     };
     Some(note.unwrap_or_else(|| without_references(&warning.message)))
+}
+
+/// `message` with a capital letter and a full stop.
+fn sentence(message: &str) -> String {
+    let mut chars = message.chars();
+    let first = chars.next().map(char::to_uppercase);
+    let start: String = first.into_iter().flatten().collect();
+    format!("{start}{}.", chars.as_str())
 }
 
 /// The value `warning` names in its `check`: by metric and data, and by `row` too when
@@ -1014,6 +1034,7 @@ mod tests {
             data: DataEntry {
                 entity: "Line".into(),
                 signal: "good".into(),
+                signals: None,
                 kind: "counter".into(),
             },
             row: RowEntry {
@@ -1341,6 +1362,7 @@ mod tests {
                     data: DataEntry {
                         entity: "Line".into(),
                         signal: "good".into(),
+                        signals: None,
                         kind: "events".into(),
                     },
                 })
@@ -1558,6 +1580,7 @@ mod tests {
             "a, b and c"
         );
         assert_eq!(read_as("throughput(sink)"), "no parts counted at sink");
+        assert_eq!(read_as("stops(cut)"), "no stops counted at cut");
         assert_eq!(
             read_as("state_shares(weld)"),
             "weld's state kept as last read"

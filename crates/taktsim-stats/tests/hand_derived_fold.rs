@@ -1127,6 +1127,7 @@ proptest! {
                 | Fact::Assembled { .. }
                 | Fact::Change { .. }
                 | Fact::HeldUp { .. }
+                | Fact::Stop { .. }
                 | Fact::Class { .. } => continue,
             }
             match changes.last_mut() {

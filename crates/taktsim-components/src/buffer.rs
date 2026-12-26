@@ -480,6 +480,10 @@ impl Component<FlowMessage> for BufferBehaviour {
             | FlowMessage::Advance
             | FlowMessage::LineState(_)
             | FlowMessage::LineStop { .. }
+            | FlowMessage::StopDue
+            | FlowMessage::StopOver
+            | FlowMessage::StationStopName { .. }
+            | FlowMessage::StationStop { .. }
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)
             | FlowMessage::SetupOver

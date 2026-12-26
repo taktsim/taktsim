@@ -18,6 +18,7 @@
 - [v0.4 acceptance checklist](v0.4-acceptance.md)
 - [The v0.2 reality check](reality-check-v0.2.md)
 - [The v0.3 reality check](reality-check-v0.3.md)
+- [The v0.5 reality check](reality-check-v0.5.md)
 - [Which kinds of line: the coverage pass](coverage-2026-12.md)
 - [Releasing](releasing.md)
 
@@ -112,3 +113,4 @@
   - [0064 taktsim view focus](adr/0064-view-focus.md)
   - [0065 Stations moved by hand](adr/0065-the-layout-file.md)
   - [0066 Shapes of one's own](adr/0066-shapes-of-ones-own.md)
+  - [0067 Several kinds of stop on one station](adr/0067-several-kinds-of-stop.md)

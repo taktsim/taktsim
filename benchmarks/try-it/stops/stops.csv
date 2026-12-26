@@ -1,0 +1,343 @@
+timestamp,entity,signal,value,unit
+2026-03-02T06:10:21,Press 3,jam,145,s
+2026-03-02T06:56:33,Press 3,jam,72,s
+2026-03-02T07:15:39,Press 3,double sheet,161,s
+2026-03-02T07:24:16,Press 3,jam,85,s
+2026-03-02T07:37:07,Press 3,double sheet,39,s
+2026-03-02T07:37:55,Press 3,jam,322,s
+2026-03-02T07:49:23,Press 3,jam,96,s
+2026-03-02T07:54:28,Press 3,jam,88,s
+2026-03-02T07:58:09,Press 3,jam,295,s
+2026-03-02T08:04:12,Press 3,jam,175,s
+2026-03-02T08:08:09,Press 3,double sheet,36,s
+2026-03-02T08:38:34,Press 3,new tool,672,s
+2026-03-02T09:06:39,Press 3,jam,65,s
+2026-03-02T09:11:44,Press 3,jam,150,s
+2026-03-02T09:58:18,Press 3,jam,110,s
+2026-03-02T10:23:11,Press 3,jam,30,s
+2026-03-02T10:34:00,Press 3,jam,45,s
+2026-03-02T10:42:21,Press 3,jam,237,s
+2026-03-02T10:50:12,Press 3,jam,128,s
+2026-03-02T11:14:10,Press 3,jam,294,s
+2026-03-02T11:20:45,Press 3,new tool,902,s
+2026-03-02T11:48:20,Press 3,jam,237,s
+2026-03-02T11:54:04,Press 3,double sheet,98,s
+2026-03-02T12:03:51,Press 3,double sheet,98,s
+2026-03-02T12:07:50,Press 3,double sheet,88,s
+2026-03-02T12:15:51,Press 3,jam,195,s
+2026-03-02T12:25:31,Press 3,jam,60,s
+2026-03-02T12:28:56,Press 3,jam,63,s
+2026-03-02T12:34:27,Press 3,double sheet,244,s
+2026-03-02T12:39:40,Press 3,jam,190,s
+2026-03-02T12:48:28,Press 3,jam,69,s
+2026-03-02T12:49:40,Press 3,double sheet,39,s
+2026-03-02T13:04:01,Press 3,jam,73,s
+2026-03-02T13:11:17,Press 3,double sheet,37,s
+2026-03-02T13:14:12,Press 3,jam,110,s
+2026-03-02T13:20:46,Press 3,jam,319,s
+2026-03-03T06:06:54,Press 3,jam,167,s
+2026-03-03T06:24:54,Press 3,jam,280,s
+2026-03-03T06:50:24,Press 3,double sheet,362,s
+2026-03-03T07:06:02,Press 3,double sheet,252,s
+2026-03-03T07:24:54,Press 3,double sheet,109,s
+2026-03-03T07:28:45,Press 3,jam,67,s
+2026-03-03T07:33:45,Press 3,jam,53,s
+2026-03-03T07:41:13,Press 3,double sheet,86,s
+2026-03-03T07:44:44,Press 3,jam,48,s
+2026-03-03T08:11:53,Press 3,jam,140,s
+2026-03-03T08:14:14,Press 3,jam,70,s
+2026-03-03T08:26:25,Press 3,jam,170,s
+2026-03-03T08:43:24,Press 3,new tool,661,s
+2026-03-03T09:00:54,Press 3,jam,158,s
+2026-03-03T09:04:13,Press 3,jam,141,s
+2026-03-03T09:12:59,Press 3,double sheet,103,s
+2026-03-03T09:23:04,Press 3,jam,202,s
+2026-03-03T09:33:42,Press 3,jam,41,s
+2026-03-03T09:34:32,Press 3,jam,161,s
+2026-03-03T09:38:55,Press 3,jam,175,s
+2026-03-03T09:49:49,Press 3,jam,84,s
+2026-03-03T09:56:48,Press 3,jam,91,s
+2026-03-03T10:16:53,Press 3,jam,118,s
+2026-03-03T10:26:35,Press 3,double sheet,177,s
+2026-03-03T10:35:07,Press 3,double sheet,137,s
+2026-03-03T10:56:56,Press 3,jam,119,s
+2026-03-03T10:59:31,Press 3,jam,83,s
+2026-03-03T11:07:01,Press 3,double sheet,118,s
+2026-03-03T11:10:00,Press 3,jam,90,s
+2026-03-03T11:41:03,Press 3,new tool,767,s
+2026-03-03T12:02:23,Press 3,jam,130,s
+2026-03-03T12:05:31,Press 3,jam,192,s
+2026-03-03T12:11:15,Press 3,jam,219,s
+2026-03-03T12:24:01,Press 3,jam,271,s
+2026-03-03T12:31:48,Press 3,jam,108,s
+2026-03-03T12:33:37,Press 3,jam,212,s
+2026-03-03T13:11:26,Press 3,jam,161,s
+2026-03-03T13:18:28,Press 3,jam,285,s
+2026-03-03T13:29:14,Press 3,air pressure low,827,s
+2026-03-03T13:46:39,Press 3,jam,105,s
+2026-03-04T06:45:23,Press 3,double sheet,149,s
+2026-03-04T06:52:22,Press 3,double sheet,93,s
+2026-03-04T07:20:19,Press 3,jam,140,s
+2026-03-04T07:23:46,Press 3,jam,333,s
+2026-03-04T07:31:45,Press 3,jam,76,s
+2026-03-04T07:35:57,Press 3,double sheet,115,s
+2026-03-04T07:46:16,Press 3,jam,61,s
+2026-03-04T07:59:36,Press 3,jam,698,s
+2026-03-04T08:13:07,Press 3,jam,52,s
+2026-03-04T08:15:50,Press 3,jam,317,s
+2026-03-04T08:40:12,Press 3,jam,579,s
+2026-03-04T08:56:53,Press 3,new tool,651,s
+2026-03-04T09:16:31,Press 3,jam,198,s
+2026-03-04T09:25:44,Press 3,jam,77,s
+2026-03-04T09:27:17,Press 3,jam,122,s
+2026-03-04T09:49:22,Press 3,jam,160,s
+2026-03-04T09:55:49,Press 3,jam,213,s
+2026-03-04T09:59:26,Press 3,jam,225,s
+2026-03-04T10:05:28,Press 3,jam,69,s
+2026-03-04T10:15:19,Press 3,jam,56,s
+2026-03-04T10:22:14,Press 3,jam,207,s
+2026-03-04T10:40:46,Press 3,jam,118,s
+2026-03-04T10:51:59,Press 3,jam,75,s
+2026-03-04T11:03:49,Press 3,jam,136,s
+2026-03-04T11:13:36,Press 3,double sheet,44,s
+2026-03-04T11:33:40,Press 3,jam,56,s
+2026-03-04T11:34:36,Press 3,air pressure low,1089,s
+2026-03-04T11:55:30,Press 3,jam,61,s
+2026-03-04T12:09:30,Press 3,new tool,573,s
+2026-03-04T12:19:39,Press 3,jam,57,s
+2026-03-04T12:42:14,Press 3,jam,243,s
+2026-03-04T12:48:36,Press 3,double sheet,71,s
+2026-03-04T12:53:59,Press 3,jam,73,s
+2026-03-04T13:07:34,Press 3,jam,291,s
+2026-03-04T13:16:10,Press 3,jam,168,s
+2026-03-04T13:27:10,Press 3,double sheet,49,s
+2026-03-04T13:32:17,Press 3,jam,106,s
+2026-03-04T13:34:17,Press 3,double sheet,82,s
+2026-03-04T13:45:00,Press 3,jam,89,s
+2026-03-04T13:56:07,Press 3,jam,143,s
+2026-03-05T06:00:14,Press 3,jam,205,s
+2026-03-05T06:38:33,Press 3,jam,252,s
+2026-03-05T06:59:27,Press 3,double sheet,192,s
+2026-03-05T07:06:40,Press 3,jam,104,s
+2026-03-05T07:14:38,Press 3,jam,226,s
+2026-03-05T07:30:44,Press 3,jam,88,s
+2026-03-05T07:32:47,Press 3,jam,314,s
+2026-03-05T08:01:37,Press 3,jam,112,s
+2026-03-05T08:29:04,Press 3,jam,59,s
+2026-03-05T08:39:12,Press 3,new tool,776,s
+2026-03-05T09:36:26,Press 3,jam,513,s
+2026-03-05T10:11:36,Press 3,double sheet,129,s
+2026-03-05T11:14:37,Press 3,jam,138,s
+2026-03-05T11:18:28,Press 3,new tool,760,s
+2026-03-05T11:38:49,Press 3,jam,193,s
+2026-03-05T12:15:38,Press 3,jam,179,s
+2026-03-05T12:22:27,Press 3,double sheet,83,s
+2026-03-05T12:25:06,Press 3,jam,50,s
+2026-03-05T12:26:16,Press 3,jam,184,s
+2026-03-05T12:45:47,Press 3,jam,40,s
+2026-03-05T13:04:12,Press 3,jam,221,s
+2026-03-05T13:18:22,Press 3,double sheet,156,s
+2026-03-05T13:38:40,Press 3,jam,75,s
+2026-03-05T13:45:47,Press 3,jam,91,s
+2026-03-05T13:51:06,Press 3,jam,19,s
+2026-03-05T13:53:37,Press 3,jam,64,s
+2026-03-05T13:56:55,Press 3,jam,50,s
+2026-03-06T06:10:35,Press 3,jam,63,s
+2026-03-06T06:16:41,Press 3,jam,54,s
+2026-03-06T06:20:18,Press 3,jam,96,s
+2026-03-06T06:24:33,Press 3,jam,104,s
+2026-03-06T06:34:10,Press 3,double sheet,78,s
+2026-03-06T06:35:42,Press 3,jam,104,s
+2026-03-06T06:39:23,Press 3,double sheet,83,s
+2026-03-06T06:58:35,Press 3,jam,84,s
+2026-03-06T07:28:13,Press 3,jam,90,s
+2026-03-06T07:39:24,Press 3,double sheet,49,s
+2026-03-06T07:41:00,Press 3,double sheet,257,s
+2026-03-06T07:51:31,Press 3,jam,123,s
+2026-03-06T08:04:17,Press 3,jam,56,s
+2026-03-06T08:06:59,Press 3,double sheet,30,s
+2026-03-06T08:07:30,Press 3,double sheet,56,s
+2026-03-06T08:21:06,Press 3,jam,172,s
+2026-03-06T08:32:47,Press 3,jam,229,s
+2026-03-06T08:40:25,Press 3,jam,22,s
+2026-03-06T08:42:30,Press 3,new tool,709,s
+2026-03-06T09:24:04,Press 3,jam,95,s
+2026-03-06T09:42:28,Press 3,jam,170,s
+2026-03-06T10:04:17,Press 3,jam,84,s
+2026-03-06T10:06:51,Press 3,jam,186,s
+2026-03-06T10:19:21,Press 3,jam,88,s
+2026-03-06T10:20:50,Press 3,jam,152,s
+2026-03-06T11:08:44,Press 3,jam,175,s
+2026-03-06T11:16:53,Press 3,jam,72,s
+2026-03-06T11:19:18,Press 3,jam,23,s
+2026-03-06T11:25:04,Press 3,new tool,725,s
+2026-03-06T12:06:44,Press 3,jam,153,s
+2026-03-06T12:37:35,Press 3,jam,55,s
+2026-03-06T12:55:12,Press 3,jam,59,s
+2026-03-06T13:19:30,Press 3,jam,106,s
+2026-03-06T13:39:48,Press 3,jam,226,s
+2026-03-06T13:45:50,Press 3,double sheet,80,s
+2026-03-09T06:00:22,Press 3,double sheet,64,s
+2026-03-09T06:01:33,Press 3,double sheet,190,s
+2026-03-09T06:14:59,Press 3,jam,116,s
+2026-03-09T06:56:10,Press 3,jam,86,s
+2026-03-09T07:05:47,Press 3,double sheet,120,s
+2026-03-09T07:15:08,Press 3,jam,207,s
+2026-03-09T07:26:44,Press 3,jam,117,s
+2026-03-09T07:33:30,Press 3,jam,98,s
+2026-03-09T08:01:45,Press 3,jam,170,s
+2026-03-09T08:19:05,Press 3,air pressure low,1543,s
+2026-03-09T08:50:14,Press 3,double sheet,86,s
+2026-03-09T08:57:52,Press 3,jam,128,s
+2026-03-09T09:00:22,Press 3,jam,73,s
+2026-03-09T09:03:18,Press 3,new tool,626,s
+2026-03-09T09:14:25,Press 3,double sheet,129,s
+2026-03-09T09:16:36,Press 3,jam,191,s
+2026-03-09T09:51:26,Press 3,jam,74,s
+2026-03-09T09:58:27,Press 3,jam,318,s
+2026-03-09T10:15:38,Press 3,double sheet,197,s
+2026-03-09T10:31:11,Press 3,jam,82,s
+2026-03-09T10:40:47,Press 3,jam,88,s
+2026-03-09T10:54:45,Press 3,double sheet,54,s
+2026-03-09T11:15:03,Press 3,jam,136,s
+2026-03-09T11:37:24,Press 3,jam,53,s
+2026-03-09T11:43:29,Press 3,double sheet,157,s
+2026-03-09T11:51:43,Press 3,new tool,719,s
+2026-03-09T12:21:19,Press 3,jam,44,s
+2026-03-09T12:23:25,Press 3,double sheet,236,s
+2026-03-09T12:57:35,Press 3,double sheet,161,s
+2026-03-09T13:01:37,Press 3,jam,127,s
+2026-03-09T13:10:10,Press 3,jam,61,s
+2026-03-09T13:30:32,Press 3,jam,81,s
+2026-03-09T13:41:38,Press 3,jam,188,s
+2026-03-10T06:04:57,Press 3,jam,337,s
+2026-03-10T06:13:35,Press 3,jam,63,s
+2026-03-10T06:24:15,Press 3,jam,49,s
+2026-03-10T07:29:06,Press 3,jam,116,s
+2026-03-10T07:37:13,Press 3,jam,140,s
+2026-03-10T07:43:21,Press 3,double sheet,92,s
+2026-03-10T07:49:32,Press 3,jam,112,s
+2026-03-10T07:53:38,Press 3,double sheet,171,s
+2026-03-10T08:07:21,Press 3,jam,66,s
+2026-03-10T08:23:14,Press 3,jam,469,s
+2026-03-10T08:33:27,Press 3,jam,46,s
+2026-03-10T08:36:23,Press 3,jam,183,s
+2026-03-10T08:44:04,Press 3,new tool,736,s
+2026-03-10T09:10:51,Press 3,jam,86,s
+2026-03-10T09:21:05,Press 3,double sheet,46,s
+2026-03-10T09:55:05,Press 3,jam,30,s
+2026-03-10T10:17:49,Press 3,jam,120,s
+2026-03-10T10:31:56,Press 3,jam,117,s
+2026-03-10T10:43:14,Press 3,jam,133,s
+2026-03-10T10:55:20,Press 3,jam,129,s
+2026-03-10T11:00:02,Press 3,jam,152,s
+2026-03-10T11:23:13,Press 3,new tool,756,s
+2026-03-10T11:39:01,Press 3,jam,122,s
+2026-03-10T12:15:00,Press 3,jam,397,s
+2026-03-10T12:22:01,Press 3,jam,42,s
+2026-03-10T12:31:23,Press 3,jam,141,s
+2026-03-10T12:34:57,Press 3,jam,72,s
+2026-03-10T13:01:08,Press 3,jam,133,s
+2026-03-10T13:22:22,Press 3,double sheet,56,s
+2026-03-10T13:47:50,Press 3,double sheet,21,s
+2026-03-10T13:55:42,Press 3,jam,141,s
+2026-03-11T06:08:31,Press 3,jam,71,s
+2026-03-11T06:15:16,Press 3,jam,185,s
+2026-03-11T06:24:59,Press 3,jam,103,s
+2026-03-11T06:29:25,Press 3,jam,43,s
+2026-03-11T06:35:52,Press 3,jam,141,s
+2026-03-11T07:12:09,Press 3,jam,115,s
+2026-03-11T07:27:43,Press 3,jam,70,s
+2026-03-11T08:05:52,Press 3,jam,55,s
+2026-03-11T08:11:30,Press 3,jam,91,s
+2026-03-11T08:27:54,Press 3,new tool,720,s
+2026-03-11T08:45:56,Press 3,jam,130,s
+2026-03-11T09:45:59,Press 3,jam,72,s
+2026-03-11T09:47:37,Press 3,air pressure low,614,s
+2026-03-11T09:59:59,Press 3,jam,37,s
+2026-03-11T10:01:46,Press 3,jam,80,s
+2026-03-11T10:04:38,Press 3,jam,287,s
+2026-03-11T10:13:19,Press 3,jam,43,s
+2026-03-11T10:16:06,Press 3,jam,262,s
+2026-03-11T10:37:50,Press 3,jam,190,s
+2026-03-11T10:58:31,Press 3,jam,134,s
+2026-03-11T11:05:50,Press 3,jam,96,s
+2026-03-11T11:13:58,Press 3,double sheet,134,s
+2026-03-11T11:22:20,Press 3,jam,171,s
+2026-03-11T11:27:03,Press 3,jam,115,s
+2026-03-11T11:32:39,Press 3,new tool,628,s
+2026-03-11T11:47:47,Press 3,double sheet,198,s
+2026-03-11T11:58:28,Press 3,jam,133,s
+2026-03-11T12:06:34,Press 3,jam,116,s
+2026-03-11T12:16:36,Press 3,double sheet,102,s
+2026-03-11T12:22:04,Press 3,jam,223,s
+2026-03-11T12:34:04,Press 3,double sheet,128,s
+2026-03-11T12:37:20,Press 3,jam,57,s
+2026-03-11T12:52:17,Press 3,double sheet,137,s
+2026-03-11T13:00:26,Press 3,jam,167,s
+2026-03-11T13:18:03,Press 3,jam,393,s
+2026-03-11T13:55:54,Press 3,jam,89,s
+2026-03-12T06:11:09,Press 3,double sheet,147,s
+2026-03-12T06:16:29,Press 3,jam,215,s
+2026-03-12T06:24:49,Press 3,jam,123,s
+2026-03-12T06:42:13,Press 3,jam,113,s
+2026-03-12T06:56:14,Press 3,double sheet,33,s
+2026-03-12T07:04:41,Press 3,double sheet,265,s
+2026-03-12T07:10:46,Press 3,jam,62,s
+2026-03-12T07:36:17,Press 3,jam,112,s
+2026-03-12T07:58:40,Press 3,jam,116,s
+2026-03-12T08:10:17,Press 3,double sheet,443,s
+2026-03-12T08:21:37,Press 3,double sheet,241,s
+2026-03-12T08:41:47,Press 3,jam,95,s
+2026-03-12T08:45:19,Press 3,jam,148,s
+2026-03-12T08:48:26,Press 3,jam,92,s
+2026-03-12T08:50:05,Press 3,new tool,806,s
+2026-03-12T09:11:31,Press 3,double sheet,131,s
+2026-03-12T09:21:36,Press 3,double sheet,115,s
+2026-03-12T09:36:17,Press 3,double sheet,69,s
+2026-03-12T09:38:04,Press 3,double sheet,111,s
+2026-03-12T09:47:02,Press 3,jam,109,s
+2026-03-12T09:58:15,Press 3,jam,94,s
+2026-03-12T10:03:34,Press 3,jam,180,s
+2026-03-12T10:18:33,Press 3,double sheet,132,s
+2026-03-12T10:31:05,Press 3,jam,91,s
+2026-03-12T10:40:53,Press 3,jam,138,s
+2026-03-12T10:44:34,Press 3,double sheet,121,s
+2026-03-12T10:52:16,Press 3,jam,56,s
+2026-03-12T11:09:13,Press 3,jam,69,s
+2026-03-12T11:19:08,Press 3,jam,150,s
+2026-03-12T11:26:53,Press 3,jam,72,s
+2026-03-12T11:44:09,Press 3,new tool,672,s
+2026-03-12T12:04:12,Press 3,jam,84,s
+2026-03-12T12:42:53,Press 3,jam,197,s
+2026-03-12T12:47:07,Press 3,jam,133,s
+2026-03-13T06:13:37,Press 3,jam,111,s
+2026-03-13T06:36:09,Press 3,jam,98,s
+2026-03-13T06:38:36,Press 3,jam,177,s
+2026-03-13T06:41:33,Press 3,air pressure low,871,s
+2026-03-13T07:37:31,Press 3,jam,70,s
+2026-03-13T07:40:12,Press 3,jam,38,s
+2026-03-13T07:40:53,Press 3,jam,72,s
+2026-03-13T08:00:06,Press 3,double sheet,75,s
+2026-03-13T08:08:29,Press 3,jam,187,s
+2026-03-13T08:31:12,Press 3,jam,162,s
+2026-03-13T08:44:21,Press 3,new tool,693,s
+2026-03-13T09:10:48,Press 3,jam,106,s
+2026-03-13T09:19:50,Press 3,jam,45,s
+2026-03-13T09:23:44,Press 3,jam,230,s
+2026-03-13T10:34:16,Press 3,jam,248,s
+2026-03-13T10:38:24,Press 3,air pressure low,763,s
+2026-03-13T10:55:31,Press 3,jam,266,s
+2026-03-13T11:01:35,Press 3,double sheet,99,s
+2026-03-13T11:16:59,Press 3,double sheet,70,s
+2026-03-13T11:29:30,Press 3,double sheet,123,s
+2026-03-13T11:32:31,Press 3,jam,128,s
+2026-03-13T11:43:52,Press 3,new tool,665,s
+2026-03-13T12:00:31,Press 3,double sheet,102,s
+2026-03-13T12:03:06,Press 3,jam,58,s
+2026-03-13T12:29:41,Press 3,jam,54,s
+2026-03-13T12:39:47,Press 3,jam,226,s
+2026-03-13T12:47:16,Press 3,jam,158,s
+2026-03-13T13:28:42,Press 3,jam,145,s
+2026-03-13T13:48:46,Press 3,jam,49,s
+2026-03-13T13:56:29,Press 3,jam,97,s

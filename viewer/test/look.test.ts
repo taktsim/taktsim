@@ -131,6 +131,7 @@ test('a breakdown always shows, however short it is, and one ring goes out from 
     at: [0, 7207, 7208],
     state: ['busy', 'down', 'busy'] as StationState[],
     since: [0, 7207, 7208],
+    stop: [-1, -1, -1],
     working: [true, false, true],
   };
   for (const speed of [60, 600, 3600]) {
@@ -150,7 +151,7 @@ test('a breakdown always shows, however short it is, and one ring goes out from 
 test('of states that change too fast to follow, the one that took most of the last second is seen', () => {
   const at = Array.from({ length: 200 }, (_, i) => Math.floor(i / 2) * 10 + (i % 2) * 7);
   const state = at.map((_, i) => (i % 2 === 0 ? 'blocked' : 'busy'));
-  const track = { at, state, since: at, working: at.map(() => false) };
+  const track = { at, state, since: at, stop: at.map(() => -1), working: at.map(() => false) };
   for (let time = 60; time < 900; time += 7) assert.equal(seenState(track, time, 60, 0), 'blocked');
   assert.equal(seenState(track, 308, 1, 0), 'busy');
 });

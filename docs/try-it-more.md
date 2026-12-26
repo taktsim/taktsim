@@ -14,7 +14,7 @@ id that the run just before it printed on its last line. Take the steps in any o
 
 **To describe a line of your own,** start with the step that looks most like it: a repair
 bench (6), parts joined (13) or cut (14), a week of orders (15), stations that all move on
-together (16), or a line that changes over as one (17). In step 18 its machines get their
+together (16), a line that changes over as one (17), or a machine that stops for several reasons (19). In step 18 its machines get their
 own look.
 
 ## 1. Run until the answer is precise enough
@@ -1366,3 +1366,120 @@ to a new colleague, and say what happens in a cycle, for example:
 
 **Look for:** Do you recognise each machine without its name, and do you see what it does?
 Does a colleague recognise the machine that the agent drew for you?
+
+## 19. Several kinds of stop
+
+You'll see what each kind of stop costs a press, and find in the plant's list of stops which
+one the model has wrong.
+
+A machine rarely stops for one reason. This press jams, needs a new tool after 400 parts, and
+now and then the compressed air fails. In a new, empty folder, save this as `line.yaml` (or
+copy `benchmarks/try-it/stops/line.yaml`):
+
+```yaml
+format: "1.0"
+model: {name: press-stops, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00Z", horizon: 8h}
+components:
+  - {id: coil, type: Source}
+  - id: press
+    type: Machine
+    cycle_time: 20s
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 25min}}, duration: {dist: lognormal, mean: 2min, sigma: 0.6}}
+      - {stop: tool-change, every: {cycles: 400}, duration: 12min, planned: true}
+      - {stop: compressed-air, every: {calendar_time: {dist: exponential, mean: 12h}}, duration: {dist: lognormal, mean: 15min, sigma: 0.5}}
+  - {id: boxes, type: Buffer, capacity: 30 parts}
+  - {id: pack, type: Machine, cycle_time: 18s}
+  - {id: sink, type: Sink}
+flow:
+  - [coil, press, boxes, pack, sink]
+```
+
+Each entry of `stops` is one kind, with a name. `every` says what counts towards the next stop
+of that kind: `running_time` only passes while the press works, `cycles` counts its cycles, and
+`calendar_time` always passes. `duration` is how long the stop takes. The new tool is
+`planned`, the other two are breakdowns.
+
+```sh
+taktsim run line.yaml --seed 1..100
+```
+
+```text
+Stopped                    press 16 % of planned time: jam 7 % (16.4 stops, average 2 min) · tool-change 7 % (2.80 stops, average 12 min) · compressed-air 2 % (0.7 stops, average 16 min 40 s)
+```
+
+The plant keeps a list of its stops: when each one began, why, and how many seconds it took.
+The list of two weeks, invented here, has 342 stops, too many to show. Download
+[`stops.csv`](https://raw.githubusercontent.com/taktsim/taktsim/main/benchmarks/try-it/stops/stops.csv)
+into the folder and keep its name, or copy `benchmarks/try-it/stops/stops.csv` from a copy of the
+repository. These are its first lines, and `…` stands for the others:
+
+```csv
+timestamp,entity,signal,value,unit
+2026-03-02T06:10:21,Press 3,jam,145,s
+2026-03-02T06:56:33,Press 3,jam,72,s
+2026-03-02T07:15:39,Press 3,double sheet,161,s
+…
+```
+
+The plant has words of its own for the reasons, and two for a jam. Save this as
+`stops.checks.yaml` (or copy `benchmarks/try-it/stops/stops.checks.yaml`), which says what each
+word means in the model:
+
+```yaml
+format: taktsim-checks/1
+observations: {naive_offset: "Z"}
+periods: {every: 24h, count: 12, except: [5, 6]}
+checks:
+  - metric: stops(press)[stop=jam]
+    data: {entity: Press 3, signal: [jam, double sheet], kind: events}
+    threshold: {relative: 25%}
+  - metric: stop_length(press)[stop=jam]
+    data: {entity: Press 3, signal: [jam, double sheet], kind: events}
+    threshold: {relative: 25%}
+  - metric: stops(press)[stop=tool-change]
+    data: {entity: Press 3, signal: new tool, kind: events}
+    threshold: {absolute: 1 stop}
+  - metric: stop_length(press)[stop=tool-change]
+    data: {entity: Press 3, signal: new tool, kind: events}
+    threshold: {relative: 25%}
+```
+
+```sh
+taktsim compare <experiment-id> stops.csv --checks stops.checks.yaml   # fails: exit code 5
+```
+
+```text
+The model does not match the data on 1 of 4 values.
+
+Doesn't match
+  press   stops: jam                              model 16.4 stops   measured 32 stops
+
+Matches
+  press   average length of a stop: jam           model 2 min        measured 2 min 10 s
+  press   stops: tool-change                      model 2.80 stops   measured 2 stops
+  press   average length of a stop: tool-change   model 12 min       measured 11 min 50 s
+
+6 of 342 rows of the data were not used.
+```
+
+The press jams twice as often as the model says, for as long each time. The rows that were not
+used are the failures of the compressed air, which nothing here checks. Try a jam every 12
+minutes of work instead of 25:
+
+```sh
+taktsim run line.yaml --seed 1..100 --set components.press.stops.jam.every.running_time.mean=12min
+taktsim compare <experiment-id> stops.csv --checks stops.checks.yaml
+```
+
+```text
+The model matches the data on all 4 values.
+```
+
+Now run `taktsim view line.yaml` and click the press. The panel says which stop holds it up and
+for how long. A jam is red with a cross; the new tool is dark with two bars. Hold Shift and
+press → to go to the next stop.
+
+**Look for:** Does your plant write down why a machine stops? Could you say for each of its
+words whether it is a kind of stop here, and what counts towards it?

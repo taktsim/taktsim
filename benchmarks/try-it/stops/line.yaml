@@ -1,0 +1,17 @@
+format: "1.0"
+model: {name: press-stops, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00Z", horizon: 8h}
+components:
+  - {id: coil, type: Source}
+  - id: press
+    type: Machine
+    cycle_time: 20s
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 25min}}, duration: {dist: lognormal, mean: 2min, sigma: 0.6}}
+      - {stop: tool-change, every: {cycles: 400}, duration: 12min, planned: true}
+      - {stop: compressed-air, every: {calendar_time: {dist: exponential, mean: 12h}}, duration: {dist: lognormal, mean: 15min, sigma: 0.5}}
+  - {id: boxes, type: Buffer, capacity: 30 parts}
+  - {id: pack, type: Machine, cycle_time: 18s}
+  - {id: sink, type: Sink}
+flow:
+  - [coil, press, boxes, pack, sink]

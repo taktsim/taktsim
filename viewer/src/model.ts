@@ -1,5 +1,5 @@
 // The model as the drawing sees it, read from the canonical model document.
-import type { Component, ModelDocument } from './generated/model.ts';
+import type { Component, ModelDocument, StationStop } from './generated/model.ts';
 
 export type ComponentType = Component['type'];
 
@@ -18,6 +18,8 @@ export interface Part {
   readonly takt: number;
   /** Index into `Model.materials` of what a Source creates or an Assembly makes, or -1. */
   readonly makes: number;
+  /** Its kinds of stop, as `StateTrack.stop` numbers them. */
+  readonly stops: readonly StationStop[];
   /** Which unit of a Buffer leaves next: the first or the last that came, or `null` where more than that decides. */
   readonly leaves: 'first' | 'last' | null;
 }
@@ -129,6 +131,7 @@ export function readModel(document: ModelDocument, materials: readonly string[])
       stations: component.type === 'Line' ? component.stations.map(at) : [],
       takt: component.type === 'Line' && component.takt !== undefined ? seconds(component.takt) : 0,
       makes: makes === undefined ? -1 : (number.get(makes) ?? -1),
+      stops: 'stops' in component ? (component.stops ?? []) : [],
       leaves: leaves(component),
     };
   });

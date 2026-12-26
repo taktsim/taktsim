@@ -2,7 +2,8 @@
 //! (ADR-0038 §7).
 //!
 //! An override names a value by a path whose first segment is `model`, `experiment` or
-//! `components`; after `components` comes a component's id, then its keys. The value is
+//! `components`; after `components` comes a component's id, then its keys, and after a
+//! station's `stops` the name of a kind of stop (ADR-0067 §1). The value is
 //! one YAML node in flow style. Overrides apply to each file's parsed tree before that
 //! file is decoded, so every rule of the loader applies to the new version, and the same
 //! edit in the file gives the same model hash.
@@ -14,6 +15,9 @@ use crate::syntax::{self, Entry, Format, Node, Value};
 
 /// Sections of the model that are its shape: a second file is clearer (ADR-0038 §7).
 const NOT_SETTABLE: [&str; 5] = ["format", "include", "flow", "control", "observe"];
+
+/// The list of a component whose entries a path names by one of their keys.
+const NAMED_LIST: (&str, &str) = ("stops", "stop");
 
 /// Sections an override can start with.
 const SETTABLE: [&str; 3] = ["model", "experiment", "components"];
@@ -69,6 +73,16 @@ pub enum OverrideProblem {
         /// The path of the whole mapping to set, with an example value.
         fix: String,
     },
+    /// No entry of this name in a list whose entries a path names: a station's `stops`.
+    #[error("the model has no `{path}`")]
+    NoSuchEntry {
+        /// The entry's path.
+        path: String,
+        /// The names there, in order.
+        names: Vec<String>,
+        /// The same override of an entry that is there.
+        fix: String,
+    },
     /// The path goes through a value that is not a mapping.
     #[error("`{at}` is not a mapping, so it has no key `{key}`")]
     NotAMapping {
@@ -106,7 +120,7 @@ impl OverrideProblem {
             Self::NotSettable { .. } => "set.not_settable",
             Self::UnknownComponent { .. } => "set.unknown_component",
             Self::AmbiguousComponent { .. } => "set.ambiguous_component",
-            Self::NoSuchKey { .. } => "set.no_such_key",
+            Self::NoSuchKey { .. } | Self::NoSuchEntry { .. } => "set.no_such_key",
             Self::NotAMapping { .. } => "set.not_a_mapping",
             Self::Overlap { .. } => "set.overlap",
         }
@@ -124,7 +138,9 @@ impl OverrideProblem {
     pub fn found(&self) -> Option<String> {
         Some(match self {
             Self::Syntax { found, .. } | Self::NotAMapping { found, .. } => found.clone(),
-            Self::NotSettable { path } | Self::Overlap { path, .. } => path.clone(),
+            Self::NotSettable { path }
+            | Self::Overlap { path, .. }
+            | Self::NoSuchEntry { path, .. } => path.clone(),
             Self::UnknownComponent { id, .. } | Self::AmbiguousComponent { id } => id.clone(),
             Self::NoSuchKey { key, .. } => key.clone(),
         })
@@ -150,7 +166,7 @@ impl OverrideProblem {
                 .to_owned(),
             Self::UnknownComponent { ids, .. } => ids.join(", "),
             Self::AmbiguousComponent { .. } => "an id written once in the model".to_owned(),
-            Self::NoSuchKey { keys, .. } => {
+            Self::NoSuchKey { keys, .. } | Self::NoSuchEntry { names: keys, .. } => {
                 if keys.is_empty() {
                     "no keys here".to_owned()
                 } else {
@@ -183,7 +199,7 @@ impl OverrideProblem {
                 ids.first().map_or("buffer", String::as_str)
             ),
             Self::AmbiguousComponent { id } => format!("{id}-2"),
-            Self::NoSuchKey { fix, .. } => fix.clone(),
+            Self::NoSuchKey { fix, .. } | Self::NoSuchEntry { fix, .. } => fix.clone(),
             Self::NotAMapping { at, .. } => format!("{at}=<value>"),
         })
     }
@@ -741,6 +757,19 @@ fn set_in(root: &mut Node, target: Target, set: &Override) -> Result<FieldPath, 
     for (depth, key) in keys.iter().enumerate() {
         let last = depth + 1 == keys.len();
         let at = path_text(&shown);
+        let named = set.component().is_some() && depth > 0 && keys[depth - 1] == NAMED_LIST.0;
+        if named && matches!(node.value(), Value::List(_)) {
+            let (position, item) = named_entry(node, key)
+                .map_err(|names| no_such_entry(names, &shown, &keys[depth..], set))?;
+            path.push(Segment::Index(position));
+            shown.push(key.clone());
+            if last {
+                *item = set.value.clone();
+                return Ok(path);
+            }
+            node = item;
+            continue;
+        }
         let found = node.found().to_string();
         let Value::Map(entries) = node.value_mut() else {
             return Err(OverrideProblem::NotAMapping {
@@ -802,6 +831,65 @@ fn set_in(root: &mut Node, target: Target, set: &Override) -> Result<FieldPath, 
         found: set.path(),
         reason: "the path names no key".to_owned(),
     })
+}
+
+/// The error for `keys`, whose first is none of the `names` of the list at `list`; its fix
+/// is the same override of the closest name.
+fn no_such_entry(
+    names: Vec<String>,
+    list: &[String],
+    keys: &[String],
+    set: &Override,
+) -> OverrideProblem {
+    let asked = keys.first().map_or("", String::as_str);
+    let close = crate::error::suggest(asked, names.iter().map(String::as_str));
+    let name = close.as_ref().or(names.first());
+    let path = |name: &str, rest: &[String]| {
+        let mut segments = list.to_vec();
+        segments.push(name.to_owned());
+        segments.extend_from_slice(rest);
+        path_text(&segments)
+    };
+    let rest = keys.get(1..).unwrap_or_default();
+    let there = path(name.map_or("<name>", String::as_str), rest);
+    OverrideProblem::NoSuchEntry {
+        path: path(asked, &[]),
+        fix: format!("{there}={}", set.value_text),
+        names,
+    }
+}
+
+/// The entry called `key` of a list whose entries a path names, and its position; the
+/// names there if none is.
+fn named_entry<'n>(list: &'n mut Node, key: &str) -> Result<(usize, &'n mut Node), Vec<String>> {
+    let mut names = Vec::new();
+    if let Value::List(items) = list.value_mut() {
+        for (position, item) in items.iter_mut().enumerate() {
+            let name = name_of(item);
+            if name.as_deref() == Some(key) {
+                return Ok((position, item));
+            }
+            names.extend(name);
+        }
+    }
+    Err(names)
+}
+
+/// The name of an entry of the list whose entries a path names.
+fn name_of(item: &Node) -> Option<String> {
+    let Value::Map(entries) = item.value() else {
+        return None;
+    };
+    let name = entries.iter().find(|e| e.key() == NAMED_LIST.1)?;
+    match name.value().value() {
+        Value::Str(text) => Some(text.clone()),
+        Value::Null
+        | Value::Bool(_)
+        | Value::Int(_)
+        | Value::Float(_)
+        | Value::List(_)
+        | Value::Map(_) => None,
+    }
 }
 
 /// `value` below `keys`, in flow style: `{detect: mser5}` for the keys `[detect]`.

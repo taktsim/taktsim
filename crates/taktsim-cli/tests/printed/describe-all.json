@@ -1119,6 +1119,7 @@
         "compare.not_shown_within",
         "compare.measured_varies_more",
         "compare.unequal_totals",
+        "compare.reason_without_rows",
         "compare.beyond_readings"
       ],
       "writes": "nothing"
@@ -1792,8 +1793,15 @@
                 "type": "string"
               },
               "signal": {
-                "description": "The signal, as in the data.",
+                "description": "The signal, as in the data; the first, when several are read as one.",
                 "type": "string"
+              },
+              "signals": {
+                "description": "When several signals are read as one, such as the reasons a plant's list has for one kind of stop: all of them; absent for a check of one signal.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               }
             },
             "required": [
@@ -1895,8 +1903,15 @@
                       "type": "string"
                     },
                     "signal": {
-                      "description": "The signal, as in the data.",
+                      "description": "The signal, as in the data; the first, when several are read as one.",
                       "type": "string"
+                    },
+                    "signals": {
+                      "description": "When several signals are read as one, such as the reasons a plant's list has for one kind of stop: all of them; absent for a check of one signal.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
                     }
                   },
                   "required": [
@@ -2380,6 +2395,22 @@
       "unit": "share"
     },
     {
+      "comparable": true,
+      "forms": [
+        "stop_length(<id>)"
+      ],
+      "meaning": "How long each stop that ended took, without `off` and planned stops of the calendar; one still under way has none.",
+      "name": "stop_length",
+      "observable": true,
+      "takes": [
+        "Assembly",
+        "Inspection",
+        "Machine",
+        "Split"
+      ],
+      "unit": "s"
+    },
+    {
       "comparable": false,
       "forms": [
         "stop_share(<id>)"
@@ -2388,9 +2419,29 @@
       "name": "stop_share",
       "observable": true,
       "takes": [
-        "Line"
+        "Assembly",
+        "Inspection",
+        "Line",
+        "Machine",
+        "Split"
       ],
       "unit": "share"
+    },
+    {
+      "comparable": true,
+      "forms": [
+        "stops(<id>)"
+      ],
+      "meaning": "Stops that began, one still under way at the end included.",
+      "name": "stops",
+      "observable": true,
+      "takes": [
+        "Assembly",
+        "Inspection",
+        "Machine",
+        "Split"
+      ],
+      "unit": "stops"
     },
     {
       "comparable": true,

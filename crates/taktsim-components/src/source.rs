@@ -1673,6 +1673,10 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::Advance
             | FlowMessage::LineState(_)
             | FlowMessage::LineStop { .. }
+            | FlowMessage::StopDue
+            | FlowMessage::StopOver
+            | FlowMessage::StationStopName { .. }
+            | FlowMessage::StationStop { .. }
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)
             | FlowMessage::SetupOver

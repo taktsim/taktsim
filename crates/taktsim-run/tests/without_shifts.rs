@@ -87,9 +87,10 @@ fn models_without_shifts_keep_their_bytes() {
 /// written by this test on the code before ADR-0041's.
 #[test]
 fn models_without_planned_stops_keep_their_bytes() {
-    // The model with orders is new with them, and has a golden trace of its own.
+    // The models with orders and with kinds of stop are new with them, and have golden
+    // traces of their own.
     let picked = lines(|model, text| {
-        has_calendar(model) && !text.contains("planned_stops") && !text.contains("releases: orders")
+        has_calendar(model) && !text.contains("stops:") && !text.contains("releases: orders")
     });
     assert!(picked.contains("two_shifts_with_breaks"), "{picked}");
     insta::assert_snapshot!(picked);

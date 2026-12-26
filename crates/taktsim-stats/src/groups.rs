@@ -210,6 +210,7 @@ impl ItemGroups {
             | Fact::Finished { .. }
             | Fact::Change { .. }
             | Fact::HeldUp { .. }
+            | Fact::Stop { .. }
             | Fact::Class { .. } => {}
         }
     }
@@ -302,6 +303,7 @@ impl GroupFold {
             | Fact::Finished { .. }
             | Fact::Change { .. }
             | Fact::HeldUp { .. }
+            | Fact::Stop { .. }
             | Fact::Class { .. } => (None, None),
         };
         let kpis = &mut self.groups;

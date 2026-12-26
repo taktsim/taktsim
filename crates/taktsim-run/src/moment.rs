@@ -5,10 +5,10 @@
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
-use taktsim_components::{Domain, Registry};
+use taktsim_components::{Domain, OwnStop, Registry};
 use taktsim_core::{ComponentId, Disposal, ItemId, TraceRecord};
 use taktsim_model::Document;
-use taktsim_stats::{Fact, GroupChange, ItemGroups};
+use taktsim_stats::{Fact, GroupChange, ItemGroups, StopStep};
 use taktsim_units::{SimDuration, SimTime};
 
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
@@ -114,6 +114,8 @@ pub struct ComponentNow {
     takt_started: Option<SimTime>,
     /// Whether a unit waits to come into its Line here.
     entry: bool,
+    /// The stop of its own that holds it up now: its kind, and since when.
+    stop: Option<(u16, SimTime)>,
 }
 
 /// The state a component is in.
@@ -193,7 +195,8 @@ pub struct CycleNow {
 /// What a record changed: the rest is in the state after it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Changed {
-    /// The state of a component, its units in work or what it changes over to.
+    /// The state of a component, its units in work, what it changes over to or which of its
+    /// stops holds it up.
     State(u32),
     /// The shift of a calendar.
     Shift(u32),
@@ -312,6 +315,23 @@ impl ComponentNow {
     #[must_use]
     pub const fn takt_started(&self) -> Option<SimTime> {
         self.takt_started
+    }
+
+    /// Since when it is in its state; with a stop of its own, since that one holds it up,
+    /// which may have followed another without a change of state.
+    ///
+    /// ```
+    /// use taktsim_run::ComponentNow;
+    /// use taktsim_units::SimTime;
+    ///
+    /// fn has_lasted(station: &ComponentNow, now: SimTime) -> f64 {
+    ///     now.as_secs_f64() - station.held_since().as_secs_f64()
+    /// }
+    /// ```
+    #[must_use]
+    pub fn held_since(&self) -> SimTime {
+        let state = self.state.map_or(SimTime::START, |state| state.since);
+        self.stop.map_or(state, |(_, since)| since.max(state))
     }
 
     /// Whether a unit waits to come into its Line here, a station whose Line moves its
@@ -486,6 +506,7 @@ impl<D: Domain> Moment<D> {
                 works_since: None,
                 takt_started: None,
                 entry: false,
+                stop: None,
             })
             .collect();
         Self {
@@ -655,6 +676,29 @@ impl<D: Domain> Moment<D> {
         let (dimension, class) = self.component(id)?.changing_to()?;
         let dimension = self.reading.dimensions.get(usize::from(dimension))?;
         Some((dimension, class))
+    }
+
+    /// The stop of its own that holds the component `id` up, such as a jam or a tool
+    /// change: `None` while none does, also while it is out of working time.
+    ///
+    /// ```
+    /// use taktsim_components::Flow;
+    /// use taktsim_core::ComponentId;
+    /// use taktsim_run::Moment;
+    ///
+    /// fn reason(moment: &Moment<Flow>, id: ComponentId) -> Option<&str> {
+    ///     moment.stopped_by(id).map(|stop| stop.name.as_str())
+    /// }
+    /// ```
+    #[must_use]
+    pub fn stopped_by(&self, id: ComponentId) -> Option<&OwnStop> {
+        let (kind, _) = self.component(id)?.stop?;
+        self.places.stops(id.index()).get(usize::from(kind))
+    }
+
+    /// The position of that stop among the component's.
+    pub(crate) fn stop_position(&self, id: ComponentId) -> Option<u16> {
+        self.component(id)?.stop.map(|(kind, _)| kind)
     }
 
     /// The unit `id`; `None` once it has left the model, and before it is made.
@@ -891,6 +935,11 @@ impl Now {
                 }
                 Fact::Assembled { item, .. } => Changed::Classes(item),
                 Fact::Finished { item, .. } => Changed::Finished(item),
+                // Also without a change of state: a stop can follow another.
+                Fact::Stop { resource, .. } => {
+                    self.known(resource)?.state?;
+                    Changed::State(resource)
+                }
                 Fact::Outcome { .. } | Fact::HeldUp { .. } => return None,
             },
             // Where units join groups says what changes.
@@ -1073,6 +1122,17 @@ impl Now {
                 let unit = self.unit(item)?;
                 unit.cycle = None;
                 unit.done = true;
+            }
+            Fact::Stop {
+                time,
+                resource,
+                stop,
+                step,
+            } => {
+                self.component(resource)?.stop = match step {
+                    StopStep::Begins | StopStep::GoesOn => Some((stop, time)),
+                    StopStep::Pauses | StopStep::Ends => None,
+                };
             }
             // What they decide shows in the states and the units.
             Fact::Outcome { .. } | Fact::HeldUp { .. } => {}

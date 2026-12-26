@@ -1,0 +1,37 @@
+# The plant's stops by reason, week by week: how many, and how long they take.
+# Changeovers, days without a schedule and quality checks are no stops of the model's
+# machine: nothing here names them, so `compare` lists them under `unused`.
+format: taktsim-checks/1
+observations: {naive_offset: run}
+periods: {every: 7d, count: 5}
+checks:
+  - metric: stops(extruder)[stop=mechanical]
+    data: {entity: Extruder, signal: MECHANICAL FAILURE, kind: events}
+    threshold: {relative: 25%}
+  - metric: stops(extruder)[stop=automation]
+    data: {entity: Extruder, signal: AUTOMATION FAILURE, kind: events}
+    threshold: {relative: 25%}
+  - metric: stops(extruder)[stop=brick-handling]
+    data: {entity: Extruder, signal: MANUAL BRICK HANDLING, kind: events}
+    threshold: {relative: 25%}
+  - metric: stops(extruder)[stop=cleaning]
+    data: {entity: Extruder, signal: CLEANING, kind: events}
+    threshold: {relative: 25%}
+  - metric: stops(extruder)[stop=other]
+    data: {entity: Extruder, signal: [KILN CAR STARVATION, MATERIAL STARVATION, METAL DETECTOR, OTHER, OTHER CALIBRATION, OTHER FAILURE, RACKS, WATER SHORTAGE, WIRE ROLL REPLACEMENT], kind: events}
+    threshold: {relative: 25%}
+  - metric: stop_length(extruder)[stop=mechanical]
+    data: {entity: Extruder, signal: MECHANICAL FAILURE, kind: events}
+    threshold: {relative: 25%}
+  - metric: stop_length(extruder)[stop=automation]
+    data: {entity: Extruder, signal: AUTOMATION FAILURE, kind: events}
+    threshold: {relative: 25%}
+  - metric: stop_length(extruder)[stop=brick-handling]
+    data: {entity: Extruder, signal: MANUAL BRICK HANDLING, kind: events}
+    threshold: {relative: 25%}
+  - metric: stop_length(extruder)[stop=cleaning]
+    data: {entity: Extruder, signal: CLEANING, kind: events}
+    threshold: {relative: 25%}
+  - metric: stop_length(extruder)[stop=other]
+    data: {entity: Extruder, signal: [KILN CAR STARVATION, MATERIAL STARVATION, METAL DETECTOR, OTHER, OTHER CALIBRATION, OTHER FAILURE, RACKS, WATER SHORTAGE, WIRE ROLL REPLACEMENT], kind: events}
+    threshold: {relative: 25%}
