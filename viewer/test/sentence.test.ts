@@ -4,7 +4,7 @@ import { lastStops } from '../src/events.ts';
 import type { Part } from '../src/model.ts';
 import { CHANGEOVER, CYCLE, LOAD, REPAIR, UNLOAD } from '../src/run.ts';
 import type { ComponentTrack, LineState, PersonState, PieceState, StationState, Tracks, Wait } from '../src/run.ts';
-import { sentence, taskName } from '../src/sentence.ts';
+import { sentence, taskName, whoWants } from '../src/sentence.ts';
 import { german } from '../src/words.de.ts';
 import type { Words } from '../src/words.ts';
 import { english } from '../src/words.ts';
@@ -28,8 +28,8 @@ interface Given {
   pieces?: [state: PieceState, at?: number][];
 }
 
-/** What is said of the first component at 90 s, when all have been as they are since 30 s. */
-function say(words: Words, ...given: Given[]): string {
+/** The components and what they do: all have been as they are since 30 s. */
+function all(given: readonly Given[]): { parts: Part[]; tracks: Tracks } {
   const states = <T>(state: T | undefined, stop = -1) =>
     state === undefined ? null : { at: [30], state: [state], since: [30], stop: [stop], working: [true] };
   const parts = given.map(
@@ -71,7 +71,13 @@ function say(words: Words, ...given: Given[]): string {
       visits: { arrived: zeros, left, leftMax: left, unit: inside, from: zeros, end: [] },
     } as unknown as ComponentTrack;
   });
-  return sentence(words, parts, parts[0]!, { components, from: 0 } as unknown as Tracks, 90).replaceAll('\u00a0', ' ');
+  return { parts, tracks: { components, from: 0 } as unknown as Tracks };
+}
+
+/** What is said of the first component at 90 s. */
+function say(words: Words, ...given: Given[]): string {
+  const { parts, tracks } = all(given);
+  return sentence(words, parts, parts[0]!, tracks, 90).replaceAll('\u00a0', ' ');
 }
 
 test('a station says what it waits for, and what those do that it waits on', () => {
@@ -366,4 +372,19 @@ test('a station that waits for equipment names it, and where the units are that 
   );
   const pallets = (...pieces: NonNullable<Given['pieces']>): string => say(english, { id: 'pallets', pieces });
   assert.equal(pallets(['held', 0], ['returning'], ['free'], ['free']), '1 in use, 1 on the way back, 2 free.');
+});
+
+test('equipment names the stations that wait for a piece of it, and no other', () => {
+  const { parts, tracks } = all([
+    { id: 'pallets', pieces: [['held', 2]] },
+    { id: 'load', station: 'unequipped', wait: { reason: 'equipment', on: [0, 4] } },
+    { id: 'press', station: 'busy' },
+    { id: 'drill', station: 'unequipped', wait: { reason: 'equipment', on: [4] } },
+    { id: 'gripper', pieces: [['held', 2]] },
+    { id: 'pack', station: 'starved', wait: { reason: 'unit', on: [0] } },
+  ]);
+  const waits = (gear: number): string[] =>
+    whoWants(english, parts, parts[gear]!, tracks, 90).map((row) => row.join(' ').replaceAll('\u00a0', ' '));
+  assert.deepEqual(waits(0), ['load 1 min 0 s']);
+  assert.deepEqual(waits(4), ['load 1 min 0 s', 'drill 1 min 0 s']);
 });
