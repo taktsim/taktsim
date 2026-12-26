@@ -189,7 +189,8 @@ export const german: Words = {
     none: 'Keine Änderung hilft nachweislich.',
     oneRun: 'Aus einem Lauf lässt sich nichts sagen. Nimm ein Experiment mit --seed 1..20.',
     notJudged: 'Keine Änderung ist als besser beurteilt.',
-    sameGain: 'Was hier hilft, schwankt nicht von Lauf zu Lauf. Wie sicher es ist, lässt sich deshalb nicht sagen.',
+    sameGain:
+      'Was hier hilft, bringt in jedem Lauf gleich viel oder ist aus zu wenigen bekannt. Wie sicher es ist, lässt sich deshalb nicht sagen.',
     step: (runs) =>
       `Jede ist ein kleiner Schritt, versucht in ${runs === 1 ? 'einem Lauf' : `${String(runs)} Läufen`}. Die Kosten sind nicht berücksichtigt.`,
     fromTo: (from, to) => `von ${from} auf ${to}`,
