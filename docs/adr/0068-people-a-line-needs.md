@@ -34,13 +34,13 @@ components:
   without `by` needs nobody, and a model without `by` keeps every byte of its trace and results.
 - In a list the first group that can go goes, so a second one covers for the first one's break. It means
   "or": `{people: 2, of: [setter, fitters]}` can be two fitters.
-- The duration of a task with `by` starts when its people are there. A plant's repair times often
-  include the wait, which would count twice; the schema says so.
+- The duration of a task with `by` starts when its people are there. Repair
+  times that include the wait would count it twice.
 - A Line that changes over together needs its `by` at every station.
 
 ### 2. Who is served first
 
-- **The task that has waited longest;** of two that began to wait at one instant, that of the station
+- **The task that has waited longest;** of two since one instant, that of the station
   written first in the model.
 - A person finishes a task before the next: nobody is called away.
 - **A task gets all its people at once, or none,** so no two tasks can wait for each other. While a task
@@ -70,16 +70,15 @@ components:
 
 - A station whose task waits for people, or for them to arrive, is `unattended`: not `down`, `stopped`
   or `setup`, which begin when the work on it does. It is inside planned time and lowers availability.
-- **A stop still begins when it falls due.** `stops`, `stop_length` and `stop_share` include the wait, as
-  a plant's list of stops does.
+- **A stop still begins when it falls due.** `stops`, `stop_length` and `stop_share` include the wait.
 - To its Line, a station that waits with a stop is stopped by it.
 
 ### 5. One mechanism for people and shared equipment
 
-Inside they follow one rule, that of §2: a number, and the longest wait first. The first `Operator`
+Both follow §2. The first `Operator`
 written gives out all people, and the first `Equipment` all equipment (ADR-0069). A cycle that needs
 both gets its equipment first and calls its people then, so no person waits beside a station that has
-no pallet. In a model they are two words.
+no pallet.
 
 ### 6. Trace
 
@@ -102,7 +101,7 @@ no pallet. In a model they are two words.
 
 ### 7. Results
 
-`state_shares(<group>)` has `busy` (at a station, also while waiting there for a second person),
+`state_shares(<group>)` has `busy` (at a station, also waiting for a second person),
 `walking`, `free` and `off`: shares of the time of all its people. `state_shares(<station>)` has
 `unattended` if it has a `by`. Both work per shift, in `compare`, `what-if` and `observe`.
 

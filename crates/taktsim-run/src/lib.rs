@@ -1483,7 +1483,7 @@ fn work_one<D: Domain>(
         fold_trace::<D>(&trace_path, &places, Window::from(start))
     })?;
     let nothing_happens = has_come_to_rest(&report);
-    waiting::standstill::check(registry, document, &trace_path, nothing_happens)?;
+    waiting::standstill::check(registry, document, &trace_path, seed, nothing_happens)?;
     let (stop_reason, complete) = checked_ending(document, &report, &fold)?;
     let finished = |id| Finished {
         id,

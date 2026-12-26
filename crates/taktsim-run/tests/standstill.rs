@@ -75,7 +75,7 @@ fn a_unit_sent_back_behind_one_that_waits_for_its_pallet() {
     assert_eq!(line.path.as_deref(), Some("components[2]"));
     assert_eq!(
         line.message,
-        "from 2min on the line stands still for good: `load` waits for `pallets`, and the units \
+        "from 2 min on, the line stands still for good: `load` waits for `pallets`, and the units \
          that have it go on no more: 1 at `load`"
     );
     // One more, and the unit that waits gets it.
@@ -118,7 +118,7 @@ fn the_parts_of_an_assembly_can_take_each_other_s_fixtures() {
     let found = line(2, "").unwrap();
     assert_eq!(
         found.message,
-        "from 10min on the line stands still for good: `fix-body` and `fix-lid` wait for \
+        "from 10 min on, the line stands still for good: `fix-body` and `fix-lid` wait for \
          `fixtures`, and the units that have them go on no more: 1 at `bodies` and 1 at `join`; \
          `join` waits for a unit or part, on `fix-lid`"
     );
@@ -129,6 +129,57 @@ fn the_parts_of_an_assembly_can_take_each_other_s_fixtures() {
     assert_eq!(
         line(2, breaks).map(|l| l.type_name).as_deref(),
         Some("run.standstill")
+    );
+}
+
+/// One pallet and a Line with a takt behind two stations that each give a unit one.
+const PACED: [&str; 8] = [
+    "id: pallets, type: Equipment, count: 1, return_time: 60s",
+    "id: blanks, type: Source",
+    "id: load-1, type: Machine, cycle_time: 40s, attaches: pallets",
+    "id: load-2, type: Machine, cycle_time: 40s, attaches: pallets",
+    "id: weld, type: Machine, cycle_time: 60s",
+    "id: paint, type: Machine, cycle_time: 60s, releases: pallets",
+    "id: final, type: Line, stations: [weld, paint], takt: 150s",
+    "id: done, type: Sink",
+];
+
+/// While `load-2` has the only pallet, the empty Line waits for a unit and its first station
+/// for the takt, and the takt brings both.
+#[test]
+fn a_line_with_a_takt_goes_on_by_itself() {
+    let flow = [
+        "{from: blanks, to: [load-1, load-2], choose: first_free}",
+        "[load-1, weld]",
+        "[load-2, weld]",
+        "[weld, paint, done]",
+    ];
+    assert_eq!(failure(&model("8h", &PACED, &flow, "")), None);
+}
+
+/// The message names the seed, what the model says and a change to try. Of two kinds that a
+/// station lacks it names the one that does not come back.
+#[test]
+fn the_message_says_what_to_change_and_which_seed() {
+    let mut line = REWORK.to_vec();
+    line[2] = "id: load, type: Machine, cycle_time: {dist: normal, mean: 1min, sd: 1s}, \
+               attaches: pallets, uses: gripper";
+    line.push("id: gripper, type: Equipment, count: 1");
+    line.push("id: others, type: Source");
+    line.push("id: press, type: Machine, cycle_time: 3min, uses: gripper");
+    line.push("id: out, type: Sink");
+    let flow = ["[source, load, test, clear, sink]", "[others, press, out]"];
+    let found = failure(&model("8h", &line, &flow, "")).unwrap();
+    assert!(
+        found.message.contains(", with seed 1, the line"),
+        "{}",
+        found.message
+    );
+    assert!(!found.message.contains("gripper"), "{}", found.message);
+    assert_eq!(found.found.as_deref(), Some("components.pallets.count=1"));
+    assert_eq!(
+        found.example.as_deref(),
+        Some("--set components.pallets.count=2")
     );
 }
 
@@ -156,6 +207,50 @@ fn what_goes_on_later_is_no_standstill() {
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(40))]
+
+    /// Over random lines whose end is a Line with a takt: in a run that fails
+    /// no pallet changes hands any more. What has given its pallet back still leaves the Line.
+    /// Not every line that stands still is found there.
+    #[test]
+    fn a_standstill_before_a_line_with_a_takt_is_for_good(
+        count in 1_u32..5,
+        rework in 0_u32..5,
+        takt in 60_u32..300,
+        times in proptest::array::uniform3(20_u32..120),
+        seed in 0_u64..1000,
+    ) {
+        let [a, b, c] = times;
+        let text = model(
+            "12h",
+            &[
+                "id: blanks, type: Source",
+                &format!("id: pallets, type: Equipment, count: {count}, return_time: 60s"),
+                &format!("id: load-1, type: Machine, cycle_time: {a}s, attaches: pallets"),
+                &format!("id: load-2, type: Machine, cycle_time: {{dist: exponential, mean: {b}s}}, attaches: pallets"),
+                &format!("id: test, type: Inspection, inspection_time: {c}s, rework_rate: {rework}0%, rework_to: load-1"),
+                "id: weld, type: Machine, cycle_time: 60s",
+                "id: paint, type: Machine, cycle_time: 50s, releases: pallets, mtbf: 30min, mttr: 5min",
+                &format!("id: final, type: Line, stations: [weld, paint], takt: {takt}s"),
+                "id: done, type: Sink",
+            ],
+            &[
+                "{from: blanks, to: [load-1, load-2], choose: first_free}",
+                "[load-1, test]",
+                "[load-2, test]",
+                "[test, weld, paint, done]",
+            ],
+            "",
+        ).replace("seed: 1", &format!("seed: {seed}"));
+        let registry = standard().unwrap();
+        let mut last = LastPiece::default();
+        let outcome = run_unstored(&registry, &load(&text), &UnstoredRequest::default(), &mut last);
+        if let Err(failure) = outcome {
+            let line = &failure.diagnostics[0];
+            prop_assert_eq!(&line.type_name, "run.standstill");
+            let since = line.time.unwrap();
+            prop_assert!(last.0.as_nanos() <= since.as_nanos(), "{} after {}", last.0, line.message);
+        }
+    }
 
     /// Over random lines with rework: a run that fails delivers nothing more, ever, and one
     /// with more pallets than places from `load` to `clear` never does.
@@ -208,6 +303,25 @@ struct Last(taktsim_units::SimTime);
 impl taktsim_core::TraceSink<taktsim_components::FlowMessage> for Last {
     fn record(&mut self, record: &taktsim_core::TraceRecord<'_, taktsim_components::FlowMessage>) {
         if let taktsim_core::TraceRecord::ItemDisposed { time, .. } = record {
+            self.0 = *time;
+        }
+    }
+}
+
+/// When a piece of equipment last changed hands.
+#[derive(Default)]
+struct LastPiece(taktsim_units::SimTime);
+
+impl taktsim_core::TraceSink<taktsim_components::FlowMessage> for LastPiece {
+    fn record(&mut self, record: &taktsim_core::TraceRecord<'_, taktsim_components::FlowMessage>) {
+        if let taktsim_core::TraceRecord::Note { time, message, .. } = record
+            && matches!(
+                message,
+                taktsim_components::FlowMessage::Equipment(
+                    taktsim_components::EquipmentMessage::State(_)
+                )
+            )
+        {
             self.0 = *time;
         }
     }
