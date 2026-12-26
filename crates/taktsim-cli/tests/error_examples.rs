@@ -2003,6 +2003,8 @@ const NEITHER: &[&str] = &[
     "components/assembly-without-products.yaml: model.not_allowed",
     // More than one value of the window would change: which is the modeller's.
     "components/calendar-planned-stop-window-outside.yaml: model.not_allowed",
+    // Which of the two is meant is the modeller's to say.
+    "components/equipment-in-two-keys.yaml: model.not_allowed",
     // A component no edge enters or leaves: only the modeller knows where it belongs.
     "components/flow-machine-not-entered.yaml: model.not_allowed",
     "components/flow-machine-not-left.yaml: model.not_allowed",

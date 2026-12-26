@@ -613,6 +613,9 @@ fn holds(name: &str, now: SimTime, id: &str, waiting: &Waiting, conditions: bool
             let a_group = |o: &taktsim_run::WaitsOn| o.state.is_none() && o.capacity.is_none();
             assert!(waiting.on.iter().all(a_group), "{}", what());
         }
+        WaitReason::Equipment => {
+            assert_eq!(waiting.state, "unequipped", "{}", what());
+        }
         WaitReason::Units | WaitReason::Room | WaitReason::Advance => {}
     }
 }
@@ -706,7 +709,7 @@ impl<'a> Ahead<'a> {
                 }
                 // It gives away a unit that it has beside the one it waits for, or that it
                 // had finished before its stop.
-                WaitReason::Units | WaitReason::People => {}
+                WaitReason::Units | WaitReason::People | WaitReason::Equipment => {}
                 // No finished unit waits for one of these.
                 WaitReason::LateStation | WaitReason::LineEmpty | WaitReason::LineChangeover => {
                     assert_eq!(None, Some(waiting), "{}", what());
@@ -826,7 +829,8 @@ impl Entrance {
                 | WaitReason::LateStation
                 | WaitReason::LineEmpty
                 | WaitReason::LineChangeover
-                | WaitReason::People => true,
+                | WaitReason::People
+                | WaitReason::Equipment => true,
             };
             if agrees {
                 *self.held.entry(waiting.reason).or_default() += 1;

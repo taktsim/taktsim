@@ -7,7 +7,7 @@ import type { Model } from './model.ts';
  * It has finished and waits for its Line to move or, as the first of a Line that changes over as one, has a unit that
  * waits for the Line to run empty or to change over. Only the last station can be stuck, when what comes after it is
  * full. The reason it waits says which (`waitAt`). `unattended`: a stop, a repair or a changeover needs people who are not
- * there yet.
+ * there yet. `unequipped`: its unit needs equipment that others have (ADR-0069).
  */
 export const STATION_STATES = [
   'idle',
@@ -15,6 +15,7 @@ export const STATION_STATES = [
   'blocked',
   'starved',
   'unattended',
+  'unequipped',
   'down',
   'setup',
   'stopped',
@@ -28,6 +29,9 @@ export type LineState = 'empty' | 'running' | 'overrun' | 'blocked' | 'down' | '
 /** What one person of a group does. */
 export const PERSON_STATES = ['busy', 'walking', 'free', 'off'] as const;
 export type PersonState = (typeof PERSON_STATES)[number];
+/** What one piece of equipment does: a unit has it, it is on its way back, or it can be had. */
+export const PIECE_STATES = ['held', 'returning', 'free'] as const;
+export type PieceState = (typeof PIECE_STATES)[number];
 export type CalendarState = 'working' | 'break' | 'off' | 'planned_stop';
 
 /** The states of one component, oldest first. The first entry may begin before the window. */
@@ -67,6 +71,21 @@ export interface Crew {
   readonly people: PersonTrack[];
   /** Seconds in each state from the start of the run to the start of the window, of all of them together. */
   before: Record<PersonState, number>;
+}
+
+/** What one piece of equipment did, oldest first. */
+export interface PieceTrack {
+  at: number[];
+  state: PieceState[];
+  /** The unit that has it, as an index into `Units`, or -1. It is where that unit is. */
+  unit: number[];
+}
+
+/** The pieces of equipment of one kind. */
+export interface Gear {
+  readonly pieces: PieceTrack[];
+  /** Seconds in each state from the start of the run to the start of the window, of all of them together. */
+  before: Record<PieceState, number>;
 }
 
 /** How a visit ended: `null` while the unit is there. */
@@ -116,7 +135,7 @@ export interface Beats {
 /**
  * What a component waits for: a unit or a part, room behind it, the next advance of its Line, a station of the Line (a
  * Line only: one that is late, or the first, if it does not work and the Line is empty), its Line to run empty, the
- * changeover of its Line, or people. In the order of their numbers in the recording, from 1.
+ * changeover of its Line, people, or equipment. In the order of their numbers in the recording, from 1.
  */
 export const WAIT_REASONS = [
   'unit',
@@ -126,6 +145,7 @@ export const WAIT_REASONS = [
   'lineEmpty',
   'lineChangeover',
   'people',
+  'equipment',
 ] as const;
 export type WaitReason = (typeof WAIT_REASONS)[number];
 
@@ -145,12 +165,14 @@ export interface WaitTrack {
 }
 
 export interface ComponentTrack {
-  /** `null` for a Buffer and a Sink, which have no state, and for a Line, a ShiftCalendar and a group of people. */
+  /** `null` for a Buffer and a Sink, which have no state, and for a Line, a ShiftCalendar, a group of people and equipment. */
   station: StateTrack<StationState> | null;
   line: StateTrack<LineState> | null;
   calendar: StateTrack<CalendarState> | null;
   /** The people of a group of them. */
   crew: Crew | null;
+  /** The pieces of equipment. */
+  gear: Gear | null;
   /** Seconds in each state from the start of the run to the start of the window. */
   before: Record<StationState, number>;
   waits: WaitTrack;

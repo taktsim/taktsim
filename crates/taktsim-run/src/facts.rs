@@ -5,9 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use taktsim_components::{
-    CalendarShifts, ClassesAt, Creation as ComponentCreation, Domain, IdealTime, ItemGroup,
-    MakesAt, MessageFact, OwnStop, PlaceClasses, Registry, StationTask, StopStep, TaskOfPeople,
-    TimeRoles,
+    CalendarShifts, ClassesAt, Creation as ComponentCreation, Domain, EquipmentNeed, IdealTime,
+    ItemGroup, MakesAt, MessageFact, OwnStop, PlaceClasses, Registry, StationTask, StopStep,
+    TaskOfPeople, TimeRoles,
 };
 use taktsim_core::{ComponentId, Disposal, TraceRecord};
 use taktsim_model::Document;
@@ -38,8 +38,11 @@ pub(crate) struct Place {
     stops: Vec<OwnStop>,
     /// The state in which it waits for people, if it can.
     unattended: Option<&'static str>,
-    /// How many people it has, for a group of people (ADR-0068 §1).
+    /// How many people it has, for a group of people (ADR-0068 §1), or how many pieces,
+    /// for equipment (ADR-0069 §1): each has a state of its own.
     people: Option<u32>,
+    /// The equipment it needs for each cycle.
+    equipment: Vec<EquipmentNeed>,
     /// Its tasks that need people.
     tasks: Vec<TaskOfPeople>,
     /// The calendar it follows, by its id, if it is a station that follows one.
@@ -90,7 +93,8 @@ impl Places {
                     members: members::<D>(document, entry),
                     stops: D::own_stops(entry),
                     unattended: roles.wait_roles(entry.type_name()).people,
-                    people: D::people(entry),
+                    people: D::people(entry).or_else(|| D::pieces(entry)),
+                    equipment: D::equipment(entry),
                     tasks: D::tasks(document, entry),
                     calendar: roles
                         .is_station(entry.type_name())
@@ -136,7 +140,13 @@ impl Places {
         self.0.get(index).and_then(|place| place.unattended)
     }
 
-    /// How many people the component at `index` has: 0 for one that is no group of people.
+    /// The equipment that the component at `index` needs for each cycle.
+    pub(crate) fn equipment(&self, index: usize) -> &[EquipmentNeed] {
+        self.0.get(index).map_or(&[], |place| &place.equipment)
+    }
+
+    /// How many people the component at `index` has, or pieces: 0 for one that is neither a
+    /// group of people nor equipment.
     pub(crate) fn people(&self, index: usize) -> usize {
         let people = self.0.get(index).and_then(|place| place.people);
         people.map_or(0, |people| usize::try_from(people).unwrap_or(usize::MAX))
@@ -404,6 +414,15 @@ pub(crate) enum Stated<'m> {
         /// The station they walk to or are at, and its task.
         at: Option<(u32, StationTask)>,
     },
+    /// Which unit has a piece of equipment from now on, before the fact of what it does.
+    Piece {
+        /// The equipment.
+        equipment: u32,
+        /// Which piece of it.
+        piece: u16,
+        /// The unit, if one has it.
+        item: Option<u64>,
+    },
     /// The task for which a station needs people from now on, or none.
     Wants {
         /// The station.
@@ -645,14 +664,13 @@ impl Reading {
                 step: step_of(step),
             },
             MessageFact::Person { person, state, at } => {
-                let state = places.declared(Declared::State, state, source)?;
                 out(person_at(resource, person, at))?;
-                Fact::Person {
-                    time,
-                    resource: place(resource),
-                    person,
-                    state,
-                }
+                one_of(places, (person, state), source)?
+            }
+            // To the KPIs a piece is one of a group, as a person is (ADR-0069 §7).
+            MessageFact::Piece { piece, state, item } => {
+                out(piece_of(resource, piece, item))?;
+                one_of(places, (piece, state), source)?
             }
             MessageFact::Wants { task } => return out(wants(sender, task)),
         };
@@ -660,9 +678,32 @@ impl Reading {
     }
 }
 
+/// What one person of a group, or one piece of equipment, does now.
+fn one_of(
+    places: &Places,
+    (person, state): (u16, &str),
+    source: Source,
+) -> Result<Fact, BridgeError> {
+    Ok(Fact::Person {
+        time: source.time,
+        resource: place(source.resource),
+        person,
+        state: places.declared(Declared::State, state, source)?,
+    })
+}
+
 fn person_at(group: ComponentId, person: u16, at: Option<(u32, StationTask)>) -> Stated<'static> {
     let group = place(group);
     Stated::Person { group, person, at }
+}
+
+fn piece_of(equipment: ComponentId, piece: u16, item: Option<u64>) -> Stated<'static> {
+    let equipment = place(equipment);
+    Stated::Piece {
+        equipment,
+        piece,
+        item,
+    }
 }
 
 fn wants(station: ComponentId, task: Option<StationTask>) -> Stated<'static> {
@@ -868,6 +909,7 @@ impl<'a> Bridge<'a> {
                 | Stated::TaktStarted { .. }
                 | Stated::Entry { .. }
                 | Stated::Person { .. }
+                | Stated::Piece { .. }
                 | Stated::Wants { .. }
                 | Stated::Shift { .. } => {}
             }

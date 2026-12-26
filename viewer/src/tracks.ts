@@ -1,6 +1,6 @@
 // Reading a moment from the tracks (run.ts). Everything is found by search, so time can go both ways.
-import { PERSON_STATES, STATION_STATES } from './run.ts';
-import type { ComponentTrack, Crew, PersonState, StateTrack, StationState, Tracks } from './run.ts';
+import { PERSON_STATES, PIECE_STATES, STATION_STATES } from './run.ts';
+import type { ComponentTrack, Crew, Gear, PersonState, PieceState, StateTrack, StationState, Tracks } from './run.ts';
 
 /** The index of the last entry of a sorted list that is at or before `time`, or -1. */
 export function lastAt(sorted: readonly number[], time: number): number {
@@ -27,6 +27,7 @@ export const noTime = (): Record<StationState, number> => ({
   blocked: 0,
   starved: 0,
   unattended: 0,
+  unequipped: 0,
   down: 0,
   setup: 0,
   stopped: 0,
@@ -36,6 +37,8 @@ export const noTime = (): Record<StationState, number> => ({
 });
 
 export const noPeople = (): Record<PersonState, number> => ({ busy: 0, walking: 0, free: 0, off: 0 });
+
+export const noPieces = (): Record<PieceState, number> => ({ held: 0, returning: 0, free: 0 });
 
 /** Fills `into` with the share of each state between two moments of the window. */
 export function shares(
@@ -143,15 +146,75 @@ export function headcount(crew: Crew, time: number): Record<PersonState, number>
 }
 
 /** The share of each state from the start of the run to `time`, of the time of all people of a group. */
-export function peopleSoFar(tracks: Tracks, crew: Crew, time: number): Record<PersonState, number> {
-  const total = noPeople();
-  if (time <= 0 || crew.people.length === 0) return total;
-  for (const { at, state } of crew.people)
+export const peopleSoFar = (tracks: Tracks, { people, before }: Crew, time: number): Record<PersonState, number> =>
+  allSoFar(tracks, people, before, PERSON_STATES, time);
+
+/** The same for the pieces of equipment. */
+export const piecesSoFar = (tracks: Tracks, { pieces, before }: Gear, time: number): Record<PieceState, number> =>
+  allSoFar(tracks, pieces, before, PIECE_STATES, time);
+
+function allSoFar<S extends string>(
+  tracks: Tracks,
+  all: readonly { at: number[]; state: S[] }[],
+  before: Readonly<Record<S, number>>,
+  states: readonly S[],
+  time: number,
+): Record<S, number> {
+  const total = Object.fromEntries(states.map((state) => [state, 0])) as Record<S, number>;
+  if (time <= 0 || all.length === 0) return total;
+  for (const { at, state } of all)
     for (let i = lastAt(at, time), end = time; i >= 0 && end > tracks.from; i--) {
       const start = Math.max(tracks.from, at[i]!);
       total[state[i]!] += end - start;
       end = start;
     }
-  for (const state of PERSON_STATES) total[state] = (total[state] + crew.before[state]) / (time * crew.people.length);
+  for (const state of states) total[state] = (total[state] + before[state]) / (time * all.length);
   return total;
+}
+
+/** What one piece of equipment does at a moment, and the unit that has it, or -1. */
+export interface PieceNow {
+  readonly state: PieceState;
+  readonly unit: number;
+  readonly since: number;
+}
+
+/** What each piece does, in their order; none for which the run has not said it yet. */
+export const piecesAt = (gear: Gear, time: number): PieceNow[] =>
+  gear.pieces.flatMap(({ at, state, unit }) => {
+    const i = lastAt(at, time);
+    return i < 0 ? [] : [{ state: state[i]!, unit: unit[i]!, since: at[i]! }];
+  });
+
+/** How many pieces are in each state. */
+export function pieceCount(gear: Gear, time: number): Record<PieceState, number> {
+  const count = noPieces();
+  for (const { state } of piecesAt(gear, time)) count[state]++;
+  return count;
+}
+
+/** The component at which each of these units is, as far as it is at one. */
+export function whereAre(tracks: Tracks, units: ReadonlySet<number>, time: number): Map<number, number> {
+  const found = new Map<number, number>();
+  if (units.size === 0) return found;
+  for (const [i, component] of tracks.components.entries()) {
+    eachInside(component, time, (visit) => {
+      const unit = component.visits.unit[visit]!;
+      if (units.has(unit)) found.set(unit, i);
+    });
+    if (found.size === units.size) break;
+  }
+  return found;
+}
+
+/** How many pieces of the equipment are at each component, with the units that have them. */
+export function heldAt(tracks: Tracks, gear: Gear, time: number): Map<number, number> {
+  const units = piecesAt(gear, time).flatMap(({ unit }) => (unit < 0 ? [] : [unit]));
+  const where = whereAre(tracks, new Set(units), time);
+  const count = new Map<number, number>();
+  for (const unit of units) {
+    const component = where.get(unit);
+    if (component !== undefined) count.set(component, (count.get(component) ?? 0) + 1);
+  }
+  return count;
 }

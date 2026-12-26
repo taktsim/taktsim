@@ -10,8 +10,12 @@ import {
   cycleProgress,
   delivered,
   openCycle,
+  heldAt,
   peopleAt,
   peopleSoFar,
+  pieceCount,
+  piecesAt,
+  piecesSoFar,
   scrapped,
   sharesSoFar,
   stateIndex,
@@ -19,7 +23,7 @@ import {
 } from '../src/tracks.ts';
 import { waitAt } from '../src/waits.ts';
 import { block } from './block.ts';
-import { FURTHER_ORDER, WAIT, ATTRIBUTES, MOVE, PERSON, STATE, taskOf } from '../src/recording/blocks.ts';
+import { FURTHER_ORDER, WAIT, ATTRIBUTES, MOVE, PERSON, STATE, taskOf, UNIT_END } from '../src/recording/blocks.ts';
 import { BLOCKS, run } from './run.ts';
 
 /** Everything the page reads about the machine and the sink at a moment. */
@@ -526,4 +530,103 @@ model: {name: x}
 
 test('the number of a task in a recording is its own', () => {
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 8].map(taskOf), [-1, REPAIR, CHANGEOVER, LOAD, CYCLE, UNLOAD, 0, 2]);
+});
+
+test('a piece of equipment goes with the unit that has it, also from a jump on', () => {
+  // The equipment stands before the stations in the model: its unit is read after it.
+  const doc = parse(`
+components:
+  - {id: pallets, type: Equipment, count: 2, return_time: 5s}
+  - {id: source, type: Source}
+  - {id: load, type: Machine, cycle_time: 10s, attaches: pallets}
+  - {id: press, type: Machine, cycle_time: 10s, releases: pallets}
+  - {id: sink, type: Sink}
+flow: [[source, load, press, sink]]
+model: {name: x}
+`) as Header['doc'];
+  const MACHINE = ['idle', 'busy', 'blocked', 'starved', 'down', 'setup', 'unattended', 'unequipped'];
+  const [BUSY, UNEQUIPPED] = [1, 7];
+  const [HELD, RETURNING, FREE] = [1, 2, 3];
+  const recording = new BlockRecording({
+    run: 1,
+    file: 'x.yaml',
+    seed: 1,
+    horizon: 40,
+    doc,
+    states: [['held', 'returning', 'free'], ['waiting', 'blocked'], MACHINE, MACHINE, []],
+    variants: [],
+    materials: [],
+    orders: [],
+  });
+  const zeros = MACHINE.map(() => 0);
+  recording.add(
+    block(
+      0,
+      0,
+      20,
+      [
+        {
+          times: [0, 0, 0],
+          people: [
+            [FREE, 0, 0, 0],
+            [FREE, 0, 0, 0],
+          ],
+        },
+        { times: [0, 0] },
+        { state: 3, times: zeros },
+        { state: 3, times: zeros },
+        {},
+      ],
+      [
+        [2, MOVE, 7, 2],
+        [2, STATE, 2, BUSY, 0, 0],
+        [2, PERSON, 0, 0, HELD, 8, 0],
+        [12, MOVE, 7, 3],
+        [12, STATE, 2, UNEQUIPPED, 0, 0],
+        [12, WAIT, 2, 8, 1, 0],
+      ],
+    ),
+  );
+  recording.add(
+    block(
+      1,
+      20,
+      40,
+      [
+        {
+          times: [18, 0, 22],
+          people: [
+            [HELD, 2, 8, 0],
+            [FREE, 0, 0, 0],
+          ],
+        },
+        { times: [20, 0] },
+        { state: UNEQUIPPED, since: 12, times: [0, 10, 0, 2, 0, 0, 0, 8], wait: [8, 0] },
+        { state: BUSY, since: 12, times: [0, 8, 0, 12, 0, 0, 0, 0], units: [{ id: 7, arrived: 12, from: 2 }] },
+        {},
+      ],
+      [
+        [22, PERSON, 0, 0, RETURNING, 0, 0],
+        [22, MOVE, 7, 4],
+        [22, UNIT_END, 7, 1],
+        [27, PERSON, 0, 0, FREE, 0, 0],
+      ],
+    ),
+  );
+  const gear = (time: number) => recording.at(time)!.components[0]!.gear!;
+  const places = (time: number): unknown => [...heldAt(recording.at(time)!, gear(time), time)];
+  assert.deepEqual(pieceCount(gear(1), 1), { held: 0, returning: 0, free: 2 });
+  assert.deepEqual(places(5), [[2, 1]]);
+  assert.deepEqual(places(15), [[3, 1]]);
+  assert.deepEqual(waitAt(recording.at(15)!.components[2]!, 15), { reason: 'equipment', on: [0] });
+  assert.deepEqual(places(21), [[3, 1]]);
+  assert.equal(piecesAt(gear(21), 21)[0]!.since, 2);
+  assert.deepEqual(pieceCount(gear(24), 24), { held: 0, returning: 1, free: 1 });
+  assert.deepEqual(pieceCount(gear(30), 30), { held: 0, returning: 0, free: 2 });
+  // Of 80 s of two pieces: 20 s with the unit, 5 s on the way back.
+  assert.deepEqual(piecesSoFar(recording.at(40)!, gear(40), 40), { held: 20 / 80, returning: 5 / 80, free: 55 / 80 });
+  while (recording.survey());
+  // Time without equipment is lost, but no stop to jump to.
+  assert.deepEqual(recording.overview.stops, []);
+  assert.ok(Math.abs(recording.overview.lost[2]! - 28) < 0.1);
 });

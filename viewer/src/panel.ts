@@ -5,7 +5,7 @@ import { clock, duration, parameter, parameters, percent, who } from './format.t
 import { makeSign, setSign } from './icons.ts';
 import { isBuffer, isStation } from './layout.ts';
 import type { Part } from './model.ts';
-import { PERSON_STATES, STATION_STATES } from './run.ts';
+import { PERSON_STATES, PIECE_STATES, STATION_STATES } from './run.ts';
 import type { ComponentTrack, Recording, Tracks } from './run.ts';
 import { doingAt, lasted, sentence, taskName } from './sentence.ts';
 import {
@@ -16,9 +16,12 @@ import {
   openCycle,
   peopleAt,
   peopleSoFar,
+  piecesAt,
+  piecesSoFar,
   scrapped,
   sharesSoFar,
   stateIndex,
+  whereAre,
 } from './tracks.ts';
 import { waitAt } from './waits.ts';
 import type { Words } from './words.ts';
@@ -40,8 +43,8 @@ type Child = Node | string;
 /** What a stop can count towards the next one. */
 const COUNTS = ['calendar_time', 'running_time', 'cycles'] as const;
 
-/** So many people of a group are listed one by one. */
-const PEOPLE_LISTED = 24;
+/** So many people of a group, or pieces of equipment, are listed one by one. */
+const LISTED = 24;
 /** More than a high screen shows. */
 const ROWS_AT_ONCE = 32;
 /** Rows out of view that are brought up to date together, and the milliseconds to the next ones. */
@@ -138,7 +141,9 @@ export class Panel {
     const list = element('ul', '');
     const crews = element('ul', '');
     const groups = parts.filter((part) => part.people > 0);
-    const stations = [...parts.filter(isStation), ...groups];
+    const gears = element('ul', '');
+    const equipment = parts.filter((part) => part.pieces > 0);
+    const stations = [...parts.filter(isStation), ...groups, ...equipment];
     const sinks = parts.filter((part) => part.type === 'Sink');
     let last: { tracks: Tracks; time: number } | null = null;
     /** What brings a row up to date, by its element. */
@@ -166,7 +171,7 @@ export class Panel {
         put(state, now.quiet ? now.words : words.since(now.words, lasted(words, now, time)));
         if (track.station !== null) put(share, words.working(percent(sharesSoFar(tracks, track, time).busy)));
       });
-      (part.people > 0 ? crews : list).append(row);
+      (part.people > 0 ? crews : part.pieces > 0 ? gears : list).append(row);
       observer.observe(row);
     };
     // The rows in view, and those near it, are always up to date. The others follow a few at a time, for a search in the
@@ -207,6 +212,7 @@ export class Panel {
       element('div', 'two', element('div', '', inside, words.onTheLine), element('div', '', down, words.brokenDown)),
       element('div', '', element('h2', '', words.stations), list),
       ...(groups.length > 0 ? [element('div', '', element('h2', '', words.people), crews)] : []),
+      ...(equipment.length > 0 ? [element('div', '', element('h2', '', words.equipment), gears)] : []),
       place.node,
       element('p', 'note', words.noErrorBar),
     );
@@ -247,6 +253,7 @@ export class Panel {
     const shares = element('div', 'shares');
     const names = part.line < 0 ? words.station : { ...words.station, ...words.onLine };
     const isGroup = part.people > 0;
+    const isGear = part.pieces > 0;
     const bars = new Map<string, { row: HTMLElement; bar: HTMLElement; value: HTMLElement }>();
     const addBar = (state: string, name: string): void => {
       const bar = element('i', `bar ${state}`);
@@ -256,9 +263,12 @@ export class Panel {
       bars.set(state, { row, bar, value });
     };
     if (isGroup) for (const state of PERSON_STATES) addBar(state, words.peopleShare[state]);
+    else if (isGear) for (const state of PIECE_STATES) addBar(state, words.pieceShare[state]);
     else for (const state of STATION_STATES) addBar(state, names[state]);
     const people = new Rows(isGroup ? words.people : words.peopleHere);
     const crews = model.parts.filter((other) => other.people > 0);
+    const pieces = new Rows(isGear ? words.equipment : words.equipmentHere);
+    const gears = isGear ? [part] : model.parts.filter((other) => other.pieces > 0);
     const given = new Rows(words.fromTheModel);
     given.set(this.#parameters(part));
     const kinds = new Rows(words.kindsOfStop);
@@ -268,7 +278,8 @@ export class Panel {
     back.addEventListener('click', () => {
       this.#actions.wholeLine();
     });
-    const time = element('div', '', element('h2', '', isGroup ? words.peopleShares : words.timeSoFar), shares);
+    const spent = isGroup ? words.peopleShares : isGear ? words.pieceShares : words.timeSoFar;
+    const time = element('div', '', element('h2', '', spent), shares);
     const lately = element('div', '');
     let told = '';
     const note = element('p', 'note', words.noErrorBar);
@@ -281,6 +292,7 @@ export class Panel {
       big,
       why,
       people.node,
+      pieces.node,
       trays.node,
       front.node,
       inside.node,
@@ -327,16 +339,21 @@ export class Panel {
         ]),
       );
       people.set(isGroup ? this.#crew(part, tracks, at) : this.#here(part, crews, tracks, at));
+      pieces.set(this.#pieces(part, gears, tracks, at));
       const happened = part.type === 'Source' ? [] : lastStops(track, at, 8);
       const key = happened.map((one) => String(one.time)).join();
       if (key !== told) {
         told = key;
         this.#tell(lately, part, tracks, happened);
       }
-      time.hidden = (track.station === null && track.crew === null) || part.type === 'Source';
+      time.hidden = (track.station === null && !isGroup && !isGear) || part.type === 'Source';
       if (!time.hidden) {
         const so: Readonly<Record<string, number>> =
-          track.crew === null ? sharesSoFar(tracks, track, at) : peopleSoFar(tracks, track.crew, at);
+          track.crew !== null
+            ? peopleSoFar(tracks, track.crew, at)
+            : track.gear !== null
+              ? piecesSoFar(tracks, track.gear, at)
+              : sharesSoFar(tracks, track, at);
         for (const [state, { row, bar, value }] of bars) {
           const share = so[state] ?? 0;
           row.hidden = share <= 0;
@@ -432,13 +449,13 @@ export class Panel {
     const { parts } = this.#recording.model;
     const { crew } = tracks.components[part.index]!;
     if (crew === null) return [];
-    const people = peopleAt(crew, time).slice(0, PEOPLE_LISTED);
+    const people = peopleAt(crew, time).slice(0, LISTED);
     const rows = people.map(({ state, station, task, since }, i): [string, string] => {
       const at = parts[station];
       const does = this.#words.personDoes[state](at?.id ?? '', this.#task(at, task));
       return [String(i + 1), this.#words.since(does, duration(time - since))];
     });
-    const more = crew.people.length - PEOPLE_LISTED;
+    const more = crew.people.length - LISTED;
     return more > 0 ? [...rows, ['', this.#words.andMore(more)]] : rows;
   }
 
@@ -452,8 +469,33 @@ export class Panel {
         return [row];
       }),
     );
-    const more = rows.length - PEOPLE_LISTED;
-    return more > 0 ? [...rows.slice(0, PEOPLE_LISTED), ['', this.#words.andMore(more)]] : rows;
+    return this.#some(rows);
+  }
+
+  /** What each piece of equipment does; of others than `part` itself those that the units here have. */
+  #pieces(part: Part, gears: readonly Part[], tracks: Tracks, time: number): [string, string][] {
+    const { parts } = this.#recording.model;
+    const now = gears.map((gear) => ({ gear, pieces: piecesAt(tracks.components[gear.index]!.gear!, time) }));
+    const units = new Set(now.flatMap(({ pieces }) => pieces.flatMap(({ unit }) => (unit < 0 ? [] : [unit]))));
+    const where = whereAre(tracks, units, time);
+    const rows = now.flatMap(({ gear, pieces }) =>
+      pieces.flatMap(({ state, unit, since }, i): [string, string][] => {
+        const lasts = duration(time - since);
+        const place = where.get(unit);
+        if (gear === part) {
+          const at = place === undefined ? '…' : parts[place]!.id;
+          return [[String(i + 1), this.#words.pieceDoes[state](at, lasts)]];
+        }
+        return place === part.index ? [[`${gear.id} ${String(i + 1)}`, this.#words.pieceHere(lasts)]] : [];
+      }),
+    );
+    return this.#some(rows);
+  }
+
+  /** The first rows, and how many more there are. */
+  #some(rows: [string, string][]): [string, string][] {
+    const more = rows.length - LISTED;
+    return more > 0 ? [...rows.slice(0, LISTED), ['', this.#words.andMore(more)]] : rows;
   }
 
   #task(part: Part | undefined, task: number): string {

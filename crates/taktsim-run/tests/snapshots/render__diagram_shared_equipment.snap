@@ -1,0 +1,40 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0{{"shifts<br/>ShiftCalendar<br/>pattern: {breaks: [{from: #quot;09:00#quot;, to: #quot;09:30#quot;}], days: [mon, tue], from: #quot;06:00#quot;, shift: early, to: #quot;14:00#quot;}<br/>pattern: {breaks: [{from: #quot;18:00#quot;, to: #quot;18:30#quot;}], days: [mon], from: #quot;14:00#quot;, shift: late, to: #quot;22:00#quot;}"}}
+    c1{{"pallets<br/>Equipment<br/>count: 5<br/>return_time: {dist: uniform, max: 150s, min: 1min}"}}
+    c2{{"fixtures<br/>Equipment<br/>count: 4"}}
+    c3{{"gripper<br/>Equipment<br/>count: 1"}}
+    c4{{"operator<br/>Operator<br/>people: 1<br/>calendar: shifts"}}
+    c5(["bodies<br/>Source<br/>material: body"])
+    c6(["lids<br/>Source<br/>material: lid"])
+    c7["load<br/>Machine<br/>cycle_time: 40s<br/>unload: {by: operator, time: 10s}<br/>uses: gripper<br/>attaches: pallets<br/>calendar: shifts"]
+    c8["mill<br/>Machine<br/>cycle_time: {dist: lognormal, mean: 85s, sigma: 0.2}<br/>mtbf: {dist: exponential, mean: 2h}<br/>mttr: {dist: exponential, mean: 8min}<br/>calendar: shifts"]
+    c9["rack<br/>Buffer<br/>capacity: 2 parts"]
+    c10["clamp<br/>Machine<br/>cycle_time: 30s<br/>uses: gripper<br/>attaches: fixtures<br/>calendar: shifts"]
+    c11["join<br/>Assembly<br/>produces: housing<br/>cycle_time: 70s<br/>calendar: shifts"]
+    c12["test<br/>Inspection<br/>inspection_time: 1min<br/>releases: fixtures<br/>scrap_rate: 3%<br/>rework_rate: 5%<br/>rework_to: rework<br/>calendar: shifts"]
+    c13["rework<br/>Machine<br/>cycle_time: 3min<br/>calendar: shifts"]
+    c14["unload<br/>Machine<br/>cycle_time: 35s<br/>uses: gripper<br/>releases: pallets<br/>calendar: shifts"]
+    c15(["sink<br/>Sink"])
+    c5 --> c7
+    c7 --> c8
+    c8 --> c9
+    c9 --> c11
+    c6 --> c10
+    c10 --> c11
+    c11 --> c12
+    c12 --> c14
+    c14 --> c15
+    c13 --> c12
+    c7 -.->|"by"| c4
+    c7 -.->|"uses"| c3
+    c7 -.->|"attaches"| c1
+    c10 -.->|"uses"| c3
+    c10 -.->|"attaches"| c2
+    c12 -.->|"rework_to"| c13
+    c12 -.->|"releases"| c2
+    c14 -.->|"uses"| c3
+    c14 -.->|"releases"| c1

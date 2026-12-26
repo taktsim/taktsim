@@ -130,6 +130,7 @@ fn down_after(message: &FlowMessage, down: bool) -> bool {
         FlowMessage::CycleDone { .. }
         | FlowMessage::SetupDone
         | FlowMessage::StepDone
+        | FlowMessage::Equipment(_)
         | FlowMessage::NextArrival
         | FlowMessage::Arrive(_)
         | FlowMessage::Accept
@@ -260,6 +261,7 @@ fn state_equals_what_the_machine_holds() {
                         Off | Stopped => panic!("{name} {:?} without a calendar", note.state),
                         // Nor any people (ADR-0068 §4).
                         Unattended => panic!("{name} waits for people"),
+                        MachineState::Unequipped => panic!("{name} waits for equipment"),
                     }
                 }
                 taktsim_trace::Record::ItemCreated { .. }

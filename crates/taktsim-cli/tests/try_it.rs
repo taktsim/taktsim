@@ -266,7 +266,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 26);
+    assert_eq!(models, 27);
 }
 
 /// A file of `benchmarks/try-it/`.

@@ -60,8 +60,8 @@ fn the_committed_schema_has_every_entry_closed_to_other_keys() {
     let schema = schema();
     let entries = schema["$defs"]["Component"]["oneOf"].as_array().unwrap();
     // ADR-0037 §2 adds ShiftCalendar, ADR-0054 Assembly, ADR-0055 Split, ADR-0057 Line,
-    // ADR-0068 Operator.
-    assert_eq!(entries.len(), 10);
+    // ADR-0068 Operator, ADR-0069 Equipment.
+    assert_eq!(entries.len(), 11);
     for entry in entries {
         assert_eq!(entry["additionalProperties"], false);
     }
@@ -505,6 +505,21 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     ("split-takes-unknown.yaml", "the materials"),
     ("split-two-materials-over-one-edge.yaml", "the flow"),
     ("split-without-materials.yaml", "the materials"),
+    // Equipment (ADR-0069): an id is read against the components, where units go against the
+    // flow, and two keys of a station against each other.
+    ("equipment-attaches-unknown.yaml", "the components"),
+    (
+        "equipment-attaches-with-capacity.yaml",
+        "two values compared",
+    ),
+    ("equipment-in-two-keys.yaml", "two values compared"),
+    ("equipment-never-released.yaml", "the flow"),
+    ("equipment-on-the-flow.yaml", "the flow"),
+    ("equipment-released-but-never-attached.yaml", "the flow"),
+    ("equipment-releases-unknown.yaml", "the components"),
+    ("equipment-uses-a-machine.yaml", "the components"),
+    ("equipment-uses-unknown.yaml", "the components"),
+    ("equipment-uses-with-capacity.yaml", "two values compared"),
     // People (ADR-0068): which component an id names, and how many a group has.
     ("people-by-a-machine.yaml", "the components"),
     ("people-by-unknown.yaml", "the components"),
@@ -556,7 +571,7 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     // Inspection's `retest` and `max_reworks` with `rework_rate` and its rates per variant with the general one, `offset_changes` with
     // `start`), the length of a variant name, a shift's name as an id and a non-empty
     // `applies_to`, and a planned stop's keys, name, words and bounded start.
-    assert_eq!((files, rejected), (338, 134));
+    assert_eq!((files, rejected), (358, 144));
 }
 
 #[test]

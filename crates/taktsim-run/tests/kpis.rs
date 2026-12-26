@@ -889,6 +889,7 @@ impl Domain for Ward {
             | FlowMessage::CycleDone { .. }
             | FlowMessage::SetupDone
             | FlowMessage::StepDone
+            | FlowMessage::Equipment(_)
             | FlowMessage::NextArrival
             | FlowMessage::Accept
             | FlowMessage::Decline
