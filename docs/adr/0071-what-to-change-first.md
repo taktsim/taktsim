@@ -1,0 +1,109 @@
+# ADR-0071: What to change first
+
+- Status: proposed (accepted by review when its pull request merges)
+- Blocks: M38
+- Amends: spec §5 and §14; ADR-0019 (one more command)
+
+## Context
+
+"What should we improve first?" is the question people have before they know which one to ask.
+Reading where the time went does not answer it: in a line with four pallets the presses are the
+busiest, and a fifth pallet brings twice as much as a faster press. One has to try. By hand that is a
+run and a `what-if` for each idea, and picking the best of twenty differences is right far less often
+than each of them.
+
+```sh
+taktsim run line.yaml --seed 1..20
+taktsim explain <experiment-id>
+```
+
+## Decision
+
+### 1. A command on a stored run
+
+`explain <ID>` starts from a run or an experiment, because it says what the line does today and with
+which seeds. `--metric` names the one value that is to get better; without it, the parts per hour of
+the only Sink. With several Sinks one has to be named (`explain.which_metric`). A metric whose better
+direction depends on the line, such as how much a station works, is refused (`explain.no_direction`).
+
+### 2. The changes
+
+- **What a plant can work on, one small step each:** a time or a rate a tenth lower, a number of
+  people, pieces or places a tenth higher and by one at least. A distribution keeps its shape: its
+  times are all a tenth shorter. The values of one thing change together, such as the cycle times of
+  all variants. Each kind of stop is a change of its own. Which keys count is written beside the
+  components (`Domain::improvements`), so a new component brings its own.
+- **What the run rules out is not tried** (`no_time_lost`): a changeover that never came, people
+  nobody waited for, a buffer that was never full. The run must show exactly zero, no small number:
+  how much a loss matters is what trying is for.
+- **The others are tried in the order of the time that the run shows for them,** up to
+  `--max-changes` (20) and `--max-seconds`. What a budget leaves out is named, since the best might
+  be there.
+- **Each try is the run or the experiment that `run --set …` makes,** with the seeds of the base:
+  the same id, stored, reused. Under a precision target each has its own sequence from the first
+  seed, of at most ten times the runs of the base.
+- A change whose run fails, such as a line that then stands still for good, is an entry that says why.
+- No model file is touched, and costs are not known: the answer says that a step is not a price.
+
+### 3. What may be concluded
+
+- Each change is compared with the base and with every other, paired by seed (ADR-0038 §3). In steady
+  state all are counted from one time on, as `sweep` does (ADR-0070 §3).
+- **`leading` is every change that no other is significantly better than.** The order follows that
+  first and the gain second, so the first entry never has a better one behind it.
+- **The promise, at 95 % for the whole answer:** each gain called better or worse is so, and the
+  change that brings most of those tried is among the leading ones. It takes n gains and the
+  differences of the true best with the n − 1 others, whichever that is: 2n − 1 for n changes, and
+  not the n(n + 1)/2 that are looked at. Bonferroni over these. Which of two that are both not the
+  best is the better one (`behind`) is judged at the same level, but is not part of the promise.
+- **The answer is one word:** `one` (the first brings most), `several` (one of the leading ones does,
+  and which cannot be told: more seeds help), `none` (nothing is shown to help) or `not_judged`,
+  such as with one run of a model that draws random numbers.
+
+### 4. The document `taktsim-explain/1`
+
+An open record: the metric with today's value, `answer`, `changes` (its values as `--set` takes them,
+id, gain, `standing`, `behind`, and as `evidence` what the base's run shows of it), `not_tried` by
+reason, and `error_rate`. `json-summary` prints the same document.
+
+### 5. The text
+
+The first five, or all leading ones up to ten, with the gain and its `±`; the answer in a sentence;
+the evidence for the first; what it holds for. `--details` adds every change with its `--set` and id.
+
+### 6. Errors and exit codes
+
+Those of `run`; 3 when time ran out, with the answer for what was tried. A failed change is no error.
+New: `explain.which_metric`, `explain.metric_rows`, `explain.no_direction`, the warning
+`explain.not_judged` and the progress line `explain.change`.
+
+### 7. In the viewer
+
+`--view` prints the answer and then shows the first run of the base, as `view --run` does, with the
+answer on it: a number on the up to three first components that are shown to gain, at every distance;
+the list beside the drawing; and a click away the station with the gain and the evidence. It is the
+run that was explained, so nothing on the page can be out of date with the answer. The base must
+have kept its trace, which is checked before anything is tried. `--port` and `--no-open` are those of
+`view`. The answer reaches the page as a frame of its own (ADR-0063 §2).
+
+## Rejected
+
+| Instead of | Rejected | Because |
+| --- | --- | --- |
+| §1 a stored run | a model file | without a run there is no evidence and no seeds, and it would be a second `run` |
+| §1 no direction for some | a flag for the direction | that something is to change says nothing on whether that helps the line |
+| §2 trying | reading the busiest station, or the longest waits | wrong in the first example one meets; the evidence is shown beside the gain instead |
+| §2 the same small step for all | steps of a size one can set | the ranking would be of the sizes; `sweep` tries sizes |
+| §2 one change at a time | pairs of changes | their number; explain the line again after the first change |
+| §3 2n − 1 | every two changes, as `sweep` | twenty changes would share the 5 % by 210 instead of 39: wider for a promise nobody reads |
+| §3 leading ones | always one winner | it would be luck where two are alike |
+| §7 a flag of `explain` | `view` that reads the document | the page could show another run than the one explained |
+
+## Hard to reverse
+
+| Decision | Reversing costs |
+| --- | --- |
+| `explain`, `--metric`, `--max-changes`, `--view` | scripts and agents that call it |
+| `taktsim-explain/1` and its words for `answer`, `standing`, `reason` and `what` | a new version of the document |
+| The error and warning names of §6 | scripts and agents that read them |
+| The size of a step, and one error rate over 2n − 1 differences | another ranking or other verdicts for the same run |

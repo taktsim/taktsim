@@ -1,0 +1,25 @@
+---
+source: crates/taktsim-components/src/improve.rs
+expression: "said().join(\"\\n\")"
+---
+people.people | people: 2 -> 3 | state_shares(people)[busy] state_shares(people)[walking] state_shares(cut)[unattended]!
+people.walking_time | walking_time: "10s" -> "9s" | state_shares(people)[walking]!
+pallets.count | count: 25 -> 27 | state_shares(pallets)[held] state_shares(cut)[unequipped]!
+pallets.return_time | return_time: {"dist":"uniform","max":"20s","min":"10s"} -> {"dist":"uniform","max":"18s","min":"9s"} | state_shares(pallets)[returning]!
+source.interarrival | interarrival: {"dist":"exponential","mean":"100s"} -> {"dist":"exponential","mean":"90s"} | state_shares(cut)[idle]! state_shares(cut)[starved]!
+in.capacity | capacity: "5 parts" -> "6 parts" | state_shares(source)[blocked]!
+cut.cycle_time | cycle_time: {"dist":"normal","mean":"1min","sd":"5s"} -> {"dist":"normal","mean":"54s","sd":"4.5s"}; cycle_time_by_variant: {"b":{"dist":"weibull","scale":"50s","shape":2.0}} -> {"b":{"dist":"weibull","scale":"45s","shape":2.0}} | state_shares(cut)[busy]!
+cut.load | load.time: "10s" -> "9s" | state_shares(cut)[busy]! state_shares(cut)[unattended]!
+cut.unload | unload.time: "20s" -> "18s" | state_shares(cut)[busy]! state_shares(cut)[unattended]!
+cut.setup | setup.per_variant: "4min" -> "216s"; setup.matrix: [{"from":"a","time":"10min","to":"b"}] -> [{"from":"a","time":"9min","to":"b"}] | setup_share(cut)[]! setups(cut)[]!
+cut.mttr | mttr: {"dist":"erlang","k":2,"mean":"10min"} -> {"dist":"erlang","k":2,"mean":"9min"} | state_shares(cut)[down]!
+oven.cycle_time | cycle_time: {"dist":"triangular","max":"1min","min":"40s","mode":"50s"} -> {"dist":"triangular","max":"54s","min":"36s","mode":"45s"} | state_shares(oven)[busy]!
+oven.stops jam | stops.jam.duration: {"cv":1.0,"dist":"gamma","mean":"1min"} -> {"cv":1.0,"dist":"gamma","mean":"54s"} | stop_share(oven)[jam]! stops(oven)[jam]!
+oven.capacity | capacity: "40 parts" -> "44 parts" | state_shares(oven)[busy]!
+buffer.capacity | capacity: "30 parts" -> "33 parts" | state_shares(oven)[blocked]!
+press.cycle_time | cycle_time: {"dist":"lognormal","mean":"50s","sigma":0.2} -> {"dist":"lognormal","mean":"45s","sigma":0.2} | state_shares(press)[busy]!
+glue.cycle_time | cycle_time: "7s" -> "6.3s" | state_shares(glue)[busy]!
+pair.takt | takt: "70s" -> "63s" | state_shares(pair)[running]! state_shares(pair)[overrun]
+check.inspection_time | inspection_time: "20s" -> "18s" | state_shares(check)[busy]!
+check.scrap_rate | scrap_rate: "2%" -> "1.8%"; scrap_rate_by_variant: {"b":"7%"} -> {"b":"6.3%"}; retest.scrap_rate: "1%" -> "0.9%" | outcome_shares(check)[scrap]!
+check.rework_rate | rework_rate: "5%" -> "4.5%" | outcome_shares(check)[rework]!

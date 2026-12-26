@@ -19,7 +19,7 @@ use taktsim_core::{
 use taktsim_model::expr::{EnvError, ExprError, Signature};
 use taktsim_model::{
     Catalog, CatalogError, Component as Entry, ComponentParams, Document, FieldPath, Findings,
-    LoadErrors, Model, RoutingWords, Segment,
+    Json, LoadErrors, Model, RoutingWords, Segment,
 };
 use taktsim_trace::{
     Header, ModelHash, ReplayError, ReplayReport, Summary, SystemHash, TraceMessage, TraceReader,
@@ -356,6 +356,31 @@ pub trait Domain: 'static {
         None
     }
 
+    /// What of `component` could be made a little better: each value a plant can work on, one
+    /// step better, and the rows of a run that show what it costs today (ADR-0071 §2). By
+    /// default nothing.
+    ///
+    /// ```
+    /// use taktsim_components::{Domain, Flow};
+    /// use taktsim_model::{Format, Json, Loader};
+    ///
+    /// let registry = taktsim_components::standard()?;
+    /// let model = Loader::new(registry.catalog()).load_str(
+    ///     "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+    ///      components: [{id: source, type: Source}, {id: cut, type: Machine, cycle_time: 50s}, {id: sink, type: Sink}]\n\
+    ///      flow: [[source, cut, sink]]\n",
+    ///     Format::Yaml,
+    /// )?;
+    /// let better = Flow::improvements(model.document(), &model.document().components()[1]);
+    /// assert_eq!((better[0].what, &better[0].values[0].to), ("cycle_time", &Json::from("45s")));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    fn improvements(document: &Document, component: &Entry) -> Vec<Improvement> {
+        let _ = (document, component);
+        Vec::new()
+    }
+
     /// How many items `component` can hold, for one that only stores them, such as a
     /// buffer: when it is full, what gives to it waits (ADR-0061 §4). By default `None`.
     #[must_use]
@@ -363,6 +388,66 @@ pub trait Domain: 'static {
         let _ = component;
         None
     }
+}
+
+/// A small improvement of one component ([`Domain::improvements`]).
+///
+/// ```
+/// use taktsim_components::{ImprovedValue, Improvement};
+/// use taktsim_model::Json;
+///
+/// let quicker = ImprovedValue { path: vec!["cycle_time".into()], from: Json::from("50s"), to: Json::from("45s") };
+/// let better = Improvement { what: "cycle_time", of: None, values: vec![quicker], evidence: vec![] };
+/// assert_eq!(better.values.len(), 1);
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct Improvement {
+    /// What gets better, by the key of the model that states it: `cycle_time`, `people`.
+    pub what: &'static str,
+    /// Which of several, such as the name of a kind of stop.
+    pub of: Option<String>,
+    /// The values that change together, at least one.
+    pub values: Vec<ImprovedValue>,
+    /// The rows of a result that show what it costs today.
+    pub evidence: Vec<Evidence>,
+}
+
+/// One value of an [`Improvement`].
+///
+/// ```
+/// use taktsim_components::ImprovedValue;
+/// use taktsim_model::Json;
+///
+/// let one_more = ImprovedValue { path: vec!["people".into()], from: Json::from(1), to: Json::from(2) };
+/// assert_eq!(one_more.path, ["people"]);
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImprovedValue {
+    /// The keys from the component to the value, as an override names it.
+    pub path: Vec<String>,
+    /// The value today, as the normalized model has it.
+    pub from: Json,
+    /// The value one step better.
+    pub to: Json,
+}
+
+/// A row of a result that shows what a value costs today.
+///
+/// ```
+/// use taktsim_components::Evidence;
+///
+/// let waits = Evidence { metric: "state_shares(press)".into(), labels: [("state".into(), "unattended".into())].into(), limits: true };
+/// assert!(waits.limits);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Evidence {
+    /// The metric, as a result names it.
+    pub metric: String,
+    /// The labels of its row; none for its only one.
+    pub labels: BTreeMap<String, String>,
+    /// Whether nothing is to be gained while this is zero, along with every other row of the
+    /// improvement that says so.
+    pub limits: bool,
 }
 
 /// One line of what a component needs before it begins an item ([`Domain::needs`]).

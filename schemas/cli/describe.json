@@ -8,7 +8,7 @@
     {
       "example": "taktsim schema Machine",
       "name": "schema",
-      "purpose": "Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`"
+      "purpose": "Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`"
     },
     {
       "example": "taktsim validate line.yaml --format json",
@@ -49,6 +49,11 @@
       "example": "taktsim sweep line.yaml --vary components.cut.cycle_time=40s,45s,50s --seed 1..20 --format json",
       "name": "sweep",
       "purpose": "Run a model with one value at several settings and compare them side by side: each setting's values with their accuracy, and which setting is best or cannot be told from the best"
+    },
+    {
+      "example": "taktsim explain exp-0000000000000000000000000000000000000000000000000000000000000000 --metric \"throughput(sink)\" --format json",
+      "name": "explain",
+      "purpose": "Say which change brings most in a model that was run: try a small improvement of each station, person, buffer and equipment, and rank them by what each gains, with its accuracy and what the run shows of it; no model file is changed"
     },
     {
       "example": "taktsim what-if exp-0000000000000000000000000000000000000000000000000000000000000000 exp-1111111111111111111111111111111111111111111111111111111111111111 --metric \"throughput(sink)\" --format json-summary",

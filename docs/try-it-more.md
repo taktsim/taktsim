@@ -16,7 +16,8 @@ id that the run just before it printed on its last line. Take the steps in any o
 bench (6), parts joined (13) or cut (14), a week of orders (15), stations that all move on
 together (16), a line that changes over as one (17), a machine that stops for several
 reasons (19), one that waits for people (20), people who load machines or work by hand
-(21), or pallets that go round (22). In step 18 its machines get their own look.
+(21), or pallets that go round (22). In step 18 its machines get their own look. Step 23 asks
+what to change first, and works with any of them.
 
 ## 1. Run until the answer is precise enough
 
@@ -1700,3 +1701,52 @@ average.
 
 **Look for:** What goes round in your plant: pallets, racks, trolleys, fixtures? Does anyone know
 how many there are, and whether one more or one fewer would show?
+
+## 23. What to change first
+
+You'll have taktsim try a small improvement of each thing in the line and say which one brings most.
+
+Stay in the folder of step 22 (or go to a copy of `benchmarks/try-it/equipment/`). Before you read
+on, look at the line again: two presses that take 55 seconds a part, two short jobs of 20 seconds,
+four pallets, one gripper. What would you improve first?
+
+```sh
+taktsim run line.yaml --seed 1..20
+taktsim explain <experiment-id>
+```
+
+```text
+What to change first, for more done parts per hour: 8 changes tried, 20 runs each.
+
+     today                             57.43 ± 0.17
+  1  pallets: pieces 4 → 5             +4.12 ± 0.11
+  2  press-a: cycle time 10 % shorter  +1.94 ± 0.05
+  3  press-b: cycle time 10 % shorter  +1.86 ± 0.06
+  4  gripper: pieces 1 → 2             +0.90 ± 0.04
+  5  pallets: way back 1 min → 54 s    +0.63 ± 0.04
+  and 3 others that gain less: --details
+
+This brings most of what was tried: pallets: pieces 4 → 5.
+
+What the run shows of pallets:
+  Pallets in use              73.62 ± 0.08 %
+  Load waiting for equipment  44.9 ± 0.3 %
+```
+
+Each line is an experiment of its own, kept like any other: the model with that one change, in the
+same 20 shifts. A step is a tenth less time or scrap, or a tenth more pieces, people or places,
+and at least one more. Your file stays as it is. What a change costs, only you know: one pallet
+may be cheaper than a press that is a tenth faster, or not.
+
+Reading the times of the run would have led you astray: the presses work most of the time, so
+they look like what holds the line back.
+
+If the best ones are too close to tell apart, `explain` says so. More runs then tell more. For
+something else than parts per hour, name it:
+
+```sh
+taktsim explain <experiment-id> --metric "lead_time(done)"
+```
+
+**Look for:** Was it what you had in mind? Try it with the model of your own line, if you have one: does the answer
+match what the people at the line would say?

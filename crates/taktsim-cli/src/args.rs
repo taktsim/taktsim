@@ -45,7 +45,7 @@ pub(crate) enum Command {
         #[arg(value_name = "COMMAND")]
         command: Vec<String>,
     },
-    /// Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
+    /// Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
     Schema {
         /// What to print the schema of.
         #[arg(value_name = "TYPE")]
@@ -89,6 +89,8 @@ pub(crate) enum Command {
     Compare(CompareArgs),
     /// Run a model with one value at several settings and compare them side by side: each setting's values with their accuracy, and which setting is best or cannot be told from the best.
     Sweep(SweepArgs),
+    /// Say which change brings most in a model that was run: try a small improvement of each station, person, buffer and equipment, and rank them by what each gains, with its accuracy and what the run shows of it; no model file is changed.
+    Explain(ExplainArgs),
     /// Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target.
     WhatIf(WhatIfArgs),
     /// Read a stored run's trace.
@@ -417,6 +419,45 @@ pub(crate) struct SweepArgs {
     /// How each setting is run.
     #[command(flatten)]
     pub(crate) run: RunArgs,
+}
+
+/// The arguments of `explain`.
+#[derive(Debug, Args)]
+pub(crate) struct ExplainArgs {
+    /// The run or experiment to improve on: a result's `experiment_id`, or `runs[].run_id`.
+    /// With several seeds, at best 20, the changes can be told apart.
+    #[arg(value_name = "ID")]
+    pub(crate) id: StoredId,
+    /// The value that is to get better: a metric's name, such as `lead_time(sink)` or
+    /// `oee(weld)`; `taktsim describe what-if` lists the metrics. Without it, the parts per
+    /// hour of the only Sink.
+    #[arg(long, value_name = "METRIC")]
+    pub(crate) metric: Option<String>,
+    /// The most changes to try, each with every seed of the run; those first where the run
+    /// shows the largest share of time.
+    #[arg(long, value_name = "CHANGES", default_value_t = taktsim_run::DEFAULT_CHANGES, value_parser = clap::value_parser!(u32).range(1..=1000))]
+    pub(crate) max_changes: u32,
+    /// The most seconds of wall-clock time for all changes together; then the answer is of
+    /// those that were tried.
+    #[arg(long, value_name = "SECONDS")]
+    pub(crate) max_seconds: Option<NonZeroU64>,
+    /// The most replications at once; otherwise as many as there are cores.
+    #[arg(long, value_name = "THREADS")]
+    pub(crate) threads: Option<NonZeroUsize>,
+    /// The memory replications at once may take, in MiB; 2048 otherwise.
+    #[arg(long, value_name = "MIB")]
+    pub(crate) max_memory_mib: Option<NonZeroU64>,
+    /// Keep the runs of the changes without their trace; the answer is the same, but `view`
+    /// cannot show them. Refused for a warm-up MSER-5 detects.
+    #[arg(long)]
+    pub(crate) no_traces: bool,
+    /// The run store; otherwise the nearest `.taktsim/` upward, else one here.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) store: Option<PathBuf>,
+    /// As text, also every change with its values and its run, what was not tried, and what
+    /// the answer assumes. `--format json` holds all of it either way.
+    #[arg(long)]
+    pub(crate) details: bool,
 }
 
 /// How to print.

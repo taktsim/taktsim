@@ -153,11 +153,15 @@ fn remark(setting: &SweepSetting) -> Option<String> {
 }
 
 /// A value with its `±`, in the units people use.
-fn printed(unit: &str, x: Option<f64>, accuracy: &[Accuracy]) -> String {
-    let Some(x) = x else {
-        return "no value".to_owned();
-    };
-    let half = half_width(accuracy);
+pub(super) fn printed(unit: &str, x: Option<f64>, accuracy: &[Accuracy]) -> String {
+    x.map_or_else(
+        || "no value".to_owned(),
+        |x| printed_with(unit, x, half_width(accuracy)),
+    )
+}
+
+/// The same with the half-width `half`, if there is one.
+pub(super) fn printed_with(unit: &str, x: f64, half: Option<f64>) -> String {
     let time = |x: f64| SimDuration::from_secs_f64(x).ok();
     match unit {
         "share" => {

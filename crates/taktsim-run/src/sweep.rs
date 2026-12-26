@@ -609,7 +609,7 @@ impl Done {
     }
 }
 
-fn stored_id(result: &ResultDocument) -> Option<StoredId> {
+pub(crate) fn stored_id(result: &ResultDocument) -> Option<StoredId> {
     match (&result.experiment_id, result.runs.as_slice()) {
         (Some(id), _) => Some(StoredId::Experiment(id.clone())),
         (None, [run]) => run.run_id.clone().map(StoredId::Run),
