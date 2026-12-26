@@ -38,7 +38,8 @@ several values at once by a plan; `sweep` stays the short way for one.
 ### 3. What is compared
 
 - Without `--metric`, the parts per hour and the mean lead time of each Sink; with it, what it selects,
-  as in `what-if`.
+  as in `what-if`. A name that no run of the model can have is refused after the first setting. One
+  that needs something to happen first, such as a finished part, has no value where it did not.
 - **Every two settings are compared,** paired by seed as `what-if` pairs them (ADR-0038 §3).
 - **All these differences share one error rate of 5 %** (Bonferroni, over every two settings and every
   value). So any two may be read, also the best and the next, chosen after seeing them: that choice is

@@ -226,7 +226,7 @@ fn end(document: &SweepDocument, row: &SweepRow, asked: &Asked<'_>) -> Option<St
         let mut verdicts = row.differences.iter().map(|d| d.verdict.as_str());
         return verdicts.any(|v| v != "not_judged").then(|| {
             format!(
-                "For {subject} no setting is {most}: each is significantly {less} than another."
+                "For {subject} no setting is {most}: each that is judged is significantly {less} than another."
             )
         });
     };
@@ -288,8 +288,8 @@ fn has_result(setting: &SweepSetting) -> bool {
     setting.complete && setting.failed.is_none()
 }
 
-/// Whether the table shows a value beyond the one that is said to be the best, although its
-/// verdict puts it behind.
+/// Whether the table shows a value beyond the one that is said to be the best, although a
+/// verdict puts it behind that one or another.
 fn is_not_the_mean(row: &SweepRow, asked: &Asked<'_>) -> bool {
     let Some(best) = asked.extreme else {
         return false;
@@ -302,7 +302,7 @@ fn is_not_the_mean(row: &SweepRow, asked: &Asked<'_>) -> bool {
         return false;
     };
     row.values.iter().any(|v| {
-        let known = best.level_with.contains(&v.setting) || best.not_judged.contains(&v.setting);
+        let known = best.not_judged.contains(&v.setting);
         !known
             && v.value.is_some_and(|x| match asked.most {
                 "highest" => x > said,
@@ -327,14 +327,22 @@ fn notes(document: &SweepDocument) -> Vec<String> {
                 "Not significant does not mean equal: more seeds can tell them apart.".to_owned(),
             );
         }
-    } else if differences().any(|d| d.verdict != "not_judged") {
-        let exact = |d: &SweepDifference| reasons(d).any(|(reason, _)| reason == "no_random_draws");
-        let note = if differences().all(|d| d.verdict == "not_judged" || exact(d)) {
-            "The model draws no random numbers, so each difference is exact."
-        } else {
-            "Where a value is the same at two settings, it is the same in every run."
-        };
-        notes.push(note.to_owned());
+    } else {
+        let has = |d: &SweepDifference, why: &str| reasons(d).any(|(reason, _)| reason == why);
+        if differences().any(|d| has(d, "no_random_draws")) {
+            let note = if differences().all(|d| has(d, "no_random_draws")) {
+                "The model draws no random numbers, so each difference is exact."
+            } else {
+                "The difference of two settings that draw no random numbers is exact."
+            };
+            notes.push(note.to_owned());
+        }
+        if differences().any(|d| has(d, "no_variation_observed")) {
+            notes.push(
+                "Where a value is the same at two settings, it is the same in every run."
+                    .to_owned(),
+            );
+        }
     }
     notes.extend(why_not_judged(document));
     let mut ends = document
@@ -370,16 +378,20 @@ fn reasons(d: &SweepDifference) -> impl Iterator<Item = (&str, &str)> {
 /// Why some differences have no verdict, each reason once.
 fn why_not_judged(document: &SweepDocument) -> Vec<String> {
     let mut notes = Vec::new();
-    if document.needs_more_runs() {
-        notes.push(
-            "No setting is judged better than another: with one run each, how much a value varies is unknown. Add --seed 1..20.".to_owned(),
-        );
-        return notes;
-    }
     let differences = document.rows.iter().flat_map(|row| &row.differences);
+    let single = document.needs_more_runs();
+    if single {
+        let note = if differences.clone().any(|d| d.verdict != "not_judged") {
+            "A difference with a setting that has one run is not judged where that run draws random numbers: how much its value varies is unknown. Add --seed 1..20."
+        } else {
+            "No setting is judged better than another: with one run each, how much a value varies is unknown. Add --seed 1..20."
+        };
+        notes.push(note.to_owned());
+    }
     for d in differences.filter(|d| d.verdict == "not_judged") {
         for (reason, detail) in reasons(d) {
             let fix = match reason {
+                "single_replication" | "too_few_pairs" if single => continue,
                 "no_spread" => " Run with more seeds.",
                 _ => "",
             };
