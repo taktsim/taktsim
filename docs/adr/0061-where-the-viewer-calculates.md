@@ -3,7 +3,8 @@
 - Status: accepted (2026-12-23, PR #247); where the viewer calculates
   (§1), that D1 falls away, and what D3 promises for long runs and very large lines (§6), by the owner on 2026-12-23.
   §7 settled by a trial; the recorder made §2 (the number) and §7 (a block's end) exact; why a
-  station waits is in the recording (§3, §4, PR #264), all 2026-12-23; people (§3) by ADR-0068
+  station waits is in the recording (§3, §4, PR #264), all 2026-12-23; people (§3) by ADR-0068,
+  equipment (§3) by ADR-0069
 - Changes: spec §10, §11 and §14; the roadmap (D1, D3, D4, M29 to M31); ADR-0004 and ADR-0050,
   which name the engine in the browser
 
@@ -44,7 +45,9 @@ can fall in one instant, so a change also carries the number of its event. The s
   or tray, and, while it is worked on, the start of its cycle, the planned working time and how
   much of it is done;
 - per Line: its state and when its last takt began; per ShiftCalendar: its state and shift;
-- per person of an Operator: what they do, since when, at which station and for which task (ADR-0068).
+- per person of an Operator: what they do, since when, at which station and for which task (ADR-0068);
+- per piece of an Equipment: whether it is free, on its way back or held, since when, by which unit and
+  where that is (ADR-0069).
 
 M29 may extend this list. The rule: everything spec §14 draws at a moment comes from the block that
 holds the moment, except what looks back. That is the trail on a path (up to about 40 min at 3,600

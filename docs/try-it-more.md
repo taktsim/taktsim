@@ -15,8 +15,8 @@ id that the run just before it printed on its last line. Take the steps in any o
 **To describe a line of your own,** start with the step that looks most like it: a repair
 bench (6), parts joined (13) or cut (14), a week of orders (15), stations that all move on
 together (16), a line that changes over as one (17), a machine that stops for several
-reasons (19), one that waits for people (20), or people who load machines or work by hand
-(21). In step 18 its machines get their own look.
+reasons (19), one that waits for people (20), people who load machines or work by hand
+(21), or pallets that go round (22). In step 18 its machines get their own look.
 
 ## 1. Run until the answer is precise enough
 
@@ -1635,3 +1635,67 @@ whether they load or unload it.
 
 **Look for:** Which of your machines run alone, and for how long? Who loads them, and what
 else do they do in the meantime?
+
+## 22. How many pallets?
+
+You'll see what a line loses with too few pallets.
+
+A part is put on a pallet at the first station and stays on it through both presses. The last
+station takes it off, and the empty pallet needs a minute to get back. One gripper serves the
+first and the last station. In a new, empty folder, save this as `line.yaml` (or copy
+`benchmarks/try-it/equipment/line.yaml`):
+
+```yaml
+format: "1.0"
+model: {name: round-trip, seed: 1}
+experiment: {type: terminating, horizon: 24h}
+components:
+  - {id: pallets, type: Equipment, count: 4, return_time: 60s}
+  - {id: gripper, type: Equipment, count: 1}
+  - {id: blanks, type: Source}
+  - {id: load, type: Machine, cycle_time: 20s, attaches: pallets, uses: gripper}
+  - {id: press-a, type: Machine, cycle_time: {dist: lognormal, mean: 55s, sigma: 0.3}}
+  - {id: between, type: Buffer, capacity: 2 parts}
+  - {id: press-b, type: Machine, cycle_time: {dist: lognormal, mean: 55s, sigma: 0.3}}
+  - {id: unload, type: Machine, cycle_time: 20s, releases: pallets, uses: gripper}
+  - {id: done, type: Sink}
+flow:
+  - [blanks, load, press-a, between, press-b, unload, done]
+```
+
+`attaches` gives the part a pallet, `releases` gives it back, and `return_time` is its way home.
+A station that `uses` the gripper has it for its cycle. Without a free one, the station waits.
+
+```sh
+taktsim run line.yaml --seed 1..20
+```
+
+```text
+In 24 h, round-trip made 1378 ± 4 parts, 57.43 ± 0.17 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
+
+Where the time went
+  pallets  in use 74 % · on the way back 24 % · free 2 %
+  gripper  in use 64 % · free 36 %
+  load     working 32 % · stuck: next station full 23 % · waiting for equipment 45 %
+```
+
+`load` waits for equipment almost half of the day. Now with six pallets:
+
+```sh
+taktsim run line.yaml --seed 1..20 --set components.pallets.count=6
+taktsim what-if <first-id> <second-id> --metric "throughput(done)"
+```
+
+```text
+Higher with the change: done parts per hour, 57.4 → 62.8, by 5.35 ± 0.14.
+```
+
+Then watch it: `taktsim view line.yaml`. Free pallets lie at the first station. Click one: the
+panel says where each of them is and who waits.
+
+With some lines and too few pallets, everything waits for everything in the end. taktsim then
+stops the run and says who has the pallets and who waits for them, instead of giving you an
+average.
+
+**Look for:** What goes round in your plant: pallets, racks, trolleys, fixtures? Does anyone know
+how many there are, and whether one more or one fewer would show?
