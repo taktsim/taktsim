@@ -46,8 +46,12 @@ components:
 - **A task gets all its people at once, or none.** So no task holds a person while it waits for
   another, and no two tasks can wait for each other. While a task that needs several waits, and enough
   of its groups' people are at work for it, younger tasks do not get those who are free.
-- People are given out after everything else of an instant. Each then walks, unless they ended a task
-  at that station at this very instant, and the task starts when the last of them arrives.
+- People are given out after everything else of an instant. Each then walks, and the task starts when
+  the last of them arrives.
+- **Nobody walks to where they are.** Who has worked at the station until this very instant is there,
+  whether their task has ended or was interrupted, such as a changeover by a breakdown that the same group
+  repairs. Of a group such a person goes first, whatever their number, and no walk is drawn for them.
+  Whoever else the task needs does walk.
 
 ### 3. When working time ends
 
