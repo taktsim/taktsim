@@ -18,7 +18,7 @@ use taktsim_units::{SimDuration, SimTime};
 
 use super::{View, WaitReason};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass, component_path};
-use crate::moment::Moment;
+use crate::moment::{ComponentNow, Moment};
 use crate::text::numbers::duration_places;
 
 impl View<'_> {
@@ -300,9 +300,16 @@ impl<D: Domain> Watch<D> {
             };
             parts.push(format!("{} waits for {what}{from}", name(at)));
         }
+        // A unit with a piece can come to its last place, such as a Buffer, after all of these
+        // have begun to wait.
+        let kinds = wanted.keys().filter_map(|kind| view.components.get(*kind));
+        let arrivals = kinds
+            .flat_map(ComponentNow::people)
+            .filter_map(|piece| Some(view.units.get(&piece.unit?)?.arrived()));
         let since = stuck
             .iter()
             .filter_map(|index| Some(view.components.get(*index)?.state()?.since))
+            .chain(arrivals)
             .max()
             .unwrap_or(SimTime::START);
         let seed = self

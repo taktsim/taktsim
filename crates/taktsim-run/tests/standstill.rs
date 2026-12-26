@@ -132,6 +132,36 @@ fn the_parts_of_an_assembly_can_take_each_other_s_fixtures() {
     );
 }
 
+/// `fix-lid` waits from 4 min 30 s on, while the unit with the second fixture is still at
+/// `fix-body`: it comes to `bodies` at 5 min, and only then does nothing of it go on.
+#[test]
+fn it_stands_still_once_the_last_unit_with_a_piece_has_come_to_rest() {
+    let parts = "materials:\n  - {id: body, unit: parts}\n  - {id: lid, unit: parts}\nproducts:\n  \
+                 - {id: box, bom: [{material: body, qty: 1 parts}, {material: lid, qty: 1 parts}]}\n";
+    let components = [
+        "id: in-body, type: Source, material: body, interarrival: 2min",
+        "id: in-lid, type: Source, material: lid, interarrival: 270s",
+        "id: fixtures, type: Equipment, count: 2",
+        "id: fix-body, type: Machine, cycle_time: 1min, attaches: fixtures",
+        "id: fix-lid, type: Machine, cycle_time: 1min, attaches: fixtures",
+        "id: bodies, type: Buffer, capacity: 2 parts",
+        "id: join, type: Assembly, cycle_time: 1min, produces: box",
+        "id: clear, type: Machine, cycle_time: 1min, releases: fixtures",
+        "id: sink, type: Sink",
+    ];
+    let flow = [
+        "[in-body, fix-body, bodies, join]",
+        "[in-lid, fix-lid, join]",
+        "[join, clear, sink]",
+    ];
+    let line = failure(&model("8h", &components, &flow, parts)).unwrap();
+    assert!(
+        line.message.starts_with("from 5 min on"),
+        "{}",
+        line.message
+    );
+}
+
 /// One pallet and a Line with a takt behind two stations that each give a unit one.
 const PACED: [&str; 8] = [
     "id: pallets, type: Equipment, count: 1, return_time: 60s",
