@@ -219,6 +219,7 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             state: PersonState::Busy,
             at: Some((ComponentId::from_index(2), StationTask::Setup)),
         }),
+        FlowMessage::StepDone,
     ];
     messages
         .into_iter()
@@ -570,6 +571,13 @@ fn every_message_name_is_listed() {
     assert_eq!(listed.len(), Flow::MESSAGES.len(), "the names are distinct");
     let given: std::collections::BTreeSet<&str> = names.into_iter().collect();
     assert_eq!(given, listed, "every listed name is some message's");
+    // `every_message` has the newest one too: no message has the tag after its last.
+    let tags = every_message()
+        .into_iter()
+        .map(|(message, _)| taktsim_trace::encode_message(&message).unwrap()[0]);
+    let last = tags.max().unwrap();
+    let e = taktsim_trace::decode_message::<FlowMessage>(&[last + 1]).unwrap_err();
+    assert!(e.to_string().contains(&format!("0 to {last}")), "{e}");
     for name in Flow::MESSAGES {
         assert!(
             name.chars().all(|c| c.is_ascii_lowercase() || c == '_'),

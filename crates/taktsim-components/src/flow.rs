@@ -2588,6 +2588,7 @@ impl Domain for Flow {
         "people_left",
         "group_works",
         "person_state",
+        "step_done",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).

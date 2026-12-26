@@ -309,7 +309,7 @@ fn a_wait_counts_from_when_it_is_for_this_task() {
         experiment: {type: terminating, horizon: 3min}\n\
         components:\n\
         - {id: s, type: Source}\n\
-        - {id: a, type: Machine, cycle_time: 90s, load: {time: 15s, by: hands}, stops: [{stop: power, every: {calendar_time: 2min}, duration: 1min, by: hands}]}\n\
+        - {id: a, type: Machine, cycle_time: 90s, load: {time: 15s, by: hands}, mtbf: 2min, mttr: 1min, repair_by: hands}\n\
         - {id: b, type: Machine, cycle_time: 10min, cycle_by: hands}\n\
         - {id: sink, type: Sink}\n\
         - {id: hands, type: Operator, people: 1}\n\
@@ -330,5 +330,5 @@ fn a_wait_counts_from_when_it_is_for_this_task() {
         "{:?}",
         watch.said
     );
-    assert_eq!(watch.said.last().unwrap(), "unattended Some(Stop(0)) 2min");
+    assert_eq!(watch.said.last().unwrap(), "unattended Some(Repair) 2min");
 }
