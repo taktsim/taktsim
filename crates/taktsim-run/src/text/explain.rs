@@ -8,11 +8,13 @@ use super::Detail;
 use super::numbers::{duration_plain, trimmed};
 use super::run::columns;
 use super::sweep::printed;
-use super::what_if::{capitalized, listed, named, push_new};
+use super::what_if::{capitalized, kind_and_place, listed, named, push_new};
 use super::words;
 use crate::diagnostic::Diagnostic;
 use crate::explain::ExplainResponse;
-use crate::explain_document::{ExplainChange, ExplainDocument, ExplainValue};
+use crate::explain_document::{
+    ExplainChange, ExplainDocument, ExplainEvidence, ExplainGain, ExplainValue,
+};
 
 /// How many changes the plain view shows, if no more are leading.
 const SHOWN: usize = 5;
@@ -102,15 +104,45 @@ fn table(document: &ExplainDocument) -> String {
     for line in columns(&table, 3).lines() {
         let _ = writeln!(text, "  {line}");
     }
-    let left = document.changes.len() - shown(document).len();
-    if left > 0 {
+    let shown = shown(document);
+    let hidden = document.changes.get(shown.len()..).unwrap_or_default();
+    if !hidden.is_empty() {
+        // One that is not judged may stand last and gain more.
+        let least = shown.iter().map(|change| good(document, change));
+        let least = least.fold(f64::INFINITY, f64::min);
+        let gain_less = hidden.iter().all(|change| good(document, change) <= least);
+        let (one, many) = if gain_less {
+            ("other that gains less", "others that gain less")
+        } else {
+            ("other", "others")
+        };
         let _ = writeln!(
             text,
             "  and {}: --details",
-            words::count(left, "other that gains less", "others that gain less")
+            words::count(hidden.len(), one, many)
         );
     }
     text
+}
+
+/// How far a change moves the value to the good side; below all others without a value.
+fn good(document: &ExplainDocument, change: &ExplainChange) -> f64 {
+    let gain = change.gain.as_ref().and_then(|gain| gain.value);
+    gain.map_or(f64::NEG_INFINITY, |x| {
+        if document.better == "lower" { -x } else { x }
+    })
+}
+
+/// The changes that gain, though nobody can say how sure that is.
+fn unjudged(document: &ExplainDocument) -> Vec<String> {
+    let mut all = Vec::new();
+    for change in &document.changes {
+        let verdict = change.gain.as_ref().map(|gain| gain.verdict.as_str());
+        if verdict == Some("not_judged") && good(document, change) > 0.0 {
+            all.push(change_words(change));
+        }
+    }
+    all
 }
 
 /// `+5.46 ± 0.15`, or why there is nothing to say.
@@ -214,6 +246,10 @@ fn answer(document: &ExplainDocument) -> String {
         }
         ("none", _) if document.changes.is_empty() => "Nothing was tried.\n".to_owned(),
         ("none", _) => "None of these changes is shown to gain anything.\n".to_owned(),
+        _ if document.replications > 1 && !unjudged(document).is_empty() => format!(
+            "What gains is not judged: {}. It gains the same in every run, or is known from too few, so nothing says how much that varies.\n",
+            listed(&unjudged(document), "and")
+        ),
         _ => "No change is judged better than another.\n".to_owned(),
     };
     if document.answer == "one"
@@ -250,11 +286,21 @@ fn evidence_rows(change: &ExplainChange) -> Vec<Vec<String>> {
         .iter()
         .map(|row| {
             vec![
-                capitalized(&named(&row.metric, &row.labels, &row.unit)),
+                capitalized(&shows(row)),
                 printed(&row.unit, row.value, &row.accuracy),
             ]
         })
         .collect()
+}
+
+/// What a row of the run is, such as `cut changeovers` or `check scrap`.
+fn shows(row: &ExplainEvidence) -> String {
+    let (kind, place) = kind_and_place(&row.metric);
+    match (kind, row.labels.0.get("outcome")) {
+        ("setups", _) => format!("{place} changeovers"),
+        ("outcome_shares", Some(outcome)) => format!("{place} {outcome}"),
+        _ => named(&row.metric, &row.labels, &row.unit),
+    }
 }
 
 fn notes(document: &ExplainDocument) -> Vec<String> {
@@ -270,11 +316,8 @@ fn notes(document: &ExplainDocument) -> Vec<String> {
         ));
     } else if document.replications == 1 && document.answer == "not_judged" {
         notes.push("With one run, how much a value varies is unknown: run the model with --seed 1..20 and explain that experiment.".to_owned());
-    } else if document.answer != "not_judged" && !document.changes.is_empty() {
-        notes.push(
-            "No value varied from run to run, or the model draws no random numbers: each gain is exact."
-                .to_owned(),
-        );
+    } else if is_exact(document) {
+        notes.push("The model draws no random numbers: each gain is exact.".to_owned());
     }
     let unjudged: Vec<String> = document
         .changes
@@ -304,14 +347,28 @@ fn notes(document: &ExplainDocument) -> Vec<String> {
                 format!("Not tried: {changes} where the run shows no time lost.")
             }
             "budget" if document.complete => format!(
-                "Not tried: {changes} where the run shows less time than in those tried. --max-changes tries more."
+                "Not tried: {changes} where the run shows no larger share of time than in those tried. --max-changes tries more."
             ),
             "budget" => format!("Not tried, since it ended early: {changes}."),
+            "too_many_runs" => format!(
+                "Left out: {}. After ten times the runs of the experiment it was not as precise as asked.",
+                listed(&left.changes, "and")
+            ),
             "not_allowed" => format!("Not tried: {changes} that the model does not allow."),
             other => format!("Not tried: {changes} ({other})."),
         });
     }
     notes
+}
+
+/// Whether the model draws no random numbers, neither as it is nor with a change.
+fn is_exact(document: &ExplainDocument) -> bool {
+    let mut gains = document.changes.iter().filter_map(|c| c.gain.as_ref());
+    let is_drawn = |gain: &ExplainGain| {
+        let mut reasons = gain.accuracy.iter().filter_map(|a| a.reason.as_deref());
+        !reasons.any(|reason| reason == "no_random_draws")
+    };
+    document.changes.iter().any(|change| change.gain.is_some()) && !gains.any(is_drawn)
 }
 
 /// The technical lines (`--details`).

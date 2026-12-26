@@ -102,6 +102,8 @@ export interface Words {
     /** Nothing was judged: from one run, or from several that do not say how much a value varies. */
     readonly oneRun: string;
     readonly notJudged: string;
+    /** What gains does so by the same in every run. */
+    readonly sameGain: string;
     /** What a step is, and over how many runs it was tried. */
     readonly step: (runs: number) => string;
     readonly fromTo: (from: string, to: string) => string;
@@ -368,7 +370,8 @@ export const english: Words = {
     several: (changes) => `One of ${String(changes)} brings most, but they cannot be told apart. More runs would tell.`,
     none: 'No change is shown to help.',
     oneRun: 'Nothing can be said from one run. Explain an experiment with --seed 1..20.',
-    notJudged: 'No change is judged better than another: how much the values vary is unknown.',
+    notJudged: 'No change is judged better than another.',
+    sameGain: 'What gains here does not vary from run to run, so how sure it is cannot be said.',
     step: (runs) =>
       `Each is one small step, tried in ${runs === 1 ? 'one run' : `${String(runs)} runs`}. What it costs is not counted.`,
     fromTo: (from, to) => `from ${from} to ${to}`,
