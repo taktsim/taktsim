@@ -1,6 +1,6 @@
 # ADR-0071: What to change first
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-26, PR #333)
 - Blocks: M38
 - Amends: spec §5 and §14; ADR-0019 (one more command)
 
