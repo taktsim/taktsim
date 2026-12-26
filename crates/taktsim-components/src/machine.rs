@@ -737,6 +737,8 @@ impl ComponentType<Flow> for Machine {
     const SUMMARY: &'static [&'static str] = &[
         "cycle_time",
         "cycle_time_by_variant",
+        "load",
+        "unload",
         "capacity",
         "mtbf",
         "mttr",

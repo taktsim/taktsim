@@ -739,6 +739,8 @@ impl ComponentType<Flow> for Inspection {
     const SUMMARY: &'static [&'static str] = &[
         "inspection_time",
         "inspection_time_by_variant",
+        "load",
+        "unload",
         "scrap_rate",
         "scrap_rate_by_variant",
         "rework_rate",

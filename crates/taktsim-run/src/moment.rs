@@ -120,6 +120,8 @@ pub struct ComponentNow {
     people: Vec<PersonNow>,
     /// The task for which it needs people now.
     wants: Option<StationTask>,
+    /// Since when it needs them for that task, or nobody.
+    wants_since: SimTime,
     /// The state in which it waits for them, if its type has one.
     unattended: Option<&'static str>,
 }
@@ -382,7 +384,8 @@ impl ComponentNow {
     }
 
     /// Since when it is in its state; with a stop of its own, since that one holds it up,
-    /// which may have followed another without a change of state.
+    /// and while it waits for people, since it needs them for this task. Either may have
+    /// followed another without a change of state.
     ///
     /// ```
     /// use taktsim_run::ComponentNow;
@@ -395,7 +398,12 @@ impl ComponentNow {
     #[must_use]
     pub fn held_since(&self) -> SimTime {
         let state = self.state.map_or(SimTime::START, |state| state.since);
-        self.stop.map_or(state, |(_, since)| since.max(state))
+        let stop = self.stop.map_or(state, |(_, since)| since.max(state));
+        if self.waits_for_people() {
+            stop.max(self.wants_since)
+        } else {
+            stop
+        }
     }
 
     /// Whether it stands still because its people are not there.
@@ -601,6 +609,7 @@ impl<D: Domain> Moment<D> {
                     places.people(index)
                 ],
                 wants: None,
+                wants_since: SimTime::START,
                 unattended: places.unattended(index),
             })
             .collect();
@@ -706,7 +715,11 @@ impl<D: Domain> Moment<D> {
                     }
                     Stated::Entry { station, waits } => now.component(station)?.entry = waits,
                     Stated::Person { group, person, at } => now.place_person(group, person, at)?,
-                    Stated::Wants { station, task } => now.component(station)?.wants = task,
+                    Stated::Wants { station, task } => {
+                        let time = now.time;
+                        let station = now.component(station)?;
+                        (station.wants, station.wants_since) = (task, time);
+                    }
                     Stated::Shift { calendar, number } => now.component(calendar)?.shift = number,
                 }
                 if let Some(change) = change {

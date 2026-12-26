@@ -110,7 +110,8 @@ where the raw process time is the sum of all stations' cycle times. [Page 10](10
 
 ### Cycle time
 
-The time a station needs per part. Some textbooks use the word for lead
+The time a station needs per part, without loading and unloading if the model
+states them (`load`, `unload`). Some textbooks use the word for lead
 time; these pages and taktsim's model files do not.
 [Page 1](01-production-line.md).
 

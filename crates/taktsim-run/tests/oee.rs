@@ -1026,3 +1026,61 @@ fn stops_count_in_oee_as_declared() {
         );
     }
 }
+
+/// Loading and unloading are part of the time of a unit: a station that does nothing else
+/// has a performance of 100 % without an ideal time, also with a time per variant. With an
+/// ideal time of 84 s for the 105 s, it has 80 %.
+#[test]
+fn performance_counts_loading_and_unloading() {
+    let steps = "load: {time: 30s, by: hands}, unload: {time: 15s, by: hands}";
+    for (keys, performance) in [
+        ("type: Machine, cycle_time: 1min", 1.0),
+        (
+            "type: Machine, cycle_time: 1min, cycle_time_by_variant: {b: 2min}",
+            1.0,
+        ),
+        (
+            "type: Machine, cycle_time: 1min, ideal_cycle_time: 84s",
+            0.8,
+        ),
+        ("type: Inspection, inspection_time: 1min", 1.0),
+        (
+            "type: Inspection, inspection_time: 1min, inspection_time_by_variant: {b: 2min}",
+            1.0,
+        ),
+        (
+            "type: Inspection, inspection_time: 1min, ideal_inspection_time: 84s",
+            0.8,
+        ),
+    ] {
+        // `a` takes 105 s and `b` 165 s: 10 pairs in 45 min.
+        let both = keys.contains("{b: 2min}");
+        let horizon = if both {
+            "horizon: 45min"
+        } else {
+            "horizon: 35min"
+        };
+        let source = if both {
+            "{id: source, type: Source, sequence: [a, b]}"
+        } else {
+            "{id: source, type: Source}"
+        };
+        let yaml = model(
+            horizon,
+            &[
+                source,
+                &format!("{{id: cut, {keys}, {steps}}}"),
+                "{id: sink, type: Sink}",
+                "{id: hands, type: Operator, people: 1}",
+            ],
+            "source, cut, sink",
+            "",
+        );
+        let doc = result(&yaml, &[]);
+        assert_close(
+            defined(&doc.metrics, "cut", "performance"),
+            performance,
+            keys,
+        );
+    }
+}
