@@ -20,8 +20,9 @@ v0.3.0 (2026-12-22, without a macOS build: owner, PR #234), v0.3.1
 done.
 
 **Next: v0.5 People and stops** (owner, 2026-12-24), before Calibrate. Its
-content was settled on 2026-12-25 ("v0.5 People and stops" below). M35 to M37 are
-done (2026-12-26, PRs #324, #325, #327, #330 and #331); M38 is next.
+content was settled on 2026-12-25 ("v0.5 People and stops" below). M35 to M38 are
+done (2026-12-26, PRs #324, #325, #327, #330, #331 and #333); M40, the release, is
+next.
 
 The container image
 is published for 0.3.0, 0.3.1 and 0.4.0 (PR #235, ADR-0059); each publishing is the
@@ -947,7 +948,8 @@ designed in ADR-0069 and ADR-0070).
   [the v0.3 reality check](reality-check-v0.3.md) again, now with the gripper
   that several places share.
 
-**M38 What to change first.**
+**M38 What to change first.** Status: done (2026-12-26, PR #333; designed in
+ADR-0071).
 
 - `explain` reads a run for candidates, tries a small improvement of each, and
   ranks them by what the line gains, with the accuracy of each gain. Reading
