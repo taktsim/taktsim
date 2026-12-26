@@ -793,6 +793,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "run.seed_unused",
             "run.no_signal_handler",
             "sweep.not_judged",
+            "sweep.no_value",
         ],
         Command::WhatIf(_) => &[
             "what_if.not_judged",
