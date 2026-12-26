@@ -45,12 +45,12 @@ components:
 - **A task gets all its people at once, or none,** so no two tasks can wait for each other. While a task
   that needs several waits, and enough of its groups' people are at work for it, younger tasks do not get
   those who are free.
-- People are given out after everything else of an instant. The task starts when the last
-  arrives.
+- People are given out after everything else of an instant, for all its tasks together: first who stays,
+  then the others walk, each time in the order of the tasks and the lowest number first. A task starts
+  when the last arrives.
 - **Nobody walks to where they are.** Who has worked at the station until this very instant stays, also
-  if their task was interrupted, such as a changeover by a breakdown that the same group repairs. No walk
-  is drawn for them. To the others walks the lowest number who is free. The order of a list
-  goes first: a free setter walks in though a fitter stands there.
+  if their task was interrupted. No walk is drawn for them. The order of a list goes first: a free setter
+  walks in though a fitter stands there.
 
 ### 3. When working time ends
 
@@ -62,7 +62,7 @@ components:
   are free, and it asks anew once it goes on.
 - **A changeover with `by` is under way only while its people are there.** With `finish`, a station whose
   setter still walks, or whose changeover a breakdown interrupts, goes off at once; one without `by` ends it.
-- Nobody checks that groups are ever at work together: one for early and late shift waits for ever.
+- Nobody checks that groups meet: a task for early and late shift waits for ever.
 - A task that ends at the instant its people leave has ended. Who arrives as a shift ends is there in time.
 
 ### 4. The state `unattended`

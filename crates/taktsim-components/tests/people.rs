@@ -1030,6 +1030,75 @@ fn who_is_needed_where_they_are_is_not_sent_elsewhere() {
     );
 }
 
+/// At 4 min `x` asks for one of `a`, `w` for one of `b`, and `z` for one of `a`, whose person 0
+/// is there. The tasks of a group are settled together, also with another group's in between.
+#[test]
+fn who_is_there_stays_though_another_group_is_asked_in_between() {
+    let r = run(
+        &line(
+            "7min",
+            &[
+                ("x", "unload: {time: 1min, by: a}"),
+                ("w", "unload: {time: 1min, by: b}"),
+                ("z", "cycle_by: a, unload: {time: 1min, by: a}"),
+            ],
+            &[
+                "id: a, type: Operator, people: 2, walking_time: 1min",
+                "id: b, type: Operator, people: 1, walking_time: 1min",
+            ],
+            "",
+        )
+        .replace(
+            "id: x, type: Machine, cycle_time: 1min",
+            "id: x, type: Machine, cycle_time: 4min",
+        )
+        .replace(
+            "id: w, type: Machine, cycle_time: 1min",
+            "id: w, type: Machine, cycle_time: 4min",
+        )
+        .replace(
+            "id: z, type: Machine, cycle_time: 1min",
+            "id: z, type: Machine, cycle_time: 3min",
+        ),
+        1,
+    );
+    assert_eq!(states(&r, "z"), ["0s unattended", "1min busy"]);
+    let of_a = people(&r, "a");
+    for said in ["4min 0 busy z", "4min 1 walking x"] {
+        assert!(of_a.contains(&said.to_owned()), "{said}: {of_a:?}");
+    }
+}
+
+/// Two load `b` until 1 min. Then it needs one of them, and `a`, written first, one too: the
+/// first of the two stays, and the other goes, also if nobody walks.
+#[test]
+fn of_several_who_are_there_the_first_stays() {
+    let r = run(
+        &line(
+            "90s",
+            &[
+                ("a", &jam("1min", "hands")),
+                (
+                    "b",
+                    "load: {time: 1min, by: {people: 2, of: hands}}, cycle_by: hands",
+                ),
+            ],
+            &["id: hands, type: Operator, people: 2"],
+            "",
+        ),
+        1,
+    );
+    assert_eq!(
+        people(&r, "hands"),
+        [
+            "0s 0 busy b",
+            "0s 1 busy b",
+            "1min 0 busy b",
+            "1min 1 busy a"
+        ]
+    );
+}
+
 /// Who is still on the way to load `a` as it jams is not there: they walk for the whole
 /// minute once more, to clear it.
 #[test]
