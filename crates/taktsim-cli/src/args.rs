@@ -451,6 +451,8 @@ pub(crate) struct ExplainArgs {
     /// cannot show them. Refused for a warm-up MSER-5 detects.
     #[arg(long)]
     pub(crate) no_traces: bool,
+    #[command(flatten)]
+    pub(crate) page: ExplainPage,
     /// The run store; otherwise the nearest `.taktsim/` upward, else one here.
     #[arg(long, value_name = "PATH")]
     pub(crate) store: Option<PathBuf>,
@@ -458,6 +460,22 @@ pub(crate) struct ExplainArgs {
     /// the answer assumes. `--format json` holds all of it either way.
     #[arg(long)]
     pub(crate) details: bool,
+}
+
+/// The page that `explain` can show its answer on.
+#[derive(Debug, Args)]
+pub(crate) struct ExplainPage {
+    /// Then show the run in the browser, the first one of an experiment, with the first changes
+    /// marked in the line, until Ctrl+C. It must have been kept with its trace.
+    #[arg(long)]
+    pub(crate) view: bool,
+    /// The port of this machine that the page of `--view` is on; without it 8300, or any free
+    /// one if that is taken.
+    #[arg(long, value_name = "PORT", requires = "view", value_parser = clap::value_parser!(u16).range(1..))]
+    pub(crate) port: Option<u16>,
+    /// With `--view`, only say the page's address, and open no browser.
+    #[arg(long, requires = "view")]
+    pub(crate) no_open: bool,
 }
 
 /// How to print.

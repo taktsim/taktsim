@@ -12,7 +12,7 @@ use taktsim_model::{Encode, Format, Json, parse};
 use taktsim_run::{Diagnostic, Layout, layout_file};
 
 use super::say::Voice;
-use super::shown::{File as Beside, Shown};
+use super::shown::{Aside, Shown};
 use super::watch::Watch;
 use super::{Encoded, file_name};
 
@@ -101,7 +101,7 @@ impl LayoutFile {
         if state.told.as_ref() == Some(&read) {
             return;
         }
-        shown.says(Beside::Layout, &self.payload(&read));
+        shown.says(Aside::Layout, &self.payload(&read));
         if let Err(errors) = &read.said {
             voice.say(errors);
         }

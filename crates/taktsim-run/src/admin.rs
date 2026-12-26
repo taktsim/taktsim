@@ -1114,6 +1114,37 @@ pub fn show_stored(store: &Store, id: &StoredId) -> Result<ShowResponse, Failure
     })
 }
 
+/// The run that stands for `id` where one run is shown: that run, or the first of an
+/// experiment.
+///
+/// # Errors
+///
+/// Those of [`show_stored`] for an id the store does not hold, or cannot read.
+///
+/// ```
+/// use taktsim_run::{Store, first_run};
+///
+/// let dir = std::env::temp_dir().join(format!("taktsim-doc-first-{}", std::process::id()));
+/// let id = format!("run-{}", "0".repeat(64)).parse()?;
+/// let failure = first_run(&Store::open(&dir)?, &id).unwrap_err();
+/// assert_eq!(failure.diagnostics[0].type_name, "store.unknown_id");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn first_run(store: &Store, id: &StoredId) -> Result<RunId, Failure> {
+    let stored = match &store.resolve(id)? {
+        StoredId::Run(run) => store.read_result(run)?,
+        StoredId::Experiment(experiment) => store.read_experiment(experiment)?,
+    };
+    let runs = stored.map(|stored| stored.document.runs);
+    match runs.into_iter().flatten().find_map(|run| run.run_id) {
+        Some(run) => Ok(run),
+        None => Err(Failure::one(
+            FailureClass::Invalid,
+            not_held(store, id, true)?,
+        )),
+    }
+}
+
 /// How many of the runs of a result name a trace the store does not hold, in words.
 ///
 /// ```

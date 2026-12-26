@@ -27,7 +27,7 @@ use taktsim_components::{Flow, Registry};
 use taktsim_model::{Encode, Json, Model, ModelHash};
 use taktsim_run::{
     Diagnostic, Failure, FailureClass, OpenedModel, Recorder, RecordingRequest, ResultDocument,
-    RunId, StoredRun, UnstoredRequest, open_stored_run, read_model, run_unstored,
+    RunId, Store, StoredRun, UnstoredRequest, open_stored_run, read_model, run_unstored,
 };
 use taktsim_units::SimDuration;
 
@@ -35,7 +35,7 @@ use self::focus::past_the_end;
 use self::layout::LayoutFile;
 use self::say::Voice;
 use self::shapes::ShapesFile;
-use self::shown::{Contents, Kind, Shown, Source};
+use self::shown::{Aside, Contents, Kind, Shown, Source};
 use self::watch::Watch;
 use crate::args::{Format, ViewArgs};
 use crate::{INTERNAL, fail, open_store, print, registry, signal};
@@ -112,36 +112,72 @@ pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
 /// Shows the stored run `id` until a signal comes.
 pub(crate) fn view_stored(id: &RunId, args: &ViewArgs, format: Format) -> u8 {
     let registry = match registry(format) {
-        Ok(registry) => Arc::new(registry),
+        Ok(registry) => registry,
         Err(code) => return code,
     };
     let opened = open_store(args.store.as_deref())
-        .and_then(|store| open_stored_run(&registry, &store, id))
+        .and_then(|store| Stored::open(registry, &store, id))
         .map_err(at_run)
-        .and_then(|run| within(args.at, run.lasted()).map(|()| run));
-    let run = match opened {
-        Ok(run) => run,
-        Err(failure) => return fail(&failure, format),
-    };
-    let name = id.to_string();
-    let serving = match Serving::start(&name, None, args, format) {
-        Ok(serving) => serving,
-        Err(code) => return code,
-    };
-    let cancel = Arc::new(AtomicBool::new(false));
-    serving.shown.loaded(1, Arc::clone(&cancel));
-    let recording = Recording {
-        registry,
-        number: 1,
-        name,
-        shown: Arc::clone(&serving.shown),
-        cancel,
-        refused: Arc::new(AtomicBool::new(false)),
-        voice: serving.voice.clone(),
-        limit: MAX_RECORDING,
-    };
-    let mut threads = vec![std::thread::spawn(move || recording.play(run))];
-    serving.go_on(args, format, || !have_panicked(&mut threads))
+        .and_then(|stored| within(args.at, stored.run.lasted()).map(|()| stored));
+    match opened {
+        Ok(stored) => stored.show(None, args, format),
+        Err(failure) => fail(&failure, format),
+    }
+}
+
+/// A stored run that can be shown.
+pub(crate) struct Stored {
+    registry: Arc<Registry<Flow>>,
+    name: String,
+    run: StoredRun<Flow>,
+}
+
+impl Stored {
+    /// Opens the run `id`, or says why it cannot be shown, such as that it has no trace.
+    pub(crate) fn open(
+        registry: Registry<Flow>,
+        store: &Store,
+        id: &RunId,
+    ) -> Result<Self, Failure> {
+        let registry = Arc::new(registry);
+        let run = open_stored_run(&registry, store, id)?;
+        Ok(Self {
+            registry,
+            name: id.to_string(),
+            run,
+        })
+    }
+
+    /// Shows it until a signal comes; with the document of `explain` if there is one, which
+    /// is about this run.
+    pub(crate) fn show(self, explained: Option<&str>, args: &ViewArgs, format: Format) -> u8 {
+        let Self {
+            registry,
+            name,
+            run,
+        } = self;
+        let serving = match Serving::start(&name, None, args, format) {
+            Ok(serving) => serving,
+            Err(code) => return code,
+        };
+        if let Some(document) = explained {
+            serving.shown.says(Aside::Explained, document.as_bytes());
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        serving.shown.loaded(1, Arc::clone(&cancel));
+        let recording = Recording {
+            registry,
+            number: 1,
+            name,
+            shown: Arc::clone(&serving.shown),
+            cancel,
+            refused: Arc::new(AtomicBool::new(false)),
+            voice: serving.voice.clone(),
+            limit: MAX_RECORDING,
+        };
+        let mut threads = vec![std::thread::spawn(move || recording.play(run))];
+        serving.go_on(args, format, || !have_panicked(&mut threads))
+    }
 }
 
 /// The errors of a stored run, at the argument that named it here.

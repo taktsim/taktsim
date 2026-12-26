@@ -7,7 +7,7 @@ use taktsim_model::{Encode, Json};
 use taktsim_run::{Diagnostic, Shapes, shapes_file};
 
 use super::say::Voice;
-use super::shown::{File, Shown};
+use super::shown::{Aside, Shown};
 use super::watch::Watch;
 use super::{Encoded, file_name};
 
@@ -52,7 +52,7 @@ impl ShapesFile {
         voice.say(&errors);
         self.drawn = drawn;
         self.errors = Some(errors);
-        shown.says(File::Shapes, &self.payload());
+        shown.says(Aside::Shapes, &self.payload());
     }
 
     /// The payload of a frame of shapes.

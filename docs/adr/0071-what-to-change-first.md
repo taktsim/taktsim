@@ -74,14 +74,15 @@ the evidence for the first; what it holds for. `--details` adds every change wit
 ### 6. Errors and exit codes
 
 Those of `run`; 3 when time ran out, with the answer for what was tried. A failed change is no error.
-New: `explain.which_metric`, `explain.metric_rows`, `explain.no_direction`, the warning
+New: `explain.which_metric`, `explain.metric_rows`, `explain.no_direction`, `explain.provenance` (as
+`compare.provenance`), the warning
 `explain.not_judged` and the progress line `explain.change`.
 
 ### 7. In the viewer
 
 `--view` prints the answer and then shows the first run of the base, as `view --run` does, with the
-answer on it: a number on the up to three first components that are shown to gain, at every distance;
-the list beside the drawing; and a click away the station with the gain and the evidence. It is the
+answer on it: a number, at every distance, on the components of the first changes that are shown to gain, at most
+three; the list of them beside the drawing; and a click away the station with the gain and the evidence. It is the
 run that was explained, so nothing on the page can be out of date with the answer. The base must
 have kept its trace, which is checked before anything is tried. `--port` and `--no-open` are those of
 `view`. The answer reaches the page as a frame of its own (ADR-0063 §2).
