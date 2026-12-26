@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { lastStops } from '../src/events.ts';
 import type { Part } from '../src/model.ts';
-import { CHANGEOVER, REPAIR } from '../src/run.ts';
+import { CHANGEOVER, CYCLE, LOAD, REPAIR, UNLOAD } from '../src/run.ts';
 import type { ComponentTrack, LineState, PersonState, StationState, Tracks, Wait } from '../src/run.ts';
-import { sentence } from '../src/sentence.ts';
+import { sentence, taskName } from '../src/sentence.ts';
 import { german } from '../src/words.de.ts';
 import type { Words } from '../src/words.ts';
 import { english } from '../src/words.ts';
@@ -323,4 +323,12 @@ test('a station that waits for people names their group, and what they do meanwh
   );
   assert.match(behind, /weld is waiting for people\.$/);
   assert.equal(say(english, { id: 'fitters', people: [['busy', 0], ['free'], ['free']] }), '1 at a station, 2 free.');
+});
+
+test('each task of people has its own name', () => {
+  const part = { stops: [{ stop: 'jam' }, { stop: 'dust' }] } as unknown as Part;
+  const names = (words: Words): unknown =>
+    [REPAIR, CHANGEOVER, LOAD, CYCLE, UNLOAD, 1, -1].map((task) => taskName(words, part, task));
+  assert.deepEqual(names(english), ['repair', 'changeover', 'loading', 'work by hand', 'unloading', 'dust', null]);
+  assert.deepEqual(names(german), ['Reparatur', 'Umrüsten', 'Beladen', 'Arbeit von Hand', 'Entladen', 'dust', null]);
 });

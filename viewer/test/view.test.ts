@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { makeBatches } from '../src/batch.ts';
 import { project, toPixels, unproject, zoomAt } from '../src/camera.ts';
-import { clock, duration, parameter, percent, who } from '../src/format.ts';
+import { clock, duration, parameter, parameters, percent, who } from '../src/format.ts';
 import { layOut } from '../src/layout.ts';
 import { SceneBuilder } from '../src/scene.ts';
 import { THEMES } from '../src/theme.ts';
 import type { Frame } from '../src/scene.ts';
 import type { ComponentTrack, Tracks, Visits } from '../src/run.ts';
 import { noTime } from '../src/tracks.ts';
+import { german } from '../src/words.de.ts';
 import { english } from '../src/words.ts';
 import { read, referenceModels } from './models.ts';
 
@@ -49,6 +50,26 @@ test('times and parameters are written for people', () => {
   assert.equal(parameter({ per_variant: '30s', by: 'fitters' }, english), '30s, by fitters');
   assert.equal(who(['fitters', 'setters'], english), 'fitters or setters');
   assert.equal(who({ people: 2, of: 'fitters' }, english), '2 of fitters');
+});
+
+test('what people do in a cycle stands among the parameters, with who does it', () => {
+  const machine = {
+    cycle_time: '1min',
+    cycle_by: ['hands', 'fitters'],
+    load: { time: '30s', by: 'hands' },
+    unload: { time: { dist: 'exponential', mean: '15s' }, by: { people: 2, of: 'hands' } },
+    capacity: '1 part',
+  };
+  assert.deepEqual(parameters(machine, english, ['capacity']), [
+    ['Cycle time', '1min'],
+    ['Worked by', 'hands or fitters'],
+    ['Loading', '30s, by hands'],
+    ['Unloading', '15s on average, by 2 of hands'],
+  ]);
+  assert.deepEqual(parameters({ inspection_time: '1min', inspect_by: 'hands' }, german), [
+    ['Prüfzeit', '1min'],
+    ['Geprüft von', 'hands'],
+  ]);
 });
 
 const FRAME: Omit<Frame, 'born'> = {
