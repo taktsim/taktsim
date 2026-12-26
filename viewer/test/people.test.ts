@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { layOut } from '../src/layout.ts';
-import { eachPerson, markOf, roomFor } from '../src/people.ts';
-import type { Crew, PersonTrack } from '../src/run.ts';
+import { eachPerson, MARKS, markOf, roomFor } from '../src/people.ts';
+import type { Crew, PersonTrack, Tracks } from '../src/run.ts';
+import { headcount, peopleAt, peopleSoFar } from '../src/tracks.ts';
 import { read } from './models.ts';
 
 const model = read(`
@@ -64,6 +65,50 @@ test('two people at one station stand beside each other', () => {
   const both = { people: [first, first] } as unknown as Crew;
   const [a, b] = drawn(15, both);
   assert.ok(Math.abs(b![0] - a![0]) > 0.4 && a![1] === b![1]);
+});
+
+test('many people at one station stand in rows in front of it, each in a place of their own', () => {
+  const many = drawn(15, { people: Array.from({ length: 12 }, () => first) } as unknown as Crew);
+  const cut = places[CUT]!;
+  assert.ok(many.every(([x]) => x >= cut.x - cut.left && x <= cut.x + cut.right));
+  assert.ok(new Set(many.map(([, z]) => z)).size > 1);
+  assert.equal(new Set(many.map(String)).size, 12);
+});
+
+test('whoever is on the way already where the reading begins comes from the group', () => {
+  // After a jump: nothing is known from before the walk.
+  const jumped = {
+    people: [{ at: [10, 20], state: ['walking', 'busy'], station: [CUT, CUT], task: [0, 0] }],
+  } as unknown as Crew;
+  const mark = markOf(home, 0, 1);
+  assert.ok(near(drawn(10, jumped)[0]!, mark));
+  const [half, there] = [drawn(15, jumped)[0]!, drawn(30, jumped)[0]!];
+  assert.ok(!near(half, mark) && !near(half, there));
+  // One who stands there already does not come once more.
+  const stands = { people: [{ at: [10], state: ['busy'], station: [CUT], task: [0] }] } as unknown as Crew;
+  assert.ok(near(drawn(10, stands)[0]!, there));
+});
+
+test('of a large group those without a mark are drawn while they are at a station', () => {
+  const free: PersonTrack = { at: [0], state: ['free'], station: [-1], task: [-1] };
+  const many = { people: [...Array.from({ length: MARKS }, () => free), first] } as unknown as Crew;
+  assert.equal(drawn(15, many).length, MARKS + 1);
+  assert.equal(drawn(60, many).length, MARKS);
+});
+
+test('the shares of a group add what was before the window to what is in it', () => {
+  // From 25 s on: the first is on the way until 30 s and at work until 40 s, the second free. 75 s went before.
+  const before = { busy: 10, walking: 25, free: 15, off: 0 };
+  const share = peopleSoFar({ from: 25 } as unknown as Tracks, { ...crew, before }, 40);
+  assert.deepEqual(share, { busy: 20 / 80, walking: 30 / 80, free: 30 / 80, off: 0 });
+});
+
+test('a person for whom nothing is said yet does nothing', () => {
+  const late: PersonTrack = { at: [20], state: ['free'], station: [-1], task: [-1] };
+  const two = { people: [first, late] } as unknown as Crew;
+  assert.deepEqual(headcount(two, 15), { busy: 1, walking: 0, free: 0, off: 0 });
+  assert.equal(peopleAt(two, 25).length, 2);
+  assert.equal(drawn(15, two).length, 1);
 });
 
 test('a group stands apart from the line, with room for its people', () => {

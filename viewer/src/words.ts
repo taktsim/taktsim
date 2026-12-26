@@ -37,6 +37,8 @@ export interface Words {
   readonly peopleShare: Readonly<Record<PersonState, string>>;
   /** Who does a task, from the model. */
   readonly by: (who: string) => string;
+  /** Who ends a breakdown: not who causes it. */
+  readonly clearedBy: (who: string) => string;
   readonly byNumber: (people: number, who: string) => string;
   readonly or: string;
   /** What an empty Line waits for that has a unit in front of it. */
@@ -222,7 +224,7 @@ export const english: Words = {
     busy + walking + free === 0
       ? `${name}: nobody is at work.`
       : free > 0
-        ? `${name}: ${String(free)} of ${String(busy + walking + free + off)} free, not enough yet.`
+        ? `${name}: ${String(free)} of ${String(busy + walking + free + off)} free, but more are needed or another task comes first.`
         : `${name}: ${busy + walking === 1 ? 'the only one at work is' : `all ${String(busy + walking)} at work are`} busy at another station.`,
   personDoes: {
     busy: (station, task) => `at ${station}: ${task}`,
@@ -233,9 +235,10 @@ export const english: Words = {
   here: { busy: (task) => `here: ${task}`, walking: (task) => `on the way: ${task}` },
   people: 'People',
   peopleHere: 'People here',
-  peopleShares: 'Their time so far',
+  peopleShares: 'Time of the people so far',
   peopleShare: { busy: 'at a station', walking: 'on the way', free: 'free', off: 'off' },
   by: (who) => `by ${who}`,
+  clearedBy: (who) => `cleared by ${who}`,
   byNumber: (people, who) => `${String(people)} of ${who}`,
   or: ' or ',
   nextAdvance: 'The next part enters with the next takt.',
