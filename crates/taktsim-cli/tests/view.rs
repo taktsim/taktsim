@@ -907,7 +907,8 @@ fn an_explained_run_is_shown_with_the_answer() {
         let mut page = view.page();
         let (kind, header) = page.next();
         assert_eq!((kind, &json(&header)["file"]), (0, &Json::Null));
-        assert_eq!(json(&header)["seed"], Json::from(1));
+        // Nothing in this line is random, so its header names no seed.
+        assert_eq!(json(&header)["seed"], Json::Null);
         assert_eq!(page.next().0, 3);
         let (kind, answer) = page.next();
         assert_eq!(kind, 8);
@@ -929,7 +930,7 @@ fn an_explained_run_is_shown_with_the_answer() {
     );
     for alone in [&["--no-open"][..], &["--port", "8300"]] {
         let said = refused(&[&[&*id, "--store", "runs"], alone].concat());
-        assert_eq!(said.0, 2, "{said:?}");
+        assert_eq!(said.0, 1, "{said:?}");
     }
 }
 
