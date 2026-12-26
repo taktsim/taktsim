@@ -8,12 +8,16 @@ The models, the lists and the script are in
 
 ## In short
 
-- **The data.** A packaging machine, with 3,706 stops in the ten weeks compared, and the
-  extruder of the brick plant of [the v0.2 check](reality-check-v0.2.md), with 277 rows in five.
+- **The data.** A packaging machine, with 3,706 stops in ten weeks (the comparison reads the first
+  400 of their 419 hours), and the extruder of the brick plant of
+  [the v0.2 check](reality-check-v0.2.md), with 277 rows in five. Both logs are under CC BY 4.0:
+  the [PIADE dataset](https://doi.org/10.5281/zenodo.7071747) by Tosato, Convento, Masiero, Susto
+  and Beghi, and the [heavy clay dataset](https://doi.org/10.5281/zenodo.24553268) by Ntoas and
+  Kyprianou. The lists here are changed from them, as the folder's README says.
 - **What went well.** On three of the four alarms checked, the packaging model has the number of
-  stops within 13 % of the plant's, and the length within 14 % on all four. Nothing in the data
-  contradicts it.
-- **What went wrong.** The brick plant's mechanical failures lasted 22 minutes on average in the
+  stops within 13 % of the plant's, and the length within 14 % on all four.
+- **What went wrong.** The fourth alarm came more often than the model says, by more than chance.
+  The brick plant's mechanical failures lasted 22 minutes on average in the
   weeks fitted and 9 in the weeks after. The model says 21, and `compare` says that this
   doesn't match.
 - **The limit.** The rate of a stop changes from week to week by more than chance. The model
@@ -34,8 +38,9 @@ hours in which the machine waited or was off, so a period here is 40 hours of wo
 | `A_010` | 81 / 72 | 32 s / 33 s |
 
 `compare` asks for 20 % and says "can't tell yet" for all eight values: ten periods with such a
-spread are too few to show that a value is that close. It marks the gap of `A_101`, which came
-more than half as often again in the later weeks. The other 26 alarms of the list are named under
+spread are too few to show that a value is that close. It marks the number of
+`A_101`, which came more than half as often again in the later weeks: the model has 57 too few in
+40 hours, with a 95 % interval from 14 to 100. The other 26 alarms of the list are named under
 `unused`; in the model they are one kind, `other`.
 
 ## 2. The brick plant
@@ -61,12 +66,16 @@ Fitted on 22 September to 7 November 2025, compared with the five weeks after:
 
 ## 3. What the logs say about the way stops are counted
 
+`make_stops.py survey` prints these numbers from the whole packaging log, which is not in the
+repository.
+
 - **Running time is the right clock for most stops.** Of about 91,800 stops of the five
   packaging machines, 10 began while the machine was idle, in about 10,300 idle hours.
 - **A constant rate is a simplification.** The stops of a week follow the running hours well on
   two of the five machines (correlation 0.76 and 0.57), and hardly or not on the other three.
 - **The same word can mean two things.** The brick plant has `CLEANING` as a planned stop and,
-  twice, as an unplanned one. The model needs two words for them, so the list was changed.
+  twice, as an unplanned one, both after the weeks used here. A model of those weeks needs two
+  words for them.
 
 What this check does not show: a stop counted in cycles, such as a tool change. Neither log has
 cycles. That count rests on hand-computed cases.
