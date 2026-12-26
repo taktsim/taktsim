@@ -110,7 +110,7 @@ record! {
         req metric: String => "The metric, as in the results.",
         req labels: LabelMap => "Which row of the metric; empty for its only row.",
         req unit: String => "The unit, the results' base unit.",
-        req values: Vec<SweepValue> => "One entry per setting whose result has this row, in the order of `settings`.",
+        req values: Vec<SweepValue> => "One entry per setting whose result has this row, in the order of `settings`; empty for one asked for that no setting has, such as the lead time where no part was finished.",
         req differences: Vec<SweepDifference> => "One entry per two settings that finished, each earlier one with each later one.",
         opt highest: Option<SweepExtreme> => "The setting with the highest value, and those that cannot be told from it. Absent when no difference was judged, or when another is significantly higher than each, which can happen when not every two settings share the same seeds.",
         opt lowest: Option<SweepExtreme> => "The same for the lowest value.",

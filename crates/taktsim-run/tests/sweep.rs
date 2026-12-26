@@ -680,6 +680,91 @@ fn what_is_the_same_in_every_run_is_not_called_exact() {
     );
 }
 
+/// Two settings that draw nothing beside one that draws, one run each: the first two are
+/// judged, and the notes say neither that all are exact nor that none is.
+#[test]
+fn settings_with_and_without_random_numbers_say_what_holds_for_which() {
+    let dir = TempDir::new();
+    let model = one_machine(
+        "type: steady_state, horizon: 20h, warm_up: 0s",
+        "60s",
+        "50s",
+    );
+    let times = "50s,55s,{dist: lognormal, mean: 65s, sigma: 0.5}";
+    let vary = format!("components.a.cycle_time={times}");
+    let response = ask(&dir.store(), &model, &vary, &[], RunRequest::new()).unwrap();
+    let text = view(&response);
+    for wrong in ["The model draws no", "No setting is judged"] {
+        assert!(!text.contains(wrong), "{text}");
+    }
+    for right in [
+        "two settings that draw no random numbers is exact",
+        "one run is not judged",
+        "--seed 1..20",
+    ] {
+        assert!(text.contains(right), "{text}");
+    }
+}
+
+/// A lead time needs a finished part. That the first setting, or every one, has none makes
+/// the name no wrong one.
+#[test]
+fn a_value_that_did_not_come_about_is_no_wrong_metric() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let short = RunRequest {
+        max_events: Some(8),
+        ..RunRequest::new()
+    };
+    let metric = ["lead_time(sink)[statistic=mean]", "scrapped(weld)"];
+    let vary = "components.pallets.count=3,4";
+    let response = ask(&store, ROUND, vary, &metric, short).unwrap();
+    assert_eq!(response.ended, Ended::EventLimit);
+    let rows: Vec<(&str, &str, usize)> = response
+        .result
+        .rows
+        .iter()
+        .map(|r| (r.metric.as_str(), r.unit.as_str(), r.values.len()))
+        .collect();
+    assert_eq!(
+        rows,
+        [("lead_time(sink)", "s", 0), ("scrapped(weld)", "items", 0)]
+    );
+    assert!(view(&response).contains("no value"));
+
+    let model = one_machine(
+        "type: terminating, horizon: 10min",
+        "{dist: exponential, mean: 5min}",
+        "{dist: lognormal, mean: 3min, sigma: 0.8}",
+    );
+    let seeds = [1, 2, 3, 4, 5];
+    for (vary, setting) in [("600min,3min", 1), ("3min,600min", 0)] {
+        let vary = format!("components.a.cycle_time.mean={vary}");
+        let response = ask(&store, &model, &vary, &metric[..1], seeded(&seeds)).unwrap();
+        let values = &response.result.rows[0].values;
+        let with_value: Vec<u32> = values
+            .iter()
+            .filter(|v| v.value.is_some())
+            .map(|v| v.setting)
+            .collect();
+        assert_eq!(with_value, [setting]);
+    }
+
+    // What no run can have is still said after one setting.
+    let vary = "components.pallets.count=3,4";
+    for wrong in [
+        "lead_time(weld)",
+        "lead_time(sink)[statistic=men]",
+        "scrapped(wled)",
+    ] {
+        let failure = ask(&store, ROUND, vary, &[wrong], RunRequest::new()).unwrap_err();
+        assert_eq!(
+            failure.diagnostics[0].type_name, "what_if.unknown_metric",
+            "{wrong}"
+        );
+    }
+}
+
 #[test]
 fn both_ends_the_same_are_said_once() {
     let dir = TempDir::new();
