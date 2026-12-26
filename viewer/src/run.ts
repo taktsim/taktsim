@@ -6,13 +6,15 @@ import type { Model } from './model.ts';
  * What a station can do. The names are those of the trace, except `held`: `blocked` at a station of a Line with a takt.
  * It has finished and waits for its Line to move or, as the first of a Line that changes over as one, has a unit that
  * waits for the Line to run empty or to change over. Only the last station can be stuck, when what comes after it is
- * full. The reason it waits says which (`waitAt`).
+ * full. The reason it waits says which (`waitAt`). `unattended`: a stop, a repair or a changeover needs people who are not
+ * there yet.
  */
 export const STATION_STATES = [
   'idle',
   'busy',
   'blocked',
   'starved',
+  'unattended',
   'down',
   'setup',
   'stopped',
@@ -23,6 +25,9 @@ export const STATION_STATES = [
 export type StationState = (typeof STATION_STATES)[number];
 
 export type LineState = 'empty' | 'running' | 'overrun' | 'blocked' | 'down' | 'setup' | 'stopped' | 'off';
+/** What one person of a group does. */
+export const PERSON_STATES = ['busy', 'walking', 'free', 'off'] as const;
+export type PersonState = (typeof PERSON_STATES)[number];
 export type CalendarState = 'working' | 'break' | 'off' | 'planned_stop';
 
 /** The states of one component, oldest first. The first entry may begin before the window. */
@@ -31,10 +36,34 @@ export interface StateTrack<S extends string> {
   state: S[];
   /** When the component came into this state, or into this stop: earlier than `at` where only the work in it changed. */
   since: number[];
-  /** Which of the station's own kinds of stop holds it up (`Part.stops`); -1 for none of them. */
+  /**
+   * Which of the station's own kinds of stop holds it up (`Part.stops`); -1 for none of them. One that waits for people
+   * can also wait for them for a `REPAIR` or a `CHANGEOVER`.
+   */
   stop: number[];
   /** Whether work goes on: false while a breakdown or a break interrupts a cycle. */
   working: boolean[];
+}
+
+/** In place of a stop: what people do at a station beside clearing one. */
+export const REPAIR = -2;
+export const CHANGEOVER = -3;
+
+/** What one person of a group did, oldest first. */
+export interface PersonTrack {
+  at: number[];
+  state: PersonState[];
+  /** The station they are at or walk to, or -1. */
+  station: number[];
+  /** What they do there, as in `StateTrack.stop`. */
+  task: number[];
+}
+
+/** The people of a group. */
+export interface Crew {
+  readonly people: PersonTrack[];
+  /** Seconds in each state from the start of the run to the start of the window, of all of them together. */
+  before: Record<PersonState, number>;
 }
 
 /** How a visit ended: `null` while the unit is there. */
@@ -83,10 +112,18 @@ export interface Beats {
 
 /**
  * What a component waits for: a unit or a part, room behind it, the next advance of its Line, a station of the Line (a
- * Line only: one that is late, or the first, if it does not work and the Line is empty), its Line to run empty, or the
- * changeover of its Line. In the order of their numbers in the recording, from 1.
+ * Line only: one that is late, or the first, if it does not work and the Line is empty), its Line to run empty, the
+ * changeover of its Line, or people. In the order of their numbers in the recording, from 1.
  */
-export const WAIT_REASONS = ['unit', 'room', 'advance', 'lateStation', 'lineEmpty', 'lineChangeover'] as const;
+export const WAIT_REASONS = [
+  'unit',
+  'room',
+  'advance',
+  'lateStation',
+  'lineEmpty',
+  'lineChangeover',
+  'people',
+] as const;
 export type WaitReason = (typeof WAIT_REASONS)[number];
 
 /**
@@ -105,10 +142,12 @@ export interface WaitTrack {
 }
 
 export interface ComponentTrack {
-  /** `null` for a Buffer and a Sink, which have no state, and for a Line and a ShiftCalendar. */
+  /** `null` for a Buffer and a Sink, which have no state, and for a Line, a ShiftCalendar and a group of people. */
   station: StateTrack<StationState> | null;
   line: StateTrack<LineState> | null;
   calendar: StateTrack<CalendarState> | null;
+  /** The people of a group of them. */
+  crew: Crew | null;
   /** Seconds in each state from the start of the run to the start of the window. */
   before: Record<StationState, number>;
   waits: WaitTrack;

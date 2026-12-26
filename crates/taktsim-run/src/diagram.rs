@@ -1,5 +1,6 @@
 //! `render`: the flow of a model as a Mermaid diagram (ADR-0033 §5).
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use taktsim_components::{Domain, Ports, Registry};
@@ -219,14 +220,22 @@ fn parameter_ways<D: Domain>(
     for component in document.components() {
         // What a Line is made of says so itself (`rule_lines`).
         let members = D::members(document, component);
+        let mut drawn = BTreeSet::new();
         for to in component.references() {
             if members.iter().any(|member| member == to.id()) {
                 continue;
             }
-            let label = match to.path().segments().last() {
-                Some(Segment::Key(key)) => key.as_str(),
-                Some(Segment::Index(_)) | None => "",
-            };
+            // The key it stands under, also in a list: `by` for `stops[0].by.of[1]`, whose
+            // `of` says nothing by itself.
+            let mut keys = to.path().segments().iter().rev().filter_map(|at| match at {
+                Segment::Key(key) => Some(key.as_str()),
+                Segment::Index(_) => None,
+            });
+            let label = keys.find(|key| *key != "of").unwrap_or_default();
+            // Several stops that the same people clear are one way.
+            if !drawn.insert((label, to.id())) {
+                continue;
+            }
             let (a, b) = (node(component.id()), node(to.id()));
             let _ = writeln!(text, "    {a} -.->|\"{}\"| {b}", mermaid_escape(label));
         }
@@ -343,7 +352,7 @@ fn parameter_lines(key: &str, value: &Json, lines: &mut Vec<String>) {
 /// type and the parameters its type summarizes; one arrow per pair of an edge,
 /// labelled with its condition, choice rule and share, numbered where a component
 /// has two or more leaving entries; and one dotted arrow for each component a parameter
-/// names, such as `rework_to`, labelled with its key. Reads the model, writes nothing.
+/// names, such as `rework_to`, labelled with its key, once for each key. Reads the model, writes nothing.
 ///
 /// # Errors
 ///

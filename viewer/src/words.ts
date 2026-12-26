@@ -1,5 +1,5 @@
 // The texts the page shows (units and numbers are in format.ts), in one place, so that another language is another object of this type.
-import type { CalendarState, LineState } from './run.ts';
+import type { CalendarState, LineState, PersonState } from './run.ts';
 import type { Does } from './waits.ts';
 
 export interface Words {
@@ -19,6 +19,28 @@ export interface Words {
   readonly stationStops: Readonly<Record<'breakdown' | 'planned', (name: string, stop: string) => string>>;
   readonly lineDoes: Readonly<Record<LineState, (name: string) => string>>;
   readonly holds: (name: string, count: number, capacity: number) => string;
+  /** What people do at a station beside clearing one of its stops, which has a name of its own. */
+  readonly tasks: Readonly<Record<'repair' | 'changeover', string>>;
+  /** How many people of a group are free, or how many do what. */
+  readonly freeOf: (free: number, people: number) => string;
+  readonly group: Readonly<Record<PersonState, (count: number) => string>>;
+  /** A group that a station waits for, as a sentence: how many of it are on the way, or what they do instead. */
+  readonly comes: (name: string, count: number) => string;
+  readonly groupDoes: (name: string, count: Readonly<Record<PersonState, number>>) => string;
+  /** One person, with the station and the task there. */
+  readonly personDoes: Readonly<Record<PersonState, (station: string, task: string) => string>>;
+  /** The same of one at the station that is shown. */
+  readonly here: Readonly<Record<'busy' | 'walking', (task: string) => string>>;
+  readonly people: string;
+  readonly peopleHere: string;
+  readonly peopleShares: string;
+  readonly peopleShare: Readonly<Record<PersonState, string>>;
+  /** Who does a task, from the model. */
+  readonly by: (who: string) => string;
+  /** Who ends a breakdown: not who causes it. */
+  readonly clearedBy: (who: string) => string;
+  readonly byNumber: (people: number, who: string) => string;
+  readonly or: string;
   /** What an empty Line waits for that has a unit in front of it. */
   readonly nextAdvance: string;
   readonly andMore: (others: number) => string;
@@ -124,6 +146,7 @@ export const english: Words = {
     busy: 'working',
     blocked: 'stuck: next station full',
     starved: 'waiting for parts',
+    unattended: 'waiting for people',
     down: 'broken down',
     setup: 'changing over',
     stopped: 'in a planned stop',
@@ -158,6 +181,7 @@ export const english: Words = {
     blocked: (name) => `${name} cannot pass its part on.`,
     starved: (name) => `${name} is waiting for parts.`,
     down: (name) => `${name} is broken down.`,
+    unattended: (name) => `${name} is waiting for people.`,
     setup: (name) => `${name} is changing over.`,
     stopped: (name) => `${name} is in a planned stop.`,
     off: (name) => `${name} is off, as planned.`,
@@ -187,6 +211,36 @@ export const english: Words = {
       : count >= capacity
         ? `${name} is full.`
         : `${name} holds ${String(count)} of ${String(capacity)}.`,
+  tasks: { repair: 'repair', changeover: 'changeover' },
+  freeOf: (free, people) => `${String(free)} of ${String(people)} free`,
+  group: {
+    busy: (count) => `${String(count)} at a station`,
+    walking: (count) => `${String(count)} on the way`,
+    free: (count) => `${String(count)} free`,
+    off: (count) => `${String(count)} off`,
+  },
+  comes: (name, count) => `${name}: ${String(count)} on the way or there.`,
+  groupDoes: (name, { busy, walking, free, off }) =>
+    busy + walking + free === 0
+      ? `${name}: nobody is at work.`
+      : free > 0
+        ? `${name}: ${String(free)} of ${String(busy + walking + free + off)} free, but more are needed or another task comes first.`
+        : `${name}: ${busy + walking === 1 ? 'the only one at work is' : `all ${String(busy + walking)} at work are`} busy at another station.`,
+  personDoes: {
+    busy: (station, task) => `at ${station}: ${task}`,
+    walking: (station, task) => `walks to ${station}: ${task}`,
+    free: () => 'free',
+    off: () => 'off',
+  },
+  here: { busy: (task) => `here: ${task}`, walking: (task) => `on the way: ${task}` },
+  people: 'People',
+  peopleHere: 'People here',
+  peopleShares: 'Time of the people so far',
+  peopleShare: { busy: 'at a station', walking: 'on the way', free: 'free', off: 'off' },
+  by: (who) => `by ${who}`,
+  clearedBy: (who) => `cleared by ${who}`,
+  byNumber: (people, who) => `${String(people)} of ${who}`,
+  or: ' or ',
   nextAdvance: 'The next part enters with the next takt.',
   andMore: (others) => `And ${String(others)} more.`,
   oneRun: (seed) => (seed === null ? 'one run' : `one run, seed ${String(seed)}`),
@@ -229,6 +283,9 @@ export const english: Words = {
     interarrival: 'Time between arrivals',
     mtbf: 'Time between failures',
     mttr: 'Repair time',
+    repair_by: 'Repaired by',
+    people: 'People',
+    walking_time: 'Walk to a station',
     setup: 'Changeover',
     capacity: 'Units at once',
     scrap_rate: 'Scrap',

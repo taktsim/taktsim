@@ -116,6 +116,7 @@
             "Inspection",
             "Line",
             "Machine",
+            "Operator",
             "ShiftCalendar",
             "Sink",
             "Source",
@@ -1279,7 +1280,7 @@
         },
         {
           "allowed": [],
-          "help": "Which records: a condition over index, kind, time, component, from, seq, item, age, how, message, state, variant and order, such as `kind == 'item_disposed' and age > 20min`. A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no record without an item. Without a filter, the page holds every record",
+          "help": "Which records: a condition over index, kind, time, component, from, seq, item, age, how, message, state, variant, order, person and station, such as `kind == 'item_disposed' and age > 20min`. A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no record without an item. Without a filter, the page holds every record",
           "name": "--filter",
           "positional": false,
           "repeatable": false,
@@ -2380,7 +2381,7 @@
       "forms": [
         "state_shares(<id>)"
       ],
-      "meaning": "Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between.",
+      "meaning": "Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between. Of an Operator: of the time of all its people.",
       "name": "state_shares",
       "observable": true,
       "takes": [
@@ -2388,6 +2389,7 @@
         "Inspection",
         "Line",
         "Machine",
+        "Operator",
         "ShiftCalendar",
         "Source",
         "Split"

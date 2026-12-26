@@ -496,17 +496,22 @@ impl Walk {
 
 /// ADR-0022 §5's table, copied by hand, so a change on either side is seen; with
 /// ADR-0037 §4's `off` and ADR-0041 §5's `stopped`, each reachable from every state
-/// and reaching every other.
+/// and reaching every other; and ADR-0068 §4's `unattended`.
 fn table(from: MachineState) -> Vec<MachineState> {
-    use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved, Stopped};
+    use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved, Stopped, Unattended};
     match from {
-        Idle | Starved => vec![Busy, Setup, Down, Off, Stopped],
-        Setup => vec![Busy, Down, Off, Stopped],
-        Busy => vec![Blocked, Setup, Down, Off, Stopped],
-        Blocked => vec![Busy, Setup, Idle, Starved, Down, Off, Stopped],
-        Down => vec![Idle, Starved, Busy, Blocked, Setup, Off, Stopped],
-        Off => vec![Idle, Busy, Blocked, Starved, Down, Setup, Stopped],
-        Stopped => vec![Idle, Busy, Blocked, Starved, Down, Setup, Off],
+        Idle | Starved => vec![Busy, Setup, Down, Off, Stopped, Unattended],
+        Setup => vec![Busy, Down, Off, Stopped, Unattended],
+        Busy => vec![Blocked, Setup, Down, Off, Stopped, Unattended],
+        Blocked => vec![Busy, Setup, Idle, Starved, Down, Off, Stopped, Unattended],
+        Down => vec![
+            Idle, Starved, Busy, Blocked, Setup, Off, Stopped, Unattended,
+        ],
+        Off => vec![
+            Idle, Busy, Blocked, Starved, Down, Setup, Stopped, Unattended,
+        ],
+        Unattended => vec![Busy, Down, Setup, Off, Stopped],
+        Stopped => vec![Idle, Busy, Blocked, Starved, Down, Setup, Off, Unattended],
     }
 }
 
@@ -534,7 +539,8 @@ fn assert_note_invariants(run: &Run) {
                 | MachineState::Down
                 | MachineState::Setup
                 | MachineState::Off
-                | MachineState::Stopped => units == 0,
+                | MachineState::Stopped
+                | MachineState::Unattended => units == 0,
             };
             assert!(fits, "`{name}` at {time}: {note:?}");
             assert_eq!(
@@ -4639,6 +4645,16 @@ impl<'a> ProtocolWalk<'a> {
             | FlowMessage::StopOver
             | FlowMessage::StationStopName { .. }
             | FlowMessage::StationStop { .. }
+            | FlowMessage::PeopleWanted { .. }
+            | FlowMessage::PeopleReleased { .. }
+            | FlowMessage::PeopleDue
+            | FlowMessage::PersonGoes { .. }
+            | FlowMessage::PeopleReturn { .. }
+            | FlowMessage::WalkOver { .. }
+            | FlowMessage::PersonArrived { .. }
+            | FlowMessage::PeopleLeft { .. }
+            | FlowMessage::GroupWorks { .. }
+            | FlowMessage::PersonState(_)
             | FlowMessage::StartWork => {
                 panic!("at {time}: an M6 message in a model without routing words")
             }

@@ -39,6 +39,10 @@ fn known_state(word: &str) -> Option<&'static str> {
         "running" => "running",
         "empty" => "empty",
         "overrun" => "waiting for a late station",
+        "unattended" => "waiting for people",
+        // What the people of a group do, beside `busy`.
+        "walking" => "walking",
+        "free" => "free",
         _ => return None,
     })
 }
@@ -478,10 +482,11 @@ mod tests {
             "working",
             "break",
             "overrun",
+            "unattended",
         ] {
             assert_ne!(state(word), word, "{word}");
         }
-        for word in ["idle", "running", "empty"] {
+        for word in ["idle", "running", "empty", "walking", "free"] {
             assert_eq!(state(word), word);
         }
         assert_eq!(statistic("p50"), "median");

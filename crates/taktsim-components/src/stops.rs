@@ -11,8 +11,8 @@ use std::collections::VecDeque;
 use taktsim_core::random::{DurationDistribution, Stream};
 use taktsim_core::{ComponentError, Context};
 use taktsim_model::{
-    ClockRule, Decode, Decoder, Distribution, Encode, FieldPath, Fields, Json, LoadErrorKind, Node,
-    Record, Schemas, Segment, Value,
+    ClockRule, ComponentRef, Decode, Decoder, Distribution, Encode, FieldPath, Fields, Json,
+    LoadErrorKind, Node, Record, Schemas, Segment, Value,
 };
 use taktsim_units::{SimDuration, SimTime};
 
@@ -20,6 +20,7 @@ use crate::clock::{self, Timer};
 use crate::machine::sampler;
 use crate::message::{FlowMessage, StopStep};
 use crate::params::{MAX_NAME, draws, duration_parameter, is_variant_name, not_zero, text};
+use crate::people::By;
 use crate::run::{BuildError, ClockEnd};
 use crate::shifts::Follow;
 
@@ -191,6 +192,8 @@ pub(crate) struct StopKind {
     duration: Distribution,
     /// As written; absent is a breakdown.
     planned: Option<bool>,
+    /// Who ends it; nobody has to if absent (ADR-0068 §1).
+    by: Option<By>,
 }
 
 impl StopKind {
@@ -203,11 +206,16 @@ impl StopKind {
     pub(crate) fn is_planned(&self) -> bool {
         self.planned == Some(true)
     }
+
+    /// Who ends it, if somebody has to.
+    pub(crate) const fn by(&self) -> Option<&By> {
+        self.by.as_ref()
+    }
 }
 
 impl Record for StopKind {
     const EXPECTED: &'static str =
-        "a kind of stop with `stop`, `every` and `duration`, and optionally `planned`";
+        "a kind of stop with `stop`, `every` and `duration`, and optionally `planned` and `by`";
     const EXAMPLE: &'static str = "{stop: jam, every: {running_time: 20min}, duration: 3min}";
     const SCHEMA_NAME: Option<&'static str> = Some("StationStop");
     const DESCRIPTION: Option<&'static str> = Some(
@@ -222,6 +230,7 @@ impl Record for StopKind {
         let every = fields.required::<Every>("every");
         let duration = fields.required::<Lasts>("duration");
         let planned = fields.optional::<bool>("planned");
+        let by = fields.optional::<By>("by");
         fields.describe_key(
             "planned",
             "Whether the stop is planned, as a tool change is: the station is then `stopped` \
@@ -232,6 +241,7 @@ impl Record for StopKind {
             every: every?,
             duration: duration?.0,
             planned: planned?,
+            by: by?,
         })
     }
 }
@@ -243,6 +253,7 @@ impl Encode for StopKind {
             .with("every", &self.every)
             .with("duration", &self.duration)
             .with_optional("planned", self.planned.map(Json::from).as_ref())
+            .with_optional("by", self.by.as_ref())
     }
 }
 
@@ -257,6 +268,11 @@ impl StopKinds {
         self.0.iter()
     }
 
+    /// The groups of people its kinds name.
+    pub(crate) fn groups_named(&self) -> impl Iterator<Item = &ComponentRef> {
+        self.0.iter().filter_map(StopKind::by).flat_map(By::groups)
+    }
+
     /// Whether any of its times is drawn.
     pub(crate) fn draws_random(&self) -> bool {
         self.0.iter().any(|kind| {
@@ -265,6 +281,7 @@ impl StopKinds {
                 every,
                 duration,
                 planned: _,
+                by: _,
             } = kind;
             draws(duration)
                 || match every {
@@ -312,6 +329,7 @@ impl StopKinds {
                         Every::Cycles(cycles) => Counts::Cycles(*cycles),
                     },
                     duration: sampler(&kind.duration, path)?,
+                    needs_people: kind.by.is_some(),
                     streams: None,
                     mark: None,
                 })
@@ -399,6 +417,26 @@ impl Encode for StopKinds {
     }
 }
 
+/// Refuses `repair_by` without the repair it is about, in the schema too; `whole` is an
+/// entry of the type with both. Returns whether it has one.
+pub(crate) fn repair_by_has_a_repair(fields: &mut Fields<'_, '_>, whole: &'static str) -> bool {
+    fields.needs("repair_by", &["mttr"]);
+    if let (Some(_), None, Some(node)) = (
+        fields.entry("repair_by"),
+        fields.entry("mttr"),
+        fields.node(),
+    ) {
+        fields.decoder().not_allowed(
+            node,
+            "`repair_by` without `mttr`",
+            "`repair_by` beside `mtbf` and `mttr`; each kind of `stops` has a `by` of its own",
+            whole,
+        );
+        return false;
+    }
+    true
+}
+
 /// Refuses `stops` beside `mtbf` or `mttr`, in the schema too; `both` is an entry of the
 /// type with `stops` alone. Returns whether the keys go together.
 pub(crate) fn refuse_beside_mtbf(fields: &mut Fields<'_, '_>, example: &'static str) -> bool {
@@ -464,6 +502,8 @@ struct Kind {
     planned: bool,
     counts: Counts,
     duration: DurationDistribution,
+    /// Whether it waits for people, who end it.
+    needs_people: bool,
     /// The streams `stop/<name>/after` and `stop/<name>/duration`, once started.
     streams: Option<(Stream, Stream)>,
     /// `None` from when it falls due to the end of its stop, and past the clock's end.
@@ -609,11 +649,11 @@ impl Stops {
             .min()
     }
 
-    /// Lets each clock run or stand still, as the station now is: `busy`, or `off`.
+    /// Lets each clock run or stand still, as the station now is: `busy`, or `off`; and
+    /// `attended`, whether the people of the stop under way are there, if it needs any.
     pub(crate) fn sync(
         &mut self,
-        busy: bool,
-        off: bool,
+        (busy, off, attended): (bool, bool, bool),
         follow: Option<Follow>,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
@@ -626,7 +666,7 @@ impl Stops {
         self.running
             .set(busy, first_running, &self.clock_end, ctx)?;
         if let Some(current) = &mut self.current {
-            if stands(follow.and_then(|f| f.repairs)) {
+            if !attended || stands(follow.and_then(|f| f.repairs)) {
                 current.timer.pause(ctx)?;
             } else {
                 current
@@ -691,6 +731,7 @@ impl Stops {
         };
         if let Some(Kind {
             duration,
+            needs_people,
             streams: Some((_, stream)),
             ..
         }) = self.kinds.get_mut(i)
@@ -698,7 +739,11 @@ impl Stops {
             let lasts = clock::draw(duration, stream)?;
             self.current = Some(Current {
                 kind: i,
-                timer: Timer::start(lasts, FlowMessage::StopOver, &self.clock_end, ctx)?,
+                timer: if *needs_people {
+                    Timer::standing(lasts, &self.clock_end)
+                } else {
+                    Timer::start(lasts, FlowMessage::StopOver, &self.clock_end, ctx)?
+                },
                 noted: None,
             });
         }
@@ -745,6 +790,18 @@ impl Stops {
             stop: place(current.kind),
             step,
         });
+    }
+
+    /// The kind of the stop under way, by its place.
+    pub(crate) fn current(&self) -> Option<u16> {
+        self.current.as_ref().map(|current| place(current.kind))
+    }
+
+    /// Whether the timer of the stop under way runs.
+    pub(crate) fn runs_down(&self) -> bool {
+        self.current
+            .as_ref()
+            .is_some_and(|current| current.timer.is_running())
     }
 
     /// Whether a stop is under way.

@@ -1,4 +1,5 @@
 // Numbers and times as people read them, the same in every language of the page.
+import type { By } from './generated/model.ts';
 import type { Words } from './words.ts';
 
 const two = (x: number): string => String(x).padStart(2, '0');
@@ -38,7 +39,10 @@ export function parameter(value: unknown, words: Words): string {
   if (typeof value !== 'object' || value === null) return String(value);
   const v = value as Record<string, unknown>;
   const text = (key: string): string => String(v[key]);
-  if ('per_variant' in v) return parameter(v['per_variant'], words);
+  if ('per_variant' in v) {
+    const lasts = parameter(v['per_variant'], words);
+    return v['by'] === undefined ? lasts : `${lasts}, ${words.by(who(v['by'] as By, words))}`;
+  }
   switch (v['dist']) {
     case 'triangular':
       return words.rangeMostly(text('min'), text('max'), text('mode'));
@@ -51,4 +55,10 @@ export function parameter(value: unknown, words: Words): string {
     default:
       return 'mean' in v ? words.average(text('mean')) : text('dist');
   }
+}
+
+/** Who does a task, such as `fitter or setter` or `2 of fitters`. */
+export function who(by: By, words: Words): string {
+  if (typeof by === 'string') return by;
+  return 'of' in by ? words.byNumber(by.people, who(by.of, words)) : by.join(words.or);
 }

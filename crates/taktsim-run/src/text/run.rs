@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use taktsim_components::{Domain, Kpi, Registry};
+use taktsim_components::{Creation, Domain, Kpi, Registry};
 use taktsim_units::{Ratio, SimDuration};
 
 use super::Detail;
@@ -47,16 +47,19 @@ const LEAD_TIME_WORDS: [(&str, &str); 3] =
 /// The order the plain view lists a resource's states in: what it does, what it waits
 /// for, what stops it, and the time it is not planned to work. A state not here comes
 /// after, in the order its type declares.
-const STATE_ORDER: [&str; 14] = [
+const STATE_ORDER: [&str; 17] = [
     "busy",
     "working",
     "running",
+    "walking",
     "idle",
+    "free",
     "empty",
     "break",
     "starved",
     "overrun",
     "blocked",
+    "unattended",
     "down",
     "setup",
     "stopped",
@@ -356,7 +359,7 @@ fn technical(
     let mut text = summary(response);
     let facts = facts(rows, stated, result.warm_up.as_ref(), Style::Technical);
     section(&mut text, &aligned(&facts));
-    // The tables first, then the sentences of the types with two states.
+    // The tables first, then the sentences of the creators with two states.
     let (tables, sentences): (Vec<&Group<'_>>, Vec<&Group<'_>>) =
         groups.iter().partition(|g| g.is_table());
     for group in tables {
@@ -1301,6 +1304,8 @@ fn aligned(lines: &[(String, String)]) -> String {
 struct Group<'a> {
     /// The type that declares these states, or [`ANY_TYPE`].
     title: String,
+    /// Whether these types create units: the first of two states is then the usual one.
+    creates: bool,
     states: Vec<&'a str>,
     members: Vec<(&'a str, &'a [MetricValue])>,
 }
@@ -1340,8 +1345,13 @@ fn state_groups<'a, D: Domain>(rows: &[Row<'a>], registry: &Registry<D>) -> Vec<
             ["Assembly", "Machine", "Split"] => "Machine".to_owned(),
             _ => ANY_TYPE.to_owned(),
         };
+        let creates = types.iter().any(|t| {
+            let creation = registry.roles().creation(t);
+            creation.is_some_and(|creation| creation != Creation::Never)
+        });
         groups.push(Group {
             title,
+            creates,
             states,
             members: vec![member],
         });
@@ -1350,7 +1360,7 @@ fn state_groups<'a, D: Domain>(rows: &[Row<'a>], registry: &Registry<D>) -> Vec<
 }
 
 /// The states a `state_shares` row may leave out of its type's (ADR-0041 §5, §8).
-const UNREACHABLE: [&str; 3] = ["off", "stopped", "planned_stop"];
+const UNREACHABLE: [&str; 5] = ["off", "stopped", "planned_stop", "unattended", "walking"];
 
 /// Whether a value is anything but a plain zero.
 fn nonzero(value: &MetricValue) -> bool {
@@ -1369,8 +1379,8 @@ fn paced<'a>(rows: &[Row<'a>]) -> Vec<&'a str> {
 /// Where each resource's time went, in the shared words, a line per resource:
 /// `cut  working 61 % · idle 35 % · stuck: next station full 4 %`. A state no one was
 /// in is left out; a station of `paced` is
-/// blocked until its line moves; of a type with two states, such as a creator that releases parts
-/// or is held, only the second is said.
+/// blocked until its line moves; of a creator with two states, which releases parts or is
+/// held, only the second is said.
 fn time_spent(groups: &[Group<'_>], paced: &[&str]) -> String {
     let mut lines: Vec<(String, String)> = Vec::new();
     for group in groups {
@@ -1420,14 +1430,15 @@ impl Group<'_> {
         values.iter().find(|v| label(v, STATE) == Some(state))
     }
 
-    /// Whether it is shown as a table: a type with more than two states.
+    /// Whether it is shown as a table: every type but a creator with two states. People who
+    /// do not walk have two states as well, and both say something.
     fn is_table(&self) -> bool {
-        self.states.len() > 2
+        self.states.len() > 2 || !self.creates
     }
 
     /// A table of states in percent with `–` for zero, without the states no one
-    /// was in; a type with two states, such as a creator that waits or is blocked,
-    /// gets a sentence for each state after its first instead. The details' view.
+    /// was in; a creator with two states, which waits or is blocked, gets a sentence for
+    /// the second instead. The details' view.
     fn text(&self) -> String {
         let mut text = String::new();
         if !self.is_table() {

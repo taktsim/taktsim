@@ -218,6 +218,62 @@ pub trait Domain: 'static {
         Vec::new()
     }
 
+    /// How many people `component` has, if it is a group of people (ADR-0068): its
+    /// `state_shares` are then shares of the time of all of them. By default none.
+    ///
+    /// ```
+    /// use taktsim_components::{Domain, Flow};
+    /// use taktsim_model::{Format, Loader};
+    ///
+    /// let registry = taktsim_components::standard()?;
+    /// let model = Loader::new(registry.catalog()).load_str(
+    ///     "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+    ///      components:\n\
+    ///      - {id: source, type: Source}\n\
+    ///      - {id: cut, type: Machine, cycle_time: 1min, mtbf: 8h, mttr: 6min, repair_by: fitters}\n\
+    ///      - {id: fitters, type: Operator, people: 2}\n\
+    ///      - {id: sink, type: Sink}\n\
+    ///      flow: [[source, cut, sink]]\n",
+    ///     Format::Yaml,
+    /// )?;
+    /// let components = model.document().components();
+    /// assert_eq!((Flow::people(&components[2]), Flow::people(&components[1])), (Some(2), None));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    fn people(component: &Entry) -> Option<u32> {
+        let _ = component;
+        None
+    }
+
+    /// The tasks of `component` that people do, with who does them (ADR-0068 §1). By
+    /// default none.
+    ///
+    /// ```
+    /// use taktsim_components::{Domain, Flow};
+    /// use taktsim_model::{Format, Loader};
+    ///
+    /// let registry = taktsim_components::standard()?;
+    /// let model = Loader::new(registry.catalog()).load_str(
+    ///     "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+    ///      components:\n\
+    ///      - {id: source, type: Source}\n\
+    ///      - {id: cut, type: Machine, cycle_time: 1min, mtbf: 8h, mttr: 6min, repair_by: fitters}\n\
+    ///      - {id: fitters, type: Operator, people: 2}\n\
+    ///      - {id: sink, type: Sink}\n\
+    ///      flow: [[source, cut, sink]]\n",
+    ///     Format::Yaml,
+    /// )?;
+    /// let tasks = Flow::tasks(model.document(), &model.document().components()[1]);
+    /// assert_eq!((tasks[0].people, tasks[0].groups.as_slice()), (1, &["fitters".to_owned()][..]));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    fn tasks(document: &Document, component: &Entry) -> Vec<TaskOfPeople> {
+        let _ = (document, component);
+        Vec::new()
+    }
+
     /// The components that `component` is made of, by id, in its own order, such as the
     /// stations of a line: what can hold it up (ADR-0057 §6). By default none.
     #[must_use]
@@ -583,6 +639,24 @@ pub enum MessageFact<'a> {
         /// Whether one waits.
         waits: bool,
     },
+    /// One person of the resource, a group of people ([`Domain::people`]), is in this
+    /// state now (ADR-0068 §6). The name is one of its type's
+    /// [`STATES`](ComponentType::STATES).
+    Person {
+        /// Which one, by the place in the group, from 0.
+        person: u16,
+        /// The state.
+        state: &'static str,
+        /// The station they walk to or are at, by its place in the document, and the task
+        /// there; `None` for one without a task.
+        at: Option<(u32, crate::StationTask)>,
+    },
+    /// The component that sent this waits for the people of this task from now on, or for
+    /// nobody (ADR-0068 §6).
+    Wants {
+        /// The task, one of [`Domain::tasks`].
+        task: Option<crate::StationTask>,
+    },
 }
 
 /// Which of a type's [`STATES`](ComponentType::STATES) count for OEE and setup share
@@ -640,6 +714,8 @@ pub struct WaitRoles {
     /// The one in which it waits for one of its members ([`Domain::members`]) to finish. A
     /// component that can be in it moves the items of its members on together.
     pub members: Option<&'static str>,
+    /// The one in which it waits for the people of its task ([`Domain::tasks`]).
+    pub people: Option<&'static str>,
 }
 
 impl WaitRoles {
@@ -652,6 +728,7 @@ impl WaitRoles {
         items: &[],
         room: None,
         members: None,
+        people: None,
     };
 }
 
@@ -755,6 +832,28 @@ pub struct OwnStop {
     pub name: String,
     /// Whether it is planned, as a tool change is.
     pub planned: bool,
+}
+
+/// A task of a component that people do (ADR-0068 §1).
+///
+/// ```
+/// use taktsim_components::{StationTask, TaskOfPeople};
+///
+/// let repair = TaskOfPeople {
+///     task: StationTask::Repair,
+///     people: 1,
+///     groups: vec!["fitters".into()],
+/// };
+/// assert_eq!(repair.groups.len(), 1);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskOfPeople {
+    /// Which one.
+    pub task: crate::StationTask,
+    /// How many people it needs at once.
+    pub people: u16,
+    /// The groups that can do it, by id, the preferred one first.
+    pub groups: Vec<String>,
 }
 
 /// A group of items that a model asks for, such as an order (ADR-0056): what a result
@@ -1177,7 +1276,7 @@ impl<F> Roles<F> {
     ///
     /// ```
     /// let registry = taktsim_components::standard()?;
-    /// assert_eq!(registry.roles().followers(), ["Assembly", "Inspection", "Machine", "Source", "Split"]);
+    /// assert_eq!(registry.roles().followers(), ["Assembly", "Inspection", "Machine", "Operator", "Source", "Split"]);
     /// # Ok::<(), taktsim_model::CatalogError>(())
     /// ```
     #[must_use]
@@ -1893,7 +1992,7 @@ impl<D: Domain> Registry<D> {
     ///
     /// ```
     /// let registry = taktsim_components::standard()?;
-    /// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Assembly", "Buffer", "Inspection", "Line", "Machine", "ShiftCalendar", "Sink", "Source", "Split"]);
+    /// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Assembly", "Buffer", "Inspection", "Line", "Machine", "Operator", "ShiftCalendar", "Sink", "Source", "Split"]);
     /// # Ok::<(), taktsim_model::CatalogError>(())
     /// ```
     #[must_use]

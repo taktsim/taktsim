@@ -1,0 +1,11 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+components:
+  - {id: source, type: Source}
+  - {id: cut, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {cycles: 5}, duration: 3min, by: {people: 2}}]}
+  - {id: sink, type: Sink}
+  - {id: fitters, type: Operator, people: 2}
+flow:
+  - [source, cut, sink]
+# expect: components[1].stops[0].by.of @ 6:108 MissingField

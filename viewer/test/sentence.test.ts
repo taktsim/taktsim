@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { lastStops } from '../src/events.ts';
 import type { Part } from '../src/model.ts';
-import type { ComponentTrack, LineState, StationState, Tracks, Wait } from '../src/run.ts';
+import { CHANGEOVER, REPAIR } from '../src/run.ts';
+import type { ComponentTrack, LineState, PersonState, StationState, Tracks, Wait } from '../src/run.ts';
 import { sentence } from '../src/sentence.ts';
 import { german } from '../src/words.de.ts';
 import type { Words } from '../src/words.ts';
@@ -21,6 +22,8 @@ interface Given {
   /** The Line it stands on. */
   on?: number;
   wait?: Wait;
+  /** What each of its people does, and at which station. */
+  people?: [state: PersonState, station?: number][];
 }
 
 /** What is said of the first component at 90 s, when all have been as they are since 30 s. */
@@ -39,13 +42,17 @@ function say(words: Words, ...given: Given[]): string {
         stations: given.flatMap((one, i) => (one.on === index ? [i] : [])),
       }) as unknown as Part,
   );
-  const components = given.map(({ station, line, wait, stop, units = 0 }) => {
+  const components = given.map(({ station, line, wait, stop, people, units = 0 }) => {
     const inside = Array.from({ length: units }, () => 0);
     const left = inside.map(() => Infinity);
     return {
       station: states(station, stop === undefined ? -1 : 0),
       line: states(line),
       calendar: null,
+      crew:
+        people === undefined
+          ? null
+          : { people: people.map(([state, at = -1]) => ({ at: [30], state: [state], station: [at], task: [0] })) },
       waits: wait === undefined ? { at: [], wait: [] } : { at: [30], wait: [wait] },
       visits: { arrived: inside, left, leftMax: left, unit: inside, from: inside, end: [] },
     } as unknown as ComponentTrack;
@@ -107,6 +114,25 @@ test('a station that waits for the line to move names what holds the Line up', (
   assert.equal(held({ line: 'down' }, 'down'), '... glass is broken down.');
   assert.equal(held({ line: 'off' }, 'off'), '... final is off, as planned.');
   assert.equal(held({ line: 'running' }, 'busy'), '...');
+});
+
+test('a station that waits for people to repair it holds its Line up', () => {
+  const parts = [
+    { index: 0, id: 'final', type: 'Line', line: -1, stations: [1], stops: [] },
+    { index: 1, id: 'glass', type: 'Machine', line: 0, stations: [], stops: [] },
+  ] as unknown as Part[];
+  const line = (task: number): string => {
+    const track = (state: string, stop: number) => ({ at: [30], state: [state], since: [30], stop: [stop] });
+    const none = { line: null, station: null, calendar: null, crew: null, waits: { at: [], wait: [] } };
+    const components = [
+      { ...none, line: track('down', -1) },
+      { ...none, station: track('unattended', task) },
+    ];
+    return sentence(english, parts, parts[0]!, { components, from: 0 } as unknown as Tracks, 90);
+  };
+  assert.match(line(REPAIR), /glass is waiting for people\.$/);
+  // A changeover is one of the Line, not of a station.
+  assert.doesNotMatch(line(CHANGEOVER), /glass/);
 });
 
 test('an empty Line whose first station waits for the advance waits only for its takt', () => {
@@ -177,8 +203,8 @@ function onLine(from: number, waits: ComponentTrack['waits']): { said: string; s
   const none = { at: [], wait: [] };
   const state = (name: string) => ({ at: [30], state: [name], since: [30], stop: [-1], working: [true] });
   const components = [
-    { station: state('starved'), line: null, calendar: null, waits },
-    { station: null, line: state('running'), calendar: null, waits: none },
+    { station: state('starved'), line: null, calendar: null, crew: null, waits },
+    { station: null, line: state('running'), calendar: null, crew: null, waits: none },
   ] as unknown as ComponentTrack[];
   const said = sentence(english, parts, parts[0]!, { components, from } as unknown as Tracks, 90);
   return {
@@ -249,4 +275,52 @@ test('only the last station of a stopped Line says what is full behind it by its
   assert.equal(last, 'Stuck: next station full, for 1 min 0 s. yard is full.');
   const before = say(english, { id: 'trim', station: 'held', on: 2, wait: { reason: 'advance', on: [2] } }, yard, line);
   assert.equal(before, 'Waiting for the line to move, for 1 min 0 s. yard is full.');
+});
+
+test('a station that waits for people names their group, and what they do meanwhile', () => {
+  const waits = (words: Words, ...people: NonNullable<Given['people']>): string =>
+    say(
+      words,
+      { id: 'weld', station: 'unattended', stop: { stop: 'jam' }, wait: { reason: 'people', on: [1] } },
+      { id: 'fitters', people },
+      { id: 'cut', station: 'down' },
+    ).replace(/^(Waiting for people|Wartet auf Personal): jam, (for|seit) 1 min 0 s\. /, '');
+  assert.equal(waits(english, ['walking', 0], ['free']), 'fitters: 1 on the way or there.');
+  assert.equal(waits(english, ['busy', 2]), 'fitters: the only one at work is busy at another station.');
+  assert.equal(
+    waits(english, ['busy', 2], ['walking', 2], ['off']),
+    'fitters: all 2 at work are busy at another station.',
+  );
+  assert.equal(
+    waits(english, ['busy', 2], ['free']),
+    'fitters: 1 of 2 free, but more are needed or another task comes first.',
+  );
+  assert.equal(
+    waits(german, ['busy', 2], ['free']),
+    'fitters: 1 von 2 frei, aber es braucht mehr, oder eine andere Aufgabe ist vorher dran.',
+  );
+  assert.equal(waits(english, ['off'], ['off']), 'fitters: nobody is at work.');
+  assert.equal(waits(german, ['walking', 0]), 'fitters: 1 unterwegs oder schon da.');
+  assert.equal(waits(german, ['off']), 'fitters: niemand ist da.');
+  // Of several groups those that come are named, and before that all.
+  const either = (...second: NonNullable<Given['people']>): string =>
+    say(
+      english,
+      { id: 'weld', station: 'unattended', wait: { reason: 'people', on: [1, 2] } },
+      { id: 'fitters', people: [['off']] },
+      { id: 'setters', people: second },
+    ).replace(/^Waiting for people, for 1 min 0 s\. /, '');
+  assert.equal(either(['walking', 0], ['free']), 'setters: 1 on the way or there.');
+  assert.equal(
+    either(['busy', 3]),
+    'fitters: nobody is at work. setters: the only one at work is busy at another station.',
+  );
+  // Another that waits on the station says that it waits, not that it is broken down.
+  const behind = say(
+    english,
+    { id: 'pack', station: 'starved', wait: { reason: 'unit', on: [1] } },
+    { id: 'weld', station: 'unattended', stop: { stop: 'jam' } },
+  );
+  assert.match(behind, /weld is waiting for people\.$/);
+  assert.equal(say(english, { id: 'fitters', people: [['busy', 0], ['free'], ['free']] }), '1 at a station, 2 free.');
 });

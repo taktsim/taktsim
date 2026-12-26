@@ -18,7 +18,8 @@ const APART = 84;
 /** How long the strip of the version before stands until the new one has been read, in milliseconds. */
 const HOLD = 800;
 
-const watched = (part: Part): boolean => !['Source', 'Sink', 'Buffer', 'Line', 'ShiftCalendar'].includes(part.type);
+const watched = (part: Part): boolean =>
+  !['Source', 'Sink', 'Buffer', 'Line', 'ShiftCalendar', 'Operator'].includes(part.type);
 
 /**
  * The rows, in the order of the flow. Of more than eight stations the first eight, until the run is complete; from then
@@ -291,6 +292,9 @@ class Paint {
       case 'blocked':
         this.#fill(this.#hatch, 1, x, y, width, height);
         return;
+      case 'unattended':
+        this.#frame(this.#colour('ink'), x, y, width, height);
+        return;
       case 'setup':
         this.#fill(this.#dots, 1, x, y, width, height);
         return;
@@ -307,6 +311,11 @@ class Paint {
         this.#fill(this.#colour('unlit'), 1, x, y + height / 2, width, 1);
         return;
     }
+  }
+
+  #frame(colour: string, x: number, y: number, width: number, height: number): void {
+    for (const line of [y, y + height - 1]) this.#fill(colour, 0.8, x, line, width, 1);
+    for (const line of [x, x + width - 1]) this.#fill(colour, 0.8, line, y, Math.min(1, width), height);
   }
 
   #dashes(colour: string, length: number, x: number, y: number, width: number, height: number): void {

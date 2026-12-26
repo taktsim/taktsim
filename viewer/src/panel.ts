@@ -1,19 +1,22 @@
 // The panel beside the drawing: the line in words, or the station or Buffer that is selected.
 import { lastStops } from './events.ts';
 import type { Happening } from './events.ts';
-import { clock, duration, parameter, percent } from './format.ts';
+import { clock, duration, parameter, percent, who } from './format.ts';
 import { makeSign, setSign } from './icons.ts';
 import { isBuffer, isStation } from './layout.ts';
+import type { By } from './generated/model.ts';
 import type { Part } from './model.ts';
-import { STATION_STATES } from './run.ts';
+import { PERSON_STATES, STATION_STATES } from './run.ts';
 import type { ComponentTrack, Recording, Tracks } from './run.ts';
-import { doingAt, lasted, sentence } from './sentence.ts';
+import { doingAt, lasted, sentence, taskName } from './sentence.ts';
 import {
   countInside,
   cycleProgress,
   delivered,
   eachInside,
   openCycle,
+  peopleAt,
+  peopleSoFar,
   scrapped,
   sharesSoFar,
   stateIndex,
@@ -38,6 +41,8 @@ type Child = Node | string;
 /** What a stop can count towards the next one. */
 const COUNTS = ['calendar_time', 'running_time', 'cycles'] as const;
 
+/** So many people of a group are listed one by one. */
+const PEOPLE_LISTED = 24;
 /** More than a high screen shows. */
 const ROWS_AT_ONCE = 32;
 /** Rows out of view that are brought up to date together, and the milliseconds to the next ones. */
@@ -132,7 +137,9 @@ export class Panel {
     const inside = element('b', '');
     const down = element('b', '');
     const list = element('ul', '');
-    const stations = parts.filter(isStation);
+    const crews = element('ul', '');
+    const groups = parts.filter((part) => part.people > 0);
+    const stations = [...parts.filter(isStation), ...groups];
     const sinks = parts.filter((part) => part.type === 'Sink');
     let last: { tracks: Tracks; time: number } | null = null;
     /** What brings a row up to date, by its element. */
@@ -160,7 +167,7 @@ export class Panel {
         put(state, now.quiet ? now.words : words.since(now.words, lasted(words, now, time)));
         if (track.station !== null) put(share, words.working(percent(sharesSoFar(tracks, track, time).busy)));
       });
-      list.append(row);
+      (part.people > 0 ? crews : list).append(row);
       observer.observe(row);
     };
     // The rows in view, and those near it, are always up to date. The others follow a few at a time, for a search in the
@@ -200,6 +207,7 @@ export class Panel {
       element('div', 'big', total, element('small', '', words.delivered), rate),
       element('div', 'two', element('div', '', inside, words.onTheLine), element('div', '', down, words.brokenDown)),
       element('div', '', element('h2', '', words.stations), list),
+      ...(groups.length > 0 ? [element('div', '', element('h2', '', words.people), crews)] : []),
       place.node,
       element('p', 'note', words.noErrorBar),
     );
@@ -239,15 +247,19 @@ export class Panel {
     const front = new Rows(words.waitingInFront);
     const shares = element('div', 'shares');
     const names = part.line < 0 ? words.station : { ...words.station, ...words.onLine };
-    const bars = new Map(
-      STATION_STATES.map((state) => {
-        const bar = element('i', `bar ${state}`);
-        const value = element('span', '');
-        const row = element('div', 'row', element('span', '', names[state]), bar, value);
-        shares.append(row);
-        return [state, { row, bar, value }] as const;
-      }),
-    );
+    const isGroup = part.people > 0;
+    const bars = new Map<string, { row: HTMLElement; bar: HTMLElement; value: HTMLElement }>();
+    const addBar = (state: string, name: string): void => {
+      const bar = element('i', `bar ${state}`);
+      const value = element('span', '');
+      const row = element('div', 'row', element('span', '', name), bar, value);
+      shares.append(row);
+      bars.set(state, { row, bar, value });
+    };
+    if (isGroup) for (const state of PERSON_STATES) addBar(state, words.peopleShare[state]);
+    else for (const state of STATION_STATES) addBar(state, names[state]);
+    const people = new Rows(isGroup ? words.people : words.peopleHere);
+    const crews = model.parts.filter((other) => other.people > 0);
     const given = new Rows(words.fromTheModel);
     given.set(this.#parameters(part));
     const kinds = new Rows(words.kindsOfStop);
@@ -257,7 +269,7 @@ export class Panel {
     back.addEventListener('click', () => {
       this.#actions.wholeLine();
     });
-    const time = element('div', '', element('h2', '', words.timeSoFar), shares);
+    const time = element('div', '', element('h2', '', isGroup ? words.peopleShares : words.timeSoFar), shares);
     const lately = element('div', '');
     let told = '';
     const note = element('p', 'note', words.noErrorBar);
@@ -269,6 +281,7 @@ export class Panel {
       head,
       big,
       why,
+      people.node,
       trays.node,
       front.node,
       inside.node,
@@ -314,19 +327,22 @@ export class Panel {
           words.unitsOf(countInside(tracks.components[buffer.index]!, at), buffer.capacity),
         ]),
       );
+      people.set(isGroup ? this.#crew(part, tracks, at) : this.#here(part, crews, tracks, at));
       const happened = part.type === 'Source' ? [] : lastStops(track, at, 8);
       const key = happened.map((one) => String(one.time)).join();
       if (key !== told) {
         told = key;
         this.#tell(lately, part, tracks, happened);
       }
-      time.hidden = track.station === null || part.type === 'Source';
+      time.hidden = (track.station === null && track.crew === null) || part.type === 'Source';
       if (!time.hidden) {
-        const so = sharesSoFar(tracks, track, at);
+        const so: Readonly<Record<string, number>> =
+          track.crew === null ? sharesSoFar(tracks, track, at) : peopleSoFar(tracks, track.crew, at);
         for (const [state, { row, bar, value }] of bars) {
-          row.hidden = so[state] <= 0;
-          bar.style.setProperty('--share', String(so[state]));
-          put(value, percent(so[state]));
+          const share = so[state] ?? 0;
+          row.hidden = share <= 0;
+          bar.style.setProperty('--share', String(share));
+          put(value, percent(share));
         }
       }
     };
@@ -412,13 +428,48 @@ export class Panel {
     ]);
   }
 
+  /** What each person of a group does. */
+  #crew(part: Part, tracks: Tracks, time: number): [string, string][] {
+    const { parts } = this.#recording.model;
+    const { crew } = tracks.components[part.index]!;
+    if (crew === null) return [];
+    const people = peopleAt(crew, time).slice(0, PEOPLE_LISTED);
+    const rows = people.map(({ state, station, task, since }, i): [string, string] => {
+      const at = parts[station];
+      const does = this.#words.personDoes[state](at?.id ?? '', this.#task(at, task));
+      return [String(i + 1), this.#words.since(does, duration(time - since))];
+    });
+    const more = crew.people.length - PEOPLE_LISTED;
+    return more > 0 ? [...rows, ['', this.#words.andMore(more)]] : rows;
+  }
+
+  /** Who is at a station or on the way there. */
+  #here(part: Part, crews: readonly Part[], tracks: Tracks, time: number): [string, string][] {
+    const rows = crews.flatMap((group) =>
+      peopleAt(tracks.components[group.index]!.crew!, time).flatMap(({ state, station, task, since }, i) => {
+        if (station !== part.index || (state !== 'busy' && state !== 'walking')) return [];
+        const does = this.#words.here[state](this.#task(part, task));
+        const row: [string, string] = [`${group.id} ${String(i + 1)}`, this.#words.since(does, duration(time - since))];
+        return [row];
+      }),
+    );
+    const more = rows.length - PEOPLE_LISTED;
+    return more > 0 ? [...rows.slice(0, PEOPLE_LISTED), ['', this.#words.andMore(more)]] : rows;
+  }
+
+  #task(part: Part | undefined, task: number): string {
+    return part === undefined ? '' : (taskName(this.#words, part, task) ?? '');
+  }
+
   /** The kinds of stop of a station, each with what it counts and how long it takes. */
   #stops(part: Part): [string, string][] {
     const words = this.#words;
-    return part.stops.map(({ stop, every, duration: lasts, planned = false }) => {
+    return part.stops.map(({ stop, every, duration: lasts, planned = false, by }) => {
       const counts = COUNTS.find((one) => one in every) ?? 'cycles';
       const after = words.stopAfter[counts](parameter(every[counts], words));
-      return [stop, words.kindOfStop(planned, after, parameter(lasts, words))];
+      const told = words.kindOfStop(planned, after, parameter(lasts, words));
+      if (by === undefined) return [stop, told];
+      return [stop, `${told}, ${(planned ? words.by : words.clearedBy)(who(by, words))}`];
     });
   }
 
@@ -428,7 +479,7 @@ export class Panel {
     for (const [key, name] of Object.entries(this.#words.parameters)) {
       const value = document[key];
       if (value === undefined || (key === 'capacity' && isBuffer(part))) continue;
-      rows.push([name, parameter(value, this.#words)]);
+      rows.push([name, key === 'repair_by' ? who(value as By, this.#words) : parameter(value, this.#words)]);
     }
     if (part.takt > 0) rows.unshift([this.#words.takt, duration(part.takt)]);
     return rows;

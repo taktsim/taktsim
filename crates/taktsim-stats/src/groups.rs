@@ -211,6 +211,7 @@ impl ItemGroups {
             | Fact::Change { .. }
             | Fact::HeldUp { .. }
             | Fact::Stop { .. }
+            | Fact::Person { .. }
             | Fact::Class { .. } => {}
         }
     }
@@ -304,6 +305,7 @@ impl GroupFold {
             | Fact::Change { .. }
             | Fact::HeldUp { .. }
             | Fact::Stop { .. }
+            | Fact::Person { .. }
             | Fact::Class { .. } => (None, None),
         };
         let kpis = &mut self.groups;

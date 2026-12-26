@@ -266,7 +266,8 @@ impl ComponentParams for Line {
     }
 
     fn references(&self) -> Vec<&ComponentRef> {
-        self.stations.ids.iter().collect()
+        let setup = self.setup.iter().flat_map(Setup::groups_named);
+        self.stations.ids.iter().chain(setup).collect()
     }
 }
 
@@ -284,6 +285,7 @@ impl ComponentType<Flow> for Line {
         items: &[LineState::Empty.as_str()],
         room: Some(LineState::Blocked.as_str()),
         members: Some(LineState::Overrun.as_str()),
+        people: None,
     };
 
     fn places(&self) -> u32 {
@@ -993,6 +995,16 @@ impl Component<FlowMessage> for LineBehaviour {
             | FlowMessage::StopOver
             | FlowMessage::StationStopName { .. }
             | FlowMessage::StationStop { .. }
+            | FlowMessage::PeopleWanted { .. }
+            | FlowMessage::PeopleReleased { .. }
+            | FlowMessage::PeopleDue
+            | FlowMessage::PersonGoes { .. }
+            | FlowMessage::PeopleReturn { .. }
+            | FlowMessage::WalkOver { .. }
+            | FlowMessage::PersonArrived { .. }
+            | FlowMessage::PeopleLeft { .. }
+            | FlowMessage::GroupWorks { .. }
+            | FlowMessage::PersonState(_)
             | FlowMessage::SetupTogether(_)
             | FlowMessage::StartWork) => return Err(self.unexpected(message)),
         }

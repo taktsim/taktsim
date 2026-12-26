@@ -315,6 +315,36 @@ fn a_unit_in_a_machine_that_is_down_does_not_come_with_the_advance() {
     assert_eq!(told, "starved Units, prep down, other busy");
 }
 
+/// `a` jams at 10 min and `b` at 11 min, and one fitter walks 1 min (ADR-0068): `a` waits for
+/// one minute, `b` for four.
+#[test]
+fn a_station_without_its_people_waits_for_their_groups() {
+    let sections = "components:\n\
+         - {id: fitter, type: Operator, people: 1, walking_time: 1min}\n\
+         - {id: setter, type: Operator, people: 1}\n\
+         - {id: s1, type: Source}\n\
+         - {id: a, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {running_time: 10min}, duration: 3min, by: fitter}]}\n\
+         - {id: s2, type: Source}\n\
+         - {id: b, type: Machine, cycle_time: 1min, mtbf: 11min, mttr: 3min, repair_by: fitter}\n\
+         - {id: sink, type: Sink}\n\
+         flow: [[s1, a, sink], [s2, b, sink]]\n";
+    let waits = "unattended People, fitter";
+    assert_eq!(at(630, "a", sections), waits);
+    assert_eq!(at(700, "a", sections), "does not wait");
+    assert_eq!(at(700, "b", sections), waits);
+    assert_eq!(at(870, "b", sections), waits);
+    assert_eq!(at(930, "b", sections), "does not wait");
+    // Both groups that could come, the preferred one first: the setter is there at once, and
+    // `b` alone waits for one of them.
+    let both = sections.replace("repair_by: fitter", "repair_by: [setter, fitter]");
+    assert_eq!(at(700, "b", &both), "does not wait");
+    let both = both.replace(
+        "duration: 3min, by: fitter",
+        "duration: 3min, by: {people: 2, of: [setter, fitter]}",
+    );
+    assert_eq!(at(700, "b", &both), "unattended People, setter, fitter");
+}
+
 /// The first station of a Line that changes over as one is down, with units before it: the
 /// empty Line waits for that station, not for a unit. `one` has worked 20 s when its third
 /// unit has come and two are through.
@@ -578,6 +608,11 @@ fn holds(name: &str, now: SimTime, id: &str, waiting: &Waiting, conditions: bool
         WaitReason::LineChangeover => {
             assert!(any(&["setup"]), "{}", what());
         }
+        WaitReason::People => {
+            assert_eq!(waiting.state, "unattended", "{}", what());
+            let a_group = |o: &taktsim_run::WaitsOn| o.state.is_none() && o.capacity.is_none();
+            assert!(waiting.on.iter().all(a_group), "{}", what());
+        }
         WaitReason::Units | WaitReason::Room | WaitReason::Advance => {}
     }
 }
@@ -669,8 +704,9 @@ impl<'a> Ahead<'a> {
                     assert!(self.takts.contains(&line), "{}: {waiting:?}", what());
                     held += 1;
                 }
-                // It gives away a unit that it has beside the one it waits for.
-                WaitReason::Units => {}
+                // It gives away a unit that it has beside the one it waits for, or that it
+                // had finished before its stop.
+                WaitReason::Units | WaitReason::People => {}
                 // No finished unit waits for one of these.
                 WaitReason::LateStation | WaitReason::LineEmpty | WaitReason::LineChangeover => {
                     assert_eq!(None, Some(waiting), "{}", what());
@@ -789,7 +825,8 @@ impl Entrance {
                 WaitReason::Room
                 | WaitReason::LateStation
                 | WaitReason::LineEmpty
-                | WaitReason::LineChangeover => true,
+                | WaitReason::LineChangeover
+                | WaitReason::People => true,
             };
             if agrees {
                 *self.held.entry(waiting.reason).or_default() += 1;
@@ -898,7 +935,7 @@ fn every_wait_of_a_reference_model_has_a_reason_that_holds() {
                             let state = moment.component(at).unwrap().state().map(|s| s.name);
                             let line = component.type_name() == "Line";
                             let waits = state.is_some_and(|state| match state {
-                                "blocked" | "idle" | "starved" => true,
+                                "blocked" | "idle" | "starved" | "unattended" => true,
                                 "empty" | "overrun" => line,
                                 _ => false,
                             });
@@ -920,5 +957,5 @@ fn every_wait_of_a_reference_model_has_a_reason_that_holds() {
         }
     });
     // None goes untested.
-    assert_eq!(reasons.len(), 6, "{reasons:?}");
+    assert_eq!(reasons.len(), 7, "{reasons:?}");
 }

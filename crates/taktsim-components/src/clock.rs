@@ -87,6 +87,16 @@ impl Timer {
         })
     }
 
+    /// A timer of `after` that stands still until it is resumed; `None` is longer than the
+    /// clock, as in [`Self::start`].
+    pub(crate) fn standing(after: Option<SimDuration>, clock_end: &ClockEnd) -> Self {
+        let Some(remaining) = after else {
+            clock_end.wait_never_ends();
+            return Self::Never;
+        };
+        Self::Paused { remaining }
+    }
+
     /// Whether it runs: scheduled, neither paused nor past the clock.
     pub(crate) const fn is_running(&self) -> bool {
         matches!(self, Self::Running { .. })

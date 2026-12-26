@@ -3,8 +3,9 @@
 import { duration } from './format.ts';
 import type { Sign } from './icons.ts';
 import type { Part } from './model.ts';
-import type { Tracks } from './run.ts';
-import { countInside, lastAt, stateIndex, stopAt } from './tracks.ts';
+import { CHANGEOVER, PERSON_STATES, REPAIR } from './run.ts';
+import type { Crew, Tracks } from './run.ts';
+import { countInside, headcount, lastAt, peopleAt, stateIndex, stopAt } from './tracks.ts';
 import { FOR_ITS_LINE, waitAt } from './waits.ts';
 import type { Does } from './waits.ts';
 import type { Words } from './words.ts';
@@ -17,7 +18,7 @@ export interface Doing {
   readonly words: string;
   /** The same in a few words, where there is little room. */
   readonly brief: string;
-  /** The name of its own stop that holds it up, or `null`. */
+  /** The name of its own stop that holds it up, or of the task for which it needs people, or `null`. */
   readonly stop: string | null;
   readonly since: number;
   /** It was so before that already: the recording around the moment does not go back to its start. */
@@ -61,14 +62,40 @@ function sinceWhen(part: Part, tracks: Tracks, time: number): Pick<Doing, 'since
 export const lasted = (words: Words, { since, over }: Doing, time: number): string =>
   over ? words.over(duration(time - since)) : duration(time - since);
 
+/** What a station has done to it: one of its own stops, or what else people come for; `null` for nothing. */
+export const taskName = (words: Words, part: Part, task: number): string | null =>
+  task === REPAIR
+    ? words.tasks.repair
+    : task === CHANGEOVER
+      ? words.tasks.changeover
+      : (part.stops[task]?.stop ?? null);
+
+/** What the people of a group do: how many of them what. */
+function peopleDo(words: Words, crew: Crew, time: number): Doing {
+  const count = headcount(crew, time);
+  const all = crew.people.length;
+  const some = PERSON_STATES.filter((state) => count[state] > 0).map((state) => words.group[state](count[state]));
+  const nobody = count.off === all && all > 0;
+  return {
+    sign: nobody ? 'off' : 'crew',
+    words: some.join(', '),
+    brief: nobody ? words.group.off(all) : words.freeOf(count.free, all),
+    stop: null,
+    since: 0,
+    over: false,
+    quiet: true,
+  };
+}
+
 /** What the component does; `null` for one without states. */
 export function doingAt(words: Words, part: Part, tracks: Tracks, time: number): Doing | null {
-  const { station, line, calendar } = tracks.components[part.index]!;
+  const { station, line, calendar, crew } = tracks.components[part.index]!;
+  if (crew !== null) return peopleDo(words, crew, time);
   if (station !== null) {
     const i = stateIndex(station, time);
     const state = station.state[i]!;
     const does = doesAt(part, tracks, time);
-    const stop = part.stops[station.stop[i]!]?.stop ?? null;
+    const stop = taskName(words, part, station.stop[i]!);
     const said = stop === null ? words.station[does] : `${words.station[does]}: ${stop}`;
     const brief = does === 'lineEmpty' || does === 'lineChangeover' ? words.short[does] : said;
     return { sign: state, words: said, brief, stop, ...sinceWhen(part, tracks, time), quiet: state === 'busy' };
@@ -102,14 +129,23 @@ export function doingAt(words: Words, part: Part, tracks: Tracks, time: number):
   return null;
 }
 
-/** What one that others wait on does, as a sentence. */
-function other(words: Words, part: Part, tracks: Tracks, time: number): string {
+/** How many people of a group are at a station or on their way there. */
+const coming = ({ crew }: Tracks['components'][number], station: number, time: number): number =>
+  crew === null ? 0 : peopleAt(crew, time).filter((person) => person.station === station).length;
+
+/** What one that `waits` waits on does, as a sentence. */
+function other(words: Words, waits: Part, part: Part, tracks: Tracks, time: number): string {
   const track = tracks.components[part.index]!;
+  if (track.crew !== null) {
+    const come = coming(track, waits.index, time);
+    return come > 0 ? words.comes(part.id, come) : words.groupDoes(part.id, headcount(track.crew, time));
+  }
   if (track.station !== null) {
+    const does = doesAt(part, tracks, time);
     const stop = part.stops[stopAt(track, time)];
-    if (stop !== undefined)
+    if (stop !== undefined && does !== 'unattended')
       return words.stationStops[stop.planned === true ? 'planned' : 'breakdown'](part.id, stop.stop);
-    return words.stationDoes[doesAt(part, tracks, time)](part.id);
+    return words.stationDoes[does](part.id);
   }
   if (track.line !== null) return words.lineDoes[track.line.state[stateIndex(track.line, time)]!](part.id);
   return words.holds(part.id, countInside(track, time), part.capacity);
@@ -121,6 +157,11 @@ function waitsOn(parts: readonly Part[], part: Part, tracks: Tracks, time: numbe
   const down = (line: Part): readonly number[] => line.stations.filter((station) => holdsUp(tracks, station, time));
   // A Line that is down has no reason of its own.
   if (wait === null) return down(part);
+  if (wait.reason === 'people') {
+    // A task gets all its people at once: once some come, those of the other groups do not matter.
+    const come = wait.on.filter((on) => coming(tracks.components[on]!, part.index, time) > 0);
+    return come.length > 0 ? come : wait.on;
+  }
   if (wait.reason !== 'advance') return wait.on.filter((on) => on !== part.line);
   const track = tracks.components[part.line]!;
   const line = track.line!;
@@ -144,24 +185,28 @@ function onlyTakt(part: Part, tracks: Tracks, time: number): boolean {
   return first !== undefined && waitAt(first, time)?.reason === 'advance';
 }
 
-/** Whether a station is broken down, or in a planned stop of its own: its Line stands with it. */
+/** Whether a station is broken down, in a planned stop of its own or waits for people to end one: its Line stands with it. */
 function holdsUp(tracks: Tracks, index: number, time: number): boolean {
   const track = tracks.components[index]!;
   const { station } = track;
-  return station !== null && (station.state[stateIndex(station, time)] === 'down' || stopAt(track, time) >= 0);
+  return (
+    station !== null &&
+    (station.state[stateIndex(station, time)] === 'down' || stopAt(track, time) >= 0 || stopAt(track, time) === REPAIR)
+  );
 }
 
 /** The state with its time, and then what those do that it waits on, the nearest first. */
 export function sentence(words: Words, parts: readonly Part[], part: Part, tracks: Tracks, time: number): string {
   const doing = doingAt(words, part, tracks, time);
   if (doing === null) return '';
-  const text = words.since(doing.words, lasted(words, doing, time));
+  const isGroup = tracks.components[part.index]!.crew !== null;
+  const text = isGroup ? doing.words : words.since(doing.words, lasted(words, doing, time));
   const first = `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
   if (onlyTakt(part, tracks, time)) return `${first} ${words.nextAdvance}`;
   const others = waitsOn(parts, part, tracks, time);
   return [
     first,
-    ...others.slice(0, NAMED).map((on) => other(words, parts[on]!, tracks, time)),
+    ...others.slice(0, NAMED).map((on) => other(words, part, parts[on]!, tracks, time)),
     ...(others.length > NAMED ? [words.andMore(others.length - NAMED)] : []),
   ].join(' ');
 }

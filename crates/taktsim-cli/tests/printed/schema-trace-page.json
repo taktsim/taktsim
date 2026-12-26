@@ -106,6 +106,12 @@
           "description": "The order the record states: of the unit that is `released`. A unit keeps it, and what is made of units is of the orders of all of them; their other records do not repeat it. And in the `order_name` notes at the start, which list all.",
           "type": "string"
         },
+        "person": {
+          "description": "For a `person_state`: which person of `component`, a group of people, from 1. The `state` is then that of this person.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "seq": {
           "description": "For an event, its number in the order in which events were scheduled.",
           "maximum": 9007199254740991,
@@ -114,6 +120,10 @@
         },
         "state": {
           "description": "The state `component` is in from now on, where the record states one. It lasts until the next record of `component` with a `state`, which can have the same `time`: a `blocked` or `idle` between two steps then took no time.",
+          "type": "string"
+        },
+        "station": {
+          "description": "For a `person_state`: the station that the person walks to or is at.",
           "type": "string"
         },
         "time": {

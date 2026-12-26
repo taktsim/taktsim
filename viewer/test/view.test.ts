@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { makeBatches } from '../src/batch.ts';
 import { project, toPixels, unproject, zoomAt } from '../src/camera.ts';
-import { clock, duration, parameter, percent } from '../src/format.ts';
+import { clock, duration, parameter, percent, who } from '../src/format.ts';
 import { layOut } from '../src/layout.ts';
 import { SceneBuilder } from '../src/scene.ts';
 import { THEMES } from '../src/theme.ts';
@@ -46,6 +46,9 @@ test('times and parameters are written for people', () => {
   assert.deepEqual([0, 0.001, 0.256].map(percent), ['0 %', '<1 %', '26 %']);
   assert.equal(parameter({ dist: 'exponential', mean: '5h' }, english), '5h on average');
   assert.equal(parameter({ per_variant: '30s' }, english), '30s');
+  assert.equal(parameter({ per_variant: '30s', by: 'fitters' }, english), '30s, by fitters');
+  assert.equal(who(['fitters', 'setters'], english), 'fitters or setters');
+  assert.equal(who({ people: 2, of: 'fitters' }, english), '2 of fitters');
 });
 
 const FRAME: Omit<Frame, 'born'> = {
@@ -74,6 +77,7 @@ const component = (visits: Partial<Visits>): ComponentTrack => ({
   station: null,
   line: null,
   calendar: null,
+  crew: null,
   before: noTime(),
   waits: { at: [0], wait: [null] },
   visits: { arrived: [], left: [], leftMax: [], unit: [], from: [], end: [], ...visits },

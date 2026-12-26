@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use taktsim_components::{Domain, Need, Registry, WaitRoles};
+use taktsim_components::{Domain, Need, Registry, StationTask, WaitRoles};
 use taktsim_core::ComponentId;
 use taktsim_model::Document;
 
@@ -41,6 +41,9 @@ pub enum WaitReason {
     LineEmpty,
     /// As [`LineEmpty`](Self::LineEmpty), but the Line is empty: its stations change over.
     LineChangeover,
+    /// People: its task needs more of them than are there (ADR-0068 §4). It waits on the
+    /// groups that can do the task, the preferred one first.
+    People,
 }
 
 impl WaitReason {
@@ -53,6 +56,7 @@ impl WaitReason {
             Self::LateStation => 4,
             Self::LineEmpty => 5,
             Self::LineChangeover => 6,
+            Self::People => 7,
         }
     }
 }
@@ -130,6 +134,8 @@ struct Link {
     /// The units it can have in work.
     places: u64,
     needs: Vec<Need>,
+    /// Its tasks that need people, with the groups that can do each.
+    tasks: Vec<(StationTask, Vec<usize>)>,
     /// The classes that can be there, in the dimension of the needs of what is after it.
     brings: Vec<u16>,
     /// The Line it is in.
@@ -170,6 +176,15 @@ impl Links {
                     capacity: D::capacity(component),
                     places: registry.places(component).into(),
                     needs: D::needs(document, component),
+                    tasks: places
+                        .tasks(index)
+                        .iter()
+                        .map(|task| {
+                            let groups = task.groups.iter();
+                            let groups = groups.filter_map(|id| position.get(id.as_str()).copied());
+                            (task.task, groups.collect())
+                        })
+                        .collect(),
                     brings: Vec::new(),
                     line: None,
                     members: D::members(document, component)
@@ -346,6 +361,7 @@ impl<'a> View<'a> {
                 others.retain(|member| self.changes_over(*member) || self.is_out(*member));
                 others
             }),
+            WaitReason::People => self.groups_wanted(index),
         };
         Some((reason, on))
     }
@@ -365,9 +381,19 @@ impl<'a> View<'a> {
             })
         } else if link.roles.members == Some(state) {
             Some(WaitReason::LateStation)
+        } else if link.roles.people == Some(state) {
+            Some(WaitReason::People)
         } else {
             None
         }
+    }
+
+    /// The groups of people that can do the task of the station at `index`.
+    fn groups_wanted(self, index: usize) -> Vec<usize> {
+        let wants = self.components.get(index).and_then(ComponentNow::wants);
+        let tasks = self.link(index).map_or(&[][..], |link| &link.tasks);
+        let task = tasks.iter().find(|(task, _)| Some(*task) == wants);
+        task.map_or_else(Vec::new, |(_, groups)| groups.clone())
     }
 
     /// Why a component that holds a unit does not pass it on, or does not begin it.
@@ -601,7 +627,8 @@ impl<'a> View<'a> {
         changeover.is_some() && changeover == self.state(index)
     }
 
-    /// Whether it neither works nor waits: it is down, or out of working time.
+    /// Whether it neither works nor waits for others along the flow: it is down, out of
+    /// working time, or without the people it needs.
     fn is_out(self, index: usize) -> bool {
         self.link(index)
             .zip(self.state(index))

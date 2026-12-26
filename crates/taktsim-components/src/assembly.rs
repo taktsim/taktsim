@@ -106,6 +106,10 @@ impl ComponentParams for Assembly {
             machine: machine?,
         })
     }
+
+    fn references(&self) -> Vec<&ComponentRef> {
+        self.machine.groups_named().collect()
+    }
 }
 
 impl ComponentType<Flow> for Assembly {

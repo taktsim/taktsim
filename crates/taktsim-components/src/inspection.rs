@@ -21,6 +21,7 @@ use crate::params::{
     ByVariant, IdealDuration, IdealInspectionTimes, Ideals, InspectionTime, Mtbf, Mttr, Units,
     VariantKey, draws,
 };
+use crate::people::By;
 use crate::quality::{Outcome, OutcomeBounds, QualityState, SHARE_TOLERANCE};
 use crate::run::{BuildError, ComponentType, Creation, TimeRoles, WaitRoles, Wiring};
 use crate::state::MachineState;
@@ -250,6 +251,7 @@ pub struct Inspection {
     capacity: Option<Count>,
     mtbf: Option<Distribution>,
     mttr: Option<Distribution>,
+    repair_by: Option<By>,
     stops: Option<StopKinds>,
     ideal_inspection_time: Option<SimDuration>,
     ideal_inspection_times: Option<ByVariant<IdealInspectionTimes>>,
@@ -446,6 +448,7 @@ impl Encode for Inspection {
             .with_optional("capacity", self.capacity.as_ref())
             .with_optional("mtbf", self.mtbf.as_ref())
             .with_optional("mttr", self.mttr.as_ref())
+            .with_optional("repair_by", self.repair_by.as_ref())
             .with_optional("stops", self.stops.as_ref())
             .with_optional("ideal_inspection_time", self.ideal_inspection_time.as_ref())
             .with_optional(
@@ -565,6 +568,11 @@ impl Inspection {
     pub(crate) const fn stops(&self) -> Option<&StopKinds> {
         self.stops.as_ref()
     }
+
+    /// Who repairs it, if somebody has to.
+    pub(crate) const fn repair_by(&self) -> Option<&By> {
+        self.repair_by.as_ref()
+    }
 }
 
 impl ComponentParams for Inspection {
@@ -584,6 +592,7 @@ impl ComponentParams for Inspection {
         let capacity = fields.optional::<Units>("capacity");
         let mtbf = fields.optional::<Mtbf>("mtbf");
         let mttr = fields.optional::<Mttr>("mttr");
+        let repair_by = fields.optional::<By>("repair_by");
         let stops = fields.optional::<StopKinds>("stops");
         let ideal = fields.optional::<IdealDuration>("ideal_inspection_time");
         let ideals =
@@ -641,6 +650,11 @@ impl ComponentParams for Inspection {
             "{id: qc, type: Inspection, inspection_time: 40s, stops: [{stop: breakdown, every: \
              {calendar_time: {dist: exponential, mean: 20h}}, duration: 15min}]}",
         );
+        ok &= stops::repair_by_has_a_repair(
+            fields,
+            "{id: qc, type: Inspection, inspection_time: 40s, mtbf: {dist: exponential, mean: \
+             20h}, mttr: 15min, repair_by: fitters}",
+        );
         let inspection = Self {
             time: inspection_time?.0,
             times: times?,
@@ -654,6 +668,7 @@ impl ComponentParams for Inspection {
             capacity: capacity?.map(|c| c.0),
             mtbf: mtbf?.map(|m| m.0),
             mttr: mttr?.map(|m| m.0),
+            repair_by: repair_by?,
             stops: stops?,
             ideal_inspection_time: ideal?.map(|t| t.0),
             ideal_inspection_times: ideals?,
@@ -666,18 +681,21 @@ impl ComponentParams for Inspection {
     }
 
     fn references(&self) -> Vec<&ComponentRef> {
-        self.rework_to.iter().collect()
+        let repair = self.repair_by.iter().flat_map(By::groups);
+        let stops = self.stops.iter().flat_map(StopKinds::groups_named);
+        self.rework_to.iter().chain(repair).chain(stops).collect()
     }
 }
 
 /// The states an Inspection uses: a Machine's but `setup`, in their order, `stopped`
 /// then `off` last (ADR-0037 §4, ADR-0041 §5).
-const STATES: [&str; 7] = [
+const STATES: [&str; 8] = [
     MachineState::Idle.as_str(),
     MachineState::Busy.as_str(),
     MachineState::Blocked.as_str(),
     MachineState::Starved.as_str(),
     MachineState::Down.as_str(),
+    MachineState::Unattended.as_str(),
     MachineState::Stopped.as_str(),
     MachineState::Off.as_str(),
 ];
@@ -697,6 +715,7 @@ impl ComponentType<Flow> for Inspection {
         items: &[MachineState::Idle.as_str(), MachineState::Starved.as_str()],
         room: Some(MachineState::Blocked.as_str()),
         members: None,
+        people: Some(MachineState::Unattended.as_str()),
     };
     const SUMMARY: &'static [&'static str] = &[
         "inspection_time",
@@ -734,6 +753,7 @@ impl ComponentType<Flow> for Inspection {
             capacity: _,
             mtbf,
             mttr,
+            repair_by: _,
             stops,
             ideal_inspection_time: _,
             ideal_inspection_times: _,

@@ -946,3 +946,37 @@ fn a_limit_above_the_most_is_refused() {
     assert_eq!(failure.diagnostics[0].path.as_deref(), Some("--limit"));
     assert!(stored.page(None, 10_000, None).is_ok());
 }
+
+/// A record of a person says which of the group, from 1, and at which station; a model
+/// without people has no such field to name.
+#[test]
+#[allow(clippy::unwrap_used)] // Test.
+fn a_person_and_their_station_can_be_asked_for() {
+    let yaml = "format: \"1.0\"\nmodel: {name: m}\n\
+        experiment: {type: terminating, horizon: 20min}\n\
+        components:\n\
+        - {id: source, type: Source}\n\
+        - {id: cut, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {running_time: 10min}, duration: 3min, by: fitters}]}\n\
+        - {id: sink, type: Sink}\n\
+        - {id: fitters, type: Operator, people: 2, walking_time: 1min}\n\
+        flow: [[source, cut, sink]]\n";
+    let stored = Stored::new(yaml);
+    let page = stored
+        .page(Some("person == 1 and station == 'cut'"), 10, None)
+        .unwrap();
+    let said: Vec<String> = page
+        .records
+        .iter()
+        .map(|r| {
+            let state = r.state.as_deref().unwrap_or_default();
+            format!("{} {} {state}", r.time, r.component)
+        })
+        .collect();
+    assert_eq!(said, ["10min fitters walking", "11min fitters busy"]);
+    assert_eq!(page.records[0].person, Some(1));
+    let failure = Stored::new(LINE)
+        .page(Some("person == 1"), 10, None)
+        .unwrap_err();
+    let allowed = failure.diagnostics[0].allowed.clone().unwrap_or_default();
+    assert!(!allowed.contains("station"), "{failure:?}");
+}

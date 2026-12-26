@@ -96,6 +96,7 @@ const TYPES: Readonly<Record<ComponentType, true>> = {
   Inspection: true,
   Line: true,
   Machine: true,
+  Operator: true,
   ShiftCalendar: true,
   Sink: true,
   Source: true,

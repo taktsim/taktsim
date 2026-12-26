@@ -3,9 +3,9 @@ import { test } from 'vitest';
 import { canStop, findEvent, lastStops, stopBeside } from '../src/events.ts';
 import { tick } from '../src/format.ts';
 import { layOut } from '../src/layout.ts';
-import { column, STRETCHES } from '../src/recording/overview.ts';
+import { column, LOOKS, STRETCHES } from '../src/recording/overview.ts';
 import type { Look, Overview } from '../src/recording/overview.ts';
-import { moments, STATE } from '../src/recording/blocks.ts';
+import { moments, PERSON, STATE } from '../src/recording/blocks.ts';
 import { BlockRecording } from '../src/recording/recording.ts';
 import type { StateTrack, StationState } from '../src/run.ts';
 import { chooseRows } from '../src/strip.ts';
@@ -124,7 +124,7 @@ test('a narrow strip shows as much work as a wide one', () => {
 test('a breakdown that ends where a stretch ends leaves nothing in the next', () => {
   const stretch = 28_800 / STRETCHES;
   const overview = turns(LINE, [1, 100 * stretch], [4, 7 * stretch], [1, 28_800 - 107 * stretch]);
-  const red = overview.courses[MACHINE]!.shares[8]!;
+  const red = overview.courses[MACHINE]!.shares[LOOKS.indexOf('down')]!;
   assert.deepEqual(
     [...red.keys()].filter((k) => red[k]! > 0),
     [100, 101, 102, 103, 104, 105, 106],
@@ -139,6 +139,80 @@ function event(...to: Parameters<typeof findEvent>): number | null {
     if (done === true) return value;
   }
 }
+
+test('a repair and a changeover that people do are one stop each, and their wait is lost time', () => {
+  const line = `
+components:
+  - {id: a, type: Source}
+  - {id: m, type: Machine, cycle_time: 45s, mtbf: 1h, mttr: 5s, repair_by: fitters, setup: {by: fitters, per_variant: 10s}}
+  - {id: s, type: Sink}
+  - {id: fitters, type: Operator, people: 1}
+flow: [[a, m, s]]
+model: {name: x}
+`;
+  const MACHINES = ['idle', 'busy', 'blocked', 'starved', 'down', 'setup', 'unattended'];
+  const [BUSY, DOWN, SETUP, UNATTENDED] = [1, 4, 5, 6];
+  const recording = new BlockRecording({
+    run: 1,
+    file: null,
+    seed: null,
+    horizon: 100,
+    doc: document(line),
+    states: [['waiting', 'blocked'], MACHINES, [], ['busy', 'walking', 'free', 'off']],
+    variants: [],
+    materials: [],
+    orders: [],
+  });
+  // As the engine writes it: the state first, and as another change of the same instant the task, from 1.
+  const waits = (time: number, task: number): Change[] => [
+    [time, STATE, MACHINE, UNATTENDED, 0, 0],
+    [time, STATE, MACHINE, UNATTENDED, 0, task],
+  ];
+  const starts = (time: number, state: number): Change[] => [
+    [time, STATE, MACHINE, UNATTENDED, 0, 0],
+    [time, STATE, MACHINE, state, 0, 0],
+  ];
+  recording.add(
+    block(
+      0,
+      0,
+      100,
+      [{}, { state: BUSY }, {}, { people: [[3, 0, 0, 0]] }],
+      [
+        ...waits(10, 1),
+        [10, PERSON, 3, 0, 2, 2, 1],
+        ...starts(15, DOWN),
+        [15, PERSON, 3, 0, 1, 2, 1],
+        [25, STATE, MACHINE, BUSY, 0, 0],
+        [25, PERSON, 3, 0, 3, 0, 0],
+        ...waits(40, 2),
+        ...starts(42, SETUP),
+        [50, STATE, MACHINE, BUSY, 0, 0],
+      ],
+    ),
+  );
+  while (recording.survey());
+  const { stops, lost } = recording.overview;
+  assert.deepEqual(
+    stops.map(({ time }) => time),
+    [10, 40],
+  );
+  assert.ok(Math.abs(lost[MACHINE]! - 25) < 1e-6, String(lost[MACHINE]));
+  assert.deepEqual(
+    lastStops(recording.at(60)!.components[MACHINE]!, 60, 8).map(({ time, state }) => [time, state]),
+    [
+      [42, 'setup'],
+      [40, 'unattended'],
+      [15, 'down'],
+      [10, 'unattended'],
+    ],
+  );
+  // A step with the group selected goes to what its person does next.
+  assert.deepEqual(
+    [0, 10, 15, 25].map((from) => event(recording, from, 1, 3)),
+    [10, 15, 25, null],
+  );
+});
 
 test('a key finds the stop and the event before and after', () => {
   const recording = surveyed();

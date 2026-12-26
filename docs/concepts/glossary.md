@@ -254,7 +254,9 @@ on average, before it fails. [Page 8](08-unreliable-machines.md).
 ### MTTR
 
 Mean time to repair: how long a station is down, on average, after a
-failure. [Page 8](08-unreliable-machines.md).
+failure. [Page 8](08-unreliable-machines.md). A plant's records often count from the moment
+the station stopped, so they include the wait for whoever repairs it. In a model that says
+who repairs it (`repair_by`) that wait comes out by itself, and `mttr` is the repair alone.
 
 ### On-time delivery
 
@@ -262,6 +264,13 @@ The share of orders finished by their due date, of all the orders that were due.
 that was due and is not finished counts as not on time. On time and in full counts only those
 that lost no part to scrap either.
 [Page 10](10-takt-pull.md#orders-with-due-dates).
+
+### Operator
+
+In a model, a group of people who can stand in for each other: how many they are, when they
+work and how long they walk to a station. A stop, a repair or a changeover that names the
+group with `by` or `repair_by` begins when one of them is there; until then the station
+waits, and results say for how long.
 
 ### Order
 

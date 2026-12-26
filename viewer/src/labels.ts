@@ -212,13 +212,15 @@ export class Labels {
     const doing = doingAt(this.#words, part, tracks, time);
     if (doing === null) return { sign: null, detail: '', tone: '' };
     const { sign, stop } = doing;
-    // The sign beside it says whether the stop is a breakdown or planned.
-    const brief = stop ?? doing.brief;
-    const long = track.station !== null && (sign === 'down' || sign === 'setup' || stop !== null);
+    const waits = sign === 'unattended';
+    // The sign beside it says whether the stop is a breakdown or planned. Where people are missing, the words say it: the
+    // name alone would read as if the repair were under way. How long they have been is in the panel.
+    const brief = waits ? doing.brief : (stop ?? doing.brief);
+    const long = track.station !== null && !waits && (sign === 'down' || sign === 'setup' || stop !== null);
     return {
       sign,
       detail: long ? `${brief} ${lasted(this.#words, doing, time)}` : brief,
-      tone: sign === 'down' ? 'always down' : long || track.station === null ? 'always' : '',
+      tone: sign === 'down' ? 'always down' : long || waits || track.station === null ? 'always' : '',
     };
   }
 }
