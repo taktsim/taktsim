@@ -283,6 +283,7 @@
               "items": {
                 "$ref": "#/$defs/StationStop"
               },
+              "maxItems": 65535,
               "minItems": 1,
               "type": "array"
             },
@@ -559,6 +560,7 @@
               "items": {
                 "$ref": "#/$defs/StationStop"
               },
+              "maxItems": 65535,
               "minItems": 1,
               "type": "array"
             },
@@ -854,6 +856,7 @@
               "items": {
                 "$ref": "#/$defs/StationStop"
               },
+              "maxItems": 65535,
               "minItems": 1,
               "type": "array"
             },
@@ -1249,6 +1252,7 @@
               "items": {
                 "$ref": "#/$defs/StationStop"
               },
+              "maxItems": 65535,
               "minItems": 1,
               "type": "array"
             },

@@ -110,7 +110,9 @@ pub struct CompareResponse {
     /// `compare.not_shown_within` per value that the data can neither show to be within
     /// its threshold nor to differ, a `compare.measured_varies_more` per value whose measured shifts vary
     /// clearly more than the model's or in longer runs, a `compare.unequal_totals` per
-    /// check whose ignored codes leave out time a state named by no code holds, and one
+    /// check whose ignored codes leave out time a state named by no code holds, a
+    /// `compare.reason_without_rows` per reason of a stop that the data do not have
+    /// (ADR-0067 §7), and one
     /// `compare.beyond_readings` when the readings fall short of the time compared
     /// (ADR-0051).
     pub warnings: Vec<Diagnostic>,
@@ -217,6 +219,7 @@ pub fn compare<D: Domain>(
     let passed = failed_because.is_empty();
     let mut warnings = judged.warnings(seeds);
     warnings.extend(unequal_totals(&checks, &measured, &stored.result, &frame));
+    warnings.extend(reasons_without_rows(&checks, &rows));
     warnings.extend(coverage.map(beyond_readings_warning));
     let k = judged.k;
     let assumes = assumptions(&checks, &frame, &judged.assumes, stored.sequential);
@@ -467,6 +470,69 @@ fn unequal_totals(
             data: data_entry(check),
         });
         out.push(warning);
+    }
+    out
+}
+
+/// `compare.reason_without_rows` (ADR-0067 §7): a reason that a check of stops names and no
+/// row has, once for each, unless the checks name no row at all. It counts as no stops,
+/// which is right for a rare stop and wrong for a mistyped name.
+fn reasons_without_rows(checks: &Checks, rows: &Rows) -> Vec<Diagnostic> {
+    let mut said = BTreeSet::new();
+    let mut out = Vec::new();
+    if rows.named_by.iter().all(Vec::is_empty) {
+        return out;
+    }
+    let of_stops = |check: &&Check| [Kpi::Stops, Kpi::StopLengths].contains(&check.kpi);
+    for check in checks.list.iter().filter(of_stops) {
+        let entity = check.entity.as_str();
+        for signal in &check.signals {
+            let has = |row: &Row| row.entity == check.entity && row.signal == *signal;
+            if rows.all.iter().any(has) || !said.insert((entity, signal.as_str())) {
+                continue;
+            }
+            let others: BTreeSet<&str> = rows
+                .all
+                .iter()
+                .zip(&rows.named_by)
+                .filter(|(row, named_by)| row.entity == check.entity && named_by.is_empty())
+                .map(|(row, _)| row.signal.as_str())
+                .collect();
+            let others: Vec<&str> = others.into_iter().take(10).collect();
+            let unnamed = if others.is_empty() {
+                "a reason the data have".to_owned()
+            } else {
+                format!(
+                    "a reason the data have; no check names {}",
+                    others.join(", ")
+                )
+            };
+            let mut warning = Diagnostic::warning(
+                "compare.reason_without_rows",
+                format!(
+                    "the data have no stop of {entity} with the reason \"{}\", so it counts as none: check its spelling, or leave it if there was no such stop",
+                    signal.as_str()
+                ),
+            )
+            .at(format!("checks[{}].data.signal", check.index))
+            .found(signal.as_str().to_owned())
+            .allowed(unnamed)
+            .example(format!("signal: {}", others.first().unwrap_or(&"jam")));
+            warning.check = Some(CheckRef {
+                index: check.index as u64,
+                metric: check.metric.clone(),
+                row: RowEntry {
+                    statistic: None,
+                    factor: None,
+                    label: None,
+                    code: None,
+                    codes: None,
+                    states: None,
+                },
+                data: data_entry(check),
+            });
+            out.push(warning);
+        }
     }
     out
 }
@@ -2167,13 +2233,16 @@ impl<'a> Measure<'a> {
     }
 
     /// The stops that ended in the window, as the model's lengths are (ADR-0067 §6): each
-    /// row is stamped with its start, and its value is how long it took.
+    /// row is stamped with its start, and its value is how long it took. One that lasts to
+    /// the end of a shift ended in it, although a shift does not hold the instant it ends.
     fn ended_stops(&self, series: &[usize], (a, b): (i128, i128), i: u32) -> Vec<usize> {
         let ended = |&r: &usize| {
             #[allow(clippy::cast_possible_truncation)]
             // A duration below 584 years: ADR-0017 flags the rest.
-            let end = self.rows.all[r].t + (self.rows.value(r) * 1e9).round() as i128;
-            (a..=b).contains(&end) && self.frame.place(end) == Placement::In(i)
+            let took = (self.rows.value(r) * 1e9).round() as i128;
+            let end = self.rows.all[r].t + took;
+            let last = end - took.min(1);
+            (a..=b).contains(&end) && self.frame.place(last) == Placement::In(i)
         };
         series.iter().copied().filter(ended).collect()
     }

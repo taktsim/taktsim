@@ -179,12 +179,14 @@ fn a_stop_over_a_change_of_shift() {
     );
 }
 
-/// Which stop holds the station up at each moment, also where one follows another.
+/// Which stop holds the station up at each moment, and since when, also where one follows
+/// another without a change of state.
 #[test]
 fn a_moment_names_the_stop_under_way() {
     struct Watching {
         moment: Moment<Flow>,
         stops: Vec<(String, Option<String>)>,
+        since: Vec<String>,
     }
     impl TraceSink<FlowMessage> for Watching {
         fn record(&mut self, record: &TraceRecord<'_, FlowMessage>) {
@@ -192,17 +194,20 @@ fn a_moment_names_the_stop_under_way() {
             let stop = self.moment.stopped_by(ComponentId::from_index(1));
             let stop = stop.map(|stop| stop.name.clone());
             if self.stops.last().map(|(_, last)| last) != Some(&stop) {
+                let cut = self.moment.component(ComponentId::from_index(1)).unwrap();
+                self.since.push(cut.held_since().to_string());
                 self.stops.push((self.moment.time().to_string(), stop));
             }
         }
     }
     let registry = standard().unwrap();
     let model = Loader::new(registry.catalog())
-        .load_str(MODEL, Format::Yaml)
+        .load_str(&MODEL.replace(", planned: true", ""), Format::Yaml)
         .unwrap();
     let mut watching = Watching {
         moment: Moment::new(&registry, model.document()),
         stops: Vec::new(),
+        since: Vec::new(),
     };
     registry
         .prepare(&model, taktsim_components::RunOptions::new().seed(1))
@@ -231,17 +236,35 @@ fn a_moment_names_the_stop_under_way() {
             "2550s tool-change",
         ]
     );
+    // At 2550 s the jam ends and the tool change begins: `down` since 2430 s, held by the
+    // tool change since 2550 s.
+    let begins = |i: usize| (found[i].as_str(), watching.since[i].as_str());
+    assert_eq!(begins(9), ("2430s jam", "2430s"));
+    assert_eq!(begins(11), ("2550s tool-change", "2550s"));
 }
 
 /// `csv` against `checks`, one entry each line, for a run of `MODEL`.
-#[allow(clippy::unwrap_used)] // Test helper.
 fn compared(csv: &str, checks: &[&str]) -> Result<ComparisonDocument, Failure> {
+    compared_with(MODEL, "", csv, checks)
+}
+
+/// The same for a run of `model`, with `periods` above the checks.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn compared_with(
+    model: &str,
+    periods: &str,
+    csv: &str,
+    checks: &[&str],
+) -> Result<ComparisonDocument, Failure> {
     let dir = TempDir::new();
     let store = dir.store();
-    let run = run_text(MODEL, &RunRequest::new(), &store).unwrap().result;
+    let run = run_text(model, &RunRequest::new(), &store).unwrap().result;
     let id = StoredId::Run(run.runs[0].run_id.clone().unwrap());
     let entries: Vec<String> = checks.iter().map(|c| format!("  - {{{c}}}\n")).collect();
-    let checks = format!("format: taktsim-checks/1\nchecks:\n{}", entries.concat());
+    let checks = format!(
+        "format: taktsim-checks/1\n{periods}checks:\n{}",
+        entries.concat()
+    );
     let request = CompareRequest {
         id: &id,
         observations: ObservationSource::Text(&format!(
@@ -310,6 +333,76 @@ fn a_plants_list_of_stops_by_hand() {
     assert_eq!(unused, [("unmapped", "cleaning", 1)]);
     let text = text::comparison(&document, Detail::Plain);
     assert!(text.contains("longest stop: jam"), "{text}");
+}
+
+/// Stops of 60, 20 and 60 min in two early shifts, the second to the very end of its
+/// shift: it ended there, as the model counts it, and is not lost between the shifts.
+#[test]
+fn a_stop_to_the_end_of_a_shift_ended_in_it() {
+    let document = compared_with(
+        "format: \"1.0\"\nmodel: {name: m}\n\
+         experiment: {type: terminating, horizon: 48h, start: \"2026-03-02T00:00:00Z\"}\n\
+         components: [{id: plan, type: ShiftCalendar, pattern: [\
+         {shift: early, days: [mon, tue], from: \"06:00\", to: \"14:00\"}]}, \
+         {id: source, type: Source}, {id: cut, type: Machine, cycle_time: 1min, \
+         stops: [{stop: jam, every: {calendar_time: 460min}, duration: 20min}]}, \
+         {id: sink, type: Sink}]\n\
+         flow: [[source, cut, sink]]\n\
+         shifts: [{calendar: plan, applies_to: [cut], work: pause, failures: pause, repairs: pause}]\n",
+        "periods: {calendar: plan}\n",
+        "2026-03-02T09:00:00Z,Cut,jam,60,min\n\
+         2026-03-02T13:40:00Z,Cut,jam,20,min\n\
+         2026-03-03T07:00:00Z,Cut,jam,60,min\n",
+        &["metric: \"stop_length(cut)[stop=jam]\", \
+           data: {entity: Cut, signal: jam, kind: events}, threshold: {relative: 5%}"],
+    )
+    .unwrap();
+    // The model's one jam a shift is from 13:40 to 14:00 too.
+    let check = &document.checks[0];
+    assert_eq!(check.simulated.value, Some(1200.0));
+    // 60 and 20 min on Monday, 60 on Tuesday: 40 and 60 a shift.
+    let rows: Vec<u64> = document.periods.iter().map(|period| period.rows).collect();
+    assert_eq!(rows, [2, 1]);
+    assert_eq!(check.measured.value, Some(3000.0));
+}
+
+/// A reason that no row has counts as no stops, and the comparison says so, once for each,
+/// with the reasons that no check names.
+#[test]
+fn a_reason_without_rows_is_said() {
+    let data =
+        "data: {entity: Cut, signal: [jam, foli jam], kind: events}, threshold: {relative: 5%}";
+    let checks = [
+        format!("metric: \"stops(cut)[stop=jam]\", {data}"),
+        format!("metric: \"stop_length(cut)[stop=jam]\", {data}"),
+    ];
+    let checks: Vec<&str> = checks.iter().map(String::as_str).collect();
+    let document = compared(LIST, &checks).unwrap();
+    let said: Vec<_> = document
+        .warnings
+        .iter()
+        .filter(|w| w.type_name == "compare.reason_without_rows")
+        .collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].path.as_deref(), Some("checks[0].data.signal"));
+    assert_eq!(said[0].found.as_deref(), Some("foli jam"));
+    assert_eq!(
+        said[0].allowed.as_deref(),
+        Some("a reason the data have; no check names blade, cleaning, foil jam")
+    );
+    let text = text::comparison(&document, Detail::Plain);
+    assert!(
+        text.contains("no stop of Cut with the reason \"foli jam\""),
+        "{text}"
+    );
+    // No row at all is said by the periods, not by each reason.
+    let empty = compared("", &checks).unwrap();
+    let types: Vec<&str> = empty
+        .warnings
+        .iter()
+        .map(|w| w.type_name.as_str())
+        .collect();
+    assert!(!types.contains(&"compare.reason_without_rows"), "{types:?}");
 }
 
 #[test]

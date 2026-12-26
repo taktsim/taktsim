@@ -21,7 +21,7 @@ interface Schema {
 
 /** What only narrows a value, in a way that a type here does not say. The loader has checked it. */
 const NARROWS = new Set(
-  '$schema title examples pattern maxLength minimum maximum exclusiveMinimum uniqueItems minProperties propertyNames if then not allOf'.split(
+  '$schema title examples pattern maxLength minimum maximum exclusiveMinimum uniqueItems maxItems minProperties propertyNames if then not allOf'.split(
     ' ',
   ),
 );

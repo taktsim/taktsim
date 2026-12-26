@@ -3,7 +3,7 @@
 
 mod support;
 
-use support::{document, run, t};
+use support::{Run, document, run, t};
 use taktsim_components::{FlowMessage, RouteRule};
 use taktsim_units::SimTime;
 
@@ -164,17 +164,29 @@ fn repaired_holder() -> String {
     )
 }
 
+/// After a repair, and after a stop of its own (ADR-0067).
 #[test]
 fn repaired_holder_re_ranks() {
-    let r = run(&repaired_holder(), 1);
+    let mtbf = repaired_holder();
+    let stops = mtbf.replace(
+        "mtbf: 5s, mttr: 10s",
+        "stops: [{stop: jam, every: {calendar_time: 5s}, duration: 10s}]",
+    );
+    assert_ne!(mtbf, stops);
+    for yaml in [mtbf, stops] {
+        re_ranks_when_up_again(&run(&yaml, 1));
+    }
+}
+
+fn re_ranks_when_up_again(r: &Run) {
     // Down from 5 s, so it moves nothing at 14 s; at 15 s it moves the offer to `b`.
-    assert_eq!(arrivals_at(&r, "b"), [t("2s"), t("15s")]);
+    assert_eq!(arrivals_at(r, "b"), [t("2s"), t("15s")]);
     assert_eq!(
-        offers_and_withdrawals(&r, "h", "b", "14s"),
+        offers_and_withdrawals(r, "h", "b", "14s"),
         Vec::<&str>::new()
     );
-    assert_eq!(offers_and_withdrawals(&r, "h", "a", "15s"), ["withdraw"]);
-    assert_eq!(offers_and_withdrawals(&r, "h", "b", "15s"), ["offer"]);
+    assert_eq!(offers_and_withdrawals(r, "h", "a", "15s"), ["withdraw"]);
+    assert_eq!(offers_and_withdrawals(r, "h", "b", "15s"), ["offer"]);
     // It heard of the gain while down: the `Status` was there.
     assert!(
         r.statuses()

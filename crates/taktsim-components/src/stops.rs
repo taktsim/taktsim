@@ -83,16 +83,16 @@ impl Decode for Cycles {
     const EXAMPLE: &'static str = "500";
 
     fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        let cycles = u64::decode(node, cx)?;
-        if cycles == 0 {
+        if let Value::Int(cycles @ ..=0) = node.value() {
             cx.not_allowed(
                 node,
-                "0",
+                cycles.to_string(),
                 "at least 1 cycle between two stops",
                 Self::EXAMPLE,
             );
             return None;
         }
+        let cycles = u64::decode(node, cx)?;
         Some(Self(cycles))
     }
 
@@ -379,6 +379,7 @@ impl Decode for StopKinds {
             ("type", Json::from("array")),
             ("items", schemas.of::<StopKind>()),
             ("minItems", Json::from(1)),
+            ("maxItems", Json::from(MAX_KINDS as u64)),
             (
                 "description",
                 Json::from(

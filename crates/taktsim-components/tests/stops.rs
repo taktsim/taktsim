@@ -119,6 +119,19 @@ fn each_kind_counts_its_own_way() {
     assert_eq!(at("43min"), MachineState::Stopped);
 }
 
+/// `running_time` stands still while the station waits for a unit. Units come at 3, 6, 9 min
+/// and so on, each for a minute of work: 160 s of it are done at 9 min 40 s. After the stop
+/// the 20 s left of that unit, two whole units and 20 s of the one of 18 min make 160 again.
+#[test]
+fn running_time_stands_still_without_work() {
+    let stops = "{stop: jam, every: {running_time: 160s}, duration: 2min}";
+    let yaml = cut("20min", "", stops).replace("type: Source", "type: Source, interarrival: 3min");
+    assert_eq!(
+        steps(&run(&yaml, 1), "cut"),
+        ["580s jam begins", "700s jam ends", "1100s jam begins"]
+    );
+}
+
 /// A tool change that falls due while the power is out follows it, and the unit in its
 /// cycle keeps the time it has left. Two work places end two cycles a minute, so the
 /// fourth cycle ends at 2 min, when the power also fails.
@@ -242,6 +255,23 @@ fn a_stop_outside_working_time_is_not_noted() {
         on_a_calendar(every, "pause", "pause"),
         ["25h power begins", "1530min power ends"]
     );
+    // Due as working time ends, and over before the morning. The clock stands still at
+    // night, so the next is due as the run ends.
+    let none: [&str; 0] = [];
+    assert_eq!(
+        on_a_calendar("{calendar_time: 16h}", "pause", "continue"),
+        none
+    );
+    // Over as working time ends: it ends first, so nothing is left for the morning.
+    assert_eq!(
+        on_a_calendar("{calendar_time: 930min}", "continue", "pause"),
+        [
+            "930min power begins",
+            "16h power ends",
+            "1890min power begins",
+            "32h power ends"
+        ]
+    );
     // Running time never counts at night: `failures` has nothing to say.
     assert_eq!(
         on_a_calendar("{running_time: 17h}", "", "pause"),
@@ -331,7 +361,9 @@ fn a_kind_draws_from_streams_of_its_own() {
     let first = |stops: &str| {
         let r = run(&cut("8h", "", stops), 7);
         let steps = steps(&r, "cut");
-        steps.into_iter().find(|step| step.contains("jam")).unwrap()
+        let mut jams = steps.into_iter().filter(|step| step.contains("jam"));
+        // When it begins and when it ends: a draw from each of its two streams.
+        [jams.next().unwrap(), jams.next().unwrap()]
     };
     let rare = "{stop: rare, every: {calendar_time: 7h}, duration: 1min}";
     assert_eq!(first(jam), first(&format!("{jam}, {rare}")));
@@ -394,6 +426,29 @@ fn stops_replace_mtbf() {
             .replace("source, cut, sink", "source, weld, sink")
             .replace("id: cut", "id: weld"),
     );
+}
+
+/// One error says what to do: an Inspection with `stops` and `mttr` alone is not told to
+/// add `mtbf` too, and a number of cycles below 1 is told what is allowed.
+#[test]
+fn a_wrong_kind_of_stop_has_one_error() {
+    let jam = "{stop: jam, every: {cycles: 3}, duration: 1min}";
+    let inspection = cut("1h", ", mttr: 1min", jam).replace(
+        "type: Machine, cycle_time",
+        "type: Inspection, inspection_time",
+    );
+    let machine = cut("1h", ", mttr: 1min", jam);
+    let negative = cut("1h", "", &jam.replace("cycles: 3", "cycles: -1"));
+    for (yaml, said) in [
+        (inspection, "`stops` alone"),
+        (machine, "`stops` alone"),
+        (negative, "at least 1 cycle between two stops"),
+    ] {
+        let errors = try_load(&yaml).unwrap_err();
+        let allowed: Vec<_> = errors.iter().map(|error| error.kind().allowed()).collect();
+        assert_eq!(allowed.len(), 1, "{errors}");
+        assert!(allowed[0].as_ref().unwrap().contains(said), "{errors}");
+    }
 }
 
 /// How a kind counts, with its number.
@@ -538,7 +593,7 @@ fn an_override_names_a_kind_of_stop_by_its_name() {
             "set.no_such_key",
             "(document)".to_owned(),
             Some("jam, tool".to_owned()),
-            Some("components.cut.stops.jam=<value>".to_owned())
+            Some("components.cut.stops.jam.duration=1min".to_owned())
         )
     );
     // A wrong value is refused at its place in the file.

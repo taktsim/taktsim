@@ -181,11 +181,23 @@ const EXIT_CODES: [(u8, &str); 9] = [
         3,
         "budget exhausted: partial result printed, with the stop reason",
     ),
-    (4, "interrupted: partial result printed, as for 3"),
-    (5, "check not passed; the result is complete and valid"),
+    (
+        4,
+        "interrupted: partial result printed, with the stop reason",
+    ),
+    (
+        5,
+        "check not passed; the result itself is complete and valid",
+    ),
     (6, "a person's confirmation is required"),
-    (7, "I/O failure: a file, the run store or stdout"),
-    (101, "internal bug, never the input's fault"),
+    (
+        7,
+        "I/O failure: a file or the run store cannot be read or written, or stdout cannot be written",
+    ),
+    (
+        101,
+        "internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault",
+    ),
 ];
 
 /// One code a command can give, with the error types of that code.
@@ -705,6 +717,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "compare.not_shown_within",
             "compare.measured_varies_more",
             "compare.unequal_totals",
+            "compare.reason_without_rows",
             "compare.beyond_readings",
         ],
         Command::Run(_) => &[
@@ -1715,7 +1728,13 @@ pub(crate) fn describe(registry: &Registry<Flow>, topic: &Topic) -> Describe {
 
 /// The document as printed; the index is the one committed.
 pub(crate) fn describe_text(registry: &Registry<Flow>, topic: &Topic) -> String {
-    let mut text = describe(registry, topic).encode().to_pretty();
+    let document = describe(registry, topic).encode();
+    let mut text = match topic {
+        Topic::Index | Topic::All => document.to_pretty(),
+        // An argument, an error list or a metric's lists on one line: an agent's shell cuts
+        // a long text, and this is one a third shorter.
+        Topic::Commands(_) => document.to_outline(4),
+    };
     text.push('\n');
     text
 }
