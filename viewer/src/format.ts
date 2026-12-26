@@ -39,8 +39,9 @@ export function parameter(value: unknown, words: Words): string {
   if (typeof value !== 'object' || value === null) return String(value);
   const v = value as Record<string, unknown>;
   const text = (key: string): string => String(v[key]);
-  if ('per_variant' in v) {
-    const lasts = parameter(v['per_variant'], words);
+  const time = v['per_variant'] ?? v['time'];
+  if (time !== undefined) {
+    const lasts = parameter(time, words);
     return v['by'] === undefined ? lasts : `${lasts}, ${words.by(who(v['by'] as By, words))}`;
   }
   switch (v['dist']) {
