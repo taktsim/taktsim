@@ -29,7 +29,7 @@ use taktsim_run::{
 
 use crate::args::{
     Cli, Command, CompareArgs, Format, RunArgs, StoreCommand, StoreListArgs, StoreRemoveArgs,
-    StoreShowArgs, TraceCommand, TraceQueryArgs, ViewCommand, WhatIfArgs,
+    StoreShowArgs, SweepArgs, TraceCommand, TraceQueryArgs, ViewCommand, WhatIfArgs,
 };
 use crate::render::{exit_for_failure, exit_for_result};
 
@@ -135,6 +135,7 @@ fn run_command(cli: &Cli) -> u8 {
             (None, None, None) => INTERNAL,
         },
         Command::Compare(args) => compare(args, cli.format),
+        Command::Sweep(args) => sweep(args, cli.format),
         Command::WhatIf(args) => what_if(args, cli.format),
         Command::Trace {
             command: TraceCommand::Query(args),
@@ -483,6 +484,100 @@ fn say_findings(errors: &[Diagnostic], warnings: &[Diagnostic], printed: u8, for
     }
 }
 
+/// What `run` and `sweep` ask of each run, without the changes of `--set`. From here on a
+/// signal asks for a partial result.
+fn run_request(args: &RunArgs, format: Format) -> RunRequest<'_> {
+    let cancel = match signal::install() {
+        Ok(flag) => Some(flag),
+        Err(error) => {
+            let line = Diagnostic::warning(
+                "run.no_signal_handler",
+                format!("a signal will stop the process without a result: {error}"),
+            );
+            write_stderr(&render::line(&line, format));
+            None
+        }
+    };
+    RunRequest {
+        // As parsed: the library checks and expands them once it knows the model
+        // (ADR-0025 §4), so this binary answers as every other client does.
+        seeds: &[],
+        seed_specs: &args.seed,
+        budget: Budget {
+            max_runs: args.max_runs,
+            max_seconds: args.max_seconds,
+        },
+        threads: args.threads,
+        max_memory_mib: args.max_memory_mib,
+        horizon: args.horizon,
+        overrides: &[],
+        max_events: args.max_events,
+        reuse: !args.no_reuse,
+        no_traces: args.no_traces,
+        cancel,
+    }
+}
+
+/// Runs a model with one value at several settings and compares them (ADR-0070).
+fn sweep(args: &SweepArgs, format: Format) -> u8 {
+    let registry = match registry(format) {
+        Ok(registry) => registry,
+        Err(code) => return code,
+    };
+    let parsed = taktsim_run::Vary::parse(&args.vary).and_then(|vary| {
+        let (metrics, _) = taktsim_run::parse_what_if_args::<_, String>(&args.metric, &[])?;
+        Ok((vary, metrics))
+    });
+    let (vary, metrics) = match parsed {
+        Ok(parsed) => parsed,
+        Err(failure) => return fail(&failure, format),
+    };
+    let store = match open_store(args.run.store.as_deref()) {
+        Ok(store) => store,
+        Err(failure) => return fail(&failure, format),
+    };
+    let request = taktsim_run::SweepRequest {
+        vary: &vary,
+        sets: &args.run.set,
+        metrics: &metrics,
+        run: run_request(&args.run, format),
+    };
+    let early = RefCell::new(Vec::new());
+    let say = |line: &Diagnostic| {
+        // `json-summary` has no progress lines (ADR-0052 §1).
+        if format != Format::JsonSummary || line.type_name != "sweep.setting" {
+            write_stderr(&render::line(line, format));
+        }
+        early.borrow_mut().push(line.clone());
+    };
+    let source = ModelSource::Path(&args.run.model);
+    let response = match taktsim_run::sweep(&registry, source, &request, &store, &say) {
+        Ok(response) => response,
+        Err(failure) => return fail(&failure, format),
+    };
+    let early = early.into_inner();
+    for warning in response.warnings.iter().filter(|w| !early.contains(w)) {
+        let said = match format {
+            Format::Text => taktsim_run::text::sweep_says(warning),
+            Format::Json | Format::JsonSummary => false,
+        };
+        if !said {
+            write_stderr(&render::line(warning, format));
+        }
+    }
+    let text = match format {
+        Format::Json | Format::JsonSummary => response.text.clone(),
+        Format::Text => taktsim_run::text::sweep(
+            &response,
+            taktsim_run::text::Detail::from_flag(args.run.details),
+        ),
+    };
+    match print(&text, format) {
+        0 => exit_for_result(response.ended),
+        code => code,
+    }
+}
+
 /// The store `--store` names, or the nearest one upward from here.
 fn open_store(store: Option<&Path>) -> Result<Store, Failure> {
     if let Some(dir) = store {
@@ -515,35 +610,9 @@ fn run(args: &RunArgs, format: Format) -> u8 {
         Ok(overrides) => overrides,
         Err(failure) => return fail(&failure, format),
     };
-    let budget = Budget {
-        max_runs: args.max_runs,
-        max_seconds: args.max_seconds,
-    };
-    let cancel = match signal::install() {
-        Ok(flag) => Some(flag),
-        Err(error) => {
-            let line = Diagnostic::warning(
-                "run.no_signal_handler",
-                format!("a signal will stop the process without a result: {error}"),
-            );
-            write_stderr(&render::line(&line, format));
-            None
-        }
-    };
     let request = RunRequest {
-        // As parsed: the library checks and expands them once it knows the model
-        // (ADR-0025 §4), so this binary answers as every other client does.
-        seeds: &[],
-        seed_specs: &args.seed,
-        budget,
-        threads: args.threads,
-        max_memory_mib: args.max_memory_mib,
-        horizon: args.horizon,
         overrides: &overrides,
-        max_events: args.max_events,
-        reuse: !args.no_reuse,
-        no_traces: args.no_traces,
-        cancel,
+        ..run_request(args, format)
     };
     // Said while the run goes on, so that a person can still stop it (ADR-0033 §7).
     let early = RefCell::new(Vec::new());

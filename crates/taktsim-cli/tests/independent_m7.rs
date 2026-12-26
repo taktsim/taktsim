@@ -2091,6 +2091,31 @@ const COMMAND_TABLE: &[CommandRow] = &[
         writes: false,
         long_running: false,
     },
+    // M37 (ADR-0070 §6): what `run` takes and how it ends, for each setting.
+    CommandRow {
+        name: "sweep",
+        flags: &[
+            "<model>",
+            "--vary",
+            "--metric",
+            "--seed",
+            "--horizon",
+            "--set",
+            "--store",
+            "--max-events",
+            "--max-runs",
+            "--max-seconds",
+            "--threads",
+            "--max-memory-mib",
+            "--no-reuse",
+            "--no-traces",
+            "--details",
+            "--format",
+        ],
+        codes: &[0, 1, 2, 3, 4, 7, 101],
+        writes: true,
+        long_running: true,
+    },
     // M14a (ADR-0033 §1, §8): two commands that read, one of them nested.
     CommandRow {
         name: "render",

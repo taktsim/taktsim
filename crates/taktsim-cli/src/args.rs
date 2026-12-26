@@ -45,7 +45,7 @@ pub(crate) enum Command {
         #[arg(value_name = "COMMAND")]
         command: Vec<String>,
     },
-    /// Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
+    /// Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
     Schema {
         /// What to print the schema of.
         #[arg(value_name = "TYPE")]
@@ -87,6 +87,8 @@ pub(crate) enum Command {
     View(ViewArgs),
     /// Compare a stored run or experiment with measured data, check by check.
     Compare(CompareArgs),
+    /// Run a model with one value at several settings and compare them side by side: each setting's values with their accuracy, and which setting is best or cannot be told from the best.
+    Sweep(SweepArgs),
     /// Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target.
     WhatIf(WhatIfArgs),
     /// Read a stored run's trace.
@@ -395,6 +397,26 @@ pub(crate) struct RunArgs {
     /// lines on stderr. `--format json` holds all of it either way.
     #[arg(long)]
     pub(crate) details: bool,
+}
+
+/// The arguments of `sweep`: those of `run`, for every setting, and the value to vary.
+#[derive(Debug, Args)]
+pub(crate) struct SweepArgs {
+    /// The value to vary and its settings: `<PATH>=<VALUE>,<VALUE>,…` or, for whole
+    /// numbers, `<PATH>=<FIRST>..<LAST>`, such as `components.pallets.count=2..6`; 2 to 20
+    /// settings. The path is one `--set` takes, and each setting is the run that `run`
+    /// makes with it.
+    #[arg(long, value_name = "SETTINGS")]
+    pub(crate) vary: String,
+    /// A value to compare: a metric's name, with labels in brackets for some of its rows,
+    /// such as `state_shares(weld)[state=setup]`; `taktsim describe what-if` lists the
+    /// metrics. Repeat it for more; without it, the parts per hour and the mean lead time of
+    /// each Sink.
+    #[arg(long, value_name = "METRIC")]
+    pub(crate) metric: Vec<String>,
+    /// How each setting is run.
+    #[command(flatten)]
+    pub(crate) run: RunArgs,
 }
 
 /// How to print.

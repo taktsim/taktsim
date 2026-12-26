@@ -1,0 +1,681 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One model run with one value at several settings: for each setting the result of a run with that value, side by side, and the difference of every two settings, paired by seed, with a verdict corrected for all of them at once. Nothing passes or fails. Readers ignore unknown keys.",
+  "properties": {
+    "complete": {
+      "description": "Whether every setting was run and either finished or failed; false after a signal or a budget that ran out.",
+      "type": "boolean"
+    },
+    "error_rate": {
+      "description": "The claim about a wrong `higher` or `lower`.",
+      "properties": {
+        "assumes": {
+          "description": "The assumptions, in words.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "correction": {
+          "description": "`bonferroni`.",
+          "type": "string"
+        },
+        "judged": {
+          "description": "The differences judged with an interval, of every two settings and every value: `stated` is shared over all of them, so that any two settings may be compared, also the best with the next, chosen after seeing them.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "per_difference": {
+          "description": "The share of `stated` each difference gets; absent when none was judged with an interval.",
+          "type": "number"
+        },
+        "scope": {
+          "description": "`one_sweep`: over several sweeps the rates add up.",
+          "type": "string"
+        },
+        "stated": {
+          "description": "How often, at most, one or more of this sweep's `higher` and `lower` is wrong.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "stated",
+        "judged",
+        "correction",
+        "scope",
+        "assumes"
+      ],
+      "type": "object"
+    },
+    "format": {
+      "const": "taktsim-sweep/1"
+    },
+    "path": {
+      "description": "The path that was varied, in `--set`'s form.",
+      "type": "string"
+    },
+    "rows": {
+      "description": "One entry per value compared: by default the parts per hour and the mean lead time of each Sink, or what `--metric` asks for.",
+      "items": {
+        "properties": {
+          "differences": {
+            "description": "One entry per two settings that finished, each earlier one with each later one.",
+            "items": {
+              "properties": {
+                "accuracy": {
+                  "description": "Its own 95 % interval, or why there is none.",
+                  "items": {
+                    "properties": {
+                      "detail": {
+                        "description": "In words.",
+                        "type": "string"
+                      },
+                      "interval": {
+                        "description": "The 95 % interval.",
+                        "properties": {
+                          "degrees_of_freedom": {
+                            "description": "The degrees of freedom of the t quantile.",
+                            "maximum": 4294967295,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "half_width": {
+                            "description": "The half-width at `level`.",
+                            "type": "number"
+                          },
+                          "level": {
+                            "description": "0.95: this difference's own interval, the one to report for it. A verdict reads `verdict_interval`, which is wider when several values are judged at once.",
+                            "type": "number"
+                          },
+                          "mean": {
+                            "description": "The difference.",
+                            "type": "number"
+                          },
+                          "replications": {
+                            "description": "The pairs, for a paired difference; the replicated side's runs, for one side exact.",
+                            "maximum": 4294967295,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "standard_error": {
+                            "description": "The standard error.",
+                            "type": "number"
+                          },
+                          "std_dev": {
+                            "description": "The standard deviation of the pairs' differences, or of the replicated side.",
+                            "type": "number"
+                          },
+                          "stopping": {
+                            "description": "`sequential`, when a side stopped on its precision: the level is nominal.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "mean",
+                          "half_width",
+                          "level",
+                          "standard_error",
+                          "degrees_of_freedom"
+                        ],
+                        "type": "object"
+                      },
+                      "kind": {
+                        "description": "`paired`, `welch`, `one_side_exact`, `none`; or a note carried from a side, `censored` or `partly_undefined`.",
+                        "type": "string"
+                      },
+                      "of": {
+                        "description": "Of how many.",
+                        "maximum": 4294967295,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "reason": {
+                        "description": "Why there is no interval.",
+                        "type": "string"
+                      },
+                      "side": {
+                        "description": "The side a carried note comes from: `base` or `other`.",
+                        "type": "string"
+                      },
+                      "undefined": {
+                        "description": "A `partly_undefined` note: the pairs or runs left out.",
+                        "maximum": 4294967295,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "units_inside": {
+                        "description": "A censored note's units inside at the end.",
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "base": {
+                  "description": "The earlier of the two entries of `settings`, from 0.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "claim": {
+                  "description": "`covered`: the error rate is shown to hold for this verdict; or `nominal`: it is what the method aims for.",
+                  "type": "string"
+                },
+                "claim_reason": {
+                  "description": "Why it is nominal, as in a what-if.",
+                  "type": "string"
+                },
+                "other": {
+                  "description": "The later one.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "value": {
+                  "description": "other − base, paired by seed; absent where a side is undefined.",
+                  "type": "number"
+                },
+                "verdict": {
+                  "description": "`higher`, `lower`, `no_significant_difference` or `not_judged`: the other against the base, corrected for every difference of this sweep.",
+                  "type": "string"
+                },
+                "verdict_interval": {
+                  "description": "The interval the verdict read, wider than the difference's own; absent when it read none.",
+                  "properties": {
+                    "degrees_of_freedom": {
+                      "description": "The degrees of freedom.",
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "half_width": {
+                      "description": "Its half-width.",
+                      "type": "number"
+                    },
+                    "level": {
+                      "description": "Its level: 1 − 0.05 / `error_rate.judged`, so that all verdicts hold together at 95 %.",
+                      "type": "number"
+                    },
+                    "lower": {
+                      "description": "Its lower end: above 0, the verdict is `higher`.",
+                      "type": "number"
+                    },
+                    "upper": {
+                      "description": "Its upper end: below 0, the verdict is `lower`.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "half_width",
+                    "lower",
+                    "upper",
+                    "degrees_of_freedom"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "base",
+                "other",
+                "accuracy",
+                "verdict",
+                "claim"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "highest": {
+            "description": "The setting with the highest value, and those that cannot be told from it; absent when no difference was judged.",
+            "properties": {
+              "level_with": {
+                "description": "The settings whose difference to it is not significant, in the order of `settings`. Not significant does not mean equal: more seeds can tell them apart.",
+                "items": {
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "setting": {
+                "description": "Which entry of `settings`, from 0; of several with the same value the first.",
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "setting",
+              "level_with"
+            ],
+            "type": "object"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Which row of the metric; empty for its only row.",
+            "type": "object"
+          },
+          "lowest": {
+            "description": "The same for the lowest value.",
+            "properties": {
+              "level_with": {
+                "description": "The settings whose difference to it is not significant, in the order of `settings`. Not significant does not mean equal: more seeds can tell them apart.",
+                "items": {
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "setting": {
+                "description": "Which entry of `settings`, from 0; of several with the same value the first.",
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "setting",
+              "level_with"
+            ],
+            "type": "object"
+          },
+          "metric": {
+            "description": "The metric, as in the results.",
+            "type": "string"
+          },
+          "unit": {
+            "description": "The unit, the results' base unit.",
+            "type": "string"
+          },
+          "values": {
+            "description": "One entry per setting whose result has this row, in the order of `settings`.",
+            "items": {
+              "properties": {
+                "accuracy": {
+                  "description": "Its accuracy, as in that result.",
+                  "items": {
+                    "$ref": "#/$defs/Accuracy"
+                  },
+                  "type": "array"
+                },
+                "setting": {
+                  "description": "Which entry of `settings`, from 0.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "value": {
+                  "description": "The value in that setting's own result; absent where it is undefined.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "setting",
+                "accuracy"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "metric",
+          "labels",
+          "unit",
+          "values",
+          "differences"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "settings": {
+      "description": "One per value that was started, in the order given.",
+      "items": {
+        "properties": {
+          "complete": {
+            "description": "Whether it finished what was asked. One that did not is compared with no other.",
+            "type": "boolean"
+          },
+          "failed": {
+            "description": "Why there are no values, such as a line that stands still for good.",
+            "properties": {
+              "error": {
+                "description": "The error's type, as `run` gives it for this setting.",
+                "type": "string"
+              },
+              "message": {
+                "description": "What happened.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "message"
+            ],
+            "type": "object"
+          },
+          "id": {
+            "description": "The stored run or experiment, the same that `run` with `--set` and this value makes: for `store show`, `what-if`, `compare` and `view --run`. Absent for one that failed or was cut short.",
+            "type": "string"
+          },
+          "replications": {
+            "description": "The counted replications: 1 for one run, 0 for a setting that failed.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stop_reason": {
+            "description": "Why it stopped, as in its result; absent for one that failed.",
+            "type": "string"
+          },
+          "value": {
+            "description": "The value as given.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "complete",
+          "replications"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "taktsim_version": {
+      "description": "The version that ran them.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "format",
+    "path",
+    "complete",
+    "settings",
+    "rows",
+    "error_rate",
+    "taktsim_version"
+  ],
+  "title": "taktsim-sweep/1",
+  "type": "object",
+  "$defs": {
+    "Accuracy": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "sampling"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interval": {
+                "$ref": "#/$defs/SamplingInterval"
+              }
+            },
+            "required": [
+              "interval"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "binomial"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "share_interval": {
+                "properties": {
+                  "level": {
+                    "description": "0.95.",
+                    "type": "number"
+                  },
+                  "lower": {
+                    "description": "Its lower bound.",
+                    "type": "number"
+                  },
+                  "upper": {
+                    "description": "Its upper bound.",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "lower",
+                  "upper",
+                  "level"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "share_interval"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "none"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "detail"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "censored"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "units_inside": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "units_inside",
+              "detail"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "partly_undefined"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "of": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "undefined": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "undefined",
+              "of",
+              "detail"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "ideal_time_not_stated"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "detail"
+            ]
+          }
+        }
+      ],
+      "description": "What can be said about a value's error. Read a kind you do not know as no statement, never as an error.",
+      "properties": {
+        "detail": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "interval": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "kind": {
+          "description": "`sampling`: a confidence interval over runs, or over periods of measured data. `none`: no interval, and `reason` says why. `binomial`: the interval of a share of runs. `censored`: units were still inside at the end, and the value would be another had they finished; `detail` says how. `partly_undefined`: some runs have no such value. `ideal_time_not_stated`: performance is about 1 by construction.",
+          "type": "string"
+        },
+        "method": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "of": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "reached": {
+          "description": "Whether it was reached.",
+          "type": "boolean"
+        },
+        "reason": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "share_interval": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "stopping": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "target": {
+          "$ref": "#/$defs/AccuracyTarget",
+          "description": "The precision `experiment.precision` asks for."
+        },
+        "undefined": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "units_inside": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "AccuracyTarget": {
+      "properties": {
+        "relative": {
+          "description": "The half-width asked for, as a fraction of the mean.",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "SamplingInterval": {
+      "properties": {
+        "half_width": {
+          "description": "The interval is `mean` plus and minus this.",
+          "type": "number"
+        },
+        "level": {
+          "description": "The confidence level, such as 0.95.",
+          "type": "number"
+        },
+        "mean": {
+          "description": "The middle of the interval.",
+          "type": "number"
+        },
+        "replications": {
+          "description": "How many values it is over: one per run, or for measured data one per period.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "std_dev": {
+          "description": "The standard deviation between the values it is over.",
+          "type": "number"
+        },
+        "stopping": {
+          "description": "`sequential` if the number of runs depended on the results: the level is then nominal.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mean",
+        "half_width",
+        "std_dev",
+        "replications",
+        "level"
+      ],
+      "type": "object"
+    }
+  }
+}
