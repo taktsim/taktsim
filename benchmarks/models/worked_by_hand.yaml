@@ -1,0 +1,41 @@
+# The work itself by people (ADR-0068 §8): two who load and unload a machine that runs alone,
+# a heavy load that takes both, a bench by hand and an inspection by hand. Shifts end in the
+# middle of steps, a stop interrupts some, and a fitter covers at the bench.
+format: "1.0"
+model: {name: worked-by-hand, seed: 37}
+experiment: {type: terminating, start: "2026-03-02T06:00:00Z", horizon: 26h}
+components:
+  - id: shifts
+    type: ShiftCalendar
+    pattern:
+      - {shift: early, days: [mon, tue], from: "06:00", to: "14:00", breaks: [{from: "09:00", to: "09:30"}]}
+      - {shift: late, days: [mon], from: "14:00", to: "22:00", breaks: [{from: "18:00", to: "18:30"}]}
+  - {id: hands, type: Operator, people: 2, walking_time: {dist: uniform, min: 5s, max: 25s}}
+  - {id: fitter, type: Operator, people: 1}
+  - {id: source, type: Source, sequence: [{variant: a, count: 40 parts}, {variant: b, count: 25 parts}]}
+  - id: mill
+    type: Machine
+    cycle_time: 3min
+    cycle_time_by_variant: {b: 4min}
+    load: {time: {dist: triangular, min: 20s, mode: 30s, max: 60s}, by: {people: 2, of: hands}}
+    unload: {time: 15s, by: [hands, fitter]}
+    setup: {per_variant: 8min, by: fitter}
+    stops:
+      - {stop: chips, every: {running_time: {dist: exponential, mean: 40min}}, duration: 2min, by: hands}
+  - {id: rack, type: Buffer, capacity: 6 parts}
+  - id: bench
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 150s, sigma: 0.3}
+    cycle_by: [hands, fitter]
+  - id: look
+    type: Inspection
+    inspection_time: 40s
+    inspect_by: hands
+    unload: {time: 10s, by: hands}
+    scrap_rate: 3%
+  - {id: sink, type: Sink}
+flow:
+  - [source, mill, rack, bench, look, sink]
+shifts:
+  - {calendar: shifts, applies_to: [mill, bench, look], work: finish, repairs: pause}
+  - {calendar: shifts, applies_to: [hands], work: pause}

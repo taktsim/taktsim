@@ -90,7 +90,10 @@ fn number_of(task: StationTask) -> u32 {
     match task {
         StationTask::Repair => 1,
         StationTask::Setup => 2,
-        StationTask::Stop(stop) => u32::from(stop) + 3,
+        StationTask::Load => 3,
+        StationTask::Cycle => 4,
+        StationTask::Unload => 5,
+        StationTask::Stop(stop) => u32::from(stop) + 6,
     }
 }
 

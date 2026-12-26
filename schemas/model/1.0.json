@@ -242,6 +242,10 @@
               "$ref": "#/$defs/Count",
               "description": "From 1 to 65535 parts."
             },
+            "cycle_by": {
+              "$ref": "#/$defs/By",
+              "description": "Who does the work of `cycle_time` by hand: it goes on only while they are there. Needs a `capacity` of 1. Absent: the station works alone."
+            },
             "cycle_time": {
               "$ref": "#/$defs/Distribution",
               "description": "The time one unit takes, drawn when its cycle starts. A bare duration is a constant."
@@ -273,6 +277,24 @@
               "propertyNames": {
                 "$ref": "#/$defs/ComponentId"
               },
+              "type": "object"
+            },
+            "load": {
+              "additionalProperties": false,
+              "description": "People put each unit in before the station works on it, which it then does alone. Needs a `capacity` of 1. Absent: loading takes no time, or is part of the time of the cycle.",
+              "properties": {
+                "by": {
+                  "$ref": "#/$defs/By"
+                },
+                "time": {
+                  "$ref": "#/$defs/Distribution",
+                  "description": "The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top."
+                }
+              },
+              "required": [
+                "time",
+                "by"
+              ],
               "type": "object"
             },
             "mtbf": {
@@ -354,6 +376,24 @@
             },
             "type": {
               "const": "Assembly"
+            },
+            "unload": {
+              "additionalProperties": false,
+              "description": "People take each unit out once the station is done with it, and only then is it finished. The station waits for them with the unit in it. Needs a `capacity` of 1. Absent: unloading takes no time, or is part of the time of the cycle.",
+              "properties": {
+                "by": {
+                  "$ref": "#/$defs/By"
+                },
+                "time": {
+                  "$ref": "#/$defs/Distribution",
+                  "description": "The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top."
+                }
+              },
+              "required": [
+                "time",
+                "by"
+              ],
+              "type": "object"
             }
           },
           "required": [
@@ -551,6 +591,10 @@
               },
               "type": "object"
             },
+            "inspect_by": {
+              "$ref": "#/$defs/By",
+              "description": "Who does the work of `inspection_time` by hand: it goes on only while they are there. Needs a `capacity` of 1. Absent: the station works alone."
+            },
             "inspection_time": {
               "$ref": "#/$defs/Distribution",
               "description": "The time one inspection takes, per part, drawn when it starts. A bare duration is a constant; not a constant 0s."
@@ -564,6 +608,24 @@
               "propertyNames": {
                 "$ref": "#/$defs/ComponentId"
               },
+              "type": "object"
+            },
+            "load": {
+              "additionalProperties": false,
+              "description": "People put each unit in before the station works on it, which it then does alone. Needs a `capacity` of 1. Absent: loading takes no time, or is part of the time of the cycle.",
+              "properties": {
+                "by": {
+                  "$ref": "#/$defs/By"
+                },
+                "time": {
+                  "$ref": "#/$defs/Distribution",
+                  "description": "The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top."
+                }
+              },
+              "required": [
+                "time",
+                "by"
+              ],
               "type": "object"
             },
             "max_reworks": {
@@ -646,6 +708,24 @@
             },
             "type": {
               "const": "Inspection"
+            },
+            "unload": {
+              "additionalProperties": false,
+              "description": "People take each unit out once the station is done with it, and only then is it finished. The station waits for them with the unit in it. Needs a `capacity` of 1. Absent: unloading takes no time, or is part of the time of the cycle.",
+              "properties": {
+                "by": {
+                  "$ref": "#/$defs/By"
+                },
+                "time": {
+                  "$ref": "#/$defs/Distribution",
+                  "description": "The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top."
+                }
+              },
+              "required": [
+                "time",
+                "by"
+              ],
+              "type": "object"
             }
           },
           "required": [
@@ -855,6 +935,10 @@
               "$ref": "#/$defs/Count",
               "description": "From 1 to 65535 parts."
             },
+            "cycle_by": {
+              "$ref": "#/$defs/By",
+              "description": "Who does the work of `cycle_time` by hand: it goes on only while they are there. Needs a `capacity` of 1. Absent: the station works alone."
+            },
             "cycle_time": {
               "$ref": "#/$defs/Distribution",
               "description": "The time one unit takes, drawn when its cycle starts. A bare duration is a constant."
@@ -886,6 +970,24 @@
               "propertyNames": {
                 "$ref": "#/$defs/ComponentId"
               },
+              "type": "object"
+            },
+            "load": {
+              "additionalProperties": false,
+              "description": "People put each unit in before the station works on it, which it then does alone. Needs a `capacity` of 1. Absent: loading takes no time, or is part of the time of the cycle.",
+              "properties": {
+                "by": {
+                  "$ref": "#/$defs/By"
+                },
+                "time": {
+                  "$ref": "#/$defs/Distribution",
+                  "description": "The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top."
+                }
+              },
+              "required": [
+                "time",
+                "by"
+              ],
               "type": "object"
             },
             "mtbf": {
@@ -963,6 +1065,24 @@
             },
             "type": {
               "const": "Machine"
+            },
+            "unload": {
+              "additionalProperties": false,
+              "description": "People take each unit out once the station is done with it, and only then is it finished. The station waits for them with the unit in it. Needs a `capacity` of 1. Absent: unloading takes no time, or is part of the time of the cycle.",
+              "properties": {
+                "by": {
+                  "$ref": "#/$defs/By"
+                },
+                "time": {
+                  "$ref": "#/$defs/Distribution",
+                  "description": "The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top."
+                }
+              },
+              "required": [
+                "time",
+                "by"
+              ],
+              "type": "object"
             }
           },
           "required": [
@@ -978,7 +1098,7 @@
               "$ref": "#/$defs/ComponentId"
             },
             "people": {
-              "description": "How many people the group has. Each does one task at a time, and any of them can do what the group does. A group is on no edge of `flow`: the tasks name it, in `by` and `repair_by`.",
+              "description": "How many people the group has. Each does one task at a time, and any of them can do what the group does. A group is on no edge of `flow`: the tasks name it, in `by`, `cycle_by`, `inspect_by` and `repair_by`.",
               "maximum": 1000,
               "minimum": 1,
               "type": "integer"
@@ -1288,6 +1408,10 @@
               "$ref": "#/$defs/Count",
               "description": "From 1 to 65535 parts."
             },
+            "cycle_by": {
+              "$ref": "#/$defs/By",
+              "description": "Who does the work of `cycle_time` by hand: it goes on only while they are there. Needs a `capacity` of 1. Absent: the station works alone."
+            },
             "cycle_time": {
               "$ref": "#/$defs/Distribution",
               "description": "The time one unit takes, drawn when its cycle starts. A bare duration is a constant."
@@ -1327,6 +1451,24 @@
               "propertyNames": {
                 "$ref": "#/$defs/ComponentId"
               },
+              "type": "object"
+            },
+            "load": {
+              "additionalProperties": false,
+              "description": "People put each unit in before the station works on it, which it then does alone. Needs a `capacity` of 1. Absent: loading takes no time, or is part of the time of the cycle.",
+              "properties": {
+                "by": {
+                  "$ref": "#/$defs/By"
+                },
+                "time": {
+                  "$ref": "#/$defs/Distribution",
+                  "description": "The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top."
+                }
+              },
+              "required": [
+                "time",
+                "by"
+              ],
               "type": "object"
             },
             "mtbf": {
@@ -1408,6 +1550,24 @@
             },
             "type": {
               "const": "Split"
+            },
+            "unload": {
+              "additionalProperties": false,
+              "description": "People take each unit out once the station is done with it, and only then is it finished. The station waits for them with the unit in it. Needs a `capacity` of 1. Absent: unloading takes no time, or is part of the time of the cycle.",
+              "properties": {
+                "by": {
+                  "$ref": "#/$defs/By"
+                },
+                "time": {
+                  "$ref": "#/$defs/Distribution",
+                  "description": "The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top."
+                }
+              },
+              "required": [
+                "time",
+                "by"
+              ],
+              "type": "object"
             }
           },
           "required": [
