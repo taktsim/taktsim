@@ -25,6 +25,8 @@ taktsim explain <experiment-id>
 which seeds. `--metric` names the one value that is to get better; without it, the parts per hour of
 the only Sink. With several Sinks one has to be named (`explain.which_metric`). A metric whose better
 direction depends on the line, such as how much a station works, is refused (`explain.no_direction`).
+So is a run of another version of taktsim (`explain.other_version`): a gain would also be what changed
+between the two.
 
 ### 2. The changes
 
@@ -32,16 +34,19 @@ direction depends on the line, such as how much a station works, is refused (`ex
   people, pieces or places a tenth higher and by one at least. A distribution keeps its shape: its
   times are all a tenth shorter. The values of one thing change together, such as the cycle times of
   all variants. Each kind of stop is a change of its own. Which keys count is written beside the
-  components (`Domain::improvements`), so a new component brings its own.
+  components (`Domain::improvements`), so a new component brings its own. Left out: `mtbf`, since
+  rarer failures gain much what shorter ones do; a second place in a station of one, which is a
+  second machine; and the limits under `control`, which are settings.
 - **What the run rules out is not tried** (`no_time_lost`): a changeover that never came, people
   nobody waited for, a buffer that was never full. The run must show exactly zero, no small number:
   how much a loss matters is what trying is for.
-- **The others are tried in the order of the time that the run shows for them,** up to
-  `--max-changes` (20) and `--max-seconds`. What a budget leaves out is named, since the best might
-  be there.
+- **The others are tried in the order of the share that the run shows for them,** of time or of
+  units, up to `--max-changes` (20) and `--max-seconds`. A count, such as of changeovers, only says
+  whether there is anything. What a budget leaves out is named, since the best might be there.
 - **Each try is the run or the experiment that `run --set …` makes,** with the seeds of the base:
   the same id, stored, reused. Under a precision target each has its own sequence from the first
-  seed, of at most ten times the runs of the base.
+  seed, of at most ten times the runs of the base. One that needs more is left out by name
+  (`too_many_runs`), and the others go on.
 - A change whose run fails, such as a line that then stands still for good, is an entry that says why.
 - No model file is touched, and costs are not known: the answer says that a step is not a price.
 
@@ -59,6 +64,12 @@ direction depends on the line, such as how much a station works, is refused (`ex
 - **The answer is one word:** `one` (the first brings most), `several` (one of the leading ones does,
   and which cannot be told: more seeds help), `none` (nothing is shown to help) or `not_judged`,
   such as with one run of a model that draws random numbers.
+- **A gain that is the same in every run** of a model that draws random numbers has no interval, so
+  it is not judged: nothing says how sure it is. It happens where a constant station holds the line
+  back, and more seeds do not change it. As long as no other change is shown to help, the answer is
+  then `not_judged` and never `none`, and such changes come first.
+- The intervals are those of `what-if`. For strongly skewed values over few runs they are too narrow,
+  so a wrong gain is more frequent than stated.
 
 ### 4. The document `taktsim-explain/1`
 
@@ -74,9 +85,8 @@ the evidence for the first; what it holds for. `--details` adds every change wit
 ### 6. Errors and exit codes
 
 Those of `run`; 3 when time ran out, with the answer for what was tried. A failed change is no error.
-New: `explain.which_metric`, `explain.metric_rows`, `explain.no_direction`, `explain.provenance` (as
-`compare.provenance`), the warning
-`explain.not_judged` and the progress line `explain.change`.
+New: `explain.which_metric`, `explain.metric_rows`, `explain.no_direction`, `explain.other_version`,
+`explain.provenance` (as `compare.provenance`), the warning `explain.not_judged` and the progress line `explain.change`.
 
 ### 7. In the viewer
 
@@ -88,7 +98,8 @@ have kept its trace, which is checked before anything is tried. `--port` and `--
 `view`. The answer reaches the page as a frame of its own (ADR-0063 §2).
 
 The first changes are all that are leading, at most ten, and others that are shown to gain until
-there are three; none if no change is shown to gain. Each has its number and its values as in the
+there are three. If nothing is judged they are up to three that gain the same in every run, and if
+nothing is shown to gain there are none. Each has its number and its values as in the
 printed answer.
 
 ## Rejected

@@ -50,10 +50,16 @@ export interface Placed {
   readonly change: Change;
 }
 
-/** The changes to show, if any is shown to gain: those that may be the best, then others that are shown to gain. */
-export function firstChanges({ answer, changes }: Explained): readonly Placed[] {
-  if (answer !== 'one' && answer !== 'several') return [];
+/** The changes to show: those that may be the best, then others that are shown to gain; none if nothing helps. */
+export function firstChanges({ answer, better, changes, replications }: Explained): readonly Placed[] {
   const placed = changes.map((change, i) => ({ place: i + 1, change }));
+  if (answer === 'not_judged' && replications > 1) {
+    // They gain the same in every run: nothing says how sure that is, yet nothing else is known to help.
+    const good = (value = 0): boolean => (better === 'lower' ? value < 0 : value > 0);
+    const gains = placed.filter(({ change: { gain } }) => gain?.verdict === 'not_judged' && good(gain.value));
+    return gains.slice(0, MARKED);
+  }
+  if (answer !== 'one' && answer !== 'several') return [];
   const leading = placed.filter(({ change }) => change.standing === 'leading');
   const others = placed.filter(({ change }) => change.standing !== 'leading' && change.gain?.verdict === 'better');
   return [...leading.slice(0, MOST), ...others.slice(0, Math.max(0, MARKED - leading.length))];
@@ -82,11 +88,14 @@ export function badge({ place, leads }: Mark): HTMLElement {
 }
 
 /** What the answer says in one sentence. */
-export function sentenceOf(words: Words, { answer, changes, replications }: Explained): string {
+export function sentenceOf(words: Words, explained: Explained): string {
+  const { answer, changes, replications } = explained;
   const say = words.first;
   if (answer === 'one') return say.one;
   if (answer === 'several') return say.several(changes.filter(({ standing }) => standing === 'leading').length);
-  return answer === 'none' ? say.none : replications === 1 ? say.oneRun : say.notJudged;
+  if (answer === 'none') return say.none;
+  if (replications === 1) return say.oneRun;
+  return firstChanges(explained).length > 0 ? say.sameGain : say.notJudged;
 }
 
 /** The half-width of an interval that was found, if any. */

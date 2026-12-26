@@ -82,6 +82,19 @@ test('all that may be the best are shown, also one that may be chance, and three
   assert.equal(places(Array.from({ length: 12 }, (_, i) => leading(String(i)))).length, 10);
 });
 
+test('a gain that is the same in every run is shown, and that nobody can say how sure it is', () => {
+  const same = { value: 0.002, accuracy: [], verdict: 'not_judged' };
+  const none = { value: 0, accuracy: [], verdict: 'no_significant_difference' };
+  const answer = explained(
+    [change('a', 'cycle_time', { standing: 'not_judged', gain: same }), change('b', 'mttr', { gain: none })],
+    { answer: 'not_judged' },
+  );
+  assert.deepEqual([...marksOf(answer)], [['a', { place: 1, leads: false }]]);
+  assert.equal(sentenceOf(english, answer), english.first.sameGain);
+  assert.equal(marksOf({ ...answer, better: 'lower' }).size, 0);
+  assert.equal(marksOf({ ...answer, replications: 1 }).size, 0);
+});
+
 test('a change says what is changed and by how much', () => {
   const say = (one: Change): string => changeOf(english, model, one);
   assert.equal(say(change('cut', 'cycle_time')), 'Cycle time: from 50s to 45s');

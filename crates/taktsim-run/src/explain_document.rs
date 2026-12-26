@@ -85,7 +85,7 @@ record! {
         opt value: Option<f64> => "The metric with the change; absent where it is undefined.",
         req accuracy: Vec<Accuracy> => "Its accuracy, as in that result.",
         opt gain: Option<ExplainGain> => "What it gains; absent for one that failed or has no such value.",
-        req standing: String => "`leading`: no other change is significantly better. The change that brings most, of those tried, is one of the leading ones: that holds at the error rate stated. `behind`: another is significantly better. `not_judged`: nothing is known against the others. `failed`: its run failed.",
+        req standing: String => "`leading`: no other change is significantly better. The change that brings most, of those tried and judged, is one of the leading ones: that holds at the error rate stated. `behind`: another is significantly better. `not_judged`: nothing is known against the others. `failed`: its run failed.",
         req behind: Vec<u32> => "The entries of `changes`, from 0, that are significantly better than this one.",
         req evidence: Vec<ExplainEvidence> => "What the run that was explained shows of it, such as how long the station works.",
     }
@@ -99,7 +99,7 @@ record! {
     /// assert_eq!(n.count, 1);
     /// ```
     pub struct ExplainNotTried ("changes not tried", "{reason: no_time_lost, count: 1, changes: [cut setup]}") {
-        req reason: String => "`no_time_lost`: the run shows that nothing is lost there, such as a changeover that never came or people nobody waited for. `budget`: `--max-changes` or `--max-seconds` ended before it; those where the run shows the largest share of time go first. `not_allowed`: the model with it does not load, such as one place more than a station may have.",
+        req reason: String => "`no_time_lost`: the run shows that nothing is lost there, such as a changeover that never came or people nobody waited for. `budget`: `--max-changes` or `--max-seconds` ended before it; those for which the run shows the largest share, such as of time, go first. `not_allowed`: the model with it does not load, such as one place more than a station may have. `too_many_runs`: under a precision target it was not as precise after ten times the runs of the base.",
         req count: u32 => "How many.",
         req changes: Vec<String> => "The first 20 of them: the component, what gets better and which one.",
     }
@@ -277,15 +277,15 @@ const DESCRIBED: [(&str, &str); 15] = [
     ),
     (
         "stop_reason",
-        "`all_tried`, `budget_exhausted` or `cancelled`. An open word that only explains: decide by `complete`.",
+        "`all_tried`, `budget_exhausted`, `event_limit` or `cancelled`. An open word that only explains: decide by `complete`.",
     ),
     (
         "answer",
-        "`one`: the first change brings most of those tried, but for any that is not judged. `several`: one of the leading changes does, and they cannot be told apart. `none`: no change is shown to be better than the model as it is. `not_judged`: nothing can be said, as with one run of a model that draws random numbers.",
+        "`one`: the first change brings most of those tried, but for any that is not judged. `several`: one of the leading changes does, and they cannot be told apart. `none`: no change is shown to be better than the model as it is. `not_judged`: nothing can be said, as with one run of a model that draws random numbers; or a change gains, but the same in every run, so nothing says how sure that is.",
     ),
     (
         "changes",
-        "The changes tried: the leading ones, then the others, each by what it gains.",
+        "The changes tried: the leading ones, then the others, each by what it gains; if `answer` is `not_judged`, those first that gain but are not judged.",
     ),
     ("not_tried", "The changes that were not tried, by reason."),
     ("error_rate", "The claim about a wrong answer."),
