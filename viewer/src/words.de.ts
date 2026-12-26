@@ -9,6 +9,7 @@ export const german: Words = {
     busy: 'arbeitet',
     blocked: 'steht: nächste Station voll',
     starved: 'wartet auf Teile',
+    unattended: 'wartet auf Personal',
     down: 'gestört',
     setup: 'rüstet um',
     stopped: 'in einem geplanten Halt',
@@ -43,6 +44,7 @@ export const german: Words = {
     blocked: (name) => `${name} kann sein Teil nicht weitergeben.`,
     starved: (name) => `${name} wartet auf Teile.`,
     down: (name) => `${name} ist gestört.`,
+    unattended: (name) => `${name} wartet auf Personal.`,
     setup: (name) => `${name} rüstet um.`,
     stopped: (name) => `${name} ist in einem geplanten Halt.`,
     off: (name) => `${name} ist planmäßig aus.`,
@@ -72,6 +74,35 @@ export const german: Words = {
       : count >= capacity
         ? `${name} ist voll.`
         : `${name} hat ${String(count)} von ${String(capacity)}.`,
+  tasks: { repair: 'Reparatur', changeover: 'Umrüsten' },
+  freeOf: (free, people) => `${String(free)} von ${String(people)} frei`,
+  group: {
+    busy: (count) => `${String(count)} an einer Station`,
+    walking: (count) => `${String(count)} unterwegs`,
+    free: (count) => `${String(count)} frei`,
+    off: (count) => `${String(count)} nicht da`,
+  },
+  comes: (name, count) => `${name}: ${String(count)} unterwegs oder schon da.`,
+  groupDoes: (name, { busy, walking, free, off }) =>
+    busy + walking + free === 0
+      ? `${name}: niemand ist da.`
+      : free > 0
+        ? `${name}: ${String(free)} von ${String(busy + walking + free + off)} frei, noch nicht genug.`
+        : `${name}: ${busy + walking === 1 ? 'die einzige Person, die da ist, ist' : `alle ${String(busy + walking)}, die da sind, sind`} an einer anderen Station.`,
+  personDoes: {
+    busy: (station, task) => `an ${station}: ${task}`,
+    walking: (station, task) => `geht zu ${station}: ${task}`,
+    free: () => 'frei',
+    off: () => 'nicht da',
+  },
+  here: { busy: (task) => `hier: ${task}`, walking: (task) => `unterwegs: ${task}` },
+  people: 'Personal',
+  peopleHere: 'Personal hier',
+  peopleShares: 'Ihre Zeit bisher',
+  peopleShare: { busy: 'an einer Station', walking: 'unterwegs', free: 'frei', off: 'nicht da' },
+  by: (who) => `durch ${who}`,
+  byNumber: (people, who) => `${String(people)} aus ${who}`,
+  or: ' oder ',
   nextAdvance: 'Das nächste Teil kommt mit dem nächsten Takt.',
   andMore: (others) => (others === 1 ? 'Und 1 weitere.' : `Und ${String(others)} weitere.`),
   oneRun: (seed) => (seed === null ? 'ein Lauf' : `ein Lauf, Seed ${String(seed)}`),
@@ -114,6 +145,9 @@ export const german: Words = {
     interarrival: 'Zeit zwischen Ankünften',
     mtbf: 'Zeit zwischen Störungen',
     mttr: 'Reparaturzeit',
+    repair_by: 'Repariert von',
+    people: 'Personen',
+    walking_time: 'Weg zu einer Station',
     setup: 'Umrüsten',
     capacity: 'Teile zugleich',
     scrap_rate: 'Ausschuss',

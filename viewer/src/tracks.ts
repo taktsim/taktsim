@@ -1,6 +1,6 @@
 // Reading a moment from the tracks (run.ts). Everything is found by search, so time can go both ways.
-import { STATION_STATES } from './run.ts';
-import type { ComponentTrack, StateTrack, StationState, Tracks } from './run.ts';
+import { PERSON_STATES, STATION_STATES } from './run.ts';
+import type { ComponentTrack, Crew, PersonState, StateTrack, StationState, Tracks } from './run.ts';
 
 /** The index of the last entry of a sorted list that is at or before `time`, or -1. */
 export function lastAt(sorted: readonly number[], time: number): number {
@@ -26,6 +26,7 @@ export const noTime = (): Record<StationState, number> => ({
   busy: 0,
   blocked: 0,
   starved: 0,
+  unattended: 0,
   down: 0,
   setup: 0,
   stopped: 0,
@@ -33,6 +34,8 @@ export const noTime = (): Record<StationState, number> => ({
   waiting: 0,
   held: 0,
 });
+
+export const noPeople = (): Record<PersonState, number> => ({ busy: 0, walking: 0, free: 0, off: 0 });
 
 /** Fills `into` with the share of each state between two moments of the window. */
 export function shares(
@@ -114,4 +117,41 @@ export function scrapped(component: ComponentTrack, time: number): number {
   let count = component.scrappedBefore;
   for (let i = lastAt(arrived, time); i >= 0; i--) if (end[i] === 'scrapped' && left[i]! <= time) count++;
   return count;
+}
+
+/** What one person does at a moment. */
+export interface PersonNow {
+  readonly state: PersonState;
+  /** The station they are at or walk to, or -1, and what they do there (`StateTrack.stop`). */
+  readonly station: number;
+  readonly task: number;
+  readonly since: number;
+}
+
+/** What each person of a group does, in their order; none for whom the run has not said it yet. */
+export const peopleAt = (crew: Crew, time: number): PersonNow[] =>
+  crew.people.flatMap(({ at, state, station, task }) => {
+    const i = lastAt(at, time);
+    return i < 0 ? [] : [{ state: state[i]!, station: station[i]!, task: task[i]!, since: at[i]! }];
+  });
+
+/** How many people of a group are in each state. */
+export function headcount(crew: Crew, time: number): Record<PersonState, number> {
+  const count = noPeople();
+  for (const { state } of peopleAt(crew, time)) count[state]++;
+  return count;
+}
+
+/** The share of each state from the start of the run to `time`, of the time of all people of a group. */
+export function peopleSoFar(tracks: Tracks, crew: Crew, time: number): Record<PersonState, number> {
+  const total = noPeople();
+  if (time <= 0 || crew.people.length === 0) return total;
+  for (const { at, state } of crew.people)
+    for (let i = lastAt(at, time), end = time; i >= 0 && end > tracks.from; i--) {
+      const start = Math.max(tracks.from, at[i]!);
+      total[state[i]!] += end - start;
+      end = start;
+    }
+  for (const state of PERSON_STATES) total[state] = (total[state] + crew.before[state]) / (time * crew.people.length);
+  return total;
 }

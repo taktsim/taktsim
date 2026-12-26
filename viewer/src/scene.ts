@@ -5,11 +5,12 @@ import { project } from './camera.ts';
 import type { Camera, Size } from './camera.ts';
 import type { Colour, LightMap } from './draw.ts';
 import { dark, Glow, GROWN, lightsAt, noLights, Steps, WORK } from './glow.ts';
-import { drawnPlaces, isBuffer, PITCH, PLACES } from './layout.ts';
+import { drawnPlaces, isAside, isBuffer, PITCH, PLACES } from './layout.ts';
 import type { Layout, Path, Place, Side } from './layout.ts';
 import { beatAt, exactLook, Looks, noLook, seenState, shiftOf, stepsOf } from './look.ts';
 import type { ComponentType, Model, Part } from './model.ts';
 import { ease, outAt } from './motion.ts';
+import { eachPerson, markOf, MARKS } from './people.ts';
 import { pathKey } from './run.ts';
 import type { CalendarState, ComponentTrack, LineState, StateTrack, Tracks } from './run.ts';
 import { ALL, STEP, TOP } from './shaders.ts';
@@ -74,7 +75,7 @@ const piece = (x: number, y: number, z: number, width: number, height: number, d
 });
 
 const bench = piece(0, 0, 0, 2.4, 0.42, 2.4);
-const SYMBOLS: Readonly<Record<Exclude<ComponentType, 'Buffer' | 'Line'>, readonly Piece[]>> = {
+const SYMBOLS: Readonly<Record<Exclude<ComponentType, 'Buffer' | 'Line' | 'Operator'>, readonly Piece[]>> = {
   Machine: [
     bench,
     piece(0, 0.42, 0, 1.7, 0.1, 1.5, true),
@@ -143,6 +144,8 @@ const UNITS = 4000;
 const TOO_FAST = 0.1;
 /** The lit tool of a symbol passes any place at most three times in a second of watching: one pass takes so long. */
 const TOOL_BACK = 1 / 3;
+/** People are drawn from this zoom on. */
+const PEOPLE_NEAR = 4;
 /** The steps of the cycle are drawn from this zoom on. */
 const STEPS_NEAR = 8;
 /** The strokes of an Assembly in a cycle that has the time for them. */
@@ -264,11 +267,13 @@ export class SceneBuilder {
       if (part.type === 'Line') this.#line(part, place, track, rise);
       else if (isBuffer(part)) this.#buffer(part, place, track, rise);
       else if (part.type === 'ShiftCalendar') this.#calendar(part, place, track, rise);
+      else if (part.type === 'Operator') this.#group(part, place, rise);
       else this.#station(part, place, track, rise, age);
       this.#to = boxes;
-      if (track !== null && (calm || age > 900) && part.type !== 'Line' && part.type !== 'ShiftCalendar')
+      if (track !== null && (calm || age > 900) && part.type !== 'Line' && !isAside(part))
         this.#units(part, place, track);
     }
+    this.#people();
   }
 
   #seen(x: number, z: number, reach: number): boolean {
@@ -605,6 +610,37 @@ export class SceneBuilder {
       const way = i * 0.11;
       const [x, y] = [Math.sin(hour * Math.PI * 2) * way, Math.cos(hour * Math.PI * 2) * way];
       this.#box(place.x + x, 0.95 + y, front, 0.1, 0.1, 0.08, this.#dark, light, look.kind);
+    }
+  }
+
+  // ---------- people ----------
+
+  /** The floor of a group, with a mark for each person: an empty one is that of somebody at a station or at home. */
+  #group(part: Part, place: Place, rise: number): void {
+    const { x, z, left, front } = place;
+    this.#box(x, 0, z, 2 * left, 0.06 * rise, 2 * front, this.#plain, this.#dark, TOP.plain);
+    for (let i = 0; i < Math.min(part.people, MARKS); i++) {
+      const [markX, markZ] = markOf(place, i, part.people);
+      this.#box(markX, 0.06 * rise, markZ, 0.46, 0.03, 0.46, this.#plain, this.#dark, TOP.plain);
+    }
+  }
+
+  /** Each person stands where the work is. They are all as bright, whatever they do, so that none flashes. */
+  #people(): void {
+    if (this.#tracks === null) return;
+    const { time, calm, camera, theme } = this.#frame;
+    if (camera.zoom < PEOPLE_NEAR) return;
+    const light = pack(theme.ink, 0.92);
+    const slots = new Map<number, number>();
+    for (const part of this.#model.parts) {
+      const { crew } = this.#tracks.components[part.index]!;
+      if (crew === null) continue;
+      const { places } = this.#layout;
+      eachPerson(crew, places[part.index]!, places, { time, glide: this.#glide, calm }, slots, (x, z) => {
+        if (!this.#seen(x, z, 1)) return;
+        this.#box(x, 0.09, z, 0.32, 0.56, 0.24, this.#outline, light, ALL.plain);
+        this.#box(x, 0.69, z, 0.2, 0.2, 0.2, this.#outline, light, ALL.plain);
+      });
     }
   }
 
