@@ -177,85 +177,144 @@ fn printed(unit: &str, x: Option<f64>, accuracy: &[Accuracy]) -> String {
     }
 }
 
-/// The sentences of a value: more parts per hour and a shorter time are what a person
-/// looks for, of anything else both ends.
-fn ends_of(document: &SweepDocument) -> impl Fn(&SweepRow) -> Vec<String> {
-    move |row| {
-        let highest = || end(document, row, row.highest.as_ref(), "highest", "lower");
-        let lowest = || end(document, row, row.lowest.as_ref(), "lowest", "higher");
-        let ends = match kind_and_place(&row.metric).0 {
-            "throughput" | "delivered" => vec![highest()],
-            "lead_time" => vec![lowest()],
-            _ => vec![highest(), lowest()],
-        };
-        ends.into_iter().flatten().collect()
+/// One end of a value, as a person asks for it.
+struct Asked<'d> {
+    extreme: Option<&'d SweepExtreme>,
+    most: &'static str,
+    less: &'static str,
+}
+
+/// The ends of a value that are said: more parts per hour and a shorter time are what a
+/// person looks for, of anything else both.
+fn asked(row: &SweepRow) -> Vec<Asked<'_>> {
+    let highest = Asked {
+        extreme: row.highest.as_ref(),
+        most: "highest",
+        less: "lower",
+    };
+    let lowest = Asked {
+        extreme: row.lowest.as_ref(),
+        most: "lowest",
+        less: "higher",
+    };
+    match kind_and_place(&row.metric).0 {
+        "throughput" | "delivered" => vec![highest],
+        "lead_time" => vec![lowest],
+        _ => vec![highest, lowest],
     }
 }
 
-/// `Sink parts per hour is highest at 6; at 5 it is not significantly lower.`
-fn end(
-    document: &SweepDocument,
-    row: &SweepRow,
-    extreme: Option<&SweepExtreme>,
-    most: &str,
-    less: &str,
-) -> Option<String> {
-    let extreme = extreme?;
-    let value = |setting: u32| {
-        let setting = usize::try_from(setting).ok()?;
-        document.settings.get(setting).map(|s| s.value.clone())
-    };
+/// The sentences of a value, each once.
+fn ends_of(document: &SweepDocument) -> impl Fn(&SweepRow) -> Vec<String> {
+    move |row| {
+        let mut all = Vec::new();
+        for one in asked(row) {
+            if let Some(line) = end(document, row, &one) {
+                push_new(&mut all, line);
+            }
+        }
+        all
+    }
+}
+
+/// `Sink parts per hour is highest at 6; at 5 it is not significantly lower.` Of a setting
+/// without a verdict it says so, and `None` if no two settings have one.
+fn end(document: &SweepDocument, row: &SweepRow, asked: &Asked<'_>) -> Option<String> {
+    let (most, less) = (asked.most, asked.less);
     let subject = named(&row.metric, &row.labels, &row.unit);
-    let level: Vec<String> = extreme
-        .level_with
-        .iter()
-        .filter_map(|s| value(*s))
-        .collect();
-    let compared = |d: &&SweepDifference| d.base == extreme.setting || d.other == extreme.setting;
+    let Some(extreme) = asked.extreme else {
+        let mut verdicts = row.differences.iter().map(|d| d.verdict.as_str());
+        return verdicts.any(|v| v != "not_judged").then(|| {
+            format!(
+                "For {subject} no setting is {most}: each is significantly {less} than another."
+            )
+        });
+    };
+    let setting = |at: &u32| document.settings.get(usize::try_from(*at).ok()?);
+    let values = |of: &[u32]| -> Vec<String> {
+        let finished = of.iter().filter_map(setting).filter(|s| has_result(s));
+        finished.map(|s| s.value.clone()).collect()
+    };
+    let (level, not_judged) = (values(&extreme.level_with), values(&extreme.not_judged));
+    let finished = document.settings.iter().filter(|s| has_result(s)).count();
+    let that_finished = if finished < document.settings.len() {
+        " that has a result"
+    } else {
+        ""
+    };
+    let others = finished > 1 + level.len() + not_judged.len();
     let same = row
         .differences
         .iter()
-        .filter(compared)
+        .filter(|d| d.base == extreme.setting || d.other == extreme.setting)
         .filter(|d| d.verdict == "no_significant_difference")
         .all(|d| d.value == Some(0.0));
-    let others = row
-        .differences
-        .iter()
-        .filter(compared)
-        .filter(|d| d.verdict != "not_judged")
-        .count();
-    let rest = if level.is_empty() {
-        format!(", and at every other setting it is {less}")
-    } else if same && level.len() == others {
+    if same && !others && not_judged.is_empty() {
         return Some(format!(
-            "{} is the same at every setting.",
+            "{} is the same at every setting{that_finished}.",
             capitalized(&subject)
         ));
-    } else {
+    }
+    let mut parts = Vec::new();
+    if !level.is_empty() {
         let at = listed(&level, "and");
-        let level_is = if same {
+        parts.push(if same {
             format!("at {at} it is the same")
         } else {
             format!("at {at} it is not significantly {less}")
-        };
-        if level.len() == others {
-            format!("; {level_is}")
-        } else {
-            format!("; {level_is}, at the others it is {less}")
+        });
+    }
+    if !not_judged.is_empty() {
+        let at = listed(&not_judged, "and");
+        parts.push(format!("at {at} the difference is not judged"));
+    }
+    let rest = if parts.is_empty() {
+        format!(", and at every other setting{that_finished} it is {less}")
+    } else {
+        if others {
+            parts.push(format!("at the others it is {less}"));
         }
+        format!("; {}", parts.join(", "))
     };
     Some(format!(
         "{} is {most} at {}{rest}.",
         capitalized(&subject),
-        value(extreme.setting)?
+        setting(&extreme.setting)?.value
     ))
+}
+
+/// Whether a setting ran to its end, so that it is compared.
+fn has_result(setting: &SweepSetting) -> bool {
+    setting.complete && setting.failed.is_none()
+}
+
+/// Whether the table shows a value beyond the one that is said to be the best, although its
+/// verdict puts it behind.
+fn is_not_the_mean(row: &SweepRow, asked: &Asked<'_>) -> bool {
+    let Some(best) = asked.extreme else {
+        return false;
+    };
+    let of = |setting: u32| {
+        let mut values = row.values.iter();
+        values.find(|v| v.setting == setting).and_then(|v| v.value)
+    };
+    let Some(said) = of(best.setting) else {
+        return false;
+    };
+    row.values.iter().any(|v| {
+        let known = best.level_with.contains(&v.setting) || best.not_judged.contains(&v.setting);
+        !known
+            && v.value.is_some_and(|x| match asked.most {
+                "highest" => x > said,
+                _ => x < said,
+            })
+    })
 }
 
 /// What the sentences hold for.
 fn notes(document: &SweepDocument) -> Vec<String> {
     let mut notes = Vec::new();
     let differences = || document.rows.iter().flat_map(|row| &row.differences);
-    let judged = differences().any(|d| d.verdict != "not_judged");
     let rate = &document.error_rate;
     let level = trimmed(100.0 * (1.0 - rate.stated), 4);
     if rate.judged > 0 {
@@ -268,15 +327,25 @@ fn notes(document: &SweepDocument) -> Vec<String> {
                 "Not significant does not mean equal: more seeds can tell them apart.".to_owned(),
             );
         }
-    } else if judged {
-        notes.push("The model draws no random numbers, so each difference is exact.".to_owned());
-    } else if differences().next().is_some() {
-        notes.push(
-            "No setting is judged better than another: with one run each, how much a value varies is unknown. Add --seed 1..20.".to_owned(),
-        );
+    } else if differences().any(|d| d.verdict != "not_judged") {
+        let exact = |d: &SweepDifference| reasons(d).any(|(reason, _)| reason == "no_random_draws");
+        let note = if differences().all(|d| d.verdict == "not_judged" || exact(d)) {
+            "The model draws no random numbers, so each difference is exact."
+        } else {
+            "Where a value is the same at two settings, it is the same in every run."
+        };
+        notes.push(note.to_owned());
     }
-    let reasons = differences().filter_map(|d| d.claim_reason.as_deref());
-    for reason in reasons {
+    notes.extend(why_not_judged(document));
+    let mut ends = document
+        .rows
+        .iter()
+        .flat_map(|row| asked(row).into_iter().map(move |one| (row, one)));
+    if ends.any(|(row, one)| is_not_the_mean(row, &one)) {
+        notes.push("Two settings are compared over the seeds and the time that both have, so the best one need not have the best value in the table.".to_owned());
+    }
+    let nominal = differences().filter_map(|d| d.claim_reason.as_deref());
+    for reason in nominal {
         if matches!(reason, "windows_differ" | "floor_not_applied") {
             push_new(&mut notes, "The runs kept no trace to count all settings from one time on, so a difference may still hold how the line filled up: run without --no-traces, or give a longer warm-up.".to_owned());
         }
@@ -287,6 +356,38 @@ fn notes(document: &SweepDocument) -> Vec<String> {
         .any(|s| s.failed.is_none() && !s.complete)
     {
         notes.push("A setting that was cut short is compared with no other.".to_owned());
+    }
+    notes
+}
+
+/// Why a difference has no interval: the word and what it means.
+fn reasons(d: &SweepDifference) -> impl Iterator<Item = (&str, &str)> {
+    d.accuracy
+        .iter()
+        .filter_map(|a| Some((a.reason.as_deref()?, a.detail.as_deref()?)))
+}
+
+/// Why some differences have no verdict, each reason once.
+fn why_not_judged(document: &SweepDocument) -> Vec<String> {
+    let mut notes = Vec::new();
+    if document.needs_more_runs() {
+        notes.push(
+            "No setting is judged better than another: with one run each, how much a value varies is unknown. Add --seed 1..20.".to_owned(),
+        );
+        return notes;
+    }
+    let differences = document.rows.iter().flat_map(|row| &row.differences);
+    for d in differences.filter(|d| d.verdict == "not_judged") {
+        for (reason, detail) in reasons(d) {
+            let fix = match reason {
+                "no_spread" => " Run with more seeds.",
+                _ => "",
+            };
+            push_new(
+                &mut notes,
+                format!("A difference is not judged where {detail}.{fix}"),
+            );
+        }
     }
     notes
 }

@@ -59,7 +59,9 @@ impl Vary {
     ///
     /// # Errors
     ///
-    /// `sweep.syntax` without a `=`, with an empty value or a range that does not rise;
+    /// `sweep.syntax` without a `=`, with an empty value, a bracket or quote that is not
+    /// closed, or a range that does not rise, stands beside other values or is not of whole
+    /// numbers;
     /// `sweep.settings` for fewer than two values or more than [`MAX_SETTINGS`].
     ///
     /// ```
@@ -69,6 +71,9 @@ impl Vary {
     /// assert_eq!(failure.diagnostics[0].type_name, "sweep.settings");
     /// assert!(Vary::parse("components.pallets.count=1..500").is_err());
     /// assert!(Vary::parse("components.pallets.count=2,,3").is_err());
+    /// // A range has no step, so it has none for a time either.
+    /// let failure = Vary::parse("components.cut.cycle_time=40s..60s").unwrap_err();
+    /// assert_eq!(failure.diagnostics[0].type_name, "sweep.syntax");
     /// ```
     pub fn parse(text: &str) -> Result<Self, Failure> {
         let syntax = |reason: &str| {
@@ -123,6 +128,15 @@ impl Vary {
             if values.iter().any(String::is_empty) {
                 return Err(syntax("an empty value"));
             }
+            if values.iter().any(|value| !at_top(value).1) {
+                return Err(syntax("a bracket or a quote is not closed"));
+            }
+            if values.iter().any(|value| is_like_a_range(value)) {
+                return Err(syntax(
+                    "a range is of whole numbers from 0 and stands alone, such as 2..6; write \
+                     any other values one by one, such as 40s,50s,60s",
+                ));
+            }
             values
         };
         if !(2..=MAX_SETTINGS).contains(&values.len()) {
@@ -159,23 +173,40 @@ impl Vary {
     }
 }
 
-/// `text` before and after the first `at` that is in no brackets and no quotes.
-fn split_at_top(text: &str, at: char) -> Option<(&str, &str)> {
+/// The characters of `text` in no brackets and no quotes, where they stand, and whether
+/// every bracket and quote is closed.
+fn at_top(text: &str) -> (Vec<(usize, char)>, bool) {
     let mut depth = 0_u32;
     let mut quote = None;
+    let mut top = Vec::new();
     for (i, c) in text.char_indices() {
         match (quote, c) {
             (Some(open), c) if c == open => quote = None,
             (None, '"' | '\'') => quote = Some(c),
             (None, '[' | '{' | '(') => depth += 1,
             (None, ']' | '}' | ')') => depth = depth.saturating_sub(1),
-            (None, c) if c == at && depth == 0 => {
-                return Some((&text[..i], &text[i + c.len_utf8()..]));
-            }
+            (None, c) if depth == 0 => top.push((i, c)),
             (Some(_) | None, _) => {}
         }
     }
-    None
+    (top, quote.is_none() && depth == 0)
+}
+
+/// `text` before and after the first `at` that is in no brackets and no quotes.
+fn split_at_top(text: &str, at: char) -> Option<(&str, &str)> {
+    let (top, _) = at_top(text);
+    let (i, c) = top.into_iter().find(|(_, c)| *c == at)?;
+    Some((&text[..i], &text[i + c.len_utf8()..]))
+}
+
+/// `40s..60s` or `2..`, but not `../orders.csv`, which is a file.
+fn is_like_a_range(value: &str) -> bool {
+    let (top, _) = at_top(value);
+    let is_file = value.contains(['/', '\\']);
+    !is_file
+        && top
+            .windows(2)
+            .any(|two| matches!(two, [(i, '.'), (j, '.')] if i + 1 == *j))
 }
 
 /// The ends of `2..6`.
@@ -287,12 +318,13 @@ pub fn sweep<D: Domain>(
         let first = done.ids.iter().all(Option::is_none);
         let cancelled = done.add(value, ran)?;
         say(&done.progress(request.vary));
-        if let Some(id) = done.ids.last().and_then(Option::as_ref).filter(|_| first) {
+        let finished = done.ids.last().is_some_and(Option::is_some);
+        if let Some(result) = done.results.last().and_then(Option::as_ref)
+            && first
+            && finished
+        {
             // A name that is wrong is said after one setting, not after all of them.
-            check_metrics(
-                &Run::read(registry, store, id, &READ_BASE)?,
-                request.metrics,
-            )?;
+            check_metrics(result, request.metrics)?;
         }
         if cancelled {
             break;
@@ -300,6 +332,13 @@ pub fn sweep<D: Domain>(
     }
     if let Some(failure) = done.failure.take().filter(|_| done.all_failed()) {
         return Err(failure);
+    }
+    if done.ids.iter().all(Option::is_none) {
+        // None finished: what the first has shows whether a name is wrong.
+        let mut results = done.results.iter().flatten();
+        if let Some(result) = results.find(|result| !result.metrics.is_empty()) {
+            check_metrics(result, request.metrics)?;
+        }
     }
     let (rows, error_rate) = compare_all(registry, store, &done, request.metrics)?;
     let started = done.settings.len();
@@ -336,11 +375,7 @@ fn not_judged(result: &SweepDocument) -> Option<Diagnostic> {
     if all.any(|difference| difference.verdict != "not_judged") {
         return None;
     }
-    let single = result
-        .settings
-        .iter()
-        .any(|s| s.id.is_some() && s.replications == 1);
-    let line = if single {
+    let line = if result.needs_more_runs() {
         Diagnostic::warning(
             "sweep.not_judged",
             "no difference is judged: with one run for each setting, how much a value varies \
@@ -576,19 +611,15 @@ fn is_chosen(row: &Row<'_>, metrics: &[MetricSelector]) -> bool {
 }
 
 /// Every `--metric` names rows of numbers.
-fn check_metrics(first: &Run<'_>, metrics: &[MetricSelector]) -> Result<(), Failure> {
-    let rows = first.rows();
+fn check_metrics(first: &ResultDocument, metrics: &[MetricSelector]) -> Result<(), Failure> {
+    let rows = rows_of(&first.metrics);
+    let id = stored_id(first).map_or_else(String::new, |id| format!(" {id}"));
+    let result = format!("first result{id}");
     let mut errors: Vec<Diagnostic> = metrics
         .iter()
         .enumerate()
         .filter(|(_, selector)| !rows.iter().any(|row| selector.matches(row)))
-        .map(|(i, selector)| {
-            let mut line =
-                unknown_metric(&format!("--metric[{i}]"), selector, &rows, "first", first);
-            // The sweep has no argument that names a result.
-            line.file = None;
-            line
-        })
+        .map(|(i, selector)| unknown_metric(&format!("--metric[{i}]"), selector, &rows, &result))
         .collect();
     let chosen = rows.iter().filter(|row| is_chosen(row, metrics));
     errors.extend(chosen.filter(|row| row.values().is_err()).map(not_numeric));
@@ -673,8 +704,8 @@ fn compare_all<D: Domain>(
     }
     let mut rows: Vec<SweepRow> = rows.into_iter().map(|(_, row)| row).collect();
     for row in &mut rows {
-        row.highest = extreme(row, End::Highest);
-        row.lowest = extreme(row, End::Lowest);
+        row.highest = extreme(row, done.settings.len(), End::Highest);
+        row.lowest = extreme(row, done.settings.len(), End::Lowest);
     }
     let rate = SweepErrorRate {
         stated: LEVEL.alpha(),
@@ -748,18 +779,37 @@ enum End {
     Lowest,
 }
 
-/// The setting at one end of a row, and those that cannot be told from it.
-fn extreme(row: &SweepRow, end: End) -> Option<SweepExtreme> {
-    let judged = |d: &&SweepDifference| d.verdict != "not_judged";
-    let compared: Vec<&SweepDifference> = row.differences.iter().filter(judged).collect();
-    let finished = |setting: u32| {
-        compared
-            .iter()
-            .any(|d| d.base == setting || d.other == setting)
+/// The setting at one end of a row, by the verdicts: of those that no other is significantly
+/// beyond, the one with the farthest mean. The means alone may say otherwise, since a
+/// difference is over the seeds, and in steady state the time, that both settings have.
+fn extreme(row: &SweepRow, settings: usize, end: End) -> Option<SweepExtreme> {
+    // What the verdict says of `one` against `other`, if there is one.
+    let said = |one: u32, other: u32| {
+        row.differences.iter().find_map(|d| {
+            let forward = (d.base, d.other) == (other, one);
+            let backward = (d.base, d.other) == (one, other);
+            let verdict = d.verdict.as_str();
+            match (forward || backward, verdict) {
+                (true, "no_significant_difference") => Some(Against::Level),
+                (true, "higher" | "lower") => Some(
+                    if ((verdict == "higher") == forward) == matches!(end, End::Highest) {
+                        Against::Beyond
+                    } else {
+                        Against::Behind
+                    },
+                ),
+                (true | false, _) => None,
+            }
+        })
     };
+    let all = || (0..settings).map(number);
     let mut best: Option<(u32, f64)> = None;
-    for value in row.values.iter().filter(|value| finished(value.setting)) {
+    for value in &row.values {
         let Some(x) = value.value else { continue };
+        let others: Vec<Against> = all().filter_map(|o| said(o, value.setting)).collect();
+        if others.is_empty() || others.contains(&Against::Beyond) {
+            continue;
+        }
         let farther = |known: f64| match end {
             End::Highest => x > known,
             End::Lowest => x < known,
@@ -769,23 +819,97 @@ fn extreme(row: &SweepRow, end: End) -> Option<SweepExtreme> {
         }
     }
     let (setting, _) = best?;
-    let level = |d: &&SweepDifference| d.verdict == "no_significant_difference";
-    let level_with = compared
-        .iter()
-        .copied()
-        .filter(level)
-        .filter_map(|d| match (d.base == setting, d.other == setting) {
-            (true, _) => Some(d.other),
-            (_, true) => Some(d.base),
-            (false, false) => None,
-        })
-        .collect();
+    let those = |what: Option<Against>| {
+        all()
+            .filter(|other| *other != setting && said(*other, setting) == what)
+            .collect()
+    };
     Some(SweepExtreme {
         setting,
-        level_with,
+        level_with: those(Some(Against::Level)),
+        not_judged: those(None),
     })
+}
+
+/// Where a verdict puts one setting against another, seen toward one end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Against {
+    Beyond,
+    Level,
+    Behind,
 }
 
 fn number(setting: usize) -> u32 {
     u32::try_from(setting).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A row of three settings with these means, and the verdicts of 0 → 1, 0 → 2, 1 → 2.
+    fn row(means: [f64; 3], verdicts: [&str; 3]) -> SweepRow {
+        let pairs = [(0, 1), (0, 2), (1, 2)];
+        SweepRow {
+            metric: "throughput(sink)".to_owned(),
+            labels: LabelMap(BTreeMap::new()),
+            unit: "items/s".to_owned(),
+            values: (0..)
+                .zip(means)
+                .map(|(setting, mean)| SweepValue {
+                    setting,
+                    value: Some(mean),
+                    accuracy: Vec::new(),
+                })
+                .collect(),
+            differences: pairs
+                .into_iter()
+                .zip(verdicts)
+                .map(|((base, other), verdict)| SweepDifference {
+                    base,
+                    other,
+                    value: None,
+                    accuracy: Vec::new(),
+                    verdict: verdict.to_owned(),
+                    verdict_interval: None,
+                    claim: "covered".to_owned(),
+                    claim_reason: None,
+                })
+                .collect(),
+            highest: None,
+            lowest: None,
+        }
+    }
+
+    #[test]
+    fn an_end_agrees_with_every_verdict() {
+        let ends = |means, verdicts| {
+            let row = row(means, verdicts);
+            let of = |end| {
+                extreme(&row, 4, end).map(|e: SweepExtreme| (e.setting, e.level_with, e.not_judged))
+            };
+            (of(End::Highest), of(End::Lowest))
+        };
+        let level = "no_significant_difference";
+        // Setting 3 failed, so nothing is known against it.
+        assert_eq!(
+            ends([1.0, 2.0, 3.0], ["higher", "higher", level]),
+            (Some((2, vec![1], vec![3])), Some((0, vec![], vec![3])))
+        );
+        // The verdicts say the opposite of the means.
+        assert_eq!(
+            ends([1.0, 2.0, 3.0], ["lower", "lower", "lower"]),
+            (Some((0, vec![], vec![3])), Some((2, vec![], vec![3])))
+        );
+        // One without any verdict is no end, whatever its mean.
+        assert_eq!(
+            ends([1.0, 2.0, 3.0], ["higher", "not_judged", "not_judged"]),
+            (Some((1, vec![], vec![2, 3])), Some((0, vec![], vec![2, 3])))
+        );
+        // Each is beaten by another: there is no end.
+        assert_eq!(
+            ends([1.0, 2.0, 3.0], ["higher", "lower", "higher"]),
+            (None, None)
+        );
+    }
 }
