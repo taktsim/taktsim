@@ -36,6 +36,8 @@ const TOASTERS = { text: example('toasters/toaster-line.yaml'), shapes: example(
 const STOPS = { text: example('stops/line.yaml') };
 /** Two machines that share one fitter. */
 const PEOPLE = { text: example('people/line.yaml') };
+/** Four pallets that go round, and a gripper that two stations share. */
+const EQUIPMENT = { text: example('equipment/line.yaml') };
 /** The file as it was before: other shapes, of another size, for fewer stations. */
 const BEFORE = `format: "0.1"
 shapes:
@@ -99,6 +101,15 @@ const ALL: readonly Picture[] = [
     at: 0.548,
     settings: { theme: 'light', language: 'de' },
     does: press('text=fitters'),
+  },
+  // A station waits for a pallet: all are with parts or on their way back (ADR-0069).
+  { name: 'equipment', model: EQUIPMENT, at: 0.5521, does: press('text=load') },
+  {
+    name: 'equipment_group',
+    model: EQUIPMENT,
+    at: 0.5521,
+    settings: { theme: 'light', language: 'de' },
+    does: press('text=pallets'),
   },
   {
     name: 'broken',
