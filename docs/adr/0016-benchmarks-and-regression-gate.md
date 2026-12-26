@@ -3,7 +3,8 @@
 - Status: accepted (2026-10-26, PR #12), by the owner; condensed 2026-12-21
 - Changed since by its own notes: accepted regressions (2026-10-26, owner's answers
   2026-11-05) and benchmarks that measured nothing (2026-12-05, issue #91), and by CLAUDE.md
-  (who judges an accepted regression, which checks are required); the text below is what holds
+  (who judges an accepted regression, which checks are required, which files need the owner's
+  approval: 2026-12-26); the text below is what holds
   now
 - Full text, with the runs that verified it:
   `git show c6c70f4:docs/adr/0016-benchmarks-and-regression-gate.md`
@@ -86,5 +87,6 @@ and every count was then 0. `crates/taktsim-bench/build.rs` links the benchmarks
 
 ## Hard to reverse
 
-Nothing here ships. The gate and its files change only with the `gate-change` label and the
-owner's approval, and loosening it is its own pull request.
+Nothing here ships. The gate and its files change only with the `gate-change` label; those in
+`ci/` and `.github/` also need the owner's approval. Loosening the gate needs the owner's
+go-ahead and is its own pull request.

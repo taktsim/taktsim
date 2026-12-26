@@ -1,5 +1,6 @@
 # Keeps pinned action SHAs and crate versions current. Each update is a PR
-# that runs the full gates; agents review and merge them (CLAUDE.md, "Roles").
+# that runs the full gates; agents review and merge them (CLAUDE.md, "Roles"),
+# and one that touches a locked file waits for the owner (CODEOWNERS).
 #
 # Routine updates come grouped, one PR per ecosystem; an update that may break
 # something comes on its own, so it can be judged by itself. A release is

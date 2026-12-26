@@ -35,7 +35,7 @@ files() {
   fi
 }
 
-files 0 "the locked files only" true
+files 0 "the gate files only" true
 files 0 "another source file" 'echo x >viewer/src/prettier-names.ts'
 files 1 "settings of Oxlint in a folder" 'echo {} >viewer/src/.oxlintrc.json'
 files 1 "settings of Oxlint in another form" 'echo x >viewer/oxlint.config.ts'
