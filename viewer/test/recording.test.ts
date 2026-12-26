@@ -238,8 +238,11 @@ test('a stop of its own is told from the next, from a stop of the calendar and f
         20,
         [{ times: [0, 0] }, machine(DOWN, 0, 1), {}],
         [
-          // The power fails as the jam is cleared.
+          // The power fails as the jam is cleared. A stop's end has a row of its own, before
+          // the state's: the station is still down, by no stop.
+          [5, STATE, 1, DOWN, 0, 0],
           [5, STATE, 1, DOWN, 0, 2],
+          [10, STATE, 1, DOWN, 0, 0],
           [10, STATE, 1, SETUP, 0, 1],
           [15, STATE, 1, STOPPED, 0, 0],
           [18, STATE, 1, DOWN, 0, 2],
