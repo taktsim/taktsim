@@ -7,17 +7,28 @@
 //   npm run compare -- --whole line_c mm1  of these models only
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readdirSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import type { Flow, Part } from '../src/model.ts';
-import { peek } from '../src/recording/blocks.ts';
+import { peek, taskOf } from '../src/recording/blocks.ts';
 import { BlockRecording, LOOK_BACK } from '../src/recording/recording.ts';
 import type { Header } from '../src/recording/recording.ts';
 import { pathKey } from '../src/run.ts';
-import type { ComponentTrack, Tracks } from '../src/run.ts';
-import { cycleProgress, delivered, eachInside, lastAt, scrapped, sharesSoFar, stateIndex } from '../src/tracks.ts';
+import type { ComponentTrack, PersonState, Tracks } from '../src/run.ts';
+import {
+  cycleProgress,
+  delivered,
+  eachInside,
+  lastAt,
+  peopleAt,
+  peopleSoFar,
+  scrapped,
+  sharesSoFar,
+  stateIndex,
+} from '../src/tracks.ts';
 import { waitAt } from '../src/waits.ts';
 
 /** What the program writes per moment (crates/taktsim-run/examples/moments.rs). */
@@ -39,6 +50,10 @@ interface Component {
   scrapped: number;
   takt: number | null;
   units: Unit[];
+  /** Of a group of people, what each of them does; the state is empty for whom nothing is said yet. */
+  people: { state: string; since: number; station: number; task: number }[];
+  /** The task for which a station needs people, there or not, as the recording counts them; 0 for none. */
+  wants: number;
 }
 interface Unit {
   arrived: number;
@@ -107,6 +122,9 @@ function compareState(
   if (name !== engine.state.name) say('state', name, engine.state.name);
   if (!near(states.since[i]!, engine.state.since)) say('state since', states.since[i], engine.state.since);
   if (states.working[i] !== engine.state.working) say('work goes on', states.working[i], engine.state.working);
+  // While it waits for people, the page's `stop` is the task that they are to do.
+  if (name === 'unattended' && numberOf(states.stop[i]!) !== engine.wants)
+    say('waits for', numberOf(states.stop[i]!), engine.wants);
   const stop = stops[states.stop[i]!]?.stop ?? null;
   if (stop !== engine.state.stop) say('stop', stop, engine.state.stop);
   if (track.station === null) return;
@@ -114,6 +132,42 @@ function compareState(
   for (const [state, spent] of times) {
     const page = (shares[state]! + (state === 'blocked' ? shares['held']! : 0)) * time;
     if (!near(page, spent, NEAR_SUM)) say(`time ${state}`, page, spent);
+  }
+}
+
+/** The number of a task in the recording. */
+function numberOf(task: number): number {
+  for (let number = 0; ; number++) if (taskOf(number) === task) return number;
+}
+
+/** What each person of a group does, where and since when, and how they all spent their time. */
+function comparePeople(
+  tracks: Tracks,
+  { crew }: ComponentTrack,
+  engine: Component,
+  times: Map<string, number>,
+  time: number,
+  say: Say,
+): void {
+  if ((crew === null) !== (engine.people.length === 0)) say('has people', crew !== null, engine.people.length);
+  if (crew === null) return;
+  const page = peopleAt(crew, time);
+  const says = engine.people.filter(({ state }) => state !== '');
+  if (page.length !== says.length) {
+    say('people', page.length, says.length);
+    return;
+  }
+  page.forEach(({ state, since, station, task }, i) => {
+    const person = says[i]!;
+    if (state !== person.state) say('person', state, person.state);
+    if (!near(since, person.since)) say('person since', since, person.since);
+    if (station !== person.station) say('person at', station, person.station);
+    if (numberOf(task) !== person.task) say('person does', numberOf(task), person.task);
+  });
+  const shares = peopleSoFar(tracks, crew, time);
+  for (const [state, spent] of times) {
+    const sum = shares[state as PersonState] * time * crew.people.length;
+    if (!near(sum, spent, NEAR_SUM)) say(`people's time ${state}`, sum, spent);
   }
 }
 
@@ -193,6 +247,7 @@ function compareAll(
     };
     const times = new Map(states[i]!.map((name) => [name, now.times[state++]!]));
     compareState(tracks, track, engine, movesOn.has(id), stops, times, time, say);
+    comparePeople(tracks, track, engine, times, time, say);
     compareUnits(tracks, track, engine, type === 'Source', done, time, say);
     compareCounts(track, type === 'Sink', engine, time, say);
   });
@@ -415,6 +470,20 @@ const all = readdirSync(join(root, 'benchmarks/models'))
 // A Line that changes over as one, which no reference model has, and the line of the reality check.
 all.push(join(root, 'benchmarks/try-it/joint-changeover/line.yaml'));
 all.push(join(root, 'benchmarks/reality-check/heavy_clay.yaml'));
+// The day and a bit with people fits into the first blocks, and a jump reads it from the start. Three days do not: what
+// each person did before the first block that is read then comes from the recording's sums. It always runs to its end.
+const folder = mkdtempSync(join(tmpdir(), 'taktsim-compare-'));
+process.on('exit', () => {
+  rmSync(folder, { recursive: true, force: true });
+});
+const threeDays = readFileSync(join(root, 'benchmarks/models/shared_people.yaml'), 'utf8')
+  .replace(/horizon: \w+/, 'horizon: 72h')
+  .replaceAll(/days: \[[^\]]*\]/g, 'days: [mon, tue, wed]');
+if (!threeDays.includes('horizon: 72h') || !threeDays.includes('days: [mon, tue, wed]'))
+  throw new Error('shared_people.yaml is written in another way: its run of three days needs other replacements');
+const people = join(folder, 'people_three_days.yaml');
+writeFileSync(people, threeDays);
+all.push(people);
 
 const given = process.argv.slice(2);
 const whole = given.includes('--whole');
@@ -438,7 +507,7 @@ const program = built
   .find(({ target, executable }) => target?.name === 'moments' && typeof executable === 'string')?.executable;
 if (typeof program !== 'string') throw new Error('cargo did not build the program');
 let differences = 0;
-for (const model of models) differences += await compareModel(program, model, whole);
+for (const model of models) differences += await compareModel(program, model, whole || model === people);
 if (differences > 0) {
   console.error('the page does not read what the engine says');
   process.exitCode = 1;
