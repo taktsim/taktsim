@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use taktsim_components::{Domain, Kpi, Registry};
-use taktsim_model::{ChangeKind, ExperimentKind, Json, changes, suggest_part};
+use taktsim_model::{ChangeKind, ExperimentKind, Json, Model, changes, suggest_part};
 use taktsim_stats::{
     ConfidenceLevel, Difference, DifferenceMethod, DifferenceVerdict, NoInterval, Probability,
     Side, clopper_pearson, paired_difference, verdict, welch_difference,
@@ -23,7 +23,7 @@ use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::experiment::RowPlan;
 use crate::id::StoredId;
 use crate::metrics::{IN_FULL, ON_TIME, ORDER, kpi_specs, renamed};
-use crate::result::{AccuracyKind, Metric, MetricValue, Scalar};
+use crate::result::{AccuracyKind, Metric, MetricValue, ResultDocument, Scalar};
 use crate::store::{Store, TRACE_FILE};
 use crate::what_if_document::{
     ChangeEntry, DifferenceAccuracy, DifferenceEntry, DifferenceInterval, LabelMap, LeftOut,
@@ -481,6 +481,12 @@ pub(crate) const READ_BASE: Reader = Reader {
     argument: "<BASE>",
     takes: has_replication_values,
 };
+/// `explain`'s reading of its id and of the runs it makes (ADR-0071).
+pub(crate) const READ_EXPLAINED: Reader = Reader {
+    namespace: "explain",
+    argument: "<id>",
+    takes: has_replication_values,
+};
 const READ_OTHER: Reader = Reader {
     namespace: "what_if",
     argument: "<OTHER>",
@@ -608,12 +614,29 @@ impl<'a> Run<'a> {
         rows_of(&self.stored.result.metrics)
     }
 
-    fn kpi(&self, metric: &str) -> Option<Kpi> {
+    pub(crate) const fn id(&self) -> &StoredId {
+        self.id
+    }
+
+    pub(crate) const fn result(&self) -> &ResultDocument {
+        &self.stored.result
+    }
+
+    pub(crate) const fn model(&self) -> &Model {
+        &self.stored.model
+    }
+
+    /// Whether its replications went on until a precision was reached.
+    pub(crate) const fn sequential(&self) -> bool {
+        self.stored.sequential
+    }
+
+    pub(crate) fn kpi(&self, metric: &str) -> Option<Kpi> {
         self.kpis.get(metric).map(|(kpi, _)| *kpi)
     }
 
     /// Whether a row is a target row (ADR-0025 §5), from its metric's `Kpi`.
-    fn is_target_row(&self, row: &Row<'_>) -> bool {
+    pub(crate) fn is_target_row(&self, row: &Row<'_>) -> bool {
         let Some(kpi) = self.kpi(&row.metric.name) else {
             return false;
         };
@@ -1687,7 +1710,7 @@ fn check_asked(request: &WhatIfRequest<'_>) -> Result<(), Failure> {
 }
 
 /// A row as text: its metric, and its labels in brackets.
-fn row_name(row: &Row<'_>) -> String {
+pub(crate) fn row_name(row: &Row<'_>) -> String {
     if row.labels.is_empty() {
         row.metric.name.clone()
     } else {

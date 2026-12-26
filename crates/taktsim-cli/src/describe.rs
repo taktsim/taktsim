@@ -11,10 +11,10 @@ use taktsim_model::{
     Decode, Decoder, Encode, Fields, Json, Node, Record, Schemas, model_schema, record_schema,
 };
 use taktsim_run::{
-    COMPARISON_FORMAT, COMPARISON_SUMMARY_FORMAT, DIAGRAM_FORMAT, Diagnostic, MetricKind,
-    REMOVAL_FORMAT, RESULT_FORMAT, RESULT_SUMMARY_FORMAT, SCHEMA_NAMES, SHAPES_CHECK_FORMAT,
-    STORE_LISTING_FORMAT, SWEEP_FORMAT, TRACE_PAGE_FORMAT, VALIDATION_FORMAT, WHAT_IF_FORMAT,
-    WHAT_IF_SUMMARY_FORMAT, diagnostic_schema, metric_kinds, schema_names,
+    COMPARISON_FORMAT, COMPARISON_SUMMARY_FORMAT, DIAGRAM_FORMAT, Diagnostic, EXPLAIN_FORMAT,
+    MetricKind, REMOVAL_FORMAT, RESULT_FORMAT, RESULT_SUMMARY_FORMAT, SCHEMA_NAMES,
+    SHAPES_CHECK_FORMAT, STORE_LISTING_FORMAT, SWEEP_FORMAT, TRACE_PAGE_FORMAT, VALIDATION_FORMAT,
+    WHAT_IF_FORMAT, WHAT_IF_SUMMARY_FORMAT, diagnostic_schema, metric_kinds, schema_names,
 };
 
 use crate::args::{Cli, Command, StoreCommand, TraceCommand, ViewArgs, ViewCommand};
@@ -154,9 +154,14 @@ const fn more_value_types(value_name: &str) -> Option<ValueType> {
             allowed: "`<PATH>=<VALUE>`: the path starts with `model`, `experiment` or `components.<id>`, its segments separated by `.`, a key that is not an identifier in brackets and quotes (`experiment.precision[\"throughput(sink)\"]`); the value is one YAML node in flow style",
             example: "components.buffer.capacity=40 parts",
         }),
+        b"CHANGES" => Some(ValueType {
+            word: "integer",
+            allowed: "a whole number from 1 to 1000",
+            example: "20",
+        }),
         b"TYPE" => Some(ValueType {
             word: "string",
-            allowed: "`all`, `model`, a section of a model file (`experiment`, `flow`, `orders` and the other top-level keys), a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
+            allowed: "`all`, `model`, a section of a model file (`experiment`, `flow`, `orders` and the other top-level keys), a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
             example: "Machine",
         }),
         _ => None,
@@ -362,6 +367,49 @@ const SWEEP_EXITS: &[(u32, &[&str])] = &[
     (3, &[]),
     (4, &[]),
     (7, RUN_IO),
+    INTERNAL,
+];
+
+/// The exit codes of `explain`, with the error types of each (ADR-0071 §6). A change whose
+/// run fails is part of the answer. With `--view` come those of `view --run`.
+const EXPLAIN_EXITS: &[(u32, &[&str])] = &[
+    (0, &["trace.read", "view.recording_too_long"]),
+    (
+        1,
+        &[
+            "args.*",
+            "store.unknown_id",
+            "run.no_budget",
+            "run.no_traces_with_detected_warm_up",
+            "explain.*",
+            "trace.not_kept",
+            "what_if.metric_syntax",
+            "what_if.no_replication_values",
+            "what_if.not_numeric",
+            "what_if.unknown_metric",
+        ],
+    ),
+    (
+        2,
+        &[
+            "run.stored_run_differs",
+            "run.kpi_conservation",
+            "run.kpi_undeclared_state",
+            "run.kpi_no_end",
+        ],
+    ),
+    (3, &[]),
+    (4, &[]),
+    (
+        7,
+        &[
+            "io.stdout",
+            "store.*",
+            "trace.format",
+            "trace.read",
+            "view.port",
+        ],
+    ),
     INTERNAL,
 ];
 
@@ -580,6 +628,7 @@ fn facts(command: &Command) -> Facts {
         Command::View(args) => view_facts(args),
         Command::Compare(_) => compare_facts(),
         Command::Sweep(_) => sweep_facts(),
+        Command::Explain(_) => explain_facts(),
         Command::WhatIf(_) => what_if_facts(),
         Command::Describe { .. } => Facts {
             writes: "nothing",
@@ -717,6 +766,35 @@ fn sweep_facts() -> Facts {
     }
 }
 
+/// The facts of `explain` (ADR-0071 §6).
+fn explain_facts() -> Facts {
+    Facts {
+        writes: "a run or an experiment per change in the run store",
+        long_running: true,
+        budget: Some(Json::object([
+            (
+                "flags",
+                Json::Array(vec![
+                    Json::from("--max-changes"),
+                    Json::from("--max-seconds"),
+                ]),
+            ),
+            (
+                "required",
+                Json::from(format!(
+                    "`--max-seconds`, for a run with `experiment.precision`; `--max-changes` is {} without it",
+                    taktsim_run::DEFAULT_CHANGES
+                )),
+            ),
+        ])),
+        needs_person: false,
+        input_schemas: &[],
+        results: vec![json(EXPLAIN_FORMAT, "taktsim schema explain")],
+        exits: EXPLAIN_EXITS,
+        example: "taktsim explain exp-0000000000000000000000000000000000000000000000000000000000000000 --metric \"throughput(sink)\" --format json",
+    }
+}
+
 /// The facts of `what-if` (ADR-0038 §12).
 fn what_if_facts() -> Facts {
     Facts {
@@ -757,6 +835,7 @@ pub(crate) const fn result_always_json(command: &Command) -> bool {
         | Command::View(_)
         | Command::Compare(_)
         | Command::Sweep(_)
+        | Command::Explain(_)
         | Command::WhatIf(_)
         | Command::Trace { .. }
         | Command::Store {
@@ -794,6 +873,12 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "run.no_signal_handler",
             "sweep.not_judged",
             "sweep.no_value",
+        ],
+        Command::Explain(_) => &[
+            "explain.not_judged",
+            "run.large_traces",
+            "run.no_signal_handler",
+            "view.lines_left_out",
         ],
         Command::WhatIf(_) => &[
             "what_if.not_judged",
@@ -838,6 +923,7 @@ const fn progress_lines(command: &Command) -> &'static [&'static str] {
             "run.ended",
         ],
         Command::Sweep(_) => &["sweep.setting"],
+        Command::Explain(_) => &["explain.change", "view.ready"],
         Command::View(ViewArgs { command: None, .. }) => &["view.ready"],
         Command::View(ViewArgs {
             command: Some(ViewCommand::Focus(_)),
@@ -982,6 +1068,24 @@ pub(crate) fn every_command() -> Vec<Command> {
             details: false,
         }));
     }
+    if let Ok(id) = <taktsim_run::ExperimentId as Decode>::EXAMPLE.parse() {
+        commands.push(Command::Explain(crate::args::ExplainArgs {
+            id,
+            metric: None,
+            max_changes: taktsim_run::DEFAULT_CHANGES,
+            max_seconds: None,
+            threads: None,
+            max_memory_mib: None,
+            no_traces: false,
+            store: None,
+            details: false,
+            page: crate::args::ExplainPage {
+                view: false,
+                port: None,
+                no_open: false,
+            },
+        }));
+    }
     if let Ok(base) = <taktsim_run::ExperimentId as Decode>::EXAMPLE.parse() {
         commands.push(Command::WhatIf(crate::args::WhatIfArgs {
             base,
@@ -1051,6 +1155,7 @@ pub(crate) const fn command_name(command: &Command) -> &'static str {
         }) => "view focus",
         Command::Compare(_) => "compare",
         Command::Sweep(_) => "sweep",
+        Command::Explain(_) => "explain",
         Command::WhatIf(_) => "what-if",
         Command::Trace {
             command: TraceCommand::Query(_),
@@ -1671,6 +1776,7 @@ const fn takes_metrics(command: &Command) -> bool {
         Command::Compare(_) | Command::WhatIf(_) => true,
         // It names `describe what-if`, so that its own description stays short.
         Command::Sweep(_)
+        | Command::Explain(_)
         | Command::Describe { .. }
         | Command::Schema { .. }
         | Command::Validate { .. }
@@ -1886,13 +1992,13 @@ mod tests {
             let detail = command.detail.unwrap();
             assert_eq!(
                 detail.long_running,
-                matches!(command.name.as_str(), "run" | "sweep" | "view"),
+                matches!(command.name.as_str(), "run" | "sweep" | "explain" | "view"),
                 "{}",
                 command.name
             );
             assert_eq!(
                 detail.budget.is_some(),
-                matches!(command.name.as_str(), "run" | "sweep"),
+                matches!(command.name.as_str(), "run" | "sweep" | "explain"),
                 "{}",
                 command.name
             );

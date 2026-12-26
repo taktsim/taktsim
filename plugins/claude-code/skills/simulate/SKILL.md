@@ -57,6 +57,13 @@ If `describe run` is refused, the program is older than 0.3.0: offer to update i
    For "how many" or "how large", try one value at several settings with
    `taktsim sweep`: it says which is best and which can't be told from the best. If
    `describe sweep` is refused, the program is older than 0.5.0.
+6. **For "what should we improve first?"** run the model over 20 seeds and give that
+   experiment's id to `taktsim explain`: it tries a small improvement of each station,
+   person, buffer and piece of equipment, and ranks them. The busiest station is often
+   not the answer. If it says that several cannot be told apart, say so too. To show the
+   first ones on the line, run `taktsim explain <id> --view`; it stays open as
+   `taktsim view` does. If `describe explain` is refused, the program is older than
+   0.5.0.
 
 ## When the person wants to see the line
 

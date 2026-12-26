@@ -206,6 +206,10 @@ fn example_for(command: Option<&clap::Command>) -> String {
         "sweep" => {
             "taktsim sweep line.yaml --vary components.pallets.count=2..6 --seed 1..20".to_owned()
         }
+        "explain" => format!(
+            "taktsim explain {}",
+            <taktsim_run::ExperimentId as taktsim_model::Decode>::EXAMPLE
+        ),
         "what-if" => format!(
             "taktsim what-if {} --target \"throughput(sink) >= 50 parts/h\"",
             <taktsim_run::ExperimentId as taktsim_model::Decode>::EXAMPLE

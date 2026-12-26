@@ -1,5 +1,6 @@
 // The one open answer of the local server: frames of a length, a kind and a payload. It starts again when it breaks.
 import type { LoadError } from './error.ts';
+import type { Explained } from './first.ts';
 import type { LayoutFile } from './positions.ts';
 import type { ShapesFile } from './shapes.ts';
 
@@ -23,6 +24,8 @@ export interface Listener {
   layout(file: LayoutFile): void;
   /** The shapes of the file beside the model, before the first drawing and whenever that file changes. */
   shapes(file: ShapesFile): void;
+  /** What `taktsim explain` found of this run, before its first block; null if nothing was explained. */
+  explained(answer: Explained | null): void;
   link(state: Link): void;
 }
 
@@ -33,6 +36,7 @@ const ERRORS = 3;
 const LAYOUT = 5;
 const FOCUS = 6;
 const SHAPES = 7;
+const EXPLAINED = 8;
 
 /** Cuts a stream of bytes into frames. */
 export class Frames {
@@ -80,7 +84,12 @@ export class Frames {
 /** Hands frames to a listener. Kinds it does not know are skipped. */
 export function deliver(listener: Listener): (kind: number, payload: Uint8Array) => void {
   const json = (payload: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(payload));
+  // The answer comes between a header and what follows of the run. A run without one may take the place of one with it.
+  let awaited = false;
   return (kind, payload) => {
+    if (awaited && (kind === BLOCK || kind === END)) listener.explained(null);
+    if (kind === HEADER) awaited = true;
+    else if (kind === EXPLAINED || kind === BLOCK || kind === END) awaited = false;
     if (kind === HEADER) listener.start(json(payload));
     else if (kind === BLOCK) listener.block(payload);
     else if (kind === END) listener.end((json(payload) as { errors?: LoadError[] }).errors ?? []);
@@ -89,6 +98,7 @@ export function deliver(listener: Listener): (kind: number, payload: Uint8Array)
       listener.errors(file, errors);
     } else if (kind === LAYOUT) listener.layout(json(payload) as LayoutFile);
     else if (kind === SHAPES) listener.shapes(json(payload) as ShapesFile);
+    else if (kind === EXPLAINED) listener.explained(json(payload) as Explained);
     else if (kind === FOCUS) {
       const { component, time } = json(payload) as { component: string | null; time: number | null };
       listener.focus(component, time);

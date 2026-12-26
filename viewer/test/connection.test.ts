@@ -17,6 +17,7 @@ function heard(chunks: Uint8Array[]): string[] {
     errors: (file, errors) => log.push(`errors ${file} ${String(errors.length)}`),
     focus: (component, time) => log.push(`focus ${String(component)} ${String(time)}`),
     layout: ({ file, version }) => log.push(`layout ${file} ${version}`),
+    explained: (told) => log.push(`explained ${String(told?.answer)}`),
     shapes: ({ file, shapes }) => log.push(`shapes ${file} ${Object.keys(shapes).join()}`),
     link: (state) => log.push(state),
   };
@@ -35,20 +36,43 @@ test('frames are read however the network cuts them; unknown kinds are skipped',
     ...frame(3, '{"file":"line.yaml","errors":[{"message":"no"}]}'),
     ...frame(5, '{"file":"line.layout.json","positions":{},"version":"a","errors":[]}'),
     ...frame(6, '{"component":"weld","time":null}'),
+    ...frame(8, '{"answer":"one","changes":[]}'),
     ...frame(7, '{"file":"line.shapes.yaml","errors":[],"shapes":{"press":{}},"stations":{},"units":{}}'),
   ]);
   const expected = [
     'start {"run":1}',
+    'explained undefined',
     'block 300',
     'end 1',
     'errors line.yaml 1',
     'layout line.layout.json a',
     'focus weld null',
+    'explained one',
     'shapes line.shapes.yaml press',
   ];
   assert.deepEqual(heard([bytes]), expected);
   assert.deepEqual(heard([...bytes].map((byte) => new Uint8Array([byte]))), expected);
   assert.deepEqual(heard([bytes.subarray(0, 7), bytes.subarray(7, 200), bytes.subarray(200)]), expected);
+});
+
+test('a run without an answer says so before its first block, whatever was explained before', () => {
+  const [header, block, end] = [frame(0, '{}'), frame(1, 'x'), frame(2, '{}')];
+  const told = frame(8, '{"answer":"one","changes":[]}');
+  const said = (...frames: number[][]): string[] =>
+    heard([new Uint8Array(frames.flat())]).map((line) => line.replace(/ [{\d].*/, ''));
+  assert.deepEqual(said(header, told, block, block, end, header, block, block, end), [
+    'start',
+    'explained one',
+    'block',
+    'block',
+    'end',
+    'start',
+    'explained undefined',
+    'block',
+    'block',
+    'end',
+  ]);
+  assert.deepEqual(said(header, end), ['start', 'explained undefined', 'end']);
 });
 
 afterEach(() => {
@@ -98,6 +122,7 @@ test('a hidden page lets go of its answer, says nothing of it, and asks again wh
       focus: nothing,
       layout: nothing,
       shapes: nothing,
+      explained: nothing,
       link: (s) => links.push(s),
     },
     page,
@@ -155,6 +180,7 @@ test('an answer the page cannot read is closed, said, and not asked for again', 
       focus: nothing,
       layout: nothing,
       shapes: nothing,
+      explained: nothing,
       link: (s) => log.push(s),
     },
     new Page(),

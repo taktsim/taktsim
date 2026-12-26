@@ -1,7 +1,8 @@
 # ADR-0063: `taktsim view` serves one page, to this machine only
 
 - Status: accepted (2026-12-23, PR #266); §2, §3 and §6 extended by ADR-0064 (`view focus`, stored
-  runs), §2 and §3 by ADR-0065 (the layout file), §2 by ADR-0066 (shapes)
+  runs), §2 and §3 by ADR-0065 (the layout file), §2 by ADR-0066 (shapes) and ADR-0071 (what to change
+  first)
 - Changes: spec §12, §14 and §15 (async boundary); ADR-0019 §7, which gains `view`; the roadmap (M30, D7, M32)
 
 ## Context
@@ -37,13 +38,15 @@ endian, of what follows), a kind (one byte), and the payload.
 | 5 | where a person put the components (ADR-0065) |
 | 6 | where the page is to go (ADR-0064) |
 | 7 | the shapes a person gave to stations and units (ADR-0066) |
+| 8 | what to change first, for the page of `explain --view`: the document of `explain` (ADR-0071 §7) |
 | 4 | nothing; sent after 5 s of silence, so that both sides notice a lost connection |
 
 The payloads of 0 to 2 are ADR-0061's; the messages in 3 are the loader's, in English, under a
 heading in the viewer's language (owner, 2026-12-23). A page that connects late gets the current
 recording from its start. Right after each header it hears of the errors of the last edit, or that
 there are none, so a page that comes back to a long recording does not wait for that; why a run
-failed comes only after its end. A recording begins with its first block. So an edit that does not
+failed comes only after its end. Kind 8 comes before the first block; a recording that gets there
+without one has no answer, whatever the page showed before. A recording begins with its first block. So an edit that does not
 load, or cannot be run (no seed, say), leaves the last one in place; one that changes nothing in the
 model, such as a comment, starts no new one. Like the recording, this is internal: page and program
 ship together, and it may change in any release.

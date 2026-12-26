@@ -170,8 +170,21 @@ main {
   overflow: hidden;
   pointer-events: none;
 }
-#labels.far {
+#labels.far .label {
   visibility: hidden;
+}
+/* What to change first stays in sight from far away, as its number alone. */
+#labels.far .label.first {
+  visibility: visible;
+  padding: 0;
+}
+#labels.far .label.first b {
+  gap: 0;
+  font-size: 0;
+}
+#labels.far .label.first .sign,
+#labels.far .label.first span {
+  display: none;
 }
 .label {
   position: absolute;
@@ -228,6 +241,30 @@ main {
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+/* A place among what to change first: a step, lit if nothing is better. */
+.rank {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  font: 700 11px/14px var(--mono);
+}
+.rank.leads {
+  background: var(--ink);
+  color: var(--ground);
+}
+h2 .rank {
+  margin-right: 8px;
+}
+.first p {
+  margin: 8px 0 0;
+}
+.first h2 + p {
+  margin: 0 0 8px;
 }
 .view h2 {
   margin: 0 0 8px;

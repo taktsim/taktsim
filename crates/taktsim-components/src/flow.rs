@@ -33,8 +33,8 @@ use crate::people::{self, By, PeoplePlan};
 use crate::quality::{QualityState, SHARE_TOLERANCE};
 use crate::route::{Pick, RouteEdge, RouteTable, StatusRule, TargetPlan};
 use crate::run::{
-    BuildError, ClassesAt, Domain, EquipmentNeed, Kpi, MessageFact, Need, OwnStop, Ports, Registry,
-    TaskOfPeople,
+    BuildError, ClassesAt, Domain, EquipmentNeed, Improvement, Kpi, MessageFact, Need, OwnStop,
+    Ports, Registry, TaskOfPeople,
 };
 use crate::sink::Sink;
 use crate::source::Source;
@@ -2411,6 +2411,10 @@ impl Domain for Flow {
             .collect()
     }
 
+    fn improvements(document: &Document, component: &Entry) -> Vec<Improvement> {
+        crate::improve::improvements(document, component)
+    }
+
     fn sends_back_to(component: &Entry) -> Option<String> {
         let to = component.params::<Inspection>()?.reworks_to()?;
         Some(to.id().to_owned())
@@ -2712,6 +2716,11 @@ fn machine_keys(component: &Entry) -> Option<&Machine> {
         .params::<Machine>()
         .or_else(|| component.params::<Assembly>().map(Assembly::machine))
         .or_else(|| component.params::<Split>().map(Split::machine))
+}
+
+/// Whether units are worked on there: a Machine, an Assembly, a Split or an Inspection.
+pub(crate) fn is_station(component: &Entry) -> bool {
+    machine_keys(component).is_some() || component.params::<Inspection>().is_some()
 }
 
 /// The equipment a station needs and gives back, for a component of a type that can have

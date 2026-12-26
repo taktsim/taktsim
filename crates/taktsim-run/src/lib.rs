@@ -50,6 +50,8 @@ mod diagnostic;
 mod diagram;
 mod ending;
 mod experiment;
+mod explain;
+mod explain_document;
 mod facts;
 mod id;
 mod layout;
@@ -98,9 +100,9 @@ use taktsim_units::{SimDuration, SimTime};
 
 pub use admin::{
     KeptRun, ListedExperiment, ListedRun, REMOVAL_FORMAT, Removal, RemoveRequest, RemoveResponse,
-    Removed, STORE_LISTING_FORMAT, ShowResponse, StoreListing, TmpUse, Unreadable, list_store,
-    removal_schema, remove_from_store, remove_selected, show_stored, store_listing_schema,
-    traces_missing_text,
+    Removed, STORE_LISTING_FORMAT, ShowResponse, StoreListing, TmpUse, Unreadable, first_run,
+    list_store, removal_schema, remove_from_store, remove_selected, show_stored,
+    store_listing_schema, traces_missing_text,
 };
 pub use checks::{CHECKS_FORMAT, checks_schema};
 pub use compare::{CompareRequest, CompareResponse, ObservationSource, compare};
@@ -113,6 +115,11 @@ pub use comparison::{
 pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass, FixLine};
 pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, render, render_with};
 pub use experiment::{Budget, Ended, Progress, Spent};
+pub use explain::{DEFAULT_CHANGES, ExplainRequest, ExplainResponse, explain};
+pub use explain_document::{
+    EXPLAIN_FORMAT, ExplainChange, ExplainDocument, ExplainErrorRate, ExplainEvidence, ExplainGain,
+    ExplainNotTried, ExplainValue, explain_schema,
+};
 pub use id::{ExperimentId, ParseIdError, RunId, RunIdInputs, StoredId};
 pub use layout::{LAYOUT_FORMAT, Layout, Position, layout_file};
 pub use metric_kinds::{MetricKind, metric_kinds};

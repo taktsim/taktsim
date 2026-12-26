@@ -2116,6 +2116,28 @@ const COMMAND_TABLE: &[CommandRow] = &[
         writes: true,
         long_running: true,
     },
+    // M38 (ADR-0071): it runs what it tries, and `--max-seconds` holds for all of it.
+    CommandRow {
+        name: "explain",
+        flags: &[
+            "<id>",
+            "--metric",
+            "--max-changes",
+            "--view",
+            "--port",
+            "--no-open",
+            "--store",
+            "--max-seconds",
+            "--threads",
+            "--max-memory-mib",
+            "--no-traces",
+            "--details",
+            "--format",
+        ],
+        codes: &[0, 1, 2, 3, 4, 7, 101],
+        writes: true,
+        long_running: true,
+    },
     // M14a (ADR-0033 §1, §8): two commands that read, one of them nested.
     CommandRow {
         name: "render",
@@ -2371,7 +2393,11 @@ fn describe_states_the_table_of_commands() {
                 .iter()
                 .map(|f| f.as_str().unwrap())
                 .collect();
-            assert_eq!(budget, ["--max-runs", "--max-seconds"], "{name}");
+            let own = match *name {
+                "explain" => "--max-changes",
+                _ => "--max-runs",
+            };
+            assert_eq!(budget, [own, "--max-seconds"], "{name}");
         } else {
             assert!(entry.as_object().unwrap().get("budget").is_none(), "{name}");
         }

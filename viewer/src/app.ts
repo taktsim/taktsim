@@ -8,6 +8,8 @@ import type { View } from './draw.ts';
 import type { LoadError } from './error.ts';
 import { canStop, findEvent, stopBeside } from './events.ts';
 import { clock } from './format.ts';
+import { marksOf } from './first.ts';
+import type { Explained } from './first.ts';
 import { hand } from './icons.ts';
 import { Labels } from './labels.ts';
 import { canMove, isAside, isBuffer, layOut, nudged, settle, shapeUnder } from './layout.ts';
@@ -85,6 +87,8 @@ export class App implements Listener {
   #shapes = NO_SHAPES;
   /** What the program said last of their file. */
   #shapesFile: ShapesFile | null = null;
+  /** What to change first in a run, if `taktsim explain` shows it. */
+  readonly #explained = new WeakMap<BlockRecording, Explained>();
   /** From the hand to the middle of the component it holds. */
   #held: { readonly id: string; readonly x: number; readonly z: number } | null = null;
   /** What a hand is moving, and where it has it. */
@@ -226,6 +230,19 @@ export class App implements Listener {
     this.#scene(shown);
   }
 
+  explained(answer: Explained | null): void {
+    const { newest } = this.#playback;
+    if (newest === null) return;
+    if (answer !== null) this.#explained.set(newest, answer);
+    else if (!this.#explained.delete(newest)) return;
+    const shown = this.#shown;
+    if (shown?.recording === newest) {
+      Object.assign(shown, this.#wordy(shown.recording, shown.layout));
+      this.#select(this.#selected);
+    }
+    this.#wake();
+  }
+
   link(state: Link): void {
     this.#link = state;
     // A stored run has no file to follow.
@@ -336,9 +353,10 @@ export class App implements Listener {
         this.#fit();
       },
     };
+    const explained = this.#explained.get(recording) ?? null;
     return {
-      labels: new Labels(byId('labels'), recording.model, layout, this.#words, actions),
-      panel: new Panel(byId('panel'), recording, this.#words, actions),
+      labels: new Labels(byId('labels'), recording.model, layout, this.#words, actions, marksOf(explained)),
+      panel: new Panel(byId('panel'), recording, this.#words, actions, explained),
     };
   }
 

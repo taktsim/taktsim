@@ -20,7 +20,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 32] = [
+const STEPS: [(Page, &str); 33] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Watch the line run"),
@@ -56,6 +56,7 @@ const STEPS: [(Page, &str); 32] = [
     (Page::More, "Who comes when a machine stops"),
     (Page::More, "One person for several machines"),
     (Page::More, "How many pallets?"),
+    (Page::More, "What to change first"),
 ];
 
 #[test]
@@ -1013,6 +1014,32 @@ fn more_22_how_many_pallets() {
     }
     assert_eq!(verdict(4.0, 5.0), "no_significant_difference");
     assert_eq!(verdict(4.0, 6.0), "no_significant_difference");
+}
+
+/// Explore more, step 23: one more pallet brings most, although the presses are busiest, and a
+/// part gets through sooner with quicker presses.
+#[test]
+fn more_23_what_to_change_first() {
+    let walk = walk(&Page::More.step(23));
+    let said = |more: &[&str]| {
+        let args = ["explain", &walk.experiments[0], "--format", "json"];
+        walk.ok(&[&args[..], more].concat()).json()
+    };
+    let first = |document: &taktsim_model::Json| {
+        let first = &document["changes"][0];
+        let of = |key: &str| first[key].as_str().unwrap().to_owned();
+        (of("component"), of("what"))
+    };
+    let rate = said(&[]);
+    assert_eq!(rate["answer"], "one");
+    assert_eq!(first(&rate), ("pallets".to_owned(), "count".to_owned()));
+    for press in ["press-a", "press-b"] {
+        let busy = state_share(&walk, 0, press, "busy").unwrap();
+        assert!(busy > 0.8, "{press}: {busy}");
+    }
+    let lead = said(&["--metric", "lead_time(done)"]);
+    assert_eq!(lead["better"], "lower");
+    assert_ne!(first(&lead).0, "pallets");
 }
 
 /// A share of `state_shares(<id>)` in the experiment of the walk's run `run`.

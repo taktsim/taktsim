@@ -85,6 +85,7 @@ measurements.
 | [0068](0068-people-a-line-needs.md) | Groups of people do the tasks that a station waits for, the longest wait first | accepted | M36, M37 |
 | [0069](0069-equipment-that-stations-share.md) | Stations share pallets, fixtures and grippers; a line that stands still for good because of them fails and says why | accepted | M37 |
 | [0070](0070-one-value-at-several-settings.md) | `sweep` runs a model with one value at several settings and compares every two | accepted | M37 |
+| [0071](0071-what-to-change-first.md) | `explain` tries one small step of each thing a plant can work on and says which brings most | accepted | M38 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters; roadmap,

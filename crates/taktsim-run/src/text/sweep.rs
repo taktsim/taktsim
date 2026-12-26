@@ -153,30 +153,51 @@ fn remark(setting: &SweepSetting) -> Option<String> {
 }
 
 /// A value with its `±`, in the units people use.
-fn printed(unit: &str, x: Option<f64>, accuracy: &[Accuracy]) -> String {
-    let Some(x) = x else {
-        return "no value".to_owned();
-    };
-    let half = half_width(accuracy);
+pub(super) fn printed(unit: &str, x: Option<f64>, accuracy: &[Accuracy]) -> String {
+    x.map_or_else(
+        || "no value".to_owned(),
+        |x| printed_with(unit, x, half_width(accuracy)),
+    )
+}
+
+/// The same with the half-width `half`, if there is one.
+pub(super) fn printed_with(unit: &str, x: f64, half: Option<f64>) -> String {
     let time = |x: f64| SimDuration::from_secs_f64(x).ok();
     match unit {
         "share" => {
             let ratio = |x: f64| Ratio::from_percent(100.0 * x).ok();
-            ratio(x).map_or_else(
+            ratio(x.abs()).map_or_else(
                 || number(x, half),
-                |share| percent(share, half.and_then(ratio)),
+                |share| signed(x, percent(share, half.and_then(ratio))),
             )
         }
         "s" => match time(x.abs()) {
-            Some(length) => {
-                let sign = if x < 0.0 { "-" } else { "" };
-                format!("{sign}{}", duration(length, half.and_then(time)))
-            }
+            Some(length) => signed(x, duration(length, half.and_then(time))),
             None => format!("{} s", number(x, half)),
         },
         "items" | "orders" | "" | "1" => number(x, half),
         unit if unit.ends_with("/s") => number(x * 3600.0, half.map(|h| h * 3600.0)),
         unit => format!("{} {}", number(x, half), words::unit(unit)),
+    }
+}
+
+/// The `size` of `x` with its minus, if it has one: none before a value that is rounded to
+/// nothing.
+fn signed(x: f64, size: String) -> String {
+    if x < 0.0 {
+        // Of a share without an error: between nothing and one percent less.
+        if let Some(rest) = size.strip_prefix('<') {
+            return format!(">-{rest}");
+        }
+        if let Some(rest) = size.strip_prefix('>') {
+            return format!("<-{rest}");
+        }
+    }
+    let value = size.split(" ± ").next().unwrap_or_default();
+    if x < 0.0 && value.contains(|c| matches!(c, '1'..='9')) {
+        format!("-{size}")
+    } else {
+        size
     }
 }
 
@@ -452,4 +473,47 @@ fn details(document: &SweepDocument) -> String {
         let _ = writeln!(text, "  assumes: {line}");
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The page of `explain --view` rounds by itself: `viewer/test/amount.test.ts` has the same
+    /// list.
+    #[test]
+    fn printed_is_what_the_page_says() {
+        for (unit, x, half, text) in [
+            ("items/s", 0.01595, Some(0.000_047_2), "57.42 ± 0.17"),
+            ("items/s", 0.0152, None, "54.7"),
+            ("items/s", -0.4, Some(0.05), "-1440 ± 180"),
+            ("items", 0.0, None, "0"),
+            ("items", 438.0, None, "438"),
+            ("items", 0.0123, None, "0.012"),
+            ("items", -0.01, Some(0.4), "0.0 ± 0.4"),
+            ("share", 0.326, None, "33 %"),
+            ("share", 0.004, None, "<1 %"),
+            ("share", 0.7362, Some(0.0008), "73.62 ± 0.08 %"),
+            ("share", -0.0123, Some(0.002), "-1.2 ± 0.2 %"),
+            ("s", 212.41, Some(0.66), "3 min 32.4 s ± 0.7 s"),
+            ("s", -27.0, Some(637.0), "0 s ± 10 min"),
+            ("s", -210.0, Some(12.0), "-3 min 30 s ± 12 s"),
+            ("s", 3630.0, Some(2.0), "1 h 0 min 30 s ± 2 s"),
+            ("s", 9000.0, Some(700.0), "2 h 30 min ± 11 min 40 s"),
+            ("s", 7384.0, None, "2 h 3 min"),
+            ("s", 59.6, None, "1 min"),
+            ("share", -0.004, None, ">-1 %"),
+            ("share", -0.995, None, "<-99 %"),
+            ("share", 0.625, None, "62 %"),
+            ("items", 0.25, Some(0.5), "0.2 ± 0.5"),
+            ("items", -250.0, Some(200.0), "-300 ± 200"),
+            ("items", 1.0, Some(4e-15), "1.000000000000 ± 0.000000000000"),
+            ("s", -1.800_000_000_000_003, Some(4e-15), "-1.8 s"),
+            ("s", 1.0, None, "1.0 s"),
+            ("s", 1.25, Some(0.04), "1.25 s ± 0.04 s"),
+            ("s", 0.0123, None, "0.012 s"),
+        ] {
+            assert_eq!(printed_with(unit, x, half), text, "{unit} {x}");
+        }
+    }
 }

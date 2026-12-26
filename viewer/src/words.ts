@@ -90,6 +90,37 @@ export interface Words {
   readonly kindOfStop: (planned: boolean, after: string, lasts: string) => string;
   readonly stopAfter: Readonly<Record<'calendar_time' | 'running_time' | 'cycles', (count: string) => string>>;
   readonly takt: string;
+  /** What to change first, as `taktsim explain` found it. */
+  readonly first: {
+    readonly title: string;
+    /** What is to get better, and which way that is. */
+    readonly goal: (more: boolean, what: string) => string;
+    readonly metrics: Readonly<Record<string, string>>;
+    readonly one: string;
+    readonly several: (changes: number) => string;
+    readonly none: string;
+    /** Nothing was judged: from one run, or from several that do not say how much a value varies. */
+    readonly oneRun: string;
+    readonly notJudged: string;
+    /** What gains does so by the same in every run, or is known from too few. */
+    readonly sameGain: string;
+    /** What a step is, and over how many runs it was tried. */
+    readonly step: (runs: number) => string;
+    readonly fromTo: (from: string, to: string) => string;
+    readonly tenthLess: string;
+    readonly stops: string;
+    readonly places: string;
+    /** Above the changes that were tried at one component. */
+    readonly triedHere: string;
+    readonly shows: (runs: number) => string;
+    readonly evidence: Readonly<Record<string, string>>;
+    readonly worse: (gain: string) => string;
+    readonly noDifference: string;
+    readonly mayBeChance: (gain: string) => string;
+    readonly unjudged: (gain: string) => string;
+    readonly failed: string;
+    readonly noValue: string;
+  };
   readonly scrapped: string;
   readonly parameters: Readonly<Record<string, string>>;
   readonly range: (from: string, to: string) => string;
@@ -324,6 +355,47 @@ export const english: Words = {
     cycles: (count) => (count === '1' ? 'each cycle' : `${count} cycles`),
   },
   takt: 'Takt',
+  first: {
+    title: 'What to change first',
+    goal: (more, what) => `For ${more ? 'more' : 'less'} ${what}`,
+    metrics: {
+      throughput: 'parts per hour',
+      delivered: 'finished parts',
+      lead_time: 'time from start to finish',
+      wip: 'work in the line',
+      scrapped: 'scrap',
+      oee: 'OEE',
+    },
+    one: 'The first brings most of all that was tried.',
+    several: (changes) => `One of ${String(changes)} brings most, but they cannot be told apart. More runs would tell.`,
+    none: 'No change is shown to help.',
+    oneRun: 'Nothing can be said from one run. Explain an experiment with --seed 1..20.',
+    notJudged: 'No change is judged better than another.',
+    sameGain:
+      'What gains here gains the same in every run, or is known from too few, so how sure it is cannot be said.',
+    step: (runs) =>
+      `Each is one small step, tried in ${runs === 1 ? 'one run' : `${String(runs)} runs`}. What it costs is not counted.`,
+    fromTo: (from, to) => `from ${from} to ${to}`,
+    tenthLess: '10 % less',
+    stops: 'Stops',
+    places: 'Places',
+    triedHere: 'Tried here, and what it gains',
+    shows: (runs) => (runs === 1 ? 'What the run shows of it' : `What ${String(runs)} runs show of it`),
+    evidence: {
+      stop_share: 'stopped',
+      stops: 'number of stops',
+      setup_share: 'changing over',
+      setups: 'number of changeovers',
+      scrap: 'scrap',
+      rework: 'rework',
+    },
+    worse: (gain) => `${gain}, worse`,
+    noDifference: 'no difference',
+    mayBeChance: (gain) => `${gain}, may be chance`,
+    unjudged: (gain) => `${gain}, not judged`,
+    failed: 'its run failed',
+    noValue: 'no value',
+  },
   scrapped: 'scrapped so far',
   parameters: {
     cycle_time: 'Cycle time',

@@ -19,17 +19,20 @@ use std::io::Write;
 use std::num::NonZeroU32;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::atomic::AtomicBool;
 
 use clap::FromArgMatches;
 use taktsim_components::{Flow, Registry, standard, standard_schema};
 use taktsim_model::Json;
 use taktsim_run::{
-    Budget, Diagnostic, Ended, Failure, ModelSource, RunRequest, Store, TraceQuery, schema_named,
+    Budget, Diagnostic, Ended, Failure, ModelSource, RunId, RunRequest, Store, TraceQuery,
+    schema_named,
 };
 
 use crate::args::{
-    Cli, Command, CompareArgs, Format, RunArgs, StoreCommand, StoreListArgs, StoreRemoveArgs,
-    StoreShowArgs, SweepArgs, TraceCommand, TraceQueryArgs, ViewCommand, WhatIfArgs,
+    Cli, Command, CompareArgs, ExplainArgs, Format, RunArgs, StoreCommand, StoreListArgs,
+    StoreRemoveArgs, StoreShowArgs, SweepArgs, TraceCommand, TraceQueryArgs, ViewArgs, ViewCommand,
+    WhatIfArgs,
 };
 use crate::render::{exit_for_failure, exit_for_result};
 
@@ -136,6 +139,7 @@ fn run_command(cli: &Cli) -> u8 {
         },
         Command::Compare(args) => compare(args, cli.format),
         Command::Sweep(args) => sweep(args, cli.format),
+        Command::Explain(args) => explain(args, cli.format),
         Command::WhatIf(args) => what_if(args, cli.format),
         Command::Trace {
             command: TraceCommand::Query(args),
@@ -484,10 +488,9 @@ fn say_findings(errors: &[Diagnostic], warnings: &[Diagnostic], printed: u8, for
     }
 }
 
-/// What `run` and `sweep` ask of each run, without the changes of `--set`. From here on a
-/// signal asks for a partial result.
-fn run_request(args: &RunArgs, format: Format) -> RunRequest<'_> {
-    let cancel = match signal::install() {
+/// From here on a signal asks for a partial result.
+fn cancel_flag(format: Format) -> Option<&'static AtomicBool> {
+    match signal::install() {
         Ok(flag) => Some(flag),
         Err(error) => {
             let line = Diagnostic::warning(
@@ -497,7 +500,12 @@ fn run_request(args: &RunArgs, format: Format) -> RunRequest<'_> {
             write_stderr(&render::line(&line, format));
             None
         }
-    };
+    }
+}
+
+/// What `run` and `sweep` ask of each run, without the changes of `--set`. From here on a
+/// signal asks for a partial result.
+fn run_request(args: &RunArgs, format: Format) -> RunRequest<'_> {
     RunRequest {
         // As parsed: the library checks and expands them once it knows the model
         // (ADR-0025 §4), so this binary answers as every other client does.
@@ -514,7 +522,7 @@ fn run_request(args: &RunArgs, format: Format) -> RunRequest<'_> {
         max_events: args.max_events,
         reuse: !args.no_reuse,
         no_traces: args.no_traces,
-        cancel,
+        cancel: cancel_flag(format),
     }
 }
 
@@ -575,6 +583,125 @@ fn sweep(args: &SweepArgs, format: Format) -> u8 {
     match print(&text, format) {
         0 => exit_for_result(response.ended),
         code => code,
+    }
+}
+
+/// Tries small improvements of a model that was run and ranks them (ADR-0071).
+fn explain(args: &ExplainArgs, format: Format) -> u8 {
+    let registry = match registry(format) {
+        Ok(registry) => registry,
+        Err(code) => return code,
+    };
+    let metrics = taktsim_run::parse_what_if_args::<_, String>(args.metric.as_slice(), &[]);
+    let metrics = match metrics {
+        Ok((metrics, _)) => metrics,
+        Err(failure) => return fail(&failure, format),
+    };
+    let store = match open_store(args.store.as_deref()) {
+        Ok(store) => store,
+        Err(failure) => return fail(&failure, format),
+    };
+    // Before anything is tried: whether the run can be shown afterwards, and where.
+    let shown = match args
+        .page
+        .view
+        .then(|| to_view(args, &store, format))
+        .transpose()
+    {
+        Ok(shown) => shown,
+        Err(code) => return code,
+    };
+    let request = taktsim_run::ExplainRequest {
+        base: &args.id,
+        metric: metrics.first(),
+        max_changes: NonZeroU32::new(args.max_changes),
+        run: RunRequest {
+            budget: Budget {
+                max_runs: None,
+                max_seconds: args.max_seconds,
+            },
+            threads: args.threads,
+            max_memory_mib: args.max_memory_mib,
+            no_traces: args.no_traces,
+            cancel: cancel_flag(format),
+            ..RunRequest::new()
+        },
+    };
+    let early = RefCell::new(Vec::new());
+    let say = |line: &Diagnostic| {
+        // `json-summary` has no progress lines (ADR-0052 §1).
+        if format != Format::JsonSummary || line.type_name != "explain.change" {
+            write_stderr(&render::line(line, format));
+        }
+        early.borrow_mut().push(line.clone());
+    };
+    let response = match taktsim_run::explain(&registry, &request, &store, &say) {
+        Ok(response) => response,
+        Err(failure) => return fail(&failure, format),
+    };
+    let early = early.into_inner();
+    for warning in response.warnings.iter().filter(|w| !early.contains(w)) {
+        if format != Format::Text || !taktsim_run::text::explain_says(warning) {
+            write_stderr(&render::line(warning, format));
+        }
+    }
+    let text = match format {
+        Format::Json | Format::JsonSummary => response.text.clone(),
+        Format::Text => taktsim_run::text::explain(
+            &response,
+            taktsim_run::text::Detail::from_flag(args.details),
+        ),
+    };
+    let printed = print(&text, format);
+    if printed != 0 {
+        return printed;
+    }
+    // A signal has ended it already.
+    if response.ended != Ended::Cancelled
+        && let Some((run, shown, place)) = shown
+    {
+        let code = shown.show(place, Some(&response.text), &view_of(args, run), format);
+        if code != 0 {
+            return code;
+        }
+    }
+    exit_for_result(response.ended)
+}
+
+/// The run that `explain --view` shows, the one explained or the first of the experiment, and
+/// where its page will be.
+fn to_view(
+    args: &ExplainArgs,
+    store: &Store,
+    format: Format,
+) -> Result<(RunId, view::Stored, view::Place), u8> {
+    let registry = registry(format)?;
+    taktsim_run::first_run(store, &args.id)
+        .and_then(|run| {
+            let shown = view::Stored::open(registry, store, &run)?;
+            Ok((run, shown, view::Place::find(args.page.port)?))
+        })
+        .map_err(|mut failure| {
+            for line in &mut failure.diagnostics {
+                if line.path.as_deref() == Some("<run-id>") {
+                    line.path = Some("<id>".to_owned());
+                }
+            }
+            fail(&failure, format)
+        })
+}
+
+/// `view --run` with what `explain --view` was given.
+fn view_of(args: &ExplainArgs, run: RunId) -> ViewArgs {
+    ViewArgs {
+        command: None,
+        model: None,
+        run: Some(run),
+        at: None,
+        store: args.store.clone(),
+        set: Vec::new(),
+        port: args.page.port,
+        no_open: args.page.no_open,
     }
 }
 

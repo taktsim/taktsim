@@ -56,7 +56,7 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 ## Commands
 
 - [`describe`](#taktsim-describe): Print the list of commands and the exit codes, or all about one command, as one JSON document
-- [`schema`](#taktsim-schema): Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`
+- [`schema`](#taktsim-schema): Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`
 - [`validate`](#taktsim-validate): Check a model without running it; with `--set`, return the new version
 - [`run`](#taktsim-run): Run a model and keep the run in the run store
 - [`render`](#taktsim-render): Draw a model's flow as a Mermaid diagram, for a person to check that it is their line
@@ -65,6 +65,7 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 - [`view focus`](#taktsim-view-focus): Point a person to a component at a moment, in the page of a `taktsim view` that is running on this machine
 - [`compare`](#taktsim-compare): Compare a stored run or experiment with measured data, check by check
 - [`sweep`](#taktsim-sweep): Run a model with one value at several settings and compare them side by side: each setting's values with their accuracy, and which setting is best or cannot be told from the best
+- [`explain`](#taktsim-explain): Say which change brings most in a model that was run: try a small improvement of each station, person, buffer and equipment, and rank them by what each gains, with its accuracy and what the run shows of it; no model file is changed
 - [`what-if`](#taktsim-what-if): Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target
 - [`trace query`](#taktsim-trace-query): Print one page of the records of a stored run's trace that a filter matches, and the cursor of the next page
 - [`store list`](#taktsim-store-list): List the experiments and the runs that belong to no experiment, with what removing each would free
@@ -81,7 +82,7 @@ Print the list of commands and the exit codes, or all about one command, as one 
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<command> …` | string | no |  | `describe`, `schema`, `validate`, `run`, `render`, `shapes`, `view`, `view focus`, `compare`, `sweep`, `what-if`, `trace`, `trace query`, `store`, `store list`, `store show`, `store remove`, `all` | The command to describe, such as `run` or `trace query`; `trace` or `store` for each of its commands, or `all` for every command and metric. Without it, the list |
+| `<command> …` | string | no |  | `describe`, `schema`, `validate`, `run`, `render`, `shapes`, `view`, `view focus`, `compare`, `sweep`, `explain`, `what-if`, `trace`, `trace query`, `store`, `store list`, `store show`, `store remove`, `all` | The command to describe, such as `run` or `trace query`; `trace` or `store` for each of its commands, or `all` for every command and metric. Without it, the list |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:
@@ -99,7 +100,7 @@ taktsim describe run
 
 ## `taktsim schema`
 
-Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
+Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
 
 - Writes: nothing.
 - Long-running: no.
@@ -107,7 +108,7 @@ Print a JSON Schema: `all` or `model`, a section of a model file such as `orders
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Equipment`, `Inspection`, `Line`, `Machine`, `Operator`, `ShiftCalendar`, `Sink`, `Source`, `Split`, `components`, `control`, `experiment`, `flow`, `include`, `materials`, `observe`, `orders`, `products`, `shifts` | What to print the schema of |
+| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Equipment`, `Inspection`, `Line`, `Machine`, `Operator`, `ShiftCalendar`, `Sink`, `Source`, `Split`, `components`, `control`, `experiment`, `flow`, `include`, `materials`, `observe`, `orders`, `products`, `shifts` | What to print the schema of |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:
@@ -417,6 +418,49 @@ Progress lines: `sweep.setting`.
 
 ```sh
 taktsim sweep line.yaml --vary components.cut.cycle_time=40s,45s,50s --seed 1..20 --format json
+```
+
+## `taktsim explain`
+
+Say which change brings most in a model that was run: try a small improvement of each station, person, buffer and equipment, and rank them by what each gains, with its accuracy and what the run shows of it; no model file is changed.
+
+- Writes: a run or an experiment per change in the run store.
+- Long-running: yes.
+- Budget: `--max-changes`, `--max-seconds` (`--max-seconds`, for a run with `experiment.precision`; `--max-changes` is 20 without it).
+- With `--format json`: `taktsim-explain/1` (`taktsim schema explain`).
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `<id>` | id | yes |  |  | The run or experiment to improve on: a result's `experiment_id`, or `runs[].run_id`. With several seeds, at best 20, the changes can be told apart |
+| `--metric` | metric | no |  |  | The value that is to get better: a metric's name, such as `lead_time(sink)` or `oee(weld)`; `taktsim describe what-if` lists the metrics. Without it, the parts per hour of the only Sink |
+| `--max-changes` | integer | no | `20` |  | The most changes to try, each with every seed of the run; those first where the run shows the largest share of time |
+| `--max-seconds` | integer | no |  |  | The most seconds of wall-clock time for all changes together; then the answer is of those that were tried |
+| `--threads` | integer | no |  |  | The most replications at once; otherwise as many as there are cores |
+| `--max-memory-mib` | integer | no |  |  | The memory replications at once may take, in MiB; 2048 otherwise |
+| `--no-traces` | boolean | no |  |  | Keep the runs of the changes without their trace; the answer is the same, but `view` cannot show them. Refused for a warm-up MSER-5 detects |
+| `--view` | boolean | no |  |  | Then show the run in the browser, the first one of an experiment, with the first changes marked in the line, until Ctrl+C. It must have been kept with its trace |
+| `--port` | integer | no |  |  | The port of this machine that the page of `--view` is on; without it 8300, or any free one if that is taken |
+| `--no-open` | boolean | no |  |  | With `--view`, only say the page's address, and open no browser |
+| `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
+| `--details` | boolean | no |  |  | As text, also every change with its values and its run, what was not tried, and what the answer assumes. `--format json` holds all of it either way |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+
+Exit codes:
+
+- **0**: success. Errors: `trace.read`, `view.recording_too_long`.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `run.no_budget`, `run.no_traces_with_detected_warm_up`, `explain.*`, `trace.not_kept`, `what_if.metric_syntax`, `what_if.no_replication_values`, `what_if.not_numeric`, `what_if.unknown_metric`.
+- **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`, `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end`.
+- **3**: budget exhausted: partial result printed, with the stop reason.
+- **4**: interrupted: partial result printed, with the stop reason.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.*`, `trace.format`, `trace.read`, `view.port`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+
+Warnings: `explain.not_judged`, `run.large_traces`, `run.no_signal_handler`, `view.lines_left_out`.
+
+Progress lines: `explain.change`, `view.ready`.
+
+```sh
+taktsim explain exp-0000000000000000000000000000000000000000000000000000000000000000 --metric "throughput(sink)" --format json
 ```
 
 ## `taktsim what-if`

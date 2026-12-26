@@ -1,6 +1,8 @@
 // The panel beside the drawing: the line in words, or the station or Buffer that is selected.
 import { lastStops } from './events.ts';
 import type { Happening } from './events.ts';
+import { badge, changeOf, evidenceOf, firstChanges, gainOf, goalOf, marksOf, sentenceOf } from './first.ts';
+import type { Explained } from './first.ts';
 import { clock, duration, parameter, parameters, percent, who } from './format.ts';
 import { makeSign, setSign } from './icons.ts';
 import { isBuffer, isStation } from './layout.ts';
@@ -105,10 +107,18 @@ export class Panel {
   readonly #recording: Recording;
   readonly #words: Words;
   readonly #actions: PanelActions;
+  readonly #explained: Explained | null;
   readonly #line: View;
   #view: View;
 
-  constructor(host: HTMLElement, recording: Recording, words: Words, actions: PanelActions) {
+  constructor(
+    host: HTMLElement,
+    recording: Recording,
+    words: Words,
+    actions: PanelActions,
+    explained: Explained | null,
+  ) {
+    this.#explained = explained;
     this.#host = host;
     this.#recording = recording;
     this.#words = words;
@@ -208,6 +218,7 @@ export class Panel {
     const node = element(
       'div',
       'view',
+      ...this.#first(),
       element('div', 'big', total, element('small', '', words.delivered), rate),
       element('div', 'two', element('div', '', inside, words.onTheLine), element('div', '', down, words.brokenDown)),
       element('div', '', element('h2', '', words.stations), list),
@@ -236,6 +247,58 @@ export class Panel {
       followAll();
     };
     return { node, update };
+  }
+
+  /** What to change first in the line: each a click from its station and from what the run shows of it. */
+  #first(): HTMLElement[] {
+    const explained = this.#explained;
+    if (explained === null) return [];
+    const words = this.#words;
+    const { model } = this.#recording;
+    const rows = firstChanges(explained).map(({ place, change }) => {
+      const button = element(
+        'button',
+        'station',
+        badge({ place, leads: change.standing === 'leading' }),
+        element('b', '', change.component),
+        element('span', 'share', gainOf(words, explained, change)),
+        element('em', '', changeOf(words, model, change)),
+      );
+      button.addEventListener('click', () => {
+        const part = model.byId.get(change.component)!.index;
+        this.#actions.select(part);
+        this.#actions.goTo(part);
+      });
+      return element('li', '', button);
+    });
+    return [
+      element(
+        'div',
+        'first',
+        element('h2', '', words.first.title),
+        element('p', 'note', goalOf(words, explained)),
+        element('ul', '', ...rows),
+        element('p', '', sentenceOf(words, explained)),
+        element('p', 'note', words.first.step(explained.replications)),
+      ),
+    ];
+  }
+
+  /** What was tried at a component, what that gains, and what the runs show of it. */
+  #tried(part: Part): HTMLElement[] {
+    const explained = this.#explained;
+    const changes = explained?.changes.filter(({ component }) => component === part.id) ?? [];
+    if (explained === null || changes.length === 0) return [];
+    const words = this.#words;
+    const { model } = this.#recording;
+    const tried = new Rows(words.first.triedHere);
+    tried.set(changes.map((change) => [changeOf(words, model, change), gainOf(words, explained, change)]));
+    const mark = marksOf(explained).get(part.id);
+    if (mark !== undefined) tried.node.querySelector('h2')!.prepend(badge(mark));
+    tried.node.append(element('p', 'note', goalOf(words, explained)));
+    const shows = new Rows(words.first.shows(explained.replications));
+    shows.set(evidenceOf(words, model, changes));
+    return [tried.node, shows.node];
   }
 
   #one(part: Part): View {
@@ -292,6 +355,7 @@ export class Panel {
       head,
       big,
       why,
+      ...this.#tried(part),
       people.node,
       pieces.node,
       wanting.node,

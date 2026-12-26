@@ -1,0 +1,39 @@
+---
+source: crates/taktsim-cli/tests/explain.rs
+expression: "details.stdout[view.stdout.len()..].to_owned()"
+---
+
+Details
+  today: exp-e93abe299c029c43eb1468f2a4761495fb1f168fcb21bc69a6a6de1232b4bb3c
+  1 press-a: cycle time 30 s → 27 s: +9.6 ± 0.4 (leading)
+    --set 'components.press-a.cycle_time=27s'
+    exp-7450a1948ef2a743bcbe03cbb36617680166090871ed92f935e1fec3994e2ff0
+    Press-a working: 72 ± 3 %
+  2 press-b: cycle time 30 s → 27 s: +9.4 ± 0.3 (leading)
+    --set 'components.press-b.cycle_time=27s'
+    exp-4cdf3fa99926bce1cef82c53c30297d936d460e64edfff7209f9b329655e3b5e
+    Press-b working: 71 ± 2 %
+  3 fitters: people 1 → 2: +8.0 ± 1.9 (leading)
+    --set 'components.fitters.people=2'
+    exp-8e3d93460075776564908d63fb99813fdadc0d6b21ab379ed1518c91a3f15111
+    Fitters working: 38 ± 3 %
+    Fitters walking: 9.6 ± 0.7 %
+    Press-a waiting for people: 8.8 ± 1.5 %
+    Press-b waiting for people: 9.9 ± 1.7 %
+  4 press-b: stops (jam) 10 % shorter: +1.9 ± 0.9 (behind)
+    --set 'components.press-b.stops.jam.duration={dist: lognormal, mean: 216s, sigma: 0.6}'
+    exp-ae5c26fdd4099db54d616495cb4ba00c20c90426b9cd098d2f198cefd34d28a2
+    Press-b stopped (stop jam): 29 ± 2 %
+    Press-b stops (stop jam): 23 ± 3 stops
+  5 press-a: stops (jam) 10 % shorter: +1.9 ± 1.0 (behind)
+    --set 'components.press-a.stops.jam.duration={dist: lognormal, mean: 216s, sigma: 0.6}'
+    exp-bdf8d3f28d91b3f52422abd8bc6a65c8d3f138f258705442dc0d1fec63bec7f7
+    Press-a stopped (stop jam): 28 ± 3 %
+    Press-a stops (stop jam): 23 ± 2 stops
+  6 fitters: walking 1 min → 54 s: +0.8 ± 0.6  may be chance (behind)
+    --set 'components.fitters.walking_time=54s'
+    exp-2148616368715c76d5460669ade85726d4ad94c63be38e0fdd25042a02b2225f
+    Fitters walking: 9.6 ± 0.7 %
+  assumes: replications are independent across seeds
+  assumes: each side's values are what its document counted
+  assumes: each value's difference is near normal

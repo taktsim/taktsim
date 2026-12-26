@@ -16,6 +16,7 @@ mod shapes;
 mod shown;
 mod watch;
 
+use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,7 +28,7 @@ use taktsim_components::{Flow, Registry};
 use taktsim_model::{Encode, Json, Model, ModelHash};
 use taktsim_run::{
     Diagnostic, Failure, FailureClass, OpenedModel, Recorder, RecordingRequest, ResultDocument,
-    RunId, StoredRun, UnstoredRequest, open_stored_run, read_model, run_unstored,
+    RunId, Store, StoredRun, UnstoredRequest, open_stored_run, read_model, run_unstored,
 };
 use taktsim_units::SimDuration;
 
@@ -35,7 +36,7 @@ use self::focus::past_the_end;
 use self::layout::LayoutFile;
 use self::say::Voice;
 use self::shapes::ShapesFile;
-use self::shown::{Contents, Kind, Shown, Source};
+use self::shown::{Aside, Contents, Kind, Shown, Source};
 use self::watch::Watch;
 use crate::args::{Format, ViewArgs};
 use crate::{INTERNAL, fail, open_store, print, registry, signal};
@@ -77,9 +78,9 @@ pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
     }
     let file = file_name(model);
     let layout = Arc::new(LayoutFile::beside(model));
-    let serving = match Serving::start(&file, Some(&layout), args, format) {
-        Ok(serving) => serving,
-        Err(code) => return code,
+    let serving = match Place::find(args.port) {
+        Ok(place) => Serving::start(&file, place, Some(&layout), args, format),
+        Err(failure) => return fail(&failure, format),
     };
     let mut follower = Follower {
         registry,
@@ -112,36 +113,76 @@ pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
 /// Shows the stored run `id` until a signal comes.
 pub(crate) fn view_stored(id: &RunId, args: &ViewArgs, format: Format) -> u8 {
     let registry = match registry(format) {
-        Ok(registry) => Arc::new(registry),
+        Ok(registry) => registry,
         Err(code) => return code,
     };
     let opened = open_store(args.store.as_deref())
-        .and_then(|store| open_stored_run(&registry, &store, id))
+        .and_then(|store| Stored::open(registry, &store, id))
         .map_err(at_run)
-        .and_then(|run| within(args.at, run.lasted()).map(|()| run));
-    let run = match opened {
-        Ok(run) => run,
-        Err(failure) => return fail(&failure, format),
-    };
-    let name = id.to_string();
-    let serving = match Serving::start(&name, None, args, format) {
-        Ok(serving) => serving,
-        Err(code) => return code,
-    };
-    let cancel = Arc::new(AtomicBool::new(false));
-    serving.shown.loaded(1, Arc::clone(&cancel));
-    let recording = Recording {
-        registry,
-        number: 1,
-        name,
-        shown: Arc::clone(&serving.shown),
-        cancel,
-        refused: Arc::new(AtomicBool::new(false)),
-        voice: serving.voice.clone(),
-        limit: MAX_RECORDING,
-    };
-    let mut threads = vec![std::thread::spawn(move || recording.play(run))];
-    serving.go_on(args, format, || !have_panicked(&mut threads))
+        .and_then(|stored| within(args.at, stored.run.lasted()).map(|()| stored))
+        .and_then(|stored| Ok((stored, Place::find(args.port)?)));
+    match opened {
+        Ok((stored, place)) => stored.show(place, None, args, format),
+        Err(failure) => fail(&failure, format),
+    }
+}
+
+/// A stored run that can be shown.
+pub(crate) struct Stored {
+    registry: Arc<Registry<Flow>>,
+    name: String,
+    run: StoredRun<Flow>,
+}
+
+impl Stored {
+    /// Opens the run `id`, or says why it cannot be shown, such as that it has no trace.
+    pub(crate) fn open(
+        registry: Registry<Flow>,
+        store: &Store,
+        id: &RunId,
+    ) -> Result<Self, Failure> {
+        let registry = Arc::new(registry);
+        let run = open_stored_run(&registry, store, id)?;
+        Ok(Self {
+            registry,
+            name: id.to_string(),
+            run,
+        })
+    }
+
+    /// Shows it until a signal comes; with the document of `explain` if there is one, which
+    /// is about this run.
+    pub(crate) fn show(
+        self,
+        place: Place,
+        explained: Option<&str>,
+        args: &ViewArgs,
+        format: Format,
+    ) -> u8 {
+        let Self {
+            registry,
+            name,
+            run,
+        } = self;
+        let serving = Serving::start(&name, place, None, args, format);
+        if let Some(document) = explained {
+            serving.shown.says(Aside::Explained, document.as_bytes());
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        serving.shown.loaded(1, Arc::clone(&cancel));
+        let recording = Recording {
+            registry,
+            number: 1,
+            name,
+            shown: Arc::clone(&serving.shown),
+            cancel,
+            refused: Arc::new(AtomicBool::new(false)),
+            voice: serving.voice.clone(),
+            limit: MAX_RECORDING,
+        };
+        let mut threads = vec![std::thread::spawn(move || recording.play(run))];
+        serving.go_on(args, format, || !have_panicked(&mut threads))
+    }
 }
 
 /// The errors of a stored run, at the argument that named it here.
@@ -162,6 +203,20 @@ fn within(at: Option<SimDuration>, lasts: SimDuration) -> Result<(), Failure> {
     }
 }
 
+/// Where a page will be: a port of this machine, which nobody else can take any more.
+pub(crate) struct Place {
+    listener: TcpListener,
+    port: u16,
+}
+
+impl Place {
+    /// Takes `port`, or without one the usual or any free one.
+    pub(crate) fn find(port: Option<u16>) -> Result<Self, Failure> {
+        let (listener, port) = server::listen(port).map_err(|error| no_port(port, &error))?;
+        Ok(Self { listener, port })
+    }
+}
+
 /// The server of one `taktsim view`, which goes on until the process ends.
 struct Serving {
     /// What is shown, for a person.
@@ -173,16 +228,16 @@ struct Serving {
 }
 
 impl Serving {
-    /// Starts it, or says why it cannot and gives the exit code. The first page opens at
-    /// the moment that `args` name. A stored run has no `layout` file.
+    /// Starts it. The first page opens at the moment that `args` name. A stored run has no
+    /// `layout` file.
     fn start(
         name: &str,
+        place: Place,
         layout: Option<&Arc<LayoutFile>>,
         args: &ViewArgs,
         format: Format,
-    ) -> Result<Self, u8> {
-        let (listener, port) =
-            server::listen(args.port).map_err(|error| fail(&no_port(args.port, &error), format))?;
+    ) -> Self {
+        let Place { listener, port } = place;
         let voice = Voice::new(std::io::stderr(), format);
         let stop = match signal::install() {
             Ok(flag) => Some(flag),
@@ -202,13 +257,13 @@ impl Serving {
         let pages = Arc::clone(&shown);
         let layout = layout.map(|layout| (Arc::clone(layout), voice.clone()));
         std::thread::spawn(move || server::serve(&listener, port, &pages, layout.as_ref()));
-        Ok(Self {
+        Self {
             name: name.to_owned(),
             url: format!("http://127.0.0.1:{port}/"),
             shown,
             voice,
             stop,
-        })
+        }
     }
 
     /// Says where the page is and opens it; then `look`s again and again, until a signal
