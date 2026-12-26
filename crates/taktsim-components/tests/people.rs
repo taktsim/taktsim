@@ -1256,6 +1256,58 @@ fn an_ideal_time_includes_either_step_alone() {
     }
 }
 
+/// The mean time of a variant includes loading as that of the others does: light 90 s and
+/// heavy 110 s, so `shortest_processing_time` takes the light unit first.
+#[test]
+fn a_rule_that_compares_times_counts_loading_for_every_variant() {
+    let yaml = "format: \"1.0\"\nmodel: {name: test}\n\
+        experiment: {type: terminating, horizon: 1h}\n\
+        components:\n\
+        \x20 - {id: heavies, type: Source, variants: {heavy: 100%}}\n\
+        \x20 - {id: lights, type: Source, variants: {light: 100%}}\n\
+        \x20 - {id: a, type: Machine, cycle_time: 1min, cycle_time_by_variant: {heavy: 80s}, load: {time: 30s, by: hands}}\n\
+        \x20 - {id: sink, type: Sink}\n\
+        \x20 - {id: hands, type: Operator, people: 1}\n\
+        flow:\n  - {from: [heavies, lights], to: a}\n  - [a, sink]\n\
+        control:\n  dispatch: {a: shortest_processing_time}\n";
+    let r = run(yaml, 1);
+    let lights = r.id("lights");
+    let mut chosen_over = 0;
+    for (_, _, record) in r.dispatches() {
+        for c in &record.candidates {
+            let mean = if c.from == lights { "90s" } else { "110s" };
+            assert_eq!(c.key, t(mean).as_nanos(), "{record:?}");
+        }
+        if record.candidates.len() == 2 {
+            assert_eq!(record.candidates[0].from, lights, "{record:?}");
+            chosen_over += 1;
+        }
+    }
+    assert!(chosen_over > 20, "{chosen_over}");
+}
+
+/// The time an error offers for a variant without one fits its ideal time: 80 s is less than
+/// 1 min and 30 s of loading, so 1 min is offered.
+#[test]
+fn the_time_offered_for_a_variant_counts_loading() {
+    let offered = |load: &str| {
+        let yaml = line("1h", &[("a", "")], &[FITTER], "")
+            .replace("type: Source", "type: Source, sequence: [light, heavy]")
+            .replace(
+                "cycle_time: 1min, ",
+                &format!(
+                    "cycle_time_by_variant: {{light: 1min}}, ideal_cycle_time_by_variant: {{heavy: 80s}}{load}"
+                ),
+            );
+        let errors = try_load(&yaml).unwrap_err();
+        errors.first().kind().example().unwrap()
+    };
+    let e = offered(", load: {time: 30s, by: fitters}");
+    assert!(e.contains(r#""heavy":"1min""#), "{e}");
+    let e = offered("");
+    assert!(e.contains(r#""heavy":"80s""#), "{e}");
+}
+
 /// A model whose only drawn time is that of loading draws random numbers, and so do its
 /// Inspection's.
 #[test]

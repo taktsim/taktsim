@@ -45,8 +45,8 @@ components:
 - **A task gets all its people at once, or none,** so no two tasks can wait for each other. While a task
   that needs several waits, and enough of its groups' people are at work for it, younger tasks do not get
   those who are free.
-- People are given out after everything else of an instant. They walk, and the task starts when
-  the last arrives.
+- People are given out after everything else of an instant. The task starts when the last
+  arrives.
 - **Nobody walks to where they are.** Who has worked at the station until this very instant stays, also
   if their task was interrupted, such as a changeover by a breakdown that the same group repairs. No walk
   is drawn for them. To the others walks the lowest number who is free. The order of a list
@@ -62,8 +62,7 @@ components:
   are free, and it asks anew once it goes on.
 - **A changeover with `by` is under way only while its people are there.** With `finish`, a station whose
   setter still walks, or whose changeover a breakdown interrupts, goes off at once; one without `by` ends it.
-- Nobody checks that groups are ever at work together: a task that needs early and late shift waits for
-  ever.
+- Nobody checks that groups are ever at work together: one for early and late shift waits for ever.
 - A task that ends at the instant its people leave has ended. Who arrives as a shift ends is there in time.
 
 ### 4. The state `unattended`
@@ -85,7 +84,7 @@ them, because only one place can give a task a person *and* a gripper at once. M
 | --- | --- | --- |
 | 56, 57 | `PeopleWanted`, `PeopleReleased`: station to the first pool | 5 |
 | 58 | `PeopleDue`: the first pool to itself | 11, the last |
-| 59, 60 | `PersonGoes`, `PeopleReturn`: first pool to a group | 5 |
+| 59, 60 | `PersonGoes`, with whether more follow, `PeopleReturn`: first pool to a group | 5 |
 | 61 | `WalkOver`: a group to itself | 1 |
 | 62 | `PersonArrived`: group to station | 1 |
 | 63 | `PeopleLeft`: first pool to station | 2 |
@@ -94,9 +93,9 @@ them, because only one place can give a task a person *and* a gripper at once. M
 | 66 | `StepDone`: a station to itself, for a step of a cycle that is not the last (§8) | 3 |
 
 - A task's kind is 0 the repair of `mttr`, 1 a stop, 2 the changeover, 3 loading, 4 a cycle by hand, 5
-  unloading. `person` counts from 0. `unattended` is code 8.
-- The message format stays `taktsim-components/4`. In `trace query`, a `person_state` has `person`, from 1,
-  and `station`.
+  unloading. `person` counts from 0. The state `unattended` is code 8.
+- The message format stays `taktsim-components/4`. In `trace query`, `person_state` has `person`, from 1, and
+  `station`.
 
 ### 7. Results
 
