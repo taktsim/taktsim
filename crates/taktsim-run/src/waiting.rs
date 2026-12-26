@@ -135,6 +135,8 @@ struct Link {
     after: Vec<usize>,
     /// Those that send units back to it, whatever comes before it.
     back: Vec<usize>,
+    /// Whether a condition on the way out reads more than the unit, such as a level.
+    by_state: bool,
     roles: WaitRoles,
     /// The states in which it works or changes over.
     working: [Option<&'static str>; 2],
@@ -183,6 +185,7 @@ impl Links {
                     before: Vec::new(),
                     after: Vec::new(),
                     back: Vec::new(),
+                    by_state: false,
                     working: [times.productive, times.changeover],
                     capacity: D::capacity(component),
                     places: registry.places(component).into(),
@@ -214,7 +217,15 @@ impl Links {
             })
             .collect();
         for edge in document.flow() {
+            // What it reads of the line, it reads by a call.
+            let by_state = edge
+                .when()
+                .is_some_and(|when| when.to_string().contains('('));
             for from in edge.from() {
+                let from_link = position.get(from.id()).and_then(|at| links.get_mut(*at));
+                if let Some(link) = from_link {
+                    link.by_state |= by_state;
+                }
                 for to in edge.to() {
                     let ends = (position.get(from.id()), position.get(to.id()));
                     if let (Some(&from), Some(&to)) = ends {
