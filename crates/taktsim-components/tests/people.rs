@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use proptest::prelude::*;
 use support::{Run, check_records, run, t, try_load};
-use taktsim_components::{FlowMessage, MachineState, PersonState};
+use taktsim_components::{FlowMessage, MachineState, PersonState, standard};
 use taktsim_trace::Record;
 use taktsim_units::{SimDuration, SimTime};
 
@@ -94,7 +94,7 @@ fn people(r: &Run, group: &str) -> Vec<String> {
 
 const FITTER: &str = "id: fitters, type: Operator, people: 1, walking_time: 1min";
 
-/// The case of ADR-0068: `a` jams at 10 min, `b` at 11, and the fitter who shares them
+/// `a` jams at 10 min, `b` at 11, and the fitter who shares them
 /// walks 1 min. `a` waits 1 min and `b` 4.
 #[test]
 fn two_machines_share_one_person() {
@@ -724,7 +724,7 @@ fn a_line_changes_over_with_people_at_each_station() {
 /// What the people of a cycle do, in keys.
 const HANDLED: &str = "load: {time: 30s, by: fitters}, unload: {time: 15s, by: fitters}";
 
-/// The second case of ADR-0068: `a` and `b` work 1 min alone, and one person loads them in
+/// `a` and `b` work 1 min alone, and one person loads them in
 /// 30 s and unloads them in 15 s. `b` waits 30 s for its first unit and 15 s at 2 min, while
 /// `a` is loaded. From then on they take turns, one unit each in 105 s, and nobody waits.
 #[test]
@@ -1044,6 +1044,113 @@ fn every_station_takes_work_by_hand() {
     assert_eq!(states(&r, "put"), ["0s starved", "90s busy"]);
     assert_eq!(states(&r, "look"), ["0s starved", "3min busy"]);
     assert_eq!(r.arrivals("sink")[0].time, t("270s"));
+}
+
+/// The mean time of a unit is that of loading, work and unloading together, 105 s here, and
+/// an ideal time may be as long, also one of a variant: 165 s for a cycle of 2 min.
+#[test]
+fn an_ideal_time_may_be_as_long_as_all_steps() {
+    let station = |keys: &str| {
+        format!(
+            "format: \"1.0\"\nmodel: {{name: test}}\nexperiment: {{type: terminating, horizon: 1h}}\n\
+             components:\n\
+             \x20 - {{id: source, type: Source, sequence: [light, heavy]}}\n\
+             \x20 - {{id: a, load: {{time: 30s, by: hands}}, unload: {{time: 15s, by: hands}}, {keys}}}\n\
+             \x20 - {{id: sink, type: Sink}}\n\
+             \x20 - {{id: hands, type: Operator, people: 1}}\n\
+             flow:\n  - [source, a, sink]\n"
+        )
+    };
+    for (keys, longest) in [
+        ("type: Machine, cycle_time: 1min, ideal_cycle_time: ", 105),
+        (
+            "type: Inspection, inspection_time: 1min, ideal_inspection_time: ",
+            105,
+        ),
+        (
+            "type: Machine, cycle_time: 1min, cycle_time_by_variant: {heavy: 2min}, \
+             ideal_cycle_time_by_variant: {heavy: ",
+            165,
+        ),
+        (
+            "type: Inspection, inspection_time: 1min, inspection_time_by_variant: {heavy: 2min}, \
+             ideal_inspection_time_by_variant: {heavy: ",
+            165,
+        ),
+    ] {
+        let close = if keys.contains(": {heavy: 2min}") {
+            "}"
+        } else {
+            ""
+        };
+        let with = |seconds: u32| try_load(&station(&format!("{keys}{seconds}s{close}")));
+        assert!(
+            with(longest).is_ok(),
+            "{keys}{longest}s: {:?}",
+            with(longest).err()
+        );
+        assert!(with(longest + 1).is_err(), "{keys}{}s", longest + 1);
+    }
+}
+
+/// A model whose only drawn time is that of loading draws random numbers, and so do its
+/// Inspection's.
+#[test]
+fn a_time_of_people_alone_makes_a_model_random() {
+    for (station, step) in [
+        ("type: Machine, cycle_time: 1min", "load"),
+        ("type: Machine, cycle_time: 1min", "unload"),
+        ("type: Inspection, inspection_time: 1min", "load"),
+        ("type: Inspection, inspection_time: 1min", "unload"),
+    ] {
+        let of = |time: &str| {
+            let yaml = line(
+                "1h",
+                &[("a", "")],
+                &["id: hands, type: Operator, people: 1"],
+                "",
+            )
+            .replace(
+                "type: Machine, cycle_time: 1min, ",
+                &format!("{station}, {step}: {{time: {time}, by: hands}}"),
+            );
+            let model = try_load(&yaml).unwrap();
+            let draws = standard().unwrap().draws_random(model.document());
+            let left = |seed| {
+                let arrivals = run(&yaml, seed).arrivals("a-out");
+                arrivals.into_iter().map(|d| d.time).collect::<Vec<_>>()
+            };
+            (draws, left(1) == left(2))
+        };
+        assert_eq!(of("30s"), (false, true), "{station}, {step}");
+        assert_eq!(
+            of("{dist: exponential, mean: 30s}"),
+            (true, false),
+            "{station}, {step}"
+        );
+    }
+}
+
+/// While the station waits for people, no unit is in work there, though one is in it.
+#[test]
+fn a_unit_that_waits_for_people_is_not_in_work() {
+    let keys = "unload: {time: 15s, by: fitters}";
+    let r = run(
+        &line(
+            "2min",
+            &[("a", keys)],
+            &[&FITTER.replace("1min", "10s")],
+            "",
+        ),
+        1,
+    );
+    let said: Vec<String> = r
+        .machine_notes("a")
+        .into_iter()
+        .map(|(time, note)| format!("{time} {} {}", note.state.as_str(), note.units_in_cycle))
+        .collect();
+    assert!(said.contains(&"1min unattended 0".to_owned()), "{said:?}");
+    assert!(said.contains(&"70s busy 1".to_owned()), "{said:?}");
 }
 
 /// The states of a group and of a station, and the keys refused where they mean nothing.

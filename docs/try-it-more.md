@@ -1627,8 +1627,8 @@ Higher with the change: boxes parts per hour, 28.4 → 34.5, by 6.08 ± 0.02.
 Lower with the change: lathe-a waiting for people, 19.86 % → 3.23 %, by 16.63 ± 0.06 percentage points.
 ```
 
-A fifth more parts, from the same three lathes. But now both are free 43 % of the time: a
-fourth lathe would find somebody to load it. In real life you'd try that next.
+A fifth more parts, from the same three lathes. But now each is free 43 % of the time on
+average: a fourth lathe would find somebody to load it. In real life you'd try that next.
 
 Then watch the shift: `taktsim view line.yaml`. Click a lathe: the panel says who is there and
 whether they load or unload it.
