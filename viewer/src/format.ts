@@ -58,6 +58,17 @@ export function parameter(value: unknown, words: Words): string {
   }
 }
 
+/** The parameters of a component that have a name for people, but for some keys: each with its name and its value. */
+export function parameters(component: object, words: Words, without: readonly string[] = []): [string, string][] {
+  const values = component as Readonly<Record<string, unknown>>;
+  return Object.entries(words.parameters)
+    .filter(([key]) => values[key] !== undefined && !without.includes(key))
+    .map(([key, name]) => {
+      const value = values[key];
+      return [name, key.endsWith('_by') ? who(value as By, words) : parameter(value, words)];
+    });
+}
+
 /** Who does a task, such as `fitter or setter` or `2 of fitters`. */
 export function who(by: By, words: Words): string {
   if (typeof by === 'string') return by;

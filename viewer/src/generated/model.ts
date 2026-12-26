@@ -35,7 +35,7 @@ export type Component = {
     [name: string]: Distribution;
   };
   id: ComponentId;
-  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time. */
+  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. With `load` and `unload` in it, if the station has them. Absent: the mean time. Not above the mean time. */
   ideal_cycle_time?: Duration;
   /** The ideal time of one unit of a variant, instead of `ideal_cycle_time`. Each is a variant some Source declares; a variant not listed takes `ideal_cycle_time`, or else its own mean cycle time. Not above the variant's mean cycle time. */
   ideal_cycle_time_by_variant?: {
@@ -94,7 +94,7 @@ export type Component = {
   /** From 1 to 65535 parts. */
   capacity?: Count;
   id: ComponentId;
-  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time. */
+  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. With `load` and `unload` in it, if the station has them. Absent: the mean time. Not above the mean time. */
   ideal_inspection_time?: Duration;
   /** The ideal time of one inspection of a variant, instead of `ideal_inspection_time`. Each is a variant some Source declares; a variant not listed takes `ideal_inspection_time`, or else its own mean inspection time. Not above the variant's mean inspection time. */
   ideal_inspection_time_by_variant?: {
@@ -189,7 +189,7 @@ export type Component = {
     [name: string]: Distribution;
   };
   id: ComponentId;
-  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time. */
+  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. With `load` and `unload` in it, if the station has them. Absent: the mean time. Not above the mean time. */
   ideal_cycle_time?: Duration;
   /** The ideal time of one unit of a variant, instead of `ideal_cycle_time`. Each is a variant some Source declares; a variant not listed takes `ideal_cycle_time`, or else its own mean cycle time. Not above the variant's mean cycle time. */
   ideal_cycle_time_by_variant?: {
@@ -311,7 +311,7 @@ export type Component = {
   /** What one unit becomes, each material once, at most 65535 parts in all. It may be left out where `takes` is a product: then a unit gives back its parts list. */
   gives?: [(GivenLine), ...(GivenLine)[]];
   id: ComponentId;
-  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time. */
+  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. With `load` and `unload` in it, if the station has them. Absent: the mean time. Not above the mean time. */
   ideal_cycle_time?: Duration;
   /** The ideal time of one unit of a variant, instead of `ideal_cycle_time`. Each is a variant some Source declares; a variant not listed takes `ideal_cycle_time`, or else its own mean cycle time. Not above the variant's mean cycle time. */
   ideal_cycle_time_by_variant?: {

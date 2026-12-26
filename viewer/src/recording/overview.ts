@@ -102,7 +102,6 @@ function sameStop(look: Look | undefined, stop: number, then: Look | undefined, 
   const [waits, works, does] = look === 'unattended' ? [stop, next, then] : [next, stop, look];
   if (look !== 'unattended' && then !== 'unattended') return false;
   if (waits === REPAIR) return does === 'down' && works < 0;
-  if (STEPS.includes(waits)) return does === 'lit';
   return waits === CHANGEOVER ? does === 'setup' : waits === works;
 }
 
@@ -207,8 +206,17 @@ export class Overview {
     const begins = (this.#now[component] !== look || stop !== -1) && !same;
     this.#now[component] = look;
     this.#stop[component] = stop;
+    // As a stop ends, its station can wait once more for the people of the stop, and in the same instant go on with
+    // something else: what took no time was no start.
+    if (!same) this.#takeBack(component, time);
     // People who are part of each cycle are waited for all the time: that is lost time, but nothing to jump to.
     if (begins && STOPS.includes(look) && !STEPS.includes(stop)) this.stops.push({ time, component });
+  }
+
+  /** Forgets the start that a component has at this very instant, if it has one. */
+  #takeBack(component: number, time: number): void {
+    for (let i = this.stops.length - 1; i >= 0 && this.stops[i]!.time === time; i--)
+      if (this.stops[i]!.component === component) this.stops.splice(i, 1);
   }
 
   /** Counts what the component does now, up to `time`, and writes the stretches that end before. */
