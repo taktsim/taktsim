@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-06, PR #112), by review; condensed 2026-12-21
 - Changed since by PR #120 (§3, one window per pair), ADR-0039 (§6, default rows),
-  ADR-0047 (§5, §12), ADR-0049 (text output) and ADR-0056 (§5); the text below is what holds now
+  ADR-0047 (§5, §12), ADR-0049 (text output), ADR-0056 (§5) and ADR-0067 (§7, a kind of stop); the text below is what holds now
 - Full text, with every measurement and option weighed:
   `git show c6c70f4:docs/adr/0038-comparing-two-runs-the-what-if.md`
 
@@ -72,7 +72,8 @@ the values named, which gives a sharper verdict.
 ### §7 One change without a second file: `--set <PATH>=<VALUE>`
 
 - On `validate`, `render` and `run`. The path names a component by its id
-  (`components.buffer.capacity`), and the value is one YAML value in flow style.
+  (`components.buffer.capacity`) and a kind of stop by its name
+  (`components.cut.stops.jam.duration`, ADR-0067), and the value is one YAML value in flow style.
 - It is applied before the file is decoded, so every model rule applies. The result has
   the same hash and run id as the same edit made in the file.
 - `--horizon` and `--set experiment.horizon=…` give the same model and run id. Giving both, or two

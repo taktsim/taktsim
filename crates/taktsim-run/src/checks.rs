@@ -15,7 +15,7 @@ use taktsim_units::{Rate, Ratio, SimDuration};
 
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::facts::Places;
-use crate::metrics::FACTORS;
+use crate::metrics::{FACTORS, STOP};
 use crate::result::format_word;
 use crate::what_if::{MetricSelector, SELECTOR_GRAMMAR};
 
@@ -170,6 +170,60 @@ impl Decode for DataName {
             ("minLength", Json::from(1)),
             ("maxLength", Json::from(256)),
         ])
+    }
+}
+
+/// `signal`: a name, or several that are read as one, such as the reasons a plant's list of
+/// stops has for one kind (ADR-0067 §7).
+struct SignalNames {
+    names: Vec<Name>,
+    /// Written as a list, which only the checks of stops take.
+    listed: bool,
+}
+
+impl Decode for SignalNames {
+    const EXPECTED: &'static str = "a name, or a list of names for a check of stops";
+    const EXAMPLE: &'static str = "good";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        let Value::List(_) = node.value() else {
+            return DataName::decode(node, cx).map(|name| Self {
+                names: vec![name.0],
+                listed: false,
+            });
+        };
+        let names: Vec<Name> = Vec::<DataName>::decode(node, cx)?
+            .into_iter()
+            .map(|name| name.0)
+            .collect();
+        let twice = (1..names.len()).find(|&i| names[..i].contains(&names[i]));
+        let found = match (names.len(), twice) {
+            (0, _) => "an empty list".to_owned(),
+            (_, Some(i)) => format!("`{}` twice", names[i].as_str()),
+            (_, None) => {
+                return Some(Self {
+                    names,
+                    listed: true,
+                });
+            }
+        };
+        cx.not_allowed(
+            node,
+            found,
+            "at least one name, each once",
+            "[jam, foil jam]",
+        );
+        None
+    }
+
+    fn schema(schemas: &mut Schemas) -> Json {
+        let name = DataName::schema(schemas);
+        let list = Json::object([
+            ("type", Json::from("array")),
+            ("items", name.clone()),
+            ("minItems", Json::from(1)),
+        ]);
+        Json::object([("anyOf", Json::Array(vec![name, list]))])
     }
 }
 
@@ -546,7 +600,8 @@ impl Record for RawPeriods {
 /// `data`, as written.
 struct RawData {
     entity: Name,
-    signal: Name,
+    signal: SignalNames,
+    signal_at: Option<Location>,
     kind: KindWord,
     kind_at: Option<Location>,
     interval: Option<SimDuration>,
@@ -560,13 +615,14 @@ impl Record for RawData {
     const EXAMPLE: &'static str = "{entity: \"Line 1\", signal: good, kind: events}";
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
-        let (kind_at, interval_at, stamped_at) = (
+        let (signal_at, kind_at, interval_at, stamped_at) = (
+            at(fields, "signal"),
             at(fields, "kind"),
             at(fields, "interval"),
             at(fields, "stamped"),
         );
         let entity = fields.required::<DataName>("entity");
-        let signal = fields.required::<DataName>("signal");
+        let signal = fields.required::<SignalNames>("signal");
         let kind = fields.required("kind");
         let interval = fields.optional("interval");
         let stamped = fields.optional("stamped");
@@ -576,9 +632,9 @@ impl Record for RawData {
         );
         fields.describe_key(
             "signal",
-            "The `signal` of the rows to read, as in the data.",
+            "The `signal` of the rows to read, as in the data. For `stops` and `stop_length`: the reason the plant's list gives, or a list of those that are this kind of stop.",
         );
-        fields.describe_key("kind", "What a row means. `events`: something happened then, a count of parts or one part's lead time. `interval_counts`: a count over `interval`. `counter`: a running total. `held`: a level or state that holds until the next row. `reported`: a figure the plant computed over `interval`.");
+        fields.describe_key("kind", "What a row means. `events`: something happened then, a count of parts, one part's lead time, or a stop, from the timestamp on, with its length as the value. `interval_counts`: a count over `interval`. `counter`: a running total. `held`: a level or state that holds until the next row. `reported`: a figure the plant computed over `interval`.");
         fields.describe_key(
             "interval",
             "For `interval_counts` and `reported`: how long a time each row is about.",
@@ -586,7 +642,8 @@ impl Record for RawData {
         fields.describe_key("stamped", "For `interval_counts` and `reported`: whether the timestamp is the `start` or the `end` of that time.");
         Some(Self {
             entity: entity?.0,
-            signal: signal?.0,
+            signal: signal?,
+            signal_at,
             kind: kind?,
             kind_at,
             interval: interval?,
@@ -664,7 +721,7 @@ impl Decode for MetricText {
         String::schema(schemas)
             .with(
                 "description",
-                &"A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system, and optionally its row in brackets, as `what-if --metric` writes it: `lead_time(<id>)[statistic=p90]` (mean, min, p50, p90, p95, p99 or max; mean if left out), `oee(<id>)[factor=availability]` (availability, performance, quality or oee; oee if left out), `throughput(<id>)[material=bolt]` (a material, in a model where two or more can reach that Sink; the total if left out). `taktsim describe compare` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked.",
+                &"A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system, and optionally its row in brackets, as `what-if --metric` writes it: `lead_time(<id>)[statistic=p90]` (mean, min, p50, p90, p95, p99 or max; mean if left out), `oee(<id>)[factor=availability]` (availability, performance, quality or oee; oee if left out), `throughput(<id>)[material=bolt]` (a material, in a model where two or more can reach that Sink; the total if left out), `stops(<id>)[stop=jam]` (all kinds together if left out), `stop_length(<id>)[stop=jam]` (their mean; `[stop=jam,statistic=max]` the longest). `taktsim describe compare` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked.",
             )
             .with(
                 "examples",
@@ -673,6 +730,7 @@ impl Decode for MetricText {
                     "state_shares(weld)",
                     "lead_time(sink)[statistic=p90]",
                     "oee(weld)[factor=availability]",
+                    "stops(weld)[stop=jam]",
                     "wip()",
                 ],
             )
@@ -910,7 +968,8 @@ pub(crate) struct Check {
     pub(crate) metric: String,
     pub(crate) kpi: Kpi,
     pub(crate) entity: Name,
-    pub(crate) signal: Name,
+    /// The signals whose rows it reads together: one, but for stops with several reasons.
+    pub(crate) signals: Vec<Name>,
     pub(crate) kind: DataKind,
     /// The codes, in numeric order; empty but for state shares.
     pub(crate) codes: Vec<StateCode>,
@@ -921,7 +980,8 @@ pub(crate) struct Check {
     /// An OEE check's factor, the label of its row (ADR-0039 §10); `oee` by default.
     pub(crate) factor: Option<&'static str>,
     /// For a throughput check: the class whose row it reads, with its dimension, such as
-    /// a material (ADR-0054 §7); `None` for the total.
+    /// a material (ADR-0054 §7); for a check of stops, `stop` and the kind (ADR-0067 §7);
+    /// `None` for the total.
     pub(crate) class: Option<(&'static str, String)>,
     /// For an OEE check: whether some variant of the component takes its mean time as
     /// its ideal time, since no key states one (ADR-0039 §3).
@@ -941,7 +1001,7 @@ impl Check {
         match self.kpi {
             Kpi::Deliveries | Kpi::Occupancy => &[Dimension::Count],
             Kpi::StateShares => &[Dimension::Dimensionless],
-            Kpi::Transit => &[Dimension::Duration],
+            Kpi::Transit | Kpi::Stops | Kpi::StopLengths => &[Dimension::Duration],
             Kpi::Oee | Kpi::ChangeoverShare => &[Dimension::Ratio, Dimension::Dimensionless],
             // Not comparable: never in a checked file.
             Kpi::AwaitingRelease
@@ -1050,7 +1110,9 @@ pub(crate) const fn is_comparable(kpi: Kpi) -> bool {
         | Kpi::Occupancy
         | Kpi::Transit
         | Kpi::Oee
-        | Kpi::ChangeoverShare => true,
+        | Kpi::ChangeoverShare
+        | Kpi::Stops
+        | Kpi::StopLengths => true,
         Kpi::AwaitingRelease
         | Kpi::InProgress
         | Kpi::Outcomes
@@ -1072,7 +1134,7 @@ const fn kinds_of(kpi: Kpi) -> &'static [&'static str] {
     match kpi {
         Kpi::Deliveries => &["events", "interval_counts", "counter"],
         Kpi::StateShares | Kpi::Occupancy => &["held"],
-        Kpi::Transit => &["events"],
+        Kpi::Transit | Kpi::Stops | Kpi::StopLengths => &["events"],
         Kpi::Oee | Kpi::ChangeoverShare => &["reported"],
         Kpi::AwaitingRelease
         | Kpi::InProgress
@@ -1098,6 +1160,10 @@ fn duplicate(
     resolved: &Check,
 ) -> Diagnostic {
     let row = match (&resolved.class, resolved.factor) {
+        (Some((dimension, class)), _) if resolved.kpi == Kpi::StopLengths => {
+            let statistic = resolved.statistic.map_or("mean", |(word, _)| word);
+            format!("[{dimension}={class},statistic={statistic}]")
+        }
         (Some((dimension, class)), _) => format!("[{dimension}={class}]"),
         (None, Some(factor)) => format!(" {factor}"),
         (None, None) => String::new(),
@@ -1698,6 +1764,16 @@ fn resolve_check<D: Domain>(
     };
     // The kind of data.
     let data = &raw.data;
+    let first_signal = data.signal.names.first().map_or("", Name::as_str);
+    if data.signal.listed && !matches!(kpi, Kpi::Stops | Kpi::StopLengths) {
+        errors.push(not_allowed(
+            "data.signal",
+            data.signal_at,
+            "a list".to_owned(),
+            "one name: only a check of `stops` or `stop_length` reads several as one".to_owned(),
+            &quoted(first_signal),
+        ));
+    }
     let kinds = kinds_of(kpi);
     // `interval` and `stamped` are judged against the kind the check will have once
     // its errors are followed: the kind written if the KPI reads it, else the kind
@@ -1732,7 +1808,7 @@ fn resolve_check<D: Domain>(
             format!(
                 "data: {{entity: {}, signal: {}, kind: {}}}",
                 quoted(data.entity.as_str()),
-                quoted(data.signal.as_str()),
+                quoted(first_signal),
                 checked_kind.as_str()
             )
         },
@@ -1984,13 +2060,17 @@ fn resolve_check<D: Domain>(
     // a material (ADR-0054 §7); no other label picks a row of a check.
     let there = if kpi == Kpi::Deliveries {
         classes_at_place(registry, document, &subject)
+    } else if matches!(kpi, Kpi::Stops | Kpi::StopLengths) {
+        stops_of::<D>(document, &subject)
     } else {
         None
     };
     let label = match kpi {
         Kpi::Transit => Some("statistic"),
         Kpi::Oee => Some("factor"),
-        Kpi::Deliveries => there.as_ref().map(|(dimension, _)| *dimension),
+        Kpi::Deliveries | Kpi::Stops | Kpi::StopLengths => {
+            there.as_ref().map(|(dimension, _)| *dimension)
+        }
         Kpi::Occupancy
         | Kpi::StateShares
         | Kpi::InProgress
@@ -2010,19 +2090,23 @@ fn resolve_check<D: Domain>(
     };
     // The example of a row: its label and a value of it.
     let of_row = match (&there, label) {
-        (Some((dimension, classes)), _) => {
-            format!(
-                "[{dimension}={}]",
-                classes.first().map_or("", String::as_str)
-            )
-        }
+        (Some((dimension, _)), _) => format!("[{dimension}={}]", first_class(there.as_ref())),
         (None, Some("statistic")) => "[statistic=p90]".to_owned(),
         (None, _) => "[factor=availability]".to_owned(),
     };
     let mut row: Option<&str> = None;
+    let mut length: Option<&str> = None;
     for (key, value) in selector.labels() {
-        if Some(key.as_str()) != label || row.is_some() {
+        if kpi == Kpi::StopLengths && key == "statistic" && length.is_none() {
+            length = Some(value.as_str());
+        } else if Some(key.as_str()) != label || row.is_some() {
             let allowed = match label {
+                Some(label) if kpi == Kpi::StopLengths => {
+                    format!(
+                        "`{label}` and `statistic`: `[{label}={}]`",
+                        first_class(there.as_ref())
+                    )
+                }
                 Some(label) => format!("one label, `{label}`: `{of_row}`"),
                 None if kpi == Kpi::StateShares => format!(
                     "no label: one check of `{metric}` compares every state, by the codes under `states`"
@@ -2054,6 +2138,34 @@ fn resolve_check<D: Domain>(
             ));
         }
         found
+    } else if kpi == Kpi::StopLengths {
+        if row.is_none() {
+            errors.push(not_allowed(
+                "metric",
+                raw.metric_at,
+                metric.clone(),
+                "one kind of stop: lengths of different kinds have no common mean".to_owned(),
+                &format!("{metric}{of_row}"),
+            ));
+        }
+        let word = length.unwrap_or("mean");
+        let found = STATISTICS
+            .iter()
+            .find(|(w, _)| *w == word && ["mean", "max"].contains(w))
+            .copied();
+        if found.is_none() {
+            errors.push(not_allowed(
+                "metric",
+                raw.metric_at,
+                format!("[statistic={word}]"),
+                "a statistic: mean, max".to_owned(),
+                &format!(
+                    "{metric}[stop={},statistic=max]",
+                    first_class(there.as_ref())
+                ),
+            ));
+        }
+        found
     } else {
         None
     };
@@ -2081,10 +2193,14 @@ fn resolve_check<D: Domain>(
             "metric",
             raw.metric_at,
             format!("[{dimension}={word}]"),
-            format!(
-                "a {dimension} that can reach `{subject}`: {}",
-                classes.join(", ")
-            ),
+            if dimension == STOP {
+                format!("a stop of `{subject}`: {}", classes.join(", "))
+            } else {
+                format!(
+                    "a {dimension} that can reach `{subject}`: {}",
+                    classes.join(", ")
+                )
+            },
             &format!("{metric}{of_row}"),
         ));
         None
@@ -2104,7 +2220,7 @@ fn resolve_check<D: Domain>(
         metric,
         kpi,
         entity: data.entity.clone(),
-        signal: data.signal.clone(),
+        signals: data.signal.names.clone(),
         kind,
         codes,
         ignored,
@@ -2116,6 +2232,19 @@ fn resolve_check<D: Domain>(
         threshold: threshold?,
         unnamed_states,
     })
+}
+
+/// The first of the names, for an example.
+fn first_class<'a>(there: Option<&'a (&'static str, Vec<String>)>) -> &'a str {
+    let first = there.and_then(|(_, names)| names.first());
+    first.map_or("", String::as_str)
+}
+
+/// The kinds of stop of the component `id`, by name in the order of the model.
+fn stops_of<D: Domain>(document: &Document, id: &str) -> Option<(&'static str, Vec<String>)> {
+    let entry = document.components().iter().find(|c| c.id() == id)?;
+    let stops = D::own_stops(entry);
+    Some((STOP, stops.into_iter().map(|stop| stop.name).collect()))
 }
 
 /// The classes with a row of their own at the component `id`, by name, and their
@@ -2142,12 +2271,10 @@ fn classes_at_place<D: Domain>(
     (classes.len() >= 2).then_some((there.dimension, classes))
 }
 
-/// A number of parts, where a fraction is allowed: `1.5 parts`.
-pub(crate) fn parse_parts(text: &str) -> Option<f64> {
-    let number = text
-        .strip_suffix("parts")
-        .or_else(|| text.strip_suffix("part"))?
-        .trim_end();
+/// A number of the things called `one`, where a fraction is allowed: `1.5 parts`.
+pub(crate) fn parse_number(text: &str, one: &str) -> Option<f64> {
+    let text = text.strip_suffix('s').unwrap_or(text);
+    let number = text.strip_suffix(one)?.trim_end();
     if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
         return None;
     }
@@ -2176,7 +2303,12 @@ fn resolve_threshold(
                     "a share in points: `2%`",
                     "2%",
                 ),
-                Kpi::Transit => (
+                Kpi::Stops => (
+                    parse_number(text, "stop"),
+                    "a number of stops, a fraction allowed",
+                    "2 stops",
+                ),
+                Kpi::Transit | Kpi::StopLengths => (
                     text.parse::<SimDuration>()
                         .ok()
                         .map(SimDuration::as_secs_f64),
@@ -2197,7 +2329,7 @@ fn resolve_threshold(
                 | Kpi::GroupCompletion
                 | Kpi::GroupLeadTime
                 | Kpi::GroupLosses => (
-                    parse_parts(text),
+                    parse_number(text, "part"),
                     "a number of parts, a fraction allowed",
                     "1.5 parts",
                 ),
@@ -2256,9 +2388,9 @@ mod tests {
         assert_eq!(parse_code("012"), None);
         assert_eq!(parse_code("-1"), None);
         assert_eq!(parse_code(""), None);
-        assert_eq!(parse_parts("1.5 parts"), Some(1.5));
-        assert_eq!(parse_parts("2part"), Some(2.0));
-        assert_eq!(parse_parts("-1 parts"), None);
-        assert_eq!(parse_parts("parts"), None);
+        assert_eq!(parse_number("1.5 parts", "part"), Some(1.5));
+        assert_eq!(parse_number("2part", "part"), Some(2.0));
+        assert_eq!(parse_number("-1 parts", "part"), None);
+        assert_eq!(parse_number("parts", "part"), None);
     }
 }

@@ -181,23 +181,11 @@ const EXIT_CODES: [(u8, &str); 9] = [
         3,
         "budget exhausted: partial result printed, with the stop reason",
     ),
-    (
-        4,
-        "interrupted: partial result printed, with the stop reason",
-    ),
-    (
-        5,
-        "check not passed; the result itself is complete and valid",
-    ),
+    (4, "interrupted: partial result printed, as for 3"),
+    (5, "check not passed; the result is complete and valid"),
     (6, "a person's confirmation is required"),
-    (
-        7,
-        "I/O failure: a file or the run store cannot be read or written, or stdout cannot be written",
-    ),
-    (
-        101,
-        "internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault",
-    ),
+    (7, "I/O failure: a file, the run store or stdout"),
+    (101, "internal bug, never the input's fault"),
 ];
 
 /// One code a command can give, with the error types of that code.

@@ -87,7 +87,7 @@ impl Decode for Places {
 
 /// A distribution that is not a constant `0s`: a repeating zero-length timer
 /// never lets time advance, and a constant zero cycle is not a machine.
-fn not_zero<T: Decode>(node: &Node, cx: &mut Decoder) -> Option<Distribution> {
+pub(crate) fn not_zero<T: Decode>(node: &Node, cx: &mut Decoder) -> Option<Distribution> {
     let distribution = Distribution::decode(node, cx)?;
     if distribution == Distribution::Constant(SimDuration::ZERO) {
         cx.not_allowed(
@@ -123,6 +123,7 @@ macro_rules! duration_parameter {
         }
     };
 }
+pub(crate) use duration_parameter;
 
 duration_parameter!(
     /// A Source's `interarrival`.

@@ -538,6 +538,8 @@ struct Follow<'a> {
     name: &'a str,
     recorded: &'a Recorded,
     states: Vec<Vec<String>>,
+    /// The kinds of stop of each component, in the order of the model.
+    stops: Vec<Vec<String>>,
     variants: Vec<String>,
     materials: Vec<String>,
     orders: Vec<String>,
@@ -563,6 +565,16 @@ impl<'a> Follow<'a> {
                 })
                 .collect(),
             variants: names(header, "variants"),
+            stops: header["doc"]["components"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|component| {
+                    let kinds = component["stops"].as_array().unwrap_or_default();
+                    let name = |kind: &Json| kind["stop"].as_str().unwrap().to_owned();
+                    kinds.iter().map(name).collect()
+                })
+                .collect(),
             materials: names(header, "materials"),
             orders: names(header, "orders"),
             asked: model
@@ -630,12 +642,24 @@ impl<'a> Follow<'a> {
             let held = self.moment.component(id).unwrap();
             if let Some(state) = held.state() {
                 assert_eq!(self.states[index][read.state], state.name, "{}", at());
-                assert_eq!(read.since, state.since.as_nanos(), "{}", at());
+                assert_eq!(read.since, held.held_since().as_nanos(), "{}", at());
                 assert_eq!(read.work, u64::from(state.in_progress), "{}", at());
             }
-            let to = self.moment.changing_to(id);
-            let to = to.map(|(dimension, class)| self.moment.class_name(dimension, class).unwrap());
-            assert_eq!(name_of(&self.variants, read.to), to, "{}", at());
+            if let Some(stop) = self.moment.stopped_by(id) {
+                // The place of its own stop, where the state is about one (ADR-0067).
+                let kinds = &self.stops[index];
+                assert_eq!(
+                    name_of(kinds, read.to),
+                    Some(stop.name.as_str()),
+                    "{}",
+                    at()
+                );
+            } else {
+                let to = self.moment.changing_to(id);
+                let to =
+                    to.map(|(dimension, class)| self.moment.class_name(dimension, class).unwrap());
+                assert_eq!(name_of(&self.variants, read.to), to, "{}", at());
+            }
             assert_eq!(read.delivered, held.delivered(), "{}", at());
             assert_eq!(read.scrapped, held.scrapped(), "{}", at());
             assert_eq!(
@@ -801,7 +825,7 @@ fn the_blocks_of_every_reference_model_say_what_happens() {
             })
             .collect();
         let joins: Vec<usize> = threads.into_iter().map(|t| t.join().unwrap()).collect();
-        assert_eq!(joins.iter().filter(|joins| **joins > 0).count(), 17);
+        assert_eq!(joins.iter().filter(|joins| **joins > 0).count(), 18);
         joins.iter().sum()
     });
     assert!(joins > 20, "only {joins} joins");

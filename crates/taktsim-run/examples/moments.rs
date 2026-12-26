@@ -168,10 +168,14 @@ impl Both<'_> {
         match now.state() {
             Some(state) => write!(
                 text,
-                "{{\"name\":\"{}\",\"since\":{},\"working\":{}}}",
+                "{{\"name\":\"{}\",\"since\":{},\"working\":{},\"stop\":{}}}",
                 state.name,
-                state.since.as_secs_f64(),
-                state.in_progress > 0
+                now.held_since().as_secs_f64(),
+                state.in_progress > 0,
+                // A name has the form of an id: nothing in it to escape.
+                self.moment
+                    .stopped_by(id)
+                    .map_or_else(|| "null".to_owned(), |stop| format!("\"{}\"", stop.name))
             )?,
             None => text.push_str("null"),
         }

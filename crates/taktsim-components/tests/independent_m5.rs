@@ -4635,6 +4635,10 @@ impl<'a> ProtocolWalk<'a> {
             | FlowMessage::SetupOver
             | FlowMessage::CycleStarted { .. }
             | FlowMessage::TaktStarted
+            | FlowMessage::StopDue
+            | FlowMessage::StopOver
+            | FlowMessage::StationStopName { .. }
+            | FlowMessage::StationStop { .. }
             | FlowMessage::StartWork => {
                 panic!("at {time}: an M6 message in a model without routing words")
             }

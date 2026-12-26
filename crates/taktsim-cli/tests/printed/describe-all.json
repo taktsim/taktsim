@@ -223,7 +223,7 @@
             "json-summary"
           ],
           "default": "text",
-          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "help": "How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -422,7 +422,7 @@
             "json-summary"
           ],
           "default": "text",
-          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "help": "How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -583,7 +583,7 @@
             "json-summary"
           ],
           "default": "text",
-          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "help": "How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -659,7 +659,7 @@
             "json-summary"
           ],
           "default": "text",
-          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "help": "How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -804,7 +804,7 @@
             "json-summary"
           ],
           "default": "text",
-          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "help": "How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -920,7 +920,7 @@
             "json-summary"
           ],
           "default": "text",
-          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "help": "How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -1017,7 +1017,7 @@
         },
         {
           "allowed": [],
-          "help": "As text, also the technical lines: each metric's name and unit as in the JSON document, each gap with its interval, what more data would do, the rows not used and what the comparison assumes. `--format json` holds all of it either way",
+          "help": "As text, also the technical lines: metrics and units as in the JSON document, each gap's interval, what more data would do, the rows not used and what is assumed. `--format json` always holds them",
           "name": "--details",
           "positional": false,
           "repeatable": false,
@@ -1032,7 +1032,7 @@
             "json-summary"
           ],
           "default": "text",
-          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "help": "How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -1147,7 +1147,7 @@
         },
         {
           "allowed": [],
-          "help": "A value to judge: a metric's name, with labels in brackets for some of its rows, such as `state_shares(weld)[state=setup]`. Repeat it for more; without it, every target row in both results",
+          "help": "A value to judge: a metric's name, or some of its rows by their labels, such as `state_shares(weld)[state=setup]`. Without it, every target row in both results",
           "name": "--metric",
           "positional": false,
           "repeatable": true,
@@ -1157,7 +1157,7 @@
         },
         {
           "allowed": [],
-          "help": "A target: `<METRIC> >= <quantity>` or `<METRIC> <= <quantity>`, such as `delivered(sink) >= 450 parts`; the share of replications that reach it, with its interval. Repeat it for more",
+          "help": "A target, with `>=` or `<=`, such as `delivered(sink) >= 450 parts`; the share of replications that reach it, with its interval",
           "name": "--target",
           "positional": false,
           "repeatable": true,
@@ -1177,7 +1177,7 @@
         },
         {
           "allowed": [],
-          "help": "As text, also the technical lines: the ids and how the runs pair, each value with its error bar as the JSON document names it, the interval each verdict reads and what the verdicts assume. `--format json` holds all of it either way",
+          "help": "As text, also the technical lines: ids, pairing, error bars, intervals and what is assumed. `--format json` always holds them",
           "name": "--details",
           "positional": false,
           "repeatable": false,
@@ -1192,7 +1192,7 @@
             "json-summary"
           ],
           "default": "text",
-          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "help": "How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -1244,7 +1244,7 @@
       "long_running": false,
       "name": "what-if",
       "needs_person": false,
-      "purpose": "Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target",
+      "purpose": "Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict; and the share of replications that reach a target",
       "result_schemas": [
         {
           "document": "taktsim-what-if/1",
@@ -1324,7 +1324,7 @@
             "json-summary"
           ],
           "default": "text",
-          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "help": "How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -1407,7 +1407,7 @@
             "json-summary"
           ],
           "default": "text",
-          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "help": "How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -1603,7 +1603,7 @@
             "json-summary"
           ],
           "default": "text",
-          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "help": "How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one",
           "name": "--format",
           "positional": false,
           "repeatable": false,
@@ -1792,8 +1792,15 @@
                 "type": "string"
               },
               "signal": {
-                "description": "The signal, as in the data.",
+                "description": "The signal, as in the data; the first, when several are read as one.",
                 "type": "string"
+              },
+              "signals": {
+                "description": "When several signals are read as one, such as the reasons a plant's list has for one kind of stop: all of them; absent for a check of one signal.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               }
             },
             "required": [
@@ -1895,8 +1902,15 @@
                       "type": "string"
                     },
                     "signal": {
-                      "description": "The signal, as in the data.",
+                      "description": "The signal, as in the data; the first, when several are read as one.",
                       "type": "string"
+                    },
+                    "signals": {
+                      "description": "When several signals are read as one, such as the reasons a plant's list has for one kind of stop: all of them; absent for a check of one signal.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
                     }
                   },
                   "required": [
@@ -2121,11 +2135,11 @@
     },
     {
       "code": 4,
-      "meaning": "interrupted: partial result printed, with the stop reason"
+      "meaning": "interrupted: partial result printed, as for 3"
     },
     {
       "code": 5,
-      "meaning": "check not passed; the result itself is complete and valid"
+      "meaning": "check not passed; the result is complete and valid"
     },
     {
       "code": 6,
@@ -2133,11 +2147,11 @@
     },
     {
       "code": 7,
-      "meaning": "I/O failure: a file or the run store cannot be read or written, or stdout cannot be written"
+      "meaning": "I/O failure: a file, the run store or stdout"
     },
     {
       "code": 101,
-      "meaning": "internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault"
+      "meaning": "internal bug, never the input's fault"
     }
   ],
   "format": "taktsim-describe/2",
@@ -2222,7 +2236,7 @@
       "forms": [
         "lead_time(<id>)"
       ],
-      "meaning": "From when the first station or buffer takes a unit to its delivery, nights included. A trace's `age` also has the wait in the Source.",
+      "meaning": "From entering the first station or buffer to delivery, nights included. A trace's `age` adds the wait in the Source.",
       "name": "lead_time",
       "observable": true,
       "takes": [
@@ -2271,7 +2285,7 @@
       "forms": [
         "order_lead_time()"
       ],
-      "meaning": "From the release date, not the first unit's start.",
+      "meaning": "From the release date.",
       "name": "order_lead_time",
       "observable": true,
       "takes": [],
@@ -2334,7 +2348,7 @@
       "forms": [
         "setup_share(<id>)"
       ],
-      "meaning": "Of planned time, without `off`.",
+      "meaning": "Of planned time.",
       "name": "setup_share",
       "observable": true,
       "takes": [
@@ -2365,7 +2379,7 @@
       "forms": [
         "state_shares(<id>)"
       ],
-      "meaning": "Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between.",
+      "meaning": "Nights count, as `off`. `starved` waits for a station, `idle` for a Source.",
       "name": "state_shares",
       "observable": true,
       "takes": [
@@ -2380,17 +2394,51 @@
       "unit": "share"
     },
     {
+      "comparable": true,
+      "forms": [
+        "stop_length(<id>)"
+      ],
+      "name": "stop_length",
+      "observable": true,
+      "takes": [
+        "Assembly",
+        "Inspection",
+        "Machine",
+        "Split"
+      ],
+      "unit": "s"
+    },
+    {
       "comparable": false,
       "forms": [
         "stop_share(<id>)"
       ],
-      "meaning": "Of planned time, without `off`.",
+      "meaning": "Of planned time.",
       "name": "stop_share",
       "observable": true,
       "takes": [
-        "Line"
+        "Assembly",
+        "Inspection",
+        "Line",
+        "Machine",
+        "Split"
       ],
       "unit": "share"
+    },
+    {
+      "comparable": true,
+      "forms": [
+        "stops(<id>)"
+      ],
+      "name": "stops",
+      "observable": true,
+      "takes": [
+        "Assembly",
+        "Inspection",
+        "Machine",
+        "Split"
+      ],
+      "unit": "stops"
     },
     {
       "comparable": true,

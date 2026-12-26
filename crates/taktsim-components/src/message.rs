@@ -956,6 +956,100 @@ pub enum FlowMessage {
     SetupOver,
     /// Line → its first station: every station has changed over, work may start.
     StartWork,
+    /// Timer: a kind of stop falls due. It comes last at its instant, so the unit that has
+    /// just ended its cycle may leave first (ADR-0067 §3).
+    StopDue,
+    /// Timer: the stop under way is over (ADR-0067 §3).
+    StopOver,
+    /// Note: the name of a kind of stop of a station, one per kind at the start (ADR-0067
+    /// §5).
+    StationStopName {
+        /// Its position in the station's `stops`.
+        stop: u16,
+        /// Whether it is planned.
+        planned: bool,
+        /// Its name.
+        name: String,
+    },
+    /// Note: what a station's stop does, written before that instant's state (ADR-0067
+    /// §5).
+    StationStop {
+        /// Its kind: the position in the station's `stops`.
+        stop: u16,
+        /// What it does.
+        step: StopStep,
+    },
+}
+
+/// What a stop of a station does, as its note says (ADR-0067 §5). A stop costs working time
+/// between `Begins` or `GoesOn` and the next `Pauses` or `Ends`.
+///
+/// ```
+/// use taktsim_components::StopStep;
+///
+/// assert_eq!(StopStep::from_code(1), Some(StopStep::Pauses));
+/// assert_eq!(StopStep::Pauses.code(), 1);
+/// assert_eq!(StopStep::from_code(4), None);
+/// assert!(StopStep::GoesOn.holds() && !StopStep::Ends.holds());
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StopStep {
+    /// It begins to hold up the station, in working time.
+    Begins,
+    /// Working time ends while it is under way.
+    Pauses,
+    /// Working time begins again, and it is still under way.
+    GoesOn,
+    /// It is over.
+    Ends,
+}
+
+impl StopStep {
+    /// The step's code in the trace.
+    ///
+    /// ```
+    /// assert_eq!(taktsim_components::StopStep::Ends.code(), 3);
+    /// ```
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::Begins => 0,
+            Self::Pauses => 1,
+            Self::GoesOn => 2,
+            Self::Ends => 3,
+        }
+    }
+
+    /// The step with `code`, if there is one.
+    ///
+    /// ```
+    /// use taktsim_components::StopStep;
+    ///
+    /// assert_eq!(StopStep::from_code(0), Some(StopStep::Begins));
+    /// ```
+    #[must_use]
+    pub const fn from_code(code: u8) -> Option<Self> {
+        Some(match code {
+            0 => Self::Begins,
+            1 => Self::Pauses,
+            2 => Self::GoesOn,
+            3 => Self::Ends,
+            _ => return None,
+        })
+    }
+
+    /// Whether the stop holds the station up from here on.
+    ///
+    /// ```
+    /// assert!(taktsim_components::StopStep::Begins.holds());
+    /// ```
+    #[must_use]
+    pub const fn holds(self) -> bool {
+        match self {
+            Self::Begins | Self::GoesOn => true,
+            Self::Pauses | Self::Ends => false,
+        }
+    }
 }
 
 impl Message for FlowMessage {
@@ -964,7 +1058,7 @@ impl Message for FlowMessage {
     fn priority(&self) -> u8 {
         match self {
             Self::Failure => 0,
-            Self::Repaired => 1,
+            Self::Repaired | Self::StopOver => 1,
             Self::CalendarTick
             | Self::OffBegins
             | Self::OffEnds
@@ -1008,7 +1102,10 @@ impl Message for FlowMessage {
             | Self::CycleStarted { .. }
             | Self::TaktStarted
             | Self::LineState(_)
-            | Self::LineStop { .. } => 9,
+            | Self::LineStop { .. }
+            | Self::StationStopName { .. }
+            | Self::StationStop { .. } => 9,
+            Self::StopDue => 10,
         }
     }
 }
@@ -1065,6 +1162,10 @@ const SETUP_OVER: u8 = 48;
 const START_WORK: u8 = 49;
 const CYCLE_STARTED: u8 = 50;
 const TAKT_STARTED: u8 = 51;
+const STOP_DUE: u8 = 52;
+const STOP_OVER: u8 = 53;
+const STATION_STOP_NAME: u8 = 54;
+const STATION_STOP: u8 = 55;
 
 /// A tag with one byte: a state's code or a flag.
 fn encode_code(tag: u8, code: u8, out: &mut Encoder<'_>) {
@@ -1714,6 +1815,52 @@ fn encode_stop_name((entry, stop): (u16, u16), name: &str, out: &mut Encoder<'_>
     out.str(name);
 }
 
+fn encode_edge_condition(edge: u32, text: &str, out: &mut Encoder<'_>) {
+    out.u8(EDGE_CONDITION);
+    out.u32(edge);
+    out.str(text);
+}
+
+fn encode_setup_together(setup: JointSetup, out: &mut Encoder<'_>) {
+    encode_change(SETUP_TOGETHER, setup.from, setup.to, out);
+    out.u64(setup.duration.as_nanos());
+}
+
+/// The messages of a station's stops (ADR-0067): tag, position of the kind, then the rest.
+fn encode_station_stop_name((stop, planned): (u16, bool), name: &str, out: &mut Encoder<'_>) {
+    out.u8(STATION_STOP_NAME);
+    out.u16(stop);
+    out.u8(u8::from(planned));
+    out.str(name);
+}
+
+fn encode_station_stop(kind: u16, step: StopStep, out: &mut Encoder<'_>) {
+    out.u8(STATION_STOP);
+    out.u16(kind);
+    out.u8(step.code());
+}
+
+/// The messages of a station's stops, by their tag (ADR-0067).
+fn decode_stop_message(tag: u8, input: &mut Decoder<'_>) -> Result<FlowMessage, DecodeError> {
+    Ok(match tag {
+        STOP_DUE => FlowMessage::StopDue,
+        STOP_OVER => FlowMessage::StopOver,
+        STATION_STOP_NAME => FlowMessage::StationStopName {
+            stop: input.u16()?,
+            planned: flag(input, "planned flag")?,
+            name: input.str()?.to_owned(),
+        },
+        STATION_STOP => {
+            let kind = input.u16()?;
+            let code = input.u8()?;
+            let step = StopStep::from_code(code)
+                .ok_or_else(|| input.invalid("step of a stop", code.into(), "0 to 3"))?;
+            FlowMessage::StationStop { stop: kind, step }
+        }
+        other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 55")),
+    })
+}
+
 impl TraceMessage for FlowMessage {
     /// The encoding of ADR-0022 §9 and ADR-0023 §10: a tag `u8`, then its fields.
     const FORMAT: &'static str = "taktsim-components/4";
@@ -1760,11 +1907,7 @@ impl TraceMessage for FlowMessage {
                 out.u8(DISPATCH_DECISION);
                 encode_dispatch(record, out);
             }
-            Self::EdgeCondition { edge, text } => {
-                out.u8(EDGE_CONDITION);
-                out.u32(*edge);
-                out.str(text);
-            }
+            Self::EdgeCondition { edge, text } => encode_edge_condition(*edge, text, out),
             Self::Pick => out.u8(PICK),
             Self::InspectionDecision(record) => {
                 out.u8(INSPECTION_DECISION);
@@ -1807,14 +1950,19 @@ impl TraceMessage for FlowMessage {
             Self::LineState(state) => encode_code(LINE_STATE, state.code(), out),
             Self::LineStop { station, begins } => encode_line_stop(*station, *begins, out),
             Self::SetupWanted { from, to } => encode_change(SETUP_WANTED, *from, *to, out),
-            Self::SetupTogether(setup) => {
-                encode_change(SETUP_TOGETHER, setup.from, setup.to, out);
-                out.u64(setup.duration.as_nanos());
-            }
+            Self::SetupTogether(setup) => encode_setup_together(*setup, out),
             Self::SetupOver => out.u8(SETUP_OVER),
             Self::StartWork => out.u8(START_WORK),
             Self::CycleStarted { item, work } => encode_cycle_started(*item, *work, out),
             Self::TaktStarted => out.u8(TAKT_STARTED),
+            Self::StopDue => out.u8(STOP_DUE),
+            Self::StopOver => out.u8(STOP_OVER),
+            Self::StationStopName {
+                stop,
+                planned,
+                name,
+            } => encode_station_stop_name((*stop, *planned), name, out),
+            Self::StationStop { stop, step } => encode_station_stop(*stop, *step, out),
         }
     }
 
@@ -1939,6 +2087,6 @@ fn decode_line_message(tag: u8, input: &mut Decoder<'_>) -> Result<FlowMessage, 
             work: optional_work(input)?,
         },
         TAKT_STARTED => FlowMessage::TaktStarted,
-        other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 51")),
+        stop => decode_stop_message(stop, input)?,
     })
 }

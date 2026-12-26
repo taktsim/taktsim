@@ -172,6 +172,10 @@ fn down_after(message: &FlowMessage, down: bool) -> bool {
         | FlowMessage::SetupOver
         | FlowMessage::CycleStarted { .. }
         | FlowMessage::TaktStarted
+        | FlowMessage::StopDue
+        | FlowMessage::StopOver
+        | FlowMessage::StationStopName { .. }
+        | FlowMessage::StationStop { .. }
         | FlowMessage::StartWork => down,
     }
 }

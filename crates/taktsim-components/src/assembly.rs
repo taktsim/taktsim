@@ -93,8 +93,13 @@ impl ComponentParams for Assembly {
         let produces = fields.required::<ProductRef>("produces");
         let machine = Machine::read(
             fields,
-            "{id: asm, type: Assembly, produces: frame-assembly, cycle_time: 3min, mtbf: {dist: \
-             exponential, mean: 6h}, mttr: 12min}",
+            (
+                "{id: asm, type: Assembly, produces: frame-assembly, cycle_time: 3min, mtbf: \
+                 {dist: exponential, mean: 6h}, mttr: 12min}",
+                "{id: asm, type: Assembly, produces: frame-assembly, cycle_time: 3min, stops: \
+                 [{stop: breakdown, every: {calendar_time: {dist: exponential, mean: 6h}}, \
+                 duration: 12min}]}",
+            ),
         );
         Some(Self {
             produces: produces?.0,
@@ -114,6 +119,7 @@ impl ComponentType<Flow> for Assembly {
         "capacity",
         "mtbf",
         "mttr",
+        "stops",
         "setup",
     ];
     const TIME_ROLES: TimeRoles = <Machine as ComponentType<Flow>>::TIME_ROLES;

@@ -4,7 +4,7 @@
 - Changed since by ADR-0041 (planned stops: §1, §2, §4 to §8, §10), ADR-0042 and ADR-0043
   (the rule over shifts, §10), ADR-0039 (planned time for OEE) and PR #121 and #123
   (details the code settled) and, from v0.3, ADR-0052 (§10, a shift the readings do not cover)
-  and ADR-0056 (§8); amended 2026-12-23 (PR #279): a cycle that ends as its station stops (§5);
+  and ADR-0056 (§8), ADR-0067 (§5, `repairs` and `failures` of `stops`); amended 2026-12-23 (PR #279): a cycle that ends as its station stops (§5);
   and 2026-12-24 (issue #282): what a station finishes at a shift's bound (§8);
   the text below is what holds now
 - Full text, with every test and option weighed: `git show 33f4d47:docs/adr/0037-shift-calendars.md`
@@ -81,8 +81,10 @@ without a calendar keeps its result bytes.
   working time if it needs an `Accept`. Restarting (W3) and starting nothing that cannot
   finish (W4) can be added.
 - `repairs` and `failures` are each `pause` or `continue`. None of the three keys has a
-  default: each is required where it acts and refused where it cannot.
-- A clock on `pause` stands still exactly while the state is `off` or `stopped`. A Source's
+  default: each is required where it acts and refused where it cannot. For a station with
+  `stops`, `repairs` acts on every kind, `failures` on those that count `calendar_time`
+  (ADR-0067 §2).
+- A clock on `pause` stands still exactly while the calendar holds the state `off` or `stopped`. A Source's
   interval always does. No other component's random draws move; only a random planned stop
   takes streams, its own.
 - At one instant, calendar messages come after failures and repairs and before completions, at

@@ -219,12 +219,13 @@ record! {
     /// The data a check reads.
     ///
     /// ```
-    /// let data = taktsim_run::DataEntry { entity: "Line 1".into(), signal: "good".into(), kind: "events".into() };
+    /// let data = taktsim_run::DataEntry { entity: "Line 1".into(), signal: "good".into(), signals: None, kind: "events".into() };
     /// assert_eq!(data.kind, "events");
     /// ```
     pub struct DataEntry ("the data of a check", "{entity: \"Line 1\", signal: good, kind: events}") {
         req entity: String => "The entity, as in the data.",
-        req signal: String => "The signal, as in the data.",
+        req signal: String => "The signal, as in the data; the first, when several are read as one.",
+        opt signals: Option<Vec<String>> => "When several signals are read as one, such as the reasons a plant's list has for one kind of stop: all of them; absent for a check of one signal.",
         req kind: String => "`events`, `interval_counts`, `counter`, `held` or `reported`.",
     }
 }
@@ -255,7 +256,7 @@ record! {
     /// let side = SideEntry { value: None, values: vec![], accuracy: vec![], undefined: None, ignored: None };
     /// let entry = CheckEntry {
     ///     metric: "throughput(sink)".into(),
-    ///     data: DataEntry { entity: "Line 1".into(), signal: "good".into(), kind: "events".into() },
+    ///     data: DataEntry { entity: "Line 1".into(), signal: "good".into(), signals: None, kind: "events".into() },
     ///     row: RowEntry { statistic: None, factor: None, label: None, code: None, codes: None, states: None },
     ///     unit: "items/s".into(),
     ///     simulated: side.clone(),
@@ -476,7 +477,7 @@ record! {
     ///     index: 1,
     ///     metric: "lead_time(sink)".into(),
     ///     row: RowEntry { statistic: Some("p90".into()), factor: None, label: None, code: None, codes: None, states: None },
-    ///     data: DataEntry { entity: "Line 1".into(), signal: "lead_time".into(), kind: "events".into() },
+    ///     data: DataEntry { entity: "Line 1".into(), signal: "lead_time".into(), signals: None, kind: "events".into() },
     /// };
     /// assert_eq!(of.row.statistic.as_deref(), Some("p90"));
     /// ```
@@ -577,7 +578,7 @@ record! {
     /// let check = CoverageCheck {
     ///     index: 0,
     ///     metric: "throughput(sink)".into(),
-    ///     data: DataEntry { entity: "Line 1".into(), signal: "good".into(), kind: "events".into() },
+    ///     data: DataEntry { entity: "Line 1".into(), signal: "good".into(), signals: None, kind: "events".into() },
     /// };
     /// assert_eq!(check.data.kind, "events");
     /// ```

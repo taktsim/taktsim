@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use taktsim_components::{
     CalendarShifts, ClassesAt, Creation as ComponentCreation, Domain, IdealTime, ItemGroup,
-    MakesAt, MessageFact, PlaceClasses, Registry, TimeRoles,
+    MakesAt, MessageFact, OwnStop, PlaceClasses, Registry, StopStep, TimeRoles,
 };
 use taktsim_core::{ComponentId, Disposal, TraceRecord};
 use taktsim_model::Document;
@@ -33,6 +33,8 @@ pub(crate) struct Place {
     /// The components it is made of, by id and position: what can hold it up (ADR-0057
     /// §6).
     members: Vec<(String, u32)>,
+    /// The kinds of stop it has of its own, by position (ADR-0067 §6).
+    stops: Vec<OwnStop>,
     /// The calendar it follows, by its id, if it is a station that follows one.
     calendar: Option<String>,
     /// Whether it makes and consumes items as its cycle ends (ADR-0037 §8).
@@ -79,6 +81,7 @@ impl Places {
                     ideal: registry.ideal_time(entry),
                     judged_later: judged.contains(entry.id()),
                     members: members::<D>(document, entry),
+                    stops: D::own_stops(entry),
                     calendar: roles
                         .is_station(entry.type_name())
                         .then(|| calendar_of(document, entry.id()))
@@ -111,6 +114,11 @@ impl Places {
     /// The components that the one at `index` is made of, by id and position.
     pub(crate) fn members(&self, index: usize) -> &[(String, u32)] {
         self.0.get(index).map_or(&[], |place| &place.members)
+    }
+
+    /// The kinds of stop that the component at `index` has of its own.
+    pub(crate) fn stops(&self, index: usize) -> &[OwnStop] {
+        self.0.get(index).map_or(&[], |place| &place.stops)
     }
 
     /// The orders by name, in the order of their list.
@@ -566,11 +574,7 @@ impl Reading {
                     work,
                 });
             }
-            MessageFact::TaktStarted => {
-                return out(Stated::TaktStarted {
-                    resource: place(resource),
-                });
-            }
+            MessageFact::TaktStarted => return out(takt_started(resource)),
             MessageFact::Shift { number } => {
                 return out(Stated::Shift {
                     calendar: place(resource),
@@ -600,8 +604,29 @@ impl Reading {
                 by,
                 begins,
             },
+            MessageFact::Stop { stop, step } => Fact::Stop {
+                time,
+                resource: place(resource),
+                stop,
+                step: step_of(step),
+            },
         };
         out(Stated::Fact(stated))
+    }
+}
+
+fn takt_started(line: ComponentId) -> Stated<'static> {
+    let resource = place(line);
+    Stated::TaktStarted { resource }
+}
+
+/// The step of a stop, as the statistics know it.
+const fn step_of(step: StopStep) -> taktsim_stats::StopStep {
+    match step {
+        StopStep::Begins => taktsim_stats::StopStep::Begins,
+        StopStep::Pauses => taktsim_stats::StopStep::Pauses,
+        StopStep::GoesOn => taktsim_stats::StopStep::GoesOn,
+        StopStep::Ends => taktsim_stats::StopStep::Ends,
     }
 }
 

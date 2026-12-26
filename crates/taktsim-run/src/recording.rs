@@ -57,7 +57,7 @@ const CHANGES: usize = 16_384;
 const EVENTS_PER_CHANGE: usize = 8;
 
 /// The columns of the state at the start of a block. Per component: the state, how long it
-/// has held, the units in work, the variant it changes over to, delivered, scrapped, how
+/// has held, the units in work, what the state is about ([`Recorder::about`]), delivered, scrapped, how
 /// long its takt runs plus 1; the time in each state; how many units it holds; how far it is
 /// from one unit that is ready to the next, in billionths, and how long that way was to take
 /// when it began. Per unit: its number, how long it has been here, where from, variant,
@@ -168,7 +168,7 @@ struct Listed {
 
 /// The changes of a block, by kind.
 struct Tables {
-    /// Component, state, units in work, the variant it changes over to.
+    /// Component, state, units in work, what the state is about.
     states: Table<5>,
     /// Unit, component.
     places: Table<3>,
@@ -487,10 +487,9 @@ impl<'a, D: Domain> Recorder<'a, D> {
         for (index, component) in self.moment.components().iter().enumerate() {
             let id = ComponentId::from_index(index);
             state.push(position(component.state_position()));
-            let held_since = component.state().map_or(SimTime::START, |s| s.since);
-            held.push(since(held_since));
+            held.push(since(component.held_since()));
             work.push(component.state().map_or(0, |s| s.in_progress.into()));
-            to.push(self.changing_to(id));
+            to.push(self.about(id));
             delivered.push(component.delivered());
             scrapped.push(component.scrapped());
             takt.push(component.takt_started().map_or(0, |time| since(time) + 1));
@@ -605,10 +604,13 @@ impl<'a, D: Domain> Recorder<'a, D> {
         [class("variant"), class("material"), order]
     }
 
-    /// The class a component changes over to, from 1; 0 for none.
-    fn changing_to(&self, id: ComponentId) -> u64 {
-        let to = self.moment.changing_to(id);
-        to.map_or(0, |(_, class)| u64::from(class) + 1)
+    /// What the state of a component is about, from 1; 0 for nothing: the stop of its own
+    /// that holds it up, by its position in the model, or else the variant it changes over
+    /// to. The state says which: a stop holds up a station that is `down` or `stopped`.
+    fn about(&self, id: ComponentId) -> u64 {
+        let stop = self.moment.stop_position(id);
+        let to = || self.moment.changing_to(id).map(|(_, class)| class);
+        stop.or_else(to).map_or(0, |number| u64::from(number) + 1)
     }
 
     /// Ends the block at `last` and gives it away.
@@ -764,13 +766,13 @@ impl<'a, D: Domain> Recorder<'a, D> {
         let component = |place: u32| ComponentId::from_index(usize::try_from(place).unwrap_or(0));
         match change {
             Changed::State(place) => {
-                let to = self.changing_to(component(place));
+                let about = self.about(component(place));
                 let Some(now) = self.moment.component(component(place)) else {
                     return;
                 };
                 let work = now.state().map_or(0, |state| state.in_progress.into());
                 let state = position(now.state_position());
-                let row = [place.into(), state, work, to];
+                let row = [place.into(), state, work, about];
                 self.tables.states.row(event, &row);
             }
             Changed::Shift(place) => {

@@ -234,6 +234,7 @@ fn fact_time(fact: &Fact) -> SimTime {
         | Fact::Finished { time, .. }
         | Fact::Assembled { time, .. }
         | Fact::HeldUp { time, .. }
+        | Fact::Stop { time, .. }
         | Fact::Change { time, .. } => *time,
         Fact::Class { .. } => SimTime::START,
     }
@@ -694,7 +695,7 @@ fn item_of(fact: &Fact) -> u64 {
         | Fact::Finished { item, .. }
         | Fact::Assembled { item, .. }
         | Fact::Class { item, .. } => *item,
-        Fact::State { .. } | Fact::Change { .. } | Fact::HeldUp { .. } => 0,
+        Fact::State { .. } | Fact::Change { .. } | Fact::HeldUp { .. } | Fact::Stop { .. } => 0,
     }
 }
 
@@ -729,6 +730,7 @@ proptest! {
                 | Fact::Assembled { .. }
                 | Fact::Change { .. }
                 | Fact::HeldUp { .. }
+                | Fact::Stop { .. }
                 | Fact::Class { .. } => {}
             }
             fold.push(*fact).unwrap();
