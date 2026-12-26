@@ -13,6 +13,7 @@
             "view",
             "view focus",
             "compare",
+            "sweep",
             "what-if",
             "trace",
             "trace query",
@@ -106,6 +107,7 @@
             "shapes-check",
             "comparison",
             "what-if",
+            "sweep",
             "result-summary",
             "comparison-summary",
             "what-if-summary",
@@ -186,7 +188,7 @@
       "long_running": false,
       "name": "schema",
       "needs_person": false,
-      "purpose": "Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
+      "purpose": "Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
       "result_schemas": [
         {
           "document": "https://json-schema.org/draft/2020-12/schema",
@@ -1126,6 +1128,294 @@
         "compare.beyond_readings"
       ],
       "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The value to vary and its settings: `<PATH>=<VALUE>,<VALUE>,…` or, for whole numbers, `<PATH>=<FIRST>..<LAST>`, such as `components.pallets.count=2..6`; 2 to 20 settings. The path is one `--set` takes, and each setting is the run that `run` makes with it",
+          "name": "--vary",
+          "positional": false,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "settings"
+        },
+        {
+          "allowed": [],
+          "help": "A value to compare: a metric's name, with labels in brackets for some of its rows, such as `state_shares(weld)[state=setup]`; `taktsim describe what-if` lists the metrics. Repeat it for more; without it, the parts per hour and the mean lead time of each Sink",
+          "name": "--metric",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "metric"
+        },
+        {
+          "allowed": [],
+          "help": "The model file, `.yaml`, `.yml` or `.json`",
+          "name": "<model>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "The seed, over `model.seed`; a model that draws nothing has none. Repeat it, or give a range such as `1..20`, for an experiment over several seeds; with `experiment.precision`, one seed is the first of a sequence",
+          "name": "--seed",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "seeds"
+        },
+        {
+          "allowed": [],
+          "help": "Another horizon: a new version of the model, with its own hash",
+          "name": "--horizon",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "duration"
+        },
+        {
+          "allowed": [],
+          "help": "A value changed before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`: a new version of the model, with its own hash, the same as the file edited the same way. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file",
+          "name": "--set",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "override"
+        },
+        {
+          "allowed": [],
+          "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "The most events to process; a run stopped by it is partial and exits 3",
+          "name": "--max-events",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The most replications of an experiment; required with `experiment.precision` and for more than 1000 seeds",
+          "name": "--max-runs",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The most wall-clock seconds of an experiment; required with `experiment.precision` and for more than 1000 seeds. Only how many replications count depends on it",
+          "name": "--max-seconds",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The most replications at once; otherwise as many as the cores. Fewer run if `--max-memory-mib` holds fewer, or if with `--no-traces` their temporary files would take more than 4 GiB. No byte of a result depends on it",
+          "name": "--threads",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The memory replications at once may take, in MiB; 2048 otherwise. The first replication that runs goes alone and gives the estimate per replication",
+          "name": "--max-memory-mib",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "Run even if the store has this run, and compare; it is never overwritten. A stored run without its trace gets it back",
+          "name": "--no-reuse",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [],
+          "help": "Keep the runs this computes without their trace; the result is the same bytes. Refused for a warm-up MSER-5 detects. A trace already stored stays",
+          "name": "--no-traces",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [],
+          "help": "As text, also the technical lines: the seeds, each value with its error bar in the JSON document's units and names, every note on accuracy, and the progress lines on stderr. `--format json` holds all of it either way",
+          "name": "--details",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "budget": {
+        "flags": [
+          "--max-runs",
+          "--max-seconds"
+        ],
+        "max_seeds": 100000,
+        "required": "both, with `experiment.precision`, and for a list of more than 1000 seeds; a shorter list is its own budget",
+        "short_list": 1000
+      },
+      "example": "taktsim sweep line.yaml --vary components.cut.cycle_time=40s,45s,50s --seed 1..20 --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "model.*",
+            "run.no_seed",
+            "run.seed_out_of_range",
+            "run.duplicate_seed",
+            "run.no_budget",
+            "run.budget_too_small",
+            "run.budget_too_large",
+            "run.seed_list_with_precision",
+            "run.no_traces_with_detected_warm_up",
+            "run.build",
+            "set.*",
+            "sweep.*",
+            "what_if.metric_syntax",
+            "what_if.not_numeric",
+            "what_if.unknown_metric"
+          ]
+        },
+        {
+          "code": 2,
+          "error_types": [
+            "run.component_failed",
+            "run.invariant_violated",
+            "run.conservation_violated",
+            "run.item_not_received",
+            "run.engine",
+            "run.failed",
+            "run.metrics_differ",
+            "run.stalled",
+            "run.standstill",
+            "run.clock_stopped",
+            "run.too_many_items",
+            "run.no_draw_claim_false",
+            "run.store_differs",
+            "run.stored_run_differs",
+            "run.trace_format",
+            "run.replay_differs",
+            "run.kpi_conservation",
+            "run.kpi_undeclared_state",
+            "run.kpi_no_end",
+            "run.windows_differ",
+            "run.thread_pool"
+          ]
+        },
+        {
+          "code": 3,
+          "error_types": []
+        },
+        {
+          "code": 4,
+          "error_types": []
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "model.io",
+            "store.format",
+            "store.not_a_store",
+            "store.read",
+            "store.result",
+            "store.write"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [
+        {
+          "argument": "<model>",
+          "schema_command": "taktsim schema model"
+        }
+      ],
+      "long_running": true,
+      "name": "sweep",
+      "needs_person": false,
+      "progress_types": [
+        "sweep.setting"
+      ],
+      "purpose": "Run a model with one value at several settings and compare them side by side: each setting's values with their accuracy, and which setting is best or cannot be told from the best",
+      "result_schemas": [
+        {
+          "document": "taktsim-sweep/1",
+          "format": "json",
+          "schema_command": "taktsim schema sweep"
+        }
+      ],
+      "warning_types": [
+        "model.unused_calendar",
+        "model.source_without_orders",
+        "run.flag_unused",
+        "run.large_traces",
+        "run.seed_unused",
+        "run.no_signal_handler",
+        "sweep.not_judged"
+      ],
+      "writes": "a run or an experiment per setting in the run store"
     },
     {
       "arguments": [

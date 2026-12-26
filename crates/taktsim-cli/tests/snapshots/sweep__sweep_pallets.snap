@@ -1,0 +1,19 @@
+---
+source: crates/taktsim-cli/tests/sweep.rs
+expression: view.stdout
+---
+Pallets count at 6 settings, 5 runs each.
+
+  pallets count  done parts per hour  done time from start to finish
+  2              33.01 ± 0.13         4 min 2.6 s ± 1.0 s
+  3              47.1 ± 0.2           3 min 35.5 s ± 1.0 s
+  4              57.4 ± 0.2           3 min 32.8 s ± 1.4 s
+  5              61.6 ± 0.2           3 min 50 s ± 3 s
+  6              62.9 ± 0.2           4 min 9 s ± 6 s
+  7              62.9 ± 0.3           4 min 14 s ± 7 s
+
+Done parts per hour is highest at 7; at 6 it is not significantly lower, at the others it is lower.
+Done time from start to finish is lowest at 4; at 3 it is not significantly higher, at the others it is higher.
+
+Every two settings were compared, 30 differences; all these verdicts hold together 95 % sure. Each ± is 95 % sure on its own.
+Not significant does not mean equal: more seeds can tell them apart.
