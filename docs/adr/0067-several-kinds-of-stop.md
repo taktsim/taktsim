@@ -1,6 +1,6 @@
 # ADR-0067: Several kinds of stop on one station
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-26, PR #324)
 - Blocks: M35, M36
 - Amends: spec §3 to §5; ADR-0022 §5, §6, §8; ADR-0036 §3, §5; ADR-0037 §5; ADR-0038 §7; ADR-0041 §5;
   ADR-0057 §5, §6
