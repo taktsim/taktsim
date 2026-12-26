@@ -158,6 +158,9 @@ each with a small line of its own:
 - **"Is it the jams or the tool changes?"** A machine can have several kinds of stop, each
   with its own times. taktsim says what each one costs, and checks how many there are and how
   long they last against the plant's list of stops (step 19).
+- **"Do we need a second fitter?"** A model can say who clears a stop, repairs a machine or
+  changes it over, and how far they walk. In the example the one fitter is free half of the
+  time, and still each press waits for them 9 % of the shift (step 20).
 - **"Bigger lots, or a faster changeover?"** The whole line runs empty and changes over
   as one (step 17).
 

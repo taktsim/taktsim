@@ -14,8 +14,8 @@ id that the run just before it printed on its last line. Take the steps in any o
 
 **To describe a line of your own,** start with the step that looks most like it: a repair
 bench (6), parts joined (13) or cut (14), a week of orders (15), stations that all move on
-together (16), a line that changes over as one (17), or a machine that stops for several reasons (19). In step 18 its machines get their
-own look.
+together (16), a line that changes over as one (17), a machine that stops for several reasons (19), or one that waits for people (20). In step 18
+its machines get their own look.
 
 ## 1. Run until the answer is precise enough
 
@@ -1483,3 +1483,77 @@ press → to go to the next stop.
 
 **Look for:** Does your plant write down why a machine stops? Could you say for each of its
 words whether it is a kind of stop here, and what counts towards it?
+
+## 20. Who comes when a machine stops
+
+You'll see machines wait for the one person who can help them, and what a second person
+would bring.
+
+Two presses jam now and then, and one fitter clears both. In a new, empty folder, save this as
+`line.yaml` (or copy `benchmarks/try-it/people/line.yaml`):
+
+```yaml
+format: "1.0"
+model: {name: two-presses, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00Z", horizon: 8h}
+components:
+  - {id: fitters, type: Operator, people: 1, walking_time: 1min}
+  - {id: coil-a, type: Source}
+  - {id: coil-b, type: Source}
+  - id: press-a
+    type: Machine
+    cycle_time: 30s
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 15min}}, duration: {dist: lognormal, mean: 4min, sigma: 0.6}, by: fitters}
+  - id: press-b
+    type: Machine
+    cycle_time: 30s
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 15min}}, duration: {dist: lognormal, mean: 4min, sigma: 0.6}, by: fitters}
+  - {id: boxes, type: Sink}
+flow:
+  - [coil-a, press-a, boxes]
+  - [coil-b, press-b, boxes]
+```
+
+`fitters` is a group of `people` who can stand in for each other, here just one. `by` says who
+clears a jam. A group can also change a machine over (`by` in `setup`) or repair it
+(`repair_by` beside `mttr`). The `duration` begins when the fitter is there. If your plant's
+repair times start when the machine stops, they already hold the way and the wait: take those out
+before you write them here, or the model counts them twice.
+
+```sh
+taktsim run line.yaml --seed 1..100
+```
+
+```text
+In 8 h, two-presses made 1381 ± 15 parts, 172.7 ± 1.9 parts per hour. That is the average of 100 runs, 95 % sure to within the ±.
+
+Where the time went
+  fitters  working 38 % · walking 9 % · free 53 %
+  press-a  working 72 % · waiting for people 9 % · broken down 19 %
+  press-b  working 72 % · waiting for people 9 % · broken down 19 %
+```
+
+The fitter is free more than half of the time, and each press still waits for them 9 % of the
+shift: half of that is the way, the other half is the time they are busy at the other press.
+Now with two fitters:
+
+```sh
+taktsim run line.yaml --seed 1..100 --set components.fitters.people=2
+taktsim what-if <first-id> <second-id>
+```
+
+```text
+Higher with the change: boxes parts per hour, 172.7 → 180.5, by 7.8 ± 0.6.
+Lower with the change: press-a waiting for people, 9 % → 5 %, by 4.3 ± 0.5 percentage points.
+```
+
+What is left of the wait is the way there, which a second person does not shorten.
+
+Then watch the shift: `taktsim view line.yaml`. A small figure walks to the press that
+jammed. Click the other press while it waits: the panel says what for, and what the fitter
+is doing.
+
+**Look for:** Who comes when one of your machines stops, and what else are they doing at that
+moment? Could you say it for each kind of stop with `people`, `walking_time` and `by`?

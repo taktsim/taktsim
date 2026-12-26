@@ -1,0 +1,21 @@
+format: "1.0"
+model: {name: two-presses, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00Z", horizon: 8h}
+components:
+  - {id: fitters, type: Operator, people: 1, walking_time: 1min}
+  - {id: coil-a, type: Source}
+  - {id: coil-b, type: Source}
+  - id: press-a
+    type: Machine
+    cycle_time: 30s
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 15min}}, duration: {dist: lognormal, mean: 4min, sigma: 0.6}, by: fitters}
+  - id: press-b
+    type: Machine
+    cycle_time: 30s
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 15min}}, duration: {dist: lognormal, mean: 4min, sigma: 0.6}, by: fitters}
+  - {id: boxes, type: Sink}
+flow:
+  - [coil-a, press-a, boxes]
+  - [coil-b, press-b, boxes]
