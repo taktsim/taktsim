@@ -910,6 +910,58 @@ fn a_stop_sends_the_loader_away() {
     assert_eq!(people(&r, "fitters")[5], "370s 0 free");
 }
 
+/// `b` keeps the first fitter until 210 s, so the second changes `a` over from 2 min on. As
+/// `a` breaks down at 4 min, the second is there and repairs it at once, though the first is
+/// free too, and goes on with the changeover without a walk.
+#[test]
+fn who_is_there_goes_before_the_first_who_is_free() {
+    let group = "id: fitters, type: Operator, people: 2, walking_time: 1min";
+    let r = run(
+        &line(
+            "250s",
+            &[
+                (
+                    "a",
+                    "mtbf: 4min, mttr: 5s, repair_by: fitters, setup: {per_variant: 5min, by: fitters}",
+                ),
+                (
+                    "b",
+                    "stops: [{stop: jam, every: {calendar_time: 50s}, duration: 100s, by: fitters}]",
+                ),
+            ],
+            &[group],
+            "",
+        )
+        .replace(
+            "id: a-in, type: Source",
+            "id: a-in, type: Source, sequence: [light, heavy]",
+        ),
+        1,
+    );
+    assert_eq!(
+        states(&r, "a"),
+        [
+            "0s busy",
+            "1min unattended",
+            "2min setup",
+            "4min down",
+            "245s setup"
+        ]
+    );
+    assert_eq!(
+        people(&r, "fitters")[2..],
+        [
+            "50s 0 walking b",
+            "1min 1 walking a",
+            "110s 0 busy b",
+            "2min 1 busy a",
+            "210s 0 free",
+            "4min 1 busy a",
+            "245s 1 busy a",
+        ]
+    );
+}
+
 /// Running time counts while a step goes on, not while it waits for people: 90 s of the
 /// first unit, and the jam after 100 s comes 10 s into the loading of the second.
 #[test]
