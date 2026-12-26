@@ -116,3 +116,4 @@
   - [0067 Several kinds of stop on one station](adr/0067-several-kinds-of-stop.md)
   - [0068 The people a line needs](adr/0068-people-a-line-needs.md)
   - [0069 Equipment that stations share](adr/0069-equipment-that-stations-share.md)
+  - [0070 One value at several settings](adr/0070-one-value-at-several-settings.md)
