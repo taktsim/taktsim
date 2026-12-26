@@ -26,7 +26,7 @@ use crate::run::{BuildError, ClockEnd, ComponentType, Creation, Ports, Wiring};
 use crate::state::PieceState;
 
 /// The most pieces of one Equipment.
-const MAX_PIECES: u16 = 10_000;
+const MAX_PIECES: u16 = Equipment::MAX_COUNT;
 
 /// How many pieces there are: from 1 to [`MAX_PIECES`].
 struct Pieces(u16);
@@ -114,6 +114,13 @@ pub struct Equipment {
 }
 
 impl Equipment {
+    /// The most pieces that a `count` can say.
+    ///
+    /// ```
+    /// assert_eq!(taktsim_components::Equipment::MAX_COUNT, 10_000);
+    /// ```
+    pub const MAX_COUNT: u16 = 10_000;
+
     /// How many pieces there are.
     ///
     /// ```

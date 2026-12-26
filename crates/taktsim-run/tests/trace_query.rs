@@ -1049,6 +1049,10 @@ fn a_piece_and_its_unit_can_be_asked_for() {
         ]
     );
     let first = page.records[1].item.unwrap();
+    // The text says it too: two free pieces are two different lines.
+    let text = taktsim_run::text::trace_page(&page);
+    let line = " 0s note pallets, message piece_state, state free, piece 2\n";
+    assert!(text.contains(line), "{text}");
     let filter = format!("message == 'piece_state' and item == {first}");
     let held = stored.page(Some(&filter), 10, None).unwrap();
     assert_eq!(held.records.len(), 1);
