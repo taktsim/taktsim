@@ -412,7 +412,7 @@ Print one page of the records of a stored run's trace that a filter matches, and
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
 | `<run-id>` | run_id | yes |  |  | The run, a `runs[].run_id` of its result with `--format json`. For one run of a list of seeds, `run` with that one `--seed` and `--format json-summary` prints its id without running again; not for a model with `experiment.precision`, where one seed starts another experiment |
-| `--filter` | filter | no |  |  | Which records: a condition over index, kind, time, component, from, seq, item, age, how, message, state, variant, order, person and station, such as `kind == 'item_disposed' and age > 20min`. A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no record without an item. Without a filter, the page holds every record |
+| `--filter` | filter | no |  |  | Which records: a condition over index, kind, time, component, from, seq, item, age, how, message, state, variant, order, person, station and piece, such as `kind == 'item_disposed' and age > 20min`. A field a record lacks is unknown: `kind == 'note' or item == 5` holds for every note, `not (item == 5)` for no record without an item. Without a filter, the page holds every record |
 | `--limit` | integer | no | `100` |  | The most records on the page, from 1 to 10000 |
 | `--cursor` | cursor | no |  |  | The previous page's `next_cursor`, passed back as given, for the next page |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |

@@ -1015,3 +1015,48 @@ fn a_person_and_their_station_can_be_asked_for() {
     let allowed = failure.diagnostics[0].allowed.clone().unwrap_or_default();
     assert!(!allowed.contains("station"), "{failure:?}");
 }
+
+/// A record of a piece of equipment says which of them, from 1, and which unit has it; a
+/// model without equipment has no such field to name.
+#[test]
+#[allow(clippy::unwrap_used)] // Test.
+fn a_piece_and_its_unit_can_be_asked_for() {
+    let yaml = "format: \"1.0\"\nmodel: {name: m}\n\
+        experiment: {type: terminating, horizon: 5min}\n\
+        components:\n\
+        - {id: source, type: Source}\n\
+        - {id: load, type: Machine, cycle_time: 1min, attaches: pallets}\n\
+        - {id: clear, type: Machine, cycle_time: 1min, releases: pallets}\n\
+        - {id: sink, type: Sink}\n\
+        - {id: pallets, type: Equipment, count: 2, return_time: 30s}\n\
+        flow: [[source, load, clear, sink]]\n";
+    let stored = Stored::new(yaml);
+    let page = stored.page(Some("piece == 2"), 3, None).unwrap();
+    let said: Vec<String> = page
+        .records
+        .iter()
+        .map(|r| {
+            let state = r.state.as_deref().unwrap_or_default();
+            format!("{} {} {state} {:?}", r.time, r.component, r.item.is_some())
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "0s pallets free false",
+            "1min pallets held true",
+            "3min pallets returning false"
+        ]
+    );
+    let first = page.records[1].item.unwrap();
+    let filter = format!("message == 'piece_state' and item == {first}");
+    let held = stored.page(Some(&filter), 10, None).unwrap();
+    assert_eq!(held.records.len(), 1);
+    let read: TracePage = decode_str(&page.encode().to_string(), Format::Json).unwrap();
+    assert_eq!(read, page);
+    let failure = Stored::new(LINE)
+        .page(Some("piece == 1"), 10, None)
+        .unwrap_err();
+    let allowed = failure.diagnostics[0].allowed.clone().unwrap_or_default();
+    assert!(!allowed.contains("piece"), "{failure:?}");
+}
