@@ -445,7 +445,7 @@ export class Panel {
 
   /** Who is at a station or on the way there. */
   #here(part: Part, crews: readonly Part[], tracks: Tracks, time: number): [string, string][] {
-    return crews.flatMap((group) =>
+    const rows = crews.flatMap((group) =>
       peopleAt(tracks.components[group.index]!.crew!, time).flatMap(({ state, station, task, since }, i) => {
         if (station !== part.index || (state !== 'busy' && state !== 'walking')) return [];
         const does = this.#words.here[state](this.#task(part, task));
@@ -453,6 +453,8 @@ export class Panel {
         return [row];
       }),
     );
+    const more = rows.length - PEOPLE_LISTED;
+    return more > 0 ? [...rows.slice(0, PEOPLE_LISTED), ['', this.#words.andMore(more)]] : rows;
   }
 
   #task(part: Part | undefined, task: number): string {
@@ -466,7 +468,8 @@ export class Panel {
       const counts = COUNTS.find((one) => one in every) ?? 'cycles';
       const after = words.stopAfter[counts](parameter(every[counts], words));
       const told = words.kindOfStop(planned, after, parameter(lasts, words));
-      return [stop, by === undefined ? told : `${told}, ${words.by(who(by, words))}`];
+      if (by === undefined) return [stop, told];
+      return [stop, `${told}, ${(planned ? words.by : words.clearedBy)(who(by, words))}`];
     });
   }
 

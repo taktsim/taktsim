@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { lastStops } from '../src/events.ts';
 import type { Part } from '../src/model.ts';
+import { CHANGEOVER, REPAIR } from '../src/run.ts';
 import type { ComponentTrack, LineState, PersonState, StationState, Tracks, Wait } from '../src/run.ts';
 import { sentence } from '../src/sentence.ts';
 import { german } from '../src/words.de.ts';
@@ -113,6 +114,25 @@ test('a station that waits for the line to move names what holds the Line up', (
   assert.equal(held({ line: 'down' }, 'down'), '... glass is broken down.');
   assert.equal(held({ line: 'off' }, 'off'), '... final is off, as planned.');
   assert.equal(held({ line: 'running' }, 'busy'), '...');
+});
+
+test('a station that waits for people to repair it holds its Line up', () => {
+  const parts = [
+    { index: 0, id: 'final', type: 'Line', line: -1, stations: [1], stops: [] },
+    { index: 1, id: 'glass', type: 'Machine', line: 0, stations: [], stops: [] },
+  ] as unknown as Part[];
+  const line = (task: number): string => {
+    const track = (state: string, stop: number) => ({ at: [30], state: [state], since: [30], stop: [stop] });
+    const none = { line: null, station: null, calendar: null, crew: null, waits: { at: [], wait: [] } };
+    const components = [
+      { ...none, line: track('down', -1) },
+      { ...none, station: track('unattended', task) },
+    ];
+    return sentence(english, parts, parts[0]!, { components, from: 0 } as unknown as Tracks, 90);
+  };
+  assert.match(line(REPAIR), /glass is waiting for people\.$/);
+  // A changeover is one of the Line, not of a station.
+  assert.doesNotMatch(line(CHANGEOVER), /glass/);
 });
 
 test('an empty Line whose first station waits for the advance waits only for its takt', () => {
@@ -271,10 +291,30 @@ test('a station that waits for people names their group, and what they do meanwh
     waits(english, ['busy', 2], ['walking', 2], ['off']),
     'fitters: all 2 at work are busy at another station.',
   );
-  assert.equal(waits(english, ['busy', 2], ['free']), 'fitters: 1 of 2 free, not enough yet.');
+  assert.equal(
+    waits(english, ['busy', 2], ['free']),
+    'fitters: 1 of 2 free, but more are needed or another task comes first.',
+  );
+  assert.equal(
+    waits(german, ['busy', 2], ['free']),
+    'fitters: 1 von 2 frei, aber es braucht mehr, oder eine andere Aufgabe ist vorher dran.',
+  );
   assert.equal(waits(english, ['off'], ['off']), 'fitters: nobody is at work.');
   assert.equal(waits(german, ['walking', 0]), 'fitters: 1 unterwegs oder schon da.');
   assert.equal(waits(german, ['off']), 'fitters: niemand ist da.');
+  // Of several groups those that come are named, and before that all.
+  const either = (...second: NonNullable<Given['people']>): string =>
+    say(
+      english,
+      { id: 'weld', station: 'unattended', wait: { reason: 'people', on: [1, 2] } },
+      { id: 'fitters', people: [['off']] },
+      { id: 'setters', people: second },
+    ).replace(/^Waiting for people, for 1 min 0 s\. /, '');
+  assert.equal(either(['walking', 0], ['free']), 'setters: 1 on the way or there.');
+  assert.equal(
+    either(['busy', 3]),
+    'fitters: nobody is at work. setters: the only one at work is busy at another station.',
+  );
   // Another that waits on the station says that it waits, not that it is broken down.
   const behind = say(
     english,

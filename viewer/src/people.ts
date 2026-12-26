@@ -43,11 +43,14 @@ export function markOf(place: Place, person: number, people: number): Spot {
   return [place.x + ((person % ACROSS) - (columns - 1) / 2) * APART, place.z + (row - (rows - 1) / 2) * APART];
 }
 
-/** Where the person stands who comes to a station as number `slot`: at its front, from the left. */
-const spotAt = (place: Place, slot: number): Spot => [
-  place.x - place.left + 0.2 + slot * BESIDE,
-  place.z + place.front + BEFORE,
-];
+/** Where the person stands who comes to a station as number `slot`: at its front, from the left, in rows as wide as it. */
+export function spotAt(place: Place, slot: number): Spot {
+  const row = Math.max(3, Math.floor((place.left + place.right - 0.4) / BESIDE) + 1);
+  return [
+    place.x - place.left + 0.2 + (slot % row) * BESIDE,
+    place.z + place.front + BEFORE + Math.floor(slot / row) * BESIDE,
+  ];
+}
 
 /** The corners of a station that somebody goes around, from its front, to a spot that is not in front of it. */
 function around(place: Place, [x, z]: Spot): Spot[] {
@@ -103,10 +106,10 @@ export function eachPerson(
       return place === undefined ? mark : spotAt(place, slot);
     };
     const ago = time - at[i]!;
-    const before = Math.max(0, i - 1);
     const go = (way: number): void => {
-      const [from, to] = [spot(before), spot(i)];
-      const [leaves, comes] = [placeOf(before), placeOf(i)];
+      // What was read may begin on the walk, after a jump. Then it is not known from where, and it begins at the mark.
+      const [from, to] = [i > 0 ? spot(i - 1) : mark, spot(i)];
+      const [leaves, comes] = [i > 0 ? placeOf(i - 1) : undefined, placeOf(i)];
       const points = [
         from,
         ...(leaves === undefined || leaves === comes ? [] : around(leaves, to)),
@@ -119,7 +122,7 @@ export function eachPerson(
       go(calm ? 0.5 : walked(track, i, time));
       return;
     }
-    const back = calm ? 1 : Math.min(1, ago / glide);
+    const back = calm || i === 0 ? 1 : Math.min(1, ago / glide);
     // Who has gone home is not there, and whoever has no mark stands nowhere without a task.
     if (back >= 1 && (state[i] === 'off' || (target < 0 && !rests))) return;
     if (state[i] === 'off' && station[i - 1] === -1) return;
