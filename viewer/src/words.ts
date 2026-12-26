@@ -20,7 +20,7 @@ export interface Words {
   readonly lineDoes: Readonly<Record<LineState, (name: string) => string>>;
   readonly holds: (name: string, count: number, capacity: number) => string;
   /** What people do at a station beside clearing one of its stops, which has a name of its own. */
-  readonly tasks: Readonly<Record<'repair' | 'changeover', string>>;
+  readonly tasks: Readonly<Record<'repair' | 'changeover' | 'load' | 'cycle' | 'unload', string>>;
   /** How many people of a group are free, or how many do what. */
   readonly freeOf: (free: number, people: number) => string;
   readonly group: Readonly<Record<PersonState, (count: number) => string>>;
@@ -211,7 +211,13 @@ export const english: Words = {
       : count >= capacity
         ? `${name} is full.`
         : `${name} holds ${String(count)} of ${String(capacity)}.`,
-  tasks: { repair: 'repair', changeover: 'changeover' },
+  tasks: {
+    repair: 'repair',
+    changeover: 'changeover',
+    load: 'loading',
+    cycle: 'work by hand',
+    unload: 'unloading',
+  },
   freeOf: (free, people) => `${String(free)} of ${String(people)} free`,
   group: {
     busy: (count) => `${String(count)} at a station`,
@@ -279,7 +285,11 @@ export const english: Words = {
   scrapped: 'scrapped so far',
   parameters: {
     cycle_time: 'Cycle time',
+    cycle_by: 'Worked by',
     inspection_time: 'Inspection time',
+    inspect_by: 'Inspected by',
+    load: 'Loading',
+    unload: 'Unloading',
     interarrival: 'Time between arrivals',
     mtbf: 'Time between failures',
     mttr: 'Repair time',
