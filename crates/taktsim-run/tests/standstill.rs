@@ -157,6 +157,97 @@ fn a_line_with_a_takt_goes_on_by_itself() {
     assert_eq!(failure(&model("8h", &PACED, &flow, "")), None);
 }
 
+/// A station that only waits for the takt is not late: `load` hands its unit to `weld` once
+/// `press` is done, although all of the Line waits for the one that comes back from `test`.
+#[test]
+fn a_station_that_waits_for_the_takt_is_not_late() {
+    let components = [
+        "id: pallets, type: Equipment, count: 2",
+        "id: parts, type: Source",
+        "id: load, type: Machine, cycle_time: 30s, attaches: pallets",
+        "id: load-2, type: Machine, cycle_time: 30s, attaches: pallets",
+        "id: weld, type: Machine, cycle_time: 60s",
+        "id: glue, type: Machine, cycle_time: 60s",
+        "id: press, type: Machine, cycle_time: 210s",
+        "id: test, type: Inspection, inspection_time: 90s, rework_rate: 100%, rework_to: weld, \
+         retest: {rework_rate: 0%, scrap_rate: 0%}, releases: pallets",
+        "id: line, type: Line, stations: [weld, glue, press], takt: 30s",
+        "id: done, type: Sink",
+    ];
+    let flow = [
+        "{from: parts, to: [load, load-2], choose: first_free}",
+        "[load, weld]",
+        "[load-2, weld]",
+        "[weld, glue, press, test, done]",
+    ];
+    assert_eq!(failure(&model("24h", &components, &flow, "")), None);
+}
+
+/// An Assembly at the front of a Line has room for a unit and takes it with the takt, which
+/// waits for `pack` until 1020 s. Later the lids lack the only pallet for good.
+#[test]
+fn a_line_that_is_down_takes_a_unit_later() {
+    let parts = "materials:\n  - {id: body, unit: parts}\n  - {id: lid, unit: parts}\nproducts:\n  \
+                 - {id: box, bom: [{material: body, qty: 1 parts}, {material: lid, qty: 2 parts}]}\n";
+    let components = [
+        "id: pallets, type: Equipment, count: 1",
+        "id: bodies, type: Source, material: body",
+        "id: lids, type: Source, material: lid",
+        "id: load, type: Machine, cycle_time: 60s, attaches: pallets",
+        "id: unload, type: Machine, cycle_time: 60s, releases: pallets",
+        "id: clean, type: Machine, cycle_time: 60s, uses: pallets",
+        "id: join, type: Assembly, cycle_time: 180s, produces: box",
+        "id: pack, type: Machine, cycle_time: 60s, mtbf: 2min, mttr: 15min",
+        "id: line, type: Line, stations: [join, pack], takt: 240s",
+        "id: done, type: Sink",
+    ];
+    let flow = [
+        "[bodies, load, unload, join, pack, done]",
+        "[lids, clean, join]",
+    ];
+    let of = |horizon: &str| failure(&model(horizon, &components, &flow, parts));
+    assert_eq!(of("40min"), None);
+    let message = of("1h").unwrap().message;
+    assert!(message.starts_with("from 54 min on"), "{message}");
+}
+
+/// `weld-a` is free, but only for units of `a`: the one of `b` at `load` keeps its pallet for
+/// good, so the wait of `mill` for one does not end.
+#[test]
+fn a_free_station_that_a_condition_closes_hides_no_standstill() {
+    let components = [
+        "id: parts, type: Source, sequence: [b, b, b, b, a]",
+        "id: blanks, type: Source",
+        "id: pallets, type: Equipment, count: 2",
+        "id: gripper, type: Equipment, count: 1",
+        "id: load, type: Machine, cycle_time: 30s, attaches: pallets",
+        "id: weld-a, type: Machine, cycle_time: 1min",
+        "id: weld-b, type: Machine, cycle_time: 1min, uses: gripper",
+        "id: clear, type: Machine, cycle_time: 1min, releases: pallets",
+        "id: grab, type: Machine, cycle_time: 1min, attaches: gripper",
+        "id: mill, type: Machine, cycle_time: 1min, uses: pallets",
+        "id: drop, type: Machine, cycle_time: 1min, releases: gripper",
+        "id: done, type: Sink",
+        // Goes on, so that the run does not end by itself.
+        "id: other, type: Source",
+        "id: cut, type: Machine, cycle_time: 1min",
+        "id: out, type: Sink",
+    ];
+    let flow = [
+        "[parts, load]",
+        "{from: load, to: weld-a, when: \"variant == 'a'\"}",
+        "[load, weld-b]",
+        "[weld-a, clear]",
+        "[weld-b, clear, done]",
+        "[blanks, grab, mill, drop, done]",
+        "[other, cut, out]",
+    ];
+    let message = failure(&model("8h", &components, &flow, ""))
+        .unwrap()
+        .message;
+    assert!(message.starts_with("from 1 min on"), "{message}");
+}
+
 /// The message names the seed, what the model says and a change to try. Of two kinds that a
 /// station lacks it names the one that does not come back.
 #[test]
