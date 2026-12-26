@@ -12,7 +12,9 @@ use taktsim_components::{Domain, MessageFact, Registry};
 use taktsim_core::Disposal;
 use taktsim_model::expr::{Condition, Dimension, ExprError, Input, Type, TypeEnv, Value, Values};
 use taktsim_model::jcs::canonicalize;
-use taktsim_model::{Encode, Fields, Json, Model, Record, record_schema};
+use taktsim_model::{
+    Decode, Decoder, Encode, Fields, Json, Model, Node, Record, Schemas, record_schema,
+};
 use taktsim_trace::{ReadError, Record as TraceRecord, TraceReader};
 use taktsim_units::{SimDuration, SimTime};
 
@@ -143,6 +145,27 @@ pub struct PageRecord {
     pub station: Option<String>,
 }
 
+/// Which person of a group a record is about, as [`PageRecord::person`] counts them.
+struct PersonNumber(u64);
+
+impl Decode for PersonNumber {
+    const EXPECTED: &'static str = "a whole number from 1";
+    const EXAMPLE: &'static str = "2";
+
+    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
+        let number = u64::decode(node, cx)?;
+        if number == 0 {
+            cx.not_allowed(node, number.to_string(), Self::EXPECTED, Self::EXAMPLE);
+            return None;
+        }
+        Some(Self(number))
+    }
+
+    fn schema(schemas: &mut Schemas) -> Json {
+        u64::schema(schemas).with("minimum", &1_u64)
+    }
+}
+
 impl Encode for PageRecord {
     fn encode(&self) -> Json {
         Json::object([])
@@ -184,7 +207,7 @@ impl Record for PageRecord {
         let state = fields.optional("state");
         let variant = fields.optional("variant");
         let order = fields.optional("order");
-        let person = fields.optional("person");
+        let person = fields.optional::<PersonNumber>("person");
         let station = fields.optional("station");
         fields.describe_key("index", "Its position in the trace, from 0.");
         fields.describe_key(
@@ -245,7 +268,7 @@ impl Record for PageRecord {
             state: state?,
             variant: variant?,
             order: order?,
-            person: person?,
+            person: person?.map(|person| person.0),
             station: station?,
         })
     }

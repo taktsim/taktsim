@@ -7,7 +7,7 @@
 ## Context
 
 Somebody walks to a stop and clears it; if they are at another machine, the station waits. A model
-could only hide this in its repair times. §8 covers the work itself: loading and a cycle by hand.
+could only hide this in its repair times.
 
 ```yaml
 components:
@@ -32,7 +32,7 @@ components:
   is a group, a list of groups, or `{people: 2, of: ...}` for a task that needs several at once. A task
   without `by` needs nobody, and a model without `by` keeps every byte of its trace and results.
 - In a list the first group that can go goes, so a second one covers for the first one's break. It means
-  "or": `{people: 2, of: [setter, fitters]}` can be two fitters. One of each would get a key of its own.
+  "or": `{people: 2, of: [setter, fitters]}` can be two fitters.
 - The duration of a task with `by` starts when its people are there. A plant's repair times often
   include the wait, which would count twice; the schema says so.
 - A Line that changes over together needs its `by` at every station.
@@ -41,29 +41,28 @@ components:
 
 - **The task that has waited longest;** of two that began to wait at one instant, that of the station
   written first in the model.
-- A person does one task at a time and finishes it: nobody is called away.
-- **A task gets all its people at once, or none.** So no task holds a person while it waits for
-  another, and no two tasks can wait for each other. While a task that needs several waits, and enough
-  of its groups' people are at work for it, younger tasks do not get those who are free.
+- A person finishes a task before the next: nobody is called away.
+- **A task gets all its people at once, or none,** so no two tasks can wait for each other. While a task
+  that needs several waits, and enough of its groups' people are at work for it, younger tasks do not get
+  those who are free.
 - People are given out after everything else of an instant. Each then walks, and the task starts when
   the last of them arrives.
 - **Nobody walks to where they are.** Who has worked at the station until this very instant is there, also
   if their task was interrupted, such as a changeover by a breakdown that the same group repairs. Of a
-  group they go first, and no walk is drawn for them. Whoever else the task needs does walk.
+  group they go first, and no walk is drawn for them.
 
 ### 3. When working time ends
 
-- An `Operator` follows a calendar as a station does, in `shifts`. `work: finish`: whoever is on a task,
-  or on the way to one, finishes it and then goes. `work: pause`: they leave at once. **The task keeps the
-  time it has left and its place in the queue,** and whoever comes next goes on with it: the next
-  shift, a group that covers, or the same people after their break. They walk again.
-- A planned stop of their calendar is time off for people.
-- **People stay only with a task that goes on.** When a station goes off and its repair pauses, or a
-  breakdown interrupts a changeover, they are free, and the task asks anew once it goes on.
+- An `Operator` follows a calendar in `shifts`, as a station does; its planned stops are time off. With
+  `work: finish`, whoever is on a task, or on the way to one, finishes it. With `work: pause` they leave at
+  once: **the task keeps the time it has left and its place in the queue,** and whoever comes next walks
+  there and goes on with it.
+- **People stay only with a task that goes on.** When the station's shift or a stop interrupts it, they
+  are free, and it asks anew once it goes on.
 - **A changeover with `by` is under way only while its people are there.** With `finish`, a station whose
   setter still walks, or whose changeover a breakdown interrupts, goes off at once; one without `by` ends it.
-- Nobody checks that groups are ever at work together: a task for one person of the early and one of the
-  late shift waits for ever, `unattended`.
+- Nobody checks that groups are ever at work together: a task for one of the early and one of the late
+  shift waits for ever.
 - A task that ends at the instant its people leave has ended. Who arrives as a shift ends is there in time.
 
 ### 4. The state `unattended`
@@ -77,8 +76,7 @@ components:
 ### 5. One mechanism for people and shared equipment
 
 Inside they are one: a pool with a number and the rule of §2. The first pool written gives out all of
-them, because only one place can give a task a person *and* a gripper at once. In the model they stay two
-words; M37 adds its own.
+them, because only one place can give a task a person *and* a gripper at once. M37 adds its own word.
 
 ### 6. Trace
 
@@ -114,13 +112,11 @@ words; M37 adds its own.
 ```
 
 - A cycle has up to three steps: `load`, the work, `unload`. **`load` and `unload` come on top of
-  `cycle_time`,** in which the station runs alone, unless `cycle_by` says who does it. The people are
-  free in between.
+  `cycle_time`,** in which the station runs alone, unless `cycle_by` says who does it.
 - Each step with a `by` is a task of its own by §2 and §3. Waiting for it is `unattended`, the steps are
   `busy`. A unit is finished once unloaded.
 - When the station's own shift ends with `finish`, it finishes the step under way, and the next one if
   that needs nobody. A step that waits for people waits for the next shift.
-- A stop sends the people of a step away; the step asks anew and goes on with the time it has left.
 - The three times are drawn as the cycle starts, from the streams `cycle_time` (or `inspection_time`),
   `loading_time` and `unloading_time`. The mean and ideal time of a unit include all of them.
 - These keys need a `capacity` of 1: with several units it would be open who serves which.

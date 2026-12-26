@@ -1037,6 +1037,9 @@ fn tags_56_to_66_round_trip() {
     assert!(e.to_string().contains("0 to 66"), "{e}");
     // A step ends as a cycle does: after a change of shift, before what arrives.
     assert_eq!(FlowMessage::StepDone.priority(), 3);
+    // Who arrives as a shift ends is there in time: before every change of shift.
+    assert_eq!(FlowMessage::WalkOver { person: 0 }.priority(), 1);
+    assert_eq!(FlowMessage::PersonArrived { call: 0 }.priority(), 1);
 }
 
 /// ADR-0057 §7, ADR-0058 §6: what a Line and its stations say, by bytes and priority. The decision to

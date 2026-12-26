@@ -974,6 +974,13 @@ fn a_person_and_their_station_can_be_asked_for() {
         .collect();
     assert_eq!(said, ["10min fitters walking", "11min fitters busy"]);
     assert_eq!(page.records[0].person, Some(1));
+    let text = page.encode().to_string();
+    let read: TracePage = decode_str(&text, Format::Json).unwrap();
+    assert_eq!(read.records[0].person, Some(1));
+    let nobody = text.replace("\"person\":1", "\"person\":0");
+    assert_ne!(nobody, text);
+    let e = decode_str::<TracePage>(&nobody, Format::Json).unwrap_err();
+    assert!(e.to_string().contains("a whole number from 1"), "{e}");
     let failure = Stored::new(LINE)
         .page(Some("person == 1"), 10, None)
         .unwrap_err();
