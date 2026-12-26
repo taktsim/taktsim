@@ -760,8 +760,10 @@ pub(crate) fn possible_unit(
             there == Some(value)
         })
     });
-    let has_more_rows = matches!(spec.kpi, Kpi::Deliveries | Kpi::Transit | Kpi::Changeovers)
-        && !labels.iter().any(|(label, _)| label == STATISTIC);
+    let has_more_rows = matches!(
+        spec.kpi,
+        Kpi::Deliveries | Kpi::Occupancy | Kpi::Transit | Kpi::Changeovers
+    ) && !labels.iter().any(|(label, _)| label == STATISTIC);
     (is_fixed || has_more_rows).then(|| spec.unit())
 }
 

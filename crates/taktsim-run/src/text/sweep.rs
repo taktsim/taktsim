@@ -32,7 +32,7 @@ pub fn sweep(response: &SweepResponse, detail: Detail) -> String {
     parts.push(lines(
         rows(document).into_iter().flat_map(ends_of(document)),
     ));
-    parts.push(lines(notes(document)));
+    parts.push(lines(without_a_value(response).chain(notes(document))));
     match detail {
         Detail::Plain => {}
         Detail::Full => parts.push(details(document)),
@@ -50,7 +50,10 @@ pub fn sweep(response: &SweepResponse, detail: Detail) -> String {
 /// ```
 #[must_use]
 pub fn sweep_says(warning: &Diagnostic) -> bool {
-    warning.type_name == "sweep.not_judged" || super::run_says(warning)
+    matches!(
+        warning.type_name.as_str(),
+        "sweep.not_judged" | "sweep.no_value"
+    ) || super::run_says(warning)
 }
 
 fn lines(all: impl IntoIterator<Item = String>) -> String {
@@ -366,6 +369,18 @@ fn notes(document: &SweepDocument) -> Vec<String> {
         notes.push("A setting that was cut short is compared with no other.".to_owned());
     }
     notes
+}
+
+/// What was asked for and no setting has, with what the metric has.
+fn without_a_value(response: &SweepResponse) -> impl Iterator<Item = String> {
+    let warnings = response.warnings.iter();
+    warnings
+        .filter(|warning| warning.type_name == "sweep.no_value")
+        .map(|warning| {
+            let there = warning.allowed.as_ref();
+            let there = there.map_or_else(String::new, |rows| format!(" It has: {rows}."));
+            format!("{}.{there}", capitalized(&warning.message))
+        })
 }
 
 /// Why a difference has no interval: the word and what it means.

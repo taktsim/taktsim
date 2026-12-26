@@ -39,7 +39,9 @@ several values at once by a plan; `sweep` stays the short way for one.
 
 - Without `--metric`, the parts per hour and the mean lead time of each Sink; with it, what it selects,
   as in `what-if`. A name that no run of the model can have is refused after the first setting. One
-  that needs something to happen first, such as a finished part, has no value where it did not.
+  that needs something to happen first, such as a finished part, has no value where it did not;
+  if no setting has it, the warning `sweep.no_value` says that it did not come about or its label is
+  wrong, since a run cannot tell which.
 - **Every two settings are compared,** paired by seed as `what-if` pairs them (ADR-0038 §3).
 - **All these differences share one error rate of 5 %** (Bonferroni, over every two settings and every
   value). So any two may be read, also the best and the next, chosen after seeing them: that choice is
@@ -70,10 +72,10 @@ the verdicts hold for. `--details` adds the ids and each difference.
 
 ### 6. Errors and exit codes
 
-Those of `run`. 0 also when some settings failed; 2 when all did; 3 and 4 when a setting was cut short,
-which is then compared with no other. New: `sweep.syntax`, `sweep.settings`, `sweep.same_model`, the
-warning `sweep.not_judged` and the progress line `sweep.setting`. An error in a value names the file
-`--vary[<setting>]`.
+Those of `run`. 0 also when some settings failed; 2 when all did; 3 and 4 when a setting was cut
+short, which is then compared with no other. New: `sweep.syntax`, `sweep.settings`,
+`sweep.same_model`, the warnings `sweep.not_judged` and `sweep.no_value`, and the progress line
+`sweep.setting`. An error in a value names the file `--vary[<setting>]`.
 
 ### 7. Not in the viewer
 
@@ -96,4 +98,5 @@ its settings.
 | --- | --- |
 | `sweep`, `--vary` and how it is written | scripts and agents that call it |
 | `taktsim-sweep/1` | a new version of the document |
+| The error and warning names of §6 | scripts and agents that read them |
 | One error rate over all differences | verdicts that change for the same runs |

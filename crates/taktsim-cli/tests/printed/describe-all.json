@@ -1413,7 +1413,8 @@
         "run.large_traces",
         "run.seed_unused",
         "run.no_signal_handler",
-        "sweep.not_judged"
+        "sweep.not_judged",
+        "sweep.no_value"
       ],
       "writes": "a run or an experiment per setting in the run store"
     },

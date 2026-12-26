@@ -1853,7 +1853,7 @@ pub(crate) fn unknown_metric(
 /// For a metric that exists with labels no row holds: the labels its rows hold, those
 /// of the label asked first, and the selector with the closest value of it. With whether
 /// that value is close, not only an example.
-fn label_fix(selector: &MetricSelector, rows: &[Row<'_>]) -> (String, String, bool) {
+pub(crate) fn label_fix(selector: &MetricSelector, rows: &[Row<'_>]) -> (String, String, bool) {
     let of_metric: Vec<&Row<'_>> = rows
         .iter()
         .filter(|r| r.metric.name == selector.name())
@@ -1885,7 +1885,12 @@ fn label_fix(selector: &MetricSelector, rows: &[Row<'_>]) -> (String, String, bo
         let example = of_metric
             .first()
             .map_or_else(|| selector.name().to_owned(), |r| row_name(r));
-        return (format!("the labels {}", labels.join(", ")), example, false);
+        let allowed = if labels.is_empty() {
+            "no label".to_owned()
+        } else {
+            format!("the labels {}", labels.join(", "))
+        };
+        return (allowed, example, false);
     }
     let values: Vec<&str> = values.into_iter().collect();
     let nearest = suggest_part(value, values.iter().copied());

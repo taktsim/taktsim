@@ -21,7 +21,7 @@ use crate::sweep_document::{
 };
 use crate::text::words;
 use crate::what_if::{
-    Compared, MetricSelector, OneWindow, Pairs, READ_BASE, Row, Run, copy, differences,
+    Compared, MetricSelector, OneWindow, Pairs, READ_BASE, Row, Run, copy, differences, label_fix,
     not_numeric, one_window_for_all, pair, rows_of, unknown_metric, verdicts, with_an_interval,
 };
 use crate::what_if_document::{LabelMap, ValueEntry};
@@ -342,7 +342,9 @@ pub fn sweep<D: Domain>(
         }
     }
     let (mut rows, error_rate) = compare_all(registry, store, &done, request.metrics)?;
-    rows.extend(without_a_value(&rows, request.metrics, &units));
+    let (empty, warnings) = without_a_value(&rows, &done.results, request.metrics, &units);
+    rows.extend(empty);
+    done.warnings.extend(warnings);
     let started = done.settings.len();
     let result = SweepDocument {
         path: request.vary.path().to_owned(),
@@ -632,34 +634,67 @@ fn is_chosen(row: &Row<'_>, metrics: &[MetricSelector]) -> bool {
 }
 
 /// The rows asked for that no setting has, although one could, such as the lead time where no
-/// part was finished: each with its name and no value.
+/// part was finished: each with its name and no value, and a warning, since a label that is
+/// wrong looks the same.
 fn without_a_value(
     rows: &[SweepRow],
+    results: &[Option<ResultDocument>],
     metrics: &[MetricSelector],
     units: &[Option<&'static str>],
-) -> Vec<SweepRow> {
+) -> (Vec<SweepRow>, Vec<Diagnostic>) {
     let is_there = |asked: &MetricSelector| {
         rows.iter().any(|row| {
             let has = |(label, value): &(String, String)| row.labels.0.get(label) == Some(value);
             row.metric == asked.name() && asked.labels().iter().all(has)
         })
     };
-    metrics
+    let of_results: Vec<Row<'_>> = results
         .iter()
-        .zip(units)
-        .filter(|(asked, _)| !is_there(asked))
-        .filter_map(|(asked, unit)| {
-            Some(SweepRow {
-                metric: asked.name().to_owned(),
-                labels: LabelMap(asked.labels().iter().cloned().collect()),
-                unit: (*unit)?.to_owned(),
-                values: Vec::new(),
-                differences: Vec::new(),
-                highest: None,
-                lowest: None,
-            })
-        })
-        .collect()
+        .flatten()
+        .flat_map(|result| rows_of(&result.metrics))
+        .collect();
+    let mut empty = Vec::new();
+    let mut warnings = Vec::new();
+    for (i, (asked, unit)) in metrics.iter().zip(units).enumerate() {
+        let Some(unit) = unit.filter(|_| !is_there(asked)) else {
+            continue;
+        };
+        empty.push(SweepRow {
+            metric: asked.name().to_owned(),
+            labels: LabelMap(asked.labels().iter().cloned().collect()),
+            unit: unit.to_owned(),
+            values: Vec::new(),
+            differences: Vec::new(),
+            highest: None,
+            lowest: None,
+        });
+        warnings.push(no_value(i, asked, &of_results));
+    }
+    (empty, warnings)
+}
+
+/// No setting has the row that the `--metric` at `i` asks for, although one could.
+fn no_value(i: usize, asked: &MetricSelector, rows: &[Row<'_>]) -> Diagnostic {
+    let or = if asked.labels().is_empty() {
+        "this component never has it"
+    } else {
+        "the label is wrong"
+    };
+    let line = Diagnostic::warning(
+        "sweep.no_value",
+        format!(
+            "no setting has a value of `{}`: either it did not come about, or {or}",
+            asked.text()
+        ),
+    )
+    .at(format!("--metric[{i}]"))
+    .found(asked.text());
+    if rows.iter().any(|row| row.metric.name == asked.name()) {
+        let (allowed, example, _) = label_fix(asked, rows);
+        line.allowed(allowed).example(example)
+    } else {
+        line
+    }
 }
 
 /// Every `--metric` names rows of numbers: one that `first` has, or that a run can have.
