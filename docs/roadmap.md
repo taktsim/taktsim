@@ -20,8 +20,8 @@ v0.3.0 (2026-12-22, without a macOS build: owner, PR #234), v0.3.1
 done.
 
 **Next: v0.5 People and stops** (owner, 2026-12-24), before Calibrate. Its
-content was settled on 2026-12-25 ("v0.5 People and stops" below). M35 and M36 are
-done (2026-12-26, PRs #324, #325 and #327); M37 is next.
+content was settled on 2026-12-25 ("v0.5 People and stops" below). M35 to M37 are
+done (2026-12-26, PRs #324, #325, #327, #330 and #331); M38 is next.
 
 The container image
 is published for 0.3.0, 0.3.1 and 0.4.0 (PR #235, ADR-0059); each publishing is the
@@ -931,7 +931,8 @@ whole cycle by hand, a task that needs two people).
   for a station that waits for a person.
 - Proof: two machines that share one person, by hand.
 
-**M37 Shared equipment.**
+**M37 Shared equipment.** Status: done (2026-12-26, PRs #331 and #330;
+designed in ADR-0069 and ADR-0070).
 
 - A fixed number of pallets, fixtures or grippers. One can stay with a unit
   over several stations and returns when it is released.
