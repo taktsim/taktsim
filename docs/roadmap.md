@@ -11,7 +11,7 @@ This page says what is next first, and one line about each finished
 milestone last. The full plans of the finished ones are in Git:
 `git show 33f4d47:docs/roadmap.md`.
 
-## Next steps (2026-12-25)
+## Next steps (2026-12-26)
 
 Released: v0.1.0 (2026-12-06), v0.2.0 (2026-12-20), v0.2.1 (2026-12-21),
 v0.3.0 (2026-12-22, without a macOS build: owner, PR #234), v0.3.1
@@ -20,8 +20,8 @@ v0.3.0 (2026-12-22, without a macOS build: owner, PR #234), v0.3.1
 done.
 
 **Next: v0.5 People and stops** (owner, 2026-12-24), before Calibrate. Its
-content was settled on 2026-12-25 ("v0.5 People and stops" below); it starts
-with M35.
+content was settled on 2026-12-25 ("v0.5 People and stops" below). M35 is done
+(2026-12-26, PR #324); M36 is next.
 
 The container image
 is published for 0.3.0, 0.3.1 and 0.4.0 (PR #235, ADR-0059); each publishing is the
@@ -870,7 +870,7 @@ comes before Calibrate because a model without them can match today's output and
 still predict a change wrongly. The acceptance criteria are spec §11's row
 "v0.5 People and stops".
 
-Status: planned; content settled by the owner on 2026-12-25. Each milestone
+Status: under way; content settled by the owner on 2026-12-25. Each milestone
 gets its full plan and its ADR when it starts. Each ends with a step on the
 Try it page and includes its part of the viewer ("The viewer goes along").
 
@@ -892,7 +892,7 @@ one mechanism carries both; in the model file they are two separate words.
 `explain` comes after both, because from then on a person or a pallet can be
 what holds the line back; Calibrate needs it too (spec §6, "Guard rails").
 
-**M35 Stops.**
+**M35 Stops.** Status: done (2026-12-26, PR #324; designed in ADR-0067).
 
 - A list of stops for every station that can break down (Machine, Assembly,
   Split, Inspection), each with its own name and times. `mtbf` and `mttr`
