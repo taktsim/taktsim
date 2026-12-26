@@ -16,7 +16,6 @@ use taktsim_units::{Count, SimDuration, SimTime};
 use crate::assembly::Assembler;
 use crate::by_hand::{ByHand, Steps};
 use crate::clock::{self, Timer};
-use crate::equipment_message::EquipmentMessage;
 use crate::flow::{
     Flow, FlowShared, IdealTime, MeanTimes, SetupMeans, StationFacts, StatusFact, variant_id,
 };
@@ -2288,10 +2287,12 @@ impl Component<FlowMessage> for MachineBehaviour {
                 Some(people) => people.left(*call),
                 None => return Err(self.unexpected(d.message)),
             },
-            FlowMessage::Equipment(message) => match (&mut self.kit, message) {
-                (Some(kit), EquipmentMessage::Given { call }) => kit.given(*call),
-                (Some(_) | None, _) => return Err(self.unexpected(d.message)),
-            },
+            FlowMessage::Equipment(message) => {
+                let kit = self.kit.as_deref_mut();
+                if !kit.is_some_and(|kit| kit.hears(message)) {
+                    return Err(self.unexpected(d.message));
+                }
+            }
             message @ (FlowMessage::NextArrival
             | FlowMessage::MachineState(_)
             | FlowMessage::SourceState(_)

@@ -29,9 +29,10 @@ components:
 - A Machine, an Assembly, a Split and an Inspection each can have, with the id of one Equipment:
   - **`uses`**: one piece for the time of the cycle, `load` and `unload` included;
   - **`attaches`**: the unit gets one as the cycle starts and keeps it when it moves on;
-  - **`releases`**: the unit gives it back as the cycle ends.
-- `uses` and `attaches` need a `capacity` of 1. A unit that has a piece of what its station `uses`
-  needs no second one.
+  - **`releases`**: the unit gives it back as the cycle ends, with an Assembly before it all it has of
+    that kind.
+- `uses` and `attaches` need a `capacity` of 1. A unit that has a piece of what its station `uses` or
+  `attaches` gets no second one.
 - What leaves the line gives back what it has: a scrapped unit, and one that a Split takes apart. A
   unit that an Assembly makes has what its parts had.
 - **Refused at load time:** an `attaches` from which a Sink can be reached without a `releases`; a
@@ -42,14 +43,18 @@ components:
 
 - **The unit that has waited longest;** of two since the same instant, that at the station written
   first in the model. As for people (ADR-0068 §2).
-- **A cycle gets all it needs, or nothing.** What is free is not kept for one that needs two kinds, so
-  another that needs only one of them may go first.
+- **A cycle gets all it needs, or nothing.** What is free is not kept for one that needs two kinds. It
+  starts once both are free at the same instant, so while others use either of them it can wait
+  practically for ever. That is no standstill (§5): only a high share of `unequipped` shows it.
+- Of a kind, the free piece with the lowest number goes first.
 - Pieces are given out after everything else of an instant, but before people.
 
 ### 3. With people, stops and shifts
 
-- **Equipment first, then people.** A cycle calls its people only once it has its equipment, so nobody
+- **Changeover, then equipment, then people.** A cycle calls its people only once it has its equipment, so nobody
   stands beside a station that has no pallet.
+- Waiting for equipment is no running time: a stop `every: {running_time: …}` does not come closer, and
+  with `work: finish` a station that waits as its shift ends goes off.
 - A stop, or time off, while a station waits ends the wait; after it, it asks anew, at the end. Once a
   cycle has its equipment, it keeps it until it ends, also through a stop and a night.
 
@@ -61,13 +66,13 @@ not `starved`, because its part is there. It is inside planned time and lowers a
 ### 5. A line that stands still for good
 
 - **The run fails with `run.standstill`** (exit code 2) and names who waits, for what, where the pieces
-  are, since when and with which seed, with a `count` to try. A result that averages a line at work with a line that never moves again would
-  mislead.
+  are, since when and with which seed, with a `count` to try. An average over a line at work and one that
+  never moves again would mislead.
 - A part of the line stands still for good if each of its stations waits for another of it and at least
   one for pieces that its units have. It is looked for whenever something waits for equipment, so also
   while the rest of the line goes on, a machine breaks down now and then, or a night passes.
 - **What it reports is always a standstill. It does not find each one:** where it cannot tell, such as
-  behind a condition that reads the state of the line, it takes the wait for one that ends.
+  before a Line with a takt, it takes the wait for one that ends, unless no event is left at all.
   A wait for the takt of a Line ends by itself.
 
 ### 6. Trace
@@ -110,7 +115,7 @@ one, and that of a station which piece it waits for and where these are.
 | §1 a type of its own | an `Operator` with another name | people have shifts and walk; pallets travel with parts |
 | §1 keys at the station | a list of stations at the equipment | who reads a station should see what it needs |
 | §1 one Equipment for each key | a list | no line in the coverage check needs it; a list can be added |
-| §2 nothing kept for later | keeping one piece for who needs two | two such stations could each keep one for good |
+| §2 nothing kept for later | keeping one piece for who needs two | what it waits for may only come back once the others go on |
 | §5 the run fails | a result with a warning | an average over a line that stood still answers no question |
 | §5 found as it happens | only when nothing moves any more | breakdowns and shifts move for ever, so it would never be found |
 
