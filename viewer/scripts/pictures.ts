@@ -34,6 +34,8 @@ const example = (file: string): string =>
 const TOASTERS = { text: example('toasters/toaster-line.yaml'), shapes: example('toasters/toaster-line.shapes.yaml') };
 /** A press that stops for three reasons. */
 const STOPS = { text: example('stops/line.yaml') };
+/** Two machines that share one fitter. */
+const PEOPLE = { text: example('people/line.yaml') };
 /** The file as it was before: other shapes, of another size, for fewer stations. */
 const BEFORE = `format: "0.1"
 shapes:
@@ -88,6 +90,15 @@ const ALL: readonly Picture[] = [
     at: 0.3086,
     settings: { theme: 'light', language: 'de' },
     does: press('.station'),
+  },
+  // The fitter clears a jam at one machine while the other waits for them (ADR-0068).
+  { name: 'people', model: PEOPLE, at: 0.548, does: press('text=press-b') },
+  {
+    name: 'people_group',
+    model: PEOPLE,
+    at: 0.548,
+    settings: { theme: 'light', language: 'de' },
+    does: press('text=fitters'),
   },
   {
     name: 'broken',
