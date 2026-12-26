@@ -4,7 +4,7 @@ import { duration } from './format.ts';
 import type { Sign } from './icons.ts';
 import type { Part } from './model.ts';
 import { CHANGEOVER, CYCLE, LOAD, PERSON_STATES, PIECE_STATES, REPAIR, UNLOAD } from './run.ts';
-import type { Crew, Gear, Tracks } from './run.ts';
+import type { Crew, Gear, Tracks, Wait } from './run.ts';
 import { countInside, headcount, heldAt, lastAt, peopleAt, pieceCount, stateIndex, stopAt } from './tracks.ts';
 import { FOR_ITS_LINE, waitAt } from './waits.ts';
 import type { Does } from './waits.ts';
@@ -59,8 +59,23 @@ function sinceWhen(part: Part, tracks: Tracks, time: number): Pick<Doing, 'since
 }
 
 /** How long it has lasted. */
-export const lasted = (words: Words, { since, over }: Doing, time: number): string =>
+export const lasted = (words: Words, { since, over }: Pick<Doing, 'since' | 'over'>, time: number): string =>
   over ? words.over(duration(time - since)) : duration(time - since);
+
+/**
+ * Since when a station has waited for the equipment `gear` without a break. One that needs two kinds has perhaps waited
+ * for the other for longer.
+ */
+function wantsSince(part: Part, gear: Part, tracks: Tracks, time: number): Pick<Doing, 'since' | 'over'> {
+  const { station, waits } = tracks.components[part.index]!;
+  const wants = (wait: Wait | null | undefined): boolean =>
+    wait?.reason === 'equipment' && wait.on.includes(gear.index);
+  const state = station!.since[stateIndex(station!, time)]!;
+  let i = lastAt(waits.at, time);
+  while (i > 0 && wants(waits.wait[i - 1])) i--;
+  const since = Math.max(waits.at[i]!, state);
+  return { since, over: i === 0 && since > state && since <= tracks.from };
+}
 
 /** The stations that wait for a piece of the equipment `gear`, each with how long it has. */
 export const whoWants = (
@@ -73,8 +88,7 @@ export const whoWants = (
   parts.flatMap((part): [string, string][] => {
     const wait = waitAt(tracks.components[part.index]!, time);
     if (wait?.reason !== 'equipment' || !wait.on.includes(gear.index)) return [];
-    const doing = doingAt(words, part, tracks, time);
-    return doing === null ? [] : [[part.id, lasted(words, doing, time)]];
+    return [[part.id, lasted(words, wantsSince(part, gear, tracks, time), time)]];
   });
 
 /** What people do at a station: end one of its own stops, or what else they come for; `null` for nothing. */
