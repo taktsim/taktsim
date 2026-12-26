@@ -1,6 +1,6 @@
 # ADR-0070: One value at several settings
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-26, PR #330)
 - Blocks: M37
 - Amends: spec §5; ADR-0019 (one more command)
 

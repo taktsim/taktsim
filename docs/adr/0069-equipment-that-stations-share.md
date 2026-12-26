@@ -1,6 +1,6 @@
 # ADR-0069: Equipment that stations share
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2026-12-26, PR #331)
 - Blocks: M37
 - Amends: spec §4, §14; ADR-0022 §5, §8; ADR-0024 §3; ADR-0033 §2; ADR-0037 §5; ADR-0061 §3; ADR-0068 §5, §6
 
