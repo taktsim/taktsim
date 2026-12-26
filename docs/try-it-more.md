@@ -1638,7 +1638,7 @@ else do they do in the meantime?
 
 ## 22. How many pallets?
 
-You'll see what a line loses with too few pallets.
+You'll see how many pallets a line needs, tried at seven numbers with one command.
 
 A part is put on a pallet at the first station and stays on it through both presses. The last
 station takes it off, and the empty pallet needs a minute to get back. One gripper serves the
@@ -1667,28 +1667,29 @@ flow:
 A station that `uses` the gripper has it for its cycle. Without a free one, the station waits.
 
 ```sh
-taktsim run line.yaml --seed 1..20
+taktsim sweep line.yaml --vary components.pallets.count=2..8 --seed 1..20
 ```
 
 ```text
-In 24 h, round-trip made 1378 ± 4 parts, 57.43 ± 0.17 parts per hour. That is the average of 20 runs, 95 % sure to within the ±.
+Pallets count at 7 settings, 20 runs each.
 
-Where the time went
-  pallets  in use 74 % · on the way back 24 % · free 2 %
-  gripper  in use 64 % · free 36 %
-  load     working 32 % · stuck: next station full 23 % · waiting for equipment 45 %
+  pallets count  done parts per hour  done time from start to finish
+  2              32.95 ± 0.06         4 min 2.9 s ± 0.6 s
+  3              47.10 ± 0.12         3 min 35.4 s ± 0.6 s
+  4              57.43 ± 0.17         3 min 32.4 s ± 0.7 s
+  5              61.55 ± 0.17         3 min 49.5 s ± 1.1 s
+  6              62.8 ± 0.2           4 min 8.7 s ± 1.6 s
+  7              62.8 ± 0.2           4 min 13.6 s ± 1.8 s
+  8              62.8 ± 0.2           4 min 13.8 s ± 1.9 s
+
+Done parts per hour is highest at 7; at 6 and 8 it is not significantly lower, at the others it is lower.
+Done time from start to finish is lowest at 4, and at every other setting it is higher.
 ```
 
-`load` waits for equipment almost half of the day. Now with six pallets:
-
-```sh
-taktsim run line.yaml --seed 1..20 --set components.pallets.count=6
-taktsim what-if <first-id> <second-id> --metric "throughput(done)"
-```
-
-```text
-Higher with the change: done parts per hour, 57.4 → 62.8, by 5.35 ± 0.14.
-```
+Each line is an experiment of its own, 20 runs with that many pallets, kept like any other. Up
+to five pallets, each one brings more parts. The sixth adds 2 %, and from there on nothing shows:
+parts only wait longer. `sweep` compares every two of the settings and is stricter the more there
+are, so you may pick the best one after looking.
 
 Then watch it: `taktsim view line.yaml`. Free pallets lie at the first station. Click one: the
 panel says where each of them is and who waits.

@@ -74,10 +74,10 @@ there against the log's:
   job's time on the two runs not fitted on, and they follow from the order list.
 - **On two of the four runs the model is too fast**, by 3.5 minutes a job in `test-1`
   and 5.0 in `fit-1`, where one job was 23 minutes later than the model says. The
-  likely cause is a second gripper that serves several places of both lines and moved
-  parts for about half of each run. taktsim cannot yet describe one gripper shared by
-  several places, so in the model each of its moves has a gripper of its own and never
-  waits.
+  cause that seemed likely was a second gripper that serves several places of both lines
+  and moved parts for about half of each run. taktsim 0.3 could not describe one gripper
+  shared by several places, so in the model each of its moves had a gripper of its own and
+  never waited. [Section 6](#6-again-with-one-gripper-for-several-places) tries it with one.
 - **Only jobs that arrived are counted.** Nothing is said here about the others. For a few
   late jobs the model's mean is over the simulated runs in which they arrived before the
   end.
@@ -109,8 +109,29 @@ stations were working, within 5 percentage points. Model / factory:
 | Gap | Effect here | Where it stands |
 | --- | --- | --- |
 | Jobs that fail or are given up at any station | The model finishes 13 to 104 % more jobs an hour | An Inspection can scrap a share of the parts at one place. A share fitted on the first two runs would still have missed `test-2`, where more than half were lost |
-| One gripper that serves several places | The model is too fast when that gripper is in demand | Planned for v0.5, with shared resources |
+| One gripper that serves several places | Small here: [section 6](#6-again-with-one-gripper-for-several-places) | Possible since v0.5, with `Equipment` |
 | The time of an order as a check in `compare` | Compared by hand | Planned for v0.6 |
 
 What this check does not show: that taktsim predicts a full-size plant. The factory is a
 teaching model, the runs are short, and there are two of them to check against.
+
+## 6. Again, with one gripper for several places
+
+Added for v0.5, which can say that stations share a gripper. The four model files now have one
+`Equipment` with a `count` of 1 that `lift`, `across` and `out` use. Nothing else changed, and
+nothing was fitted again. With `--set components.gripper.count=3` each has its own, as before,
+and the numbers of section 3 come out again. Seeds 1 to 100, as there:
+
+| Run | Time from release, factory | Model, a gripper for each move | Model, one gripper | Typical error, before → now | Within 5 minutes, before → now |
+| --- | --- | --- | --- | --- | --- |
+| `fit-1` | 16.9 min | 11.9 min | 12.1 min | 2.8 → 2.4 min | 18 → 18 of 25 |
+| `fit-2` | 15.9 min | 15.8 min | 16.0 min | 2.9 → 2.9 min | 26 → 25 of 28 |
+| `test-1` | 15.1 min | 11.6 min | 11.8 min | 3.2 → 3.0 min | 18 → 19 of 26 |
+| `test-2` | 14.2 min | 14.2 min | 14.4 min | 1.6 → 1.6 min | 17 → 17 of 17 |
+
+- **The shared gripper is not why the model is too fast.** It makes a job 0.2 minutes slower,
+  where 3.5 and 5.0 are missing. Section 3 named it as the likely cause, and that was wrong.
+- **In the model the gripper is less busy than in the factory:** 33 to 38 % of the time, against
+  about half. The model has only the three moves the log shows for every job. Trips without a
+  part, and moves for jobs that were later given up, are not in it.
+- The jobs per hour stay as they were, to within 0.05, because the rack in front limits them.
