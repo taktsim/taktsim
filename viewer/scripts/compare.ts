@@ -479,6 +479,8 @@ process.on('exit', () => {
 const threeDays = readFileSync(join(root, 'benchmarks/models/shared_people.yaml'), 'utf8')
   .replace(/horizon: \w+/, 'horizon: 72h')
   .replaceAll(/days: \[[^\]]*\]/g, 'days: [mon, tue, wed]');
+if (!threeDays.includes('horizon: 72h') || !threeDays.includes('days: [mon, tue, wed]'))
+  throw new Error('shared_people.yaml is written in another way: its run of three days needs other replacements');
 const people = join(folder, 'people_three_days.yaml');
 writeFileSync(people, threeDays);
 all.push(people);
