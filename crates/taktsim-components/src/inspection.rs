@@ -16,6 +16,7 @@ use crate::by_hand::ByHand;
 use crate::flow::{
     Flow, FlowShared, IdealTime, MeanTimes, SetupMeans, StationFacts, StatusFact, variant_id,
 };
+use crate::kit::KitKeys;
 use crate::machine::{MachineBehaviour, Station, mean_of, means_of};
 use crate::message::{FlowMessage, InspectionDecision, ItemAttrs, VariantId};
 use crate::params::{
@@ -255,6 +256,7 @@ pub struct Inspection {
     repair_by: Option<By>,
     stops: Option<StopKinds>,
     by_hand: ByHand,
+    kit: KitKeys,
     ideal_inspection_time: Option<SimDuration>,
     ideal_inspection_times: Option<ByVariant<IdealInspectionTimes>>,
 }
@@ -460,7 +462,8 @@ impl Encode for Inspection {
                 "ideal_inspection_time_by_variant",
                 self.ideal_inspection_times.as_ref(),
             );
-        self.by_hand.encode_into("inspect_by", station)
+        self.kit
+            .encode_into(self.by_hand.encode_into("inspect_by", station))
     }
 }
 
@@ -580,6 +583,11 @@ impl Inspection {
         &self.by_hand
     }
 
+    /// The equipment it needs and gives back.
+    pub(crate) const fn kit(&self) -> &KitKeys {
+        &self.kit
+    }
+
     /// Who repairs it, if somebody has to.
     pub(crate) const fn repair_by(&self) -> Option<&By> {
         self.repair_by.as_ref()
@@ -601,6 +609,7 @@ impl ComponentParams for Inspection {
         let retest = fields.optional::<Retest>("retest");
         let max_reworks = fields.optional::<MaxReworks>("max_reworks");
         let by_hand = ByHand::read(fields, ("inspect_by", "inspection_time"));
+        let kit = KitKeys::read(fields);
         let capacity = fields.optional::<Units>("capacity");
         let mtbf = fields.optional::<Mtbf>("mtbf");
         let mttr = fields.optional::<Mttr>("mttr");
@@ -617,14 +626,6 @@ impl ComponentParams for Inspection {
         fields.needs("max_reworks", &["rework_rate"]);
         fields.needs("mtbf", &["mttr"]);
         fields.needs("mttr", &["mtbf"]);
-        let pair = |a: &'static str, b: &'static str, fields: &Fields<'_, '_>| match (
-            fields.entry(a),
-            fields.entry(b),
-        ) {
-            (Some(_), None) => Some((a, b)),
-            (None, Some(_)) => Some((b, a)),
-            (Some(_), Some(_)) | (None, None) => None,
-        };
         let has_rework = fields.entry("rework_rate").is_some();
         let has_stops = fields.entry("stops").is_some();
         let mut ok = true;
@@ -641,7 +642,7 @@ impl ComponentParams for Inspection {
             if lone == "mtbf" && has_stops {
                 continue;
             }
-            if let Some((key, missing)) = pair(lone, other, fields)
+            if let Some((key, missing)) = lone_key(lone, other, fields)
                 && let Some(node) = fields.node()
             {
                 fields.decoder().not_allowed(
@@ -683,11 +684,13 @@ impl ComponentParams for Inspection {
             repair_by: repair_by?,
             stops: stops?,
             by_hand: by_hand?,
+            kit: kit?,
             ideal_inspection_time: ideal?.map(|t| t.0),
             ideal_inspection_times: ideals?,
         };
         ok &= inspection.ideals().within_means(fields);
-        ok &= inspection.by_hand.fits(inspection.capacity, fields);
+        ok &= inspection.by_hand.fits(inspection.capacity, fields)
+            && inspection.kit.fits(inspection.capacity, fields);
         if !ok {
             return None;
         }
@@ -702,19 +705,34 @@ impl ComponentParams for Inspection {
             .chain(repair)
             .chain(stops)
             .chain(self.by_hand.groups_named())
+            .chain(self.kit.references())
             .collect()
+    }
+}
+
+/// Of two keys that go together, the one that is written alone, then the one that is missing.
+fn lone_key(
+    a: &'static str,
+    b: &'static str,
+    fields: &Fields<'_, '_>,
+) -> Option<(&'static str, &'static str)> {
+    match (fields.entry(a), fields.entry(b)) {
+        (Some(_), None) => Some((a, b)),
+        (None, Some(_)) => Some((b, a)),
+        (Some(_), Some(_)) | (None, None) => None,
     }
 }
 
 /// The states an Inspection uses: a Machine's but `setup`, in their order, `stopped`
 /// then `off` last (ADR-0037 §4, ADR-0041 §5).
-const STATES: [&str; 8] = [
+const STATES: [&str; 9] = [
     MachineState::Idle.as_str(),
     MachineState::Busy.as_str(),
     MachineState::Blocked.as_str(),
     MachineState::Starved.as_str(),
     MachineState::Down.as_str(),
     MachineState::Unattended.as_str(),
+    MachineState::Unequipped.as_str(),
     MachineState::Stopped.as_str(),
     MachineState::Off.as_str(),
 ];
@@ -735,12 +753,16 @@ impl ComponentType<Flow> for Inspection {
         room: Some(MachineState::Blocked.as_str()),
         members: None,
         people: Some(MachineState::Unattended.as_str()),
+        equipment: Some(MachineState::Unequipped.as_str()),
     };
     const SUMMARY: &'static [&'static str] = &[
         "inspection_time",
         "inspection_time_by_variant",
         "load",
         "unload",
+        "uses",
+        "attaches",
+        "releases",
         "scrap_rate",
         "scrap_rate_by_variant",
         "rework_rate",
@@ -777,6 +799,7 @@ impl ComponentType<Flow> for Inspection {
             repair_by: _,
             stops,
             by_hand,
+            kit: _,
             ideal_inspection_time: _,
             ideal_inspection_times: _,
         } = self;
@@ -846,7 +869,7 @@ impl ComponentType<Flow> for Inspection {
             wiring,
         )?;
         behaviour.time_by_variant(self.times.as_ref(), wiring)?;
-        behaviour.steps = self.by_hand.at_run_time(wiring)?;
+        behaviour.steps = self.by_hand.at_run_time(self.kit.needs_any(), wiring)?;
         let mut by_variant = BTreeMap::new();
         for (name, scrap, rework) in self.rates_by_variant() {
             by_variant.insert(

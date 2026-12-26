@@ -550,14 +550,17 @@ fn record(model: &Model, seed: u64, max_events: Option<u64>) -> Recorded {
     }
 }
 
-/// How many states and how many people each component has.
+/// How many states and how many people, or pieces of equipment, each component has.
 fn sizes_of(recorded: &Recorded) -> Vec<(usize, usize)> {
     let states = recorded.header["states"].as_array().unwrap().iter();
     let components = recorded.header["doc"]["components"].as_array().unwrap();
     states
         .zip(components)
         .map(|(states, component)| {
-            let people = component["people"].as_f64().unwrap_or(0.0);
+            let people = &component["people"];
+            // The pieces of an Equipment stand like people.
+            let people = people.as_f64().or_else(|| component["count"].as_f64());
+            let people = people.unwrap_or(0.0);
             let states = states.as_array().unwrap().len();
             (states, people as usize)
         })
@@ -673,6 +676,7 @@ impl<'a> Follow<'a> {
                     WaitReason::LineEmpty => 5,
                     WaitReason::LineChangeover => 6,
                     WaitReason::People => 7,
+                    WaitReason::Equipment => 8,
                 };
                 let on = waiting
                     .on
@@ -732,9 +736,12 @@ impl<'a> Follow<'a> {
                 let does = person
                     .state
                     .map_or(0, |name| of_group(name).unwrap() as u64 + 1);
-                let (station, task) = person.at.map_or((0, 0), |(station, task)| {
-                    (station.index() as u64 + 1, task_of(task))
-                });
+                // Of a piece, in the station's place: the unit that has it.
+                let (station, task) = match (person.at, person.unit) {
+                    (Some((station, task)), _) => (station.index() as u64 + 1, task_of(task)),
+                    (None, Some(unit)) => (unit + 1, 0),
+                    (None, None) => (0, 0),
+                };
                 [does, person.since.as_nanos(), station, task]
             });
             assert!(people.eq(read.people.iter().copied()), "{}", at());
@@ -889,7 +896,7 @@ fn the_blocks_of_every_reference_model_say_what_happens() {
             })
             .collect();
         let joins: Vec<usize> = threads.into_iter().map(|t| t.join().unwrap()).collect();
-        assert_eq!(joins.iter().filter(|joins| **joins > 0).count(), 19);
+        assert_eq!(joins.iter().filter(|joins| **joins > 0).count(), 20);
         joins.iter().sum()
     });
     assert!(joins > 20, "only {joins} joins");

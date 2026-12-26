@@ -246,6 +246,43 @@ pub trait Domain: 'static {
         None
     }
 
+    /// How many pieces `component` has, if it is equipment that others share (ADR-0069): its
+    /// `state_shares` are then shares of the time of all of them. By default none.
+    ///
+    /// ```
+    /// use taktsim_components::{Domain, Flow};
+    /// use taktsim_model::{Format, Loader};
+    ///
+    /// let registry = taktsim_components::standard()?;
+    /// let model = Loader::new(registry.catalog()).load_str(
+    ///     "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+    ///      components:\n\
+    ///      - {id: source, type: Source}\n\
+    ///      - {id: pick, type: Machine, cycle_time: 1min, uses: gripper}\n\
+    ///      - {id: gripper, type: Equipment, count: 1}\n\
+    ///      - {id: sink, type: Sink}\n\
+    ///      flow: [[source, pick, sink]]\n",
+    ///     Format::Yaml,
+    /// )?;
+    /// let components = model.document().components();
+    /// assert_eq!((Flow::pieces(&components[2]), Flow::pieces(&components[1])), (Some(1), None));
+    /// assert_eq!(Flow::equipment(&components[1])[0].equipment, "gripper");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    fn pieces(component: &Entry) -> Option<u32> {
+        let _ = component;
+        None
+    }
+
+    /// The equipment of which `component` needs a piece for each cycle (ADR-0069 §1). By
+    /// default none; the example is at [`Domain::pieces`].
+    #[must_use]
+    fn equipment(component: &Entry) -> Vec<EquipmentNeed> {
+        let _ = component;
+        Vec::new()
+    }
+
     /// The tasks of `component` that people do, with who does them (ADR-0068 §1). By
     /// default none.
     ///
@@ -651,6 +688,16 @@ pub enum MessageFact<'a> {
         /// there; `None` for one without a task.
         at: Option<(u32, crate::StationTask)>,
     },
+    /// One piece of the resource, equipment ([`Domain::pieces`]), is in this state now
+    /// (ADR-0069 §6). The name is one of its type's [`STATES`](ComponentType::STATES).
+    Piece {
+        /// Which one, by its number, from 0.
+        piece: u16,
+        /// The state.
+        state: &'static str,
+        /// The item that has it.
+        item: Option<u64>,
+    },
     /// The component that sent this waits for the people of this task from now on, or for
     /// nobody (ADR-0068 §6).
     Wants {
@@ -716,6 +763,8 @@ pub struct WaitRoles {
     pub members: Option<&'static str>,
     /// The one in which it waits for the people of its task ([`Domain::tasks`]).
     pub people: Option<&'static str>,
+    /// The one in which it waits for equipment ([`Domain::equipment`]).
+    pub equipment: Option<&'static str>,
 }
 
 impl WaitRoles {
@@ -729,6 +778,7 @@ impl WaitRoles {
         room: None,
         members: None,
         people: None,
+        equipment: None,
     };
 }
 
@@ -832,6 +882,22 @@ pub struct OwnStop {
     pub name: String,
     /// Whether it is planned, as a tool change is.
     pub planned: bool,
+}
+
+/// Equipment of which a component needs a piece for each cycle (ADR-0069 §1).
+///
+/// ```
+/// use taktsim_components::EquipmentNeed;
+///
+/// let need = EquipmentNeed { equipment: "pallets".into(), stays: true };
+/// assert!(need.stays);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EquipmentNeed {
+    /// Which, by its id.
+    pub equipment: String,
+    /// Whether the piece stays with the item afterwards.
+    pub stays: bool,
 }
 
 /// A task of a component that people do (ADR-0068 §1).
@@ -1992,7 +2058,7 @@ impl<D: Domain> Registry<D> {
     ///
     /// ```
     /// let registry = taktsim_components::standard()?;
-    /// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Assembly", "Buffer", "Inspection", "Line", "Machine", "Operator", "ShiftCalendar", "Sink", "Source", "Split"]);
+    /// assert_eq!(registry.catalog().types().collect::<Vec<_>>(), ["Assembly", "Buffer", "Equipment", "Inspection", "Line", "Machine", "Operator", "ShiftCalendar", "Sink", "Source", "Split"]);
     /// # Ok::<(), taktsim_model::CatalogError>(())
     /// ```
     #[must_use]

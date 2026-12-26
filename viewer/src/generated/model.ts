@@ -24,6 +24,8 @@ export type ChoiceRule = "first_free" | "shortest_queue" | "lowest_utilization" 
 
 /** A component: `id`, `type` and the parameters of that type. */
 export type Component = {
+  /** An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. Needs a `capacity` of 1. Absent: none. */
+  attaches?: ComponentId;
   /** From 1 to 65535 parts. */
   capacity?: Count;
   /** Who does the work of `cycle_time` by hand: it goes on only while they are there. With a `load` or `unload`, each step is a task of its own, and in between its people may go to a station that has waited longer; for one visit without a break, put the times of both into `cycle_time`. Needs a `capacity` of 1. Absent: the station works alone. */
@@ -53,6 +55,8 @@ export type Component = {
   mttr?: Distribution;
   /** The product it makes, an id of `products`: its parts list says what one unit takes. */
   produces: ComponentId;
+  /** The Equipment that a unit gives back as its cycle ends here, which a station before this one `attaches`. A unit that is scrapped or taken apart gives back all it has without this. Absent: none. */
+  releases?: ComponentId;
   repair_by?: By;
   /** Changeover times. The first unit costs none; a unit of another variant takes the `matrix` entry for that change, otherwise `per_variant`, otherwise none. A failure pauses a changeover under way, which resumes with the time it had left once repaired. */
   setup?: {
@@ -83,6 +87,8 @@ export type Component = {
     /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
     time: Distribution;
   };
+  /** An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. Needs a `capacity` of 1. Absent: none. */
+  uses?: ComponentId;
 } | {
   /** The places of the buffer, at least 1. A buffer of no places is a direct edge. The buffers an on-demand Source reaches through buffers alone hold at most 65535 places together. */
   capacity: Count;
@@ -91,6 +97,15 @@ export type Component = {
   id: ComponentId;
   type: "Buffer";
 } | {
+  /** How many pieces there are, all alike. It is on no edge of `flow`: the stations name it, in `uses`, `attaches` and `releases`. */
+  count: number;
+  id: ComponentId;
+  /** The time from when a piece is given back until a station can have it again: its way back, or being cleaned. Drawn for each time. A bare duration is a constant. Absent: no time. */
+  return_time?: Distribution;
+  type: "Equipment";
+} | {
+  /** An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. Needs a `capacity` of 1. Absent: none. */
+  attaches?: ComponentId;
   /** From 1 to 65535 parts. */
   capacity?: Count;
   id: ComponentId;
@@ -120,6 +135,8 @@ export type Component = {
   mtbf?: Distribution;
   /** The time a repair takes, drawn at each failure. While down the machine starts nothing, takes nothing in and passes nothing on; each unit in its cycle pauses and, once repaired, resumes with the time it had left, so nothing is lost or restarted. A bare duration is a constant. Comes with `mtbf`. */
   mttr?: Distribution;
+  /** The Equipment that a unit gives back as its cycle ends here, which a station before this one `attaches`. A unit that is scrapped or taken apart gives back all it has without this. Absent: none. */
+  releases?: ComponentId;
   repair_by?: By;
   /** The rates for a part whose last inspection sent it to rework, at whichever Inspection it reaches next. Both keys; `{scrap_rate: 0%, rework_rate: 0%}`: a repaired part always passes. Absent: the first rates apply to every inspection. */
   retest?: {
@@ -150,6 +167,8 @@ export type Component = {
     /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
     time: Distribution;
   };
+  /** An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. Needs a `capacity` of 1. Absent: none. */
+  uses?: ComponentId;
 } | {
   id: ComponentId;
   /** A changeover all stations make together. Before the first unit of another variant is worked, the line runs empty; then every Machine and Assembly of it changes over from the same instant, for one time drawn for the line: the `matrix` entry for that change, otherwise `per_variant`, otherwise none. The first unit costs none. The stations have no `setup` of their own. A failure pauses that station's changeover, and work starts when the last is done. */
@@ -178,6 +197,8 @@ export type Component = {
   takt?: Duration;
   type: "Line";
 } | {
+  /** An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. Needs a `capacity` of 1. Absent: none. */
+  attaches?: ComponentId;
   /** From 1 to 65535 parts. */
   capacity?: Count;
   /** Who does the work of `cycle_time` by hand: it goes on only while they are there. With a `load` or `unload`, each step is a task of its own, and in between its people may go to a station that has waited longer; for one visit without a break, put the times of both into `cycle_time`. Needs a `capacity` of 1. Absent: the station works alone. */
@@ -205,6 +226,8 @@ export type Component = {
   mtbf?: Distribution;
   /** The time a repair takes, drawn at each failure. While down the machine starts nothing, takes nothing in and passes nothing on; each unit in its cycle pauses and, once repaired, resumes with the time it had left, so nothing is lost or restarted. A bare duration is a constant. Comes with `mtbf`. */
   mttr?: Distribution;
+  /** The Equipment that a unit gives back as its cycle ends here, which a station before this one `attaches`. A unit that is scrapped or taken apart gives back all it has without this. Absent: none. */
+  releases?: ComponentId;
   repair_by?: By;
   /** Changeover times. The first unit costs none; a unit of another variant takes the `matrix` entry for that change, otherwise `per_variant`, otherwise none. A failure pauses a changeover under way, which resumes with the time it had left once repaired. */
   setup?: {
@@ -235,6 +258,8 @@ export type Component = {
     /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
     time: Distribution;
   };
+  /** An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. Needs a `capacity` of 1. Absent: none. */
+  uses?: ComponentId;
 } | {
   id: ComponentId;
   /** How many people the group has. Each does one task at a time, and any of them can do what the group does. A group is on no edge of `flow`: the tasks name it, in `by`, `cycle_by`, `inspect_by` and `repair_by`. */
@@ -298,6 +323,8 @@ export type Component = {
     [name: string]: Ratio;
   } | [(ComponentId), ...(ComponentId)[]];
 } | {
+  /** An Equipment of which each unit gets a piece as its cycle starts here, such as a pallet, and keeps it over the next stations until one `releases` it. Until there is one the station is `unequipped`. A unit that still has one gets no second. Needs a `capacity` of 1. Absent: none. */
+  attaches?: ComponentId;
   /** From 1 to 65535 parts. */
   capacity?: Count;
   /** Who does the work of `cycle_time` by hand: it goes on only while they are there. With a `load` or `unload`, each step is a task of its own, and in between its people may go to a station that has waited longer; for one visit without a break, put the times of both into `cycle_time`. Needs a `capacity` of 1. Absent: the station works alone. */
@@ -327,6 +354,8 @@ export type Component = {
   mtbf?: Distribution;
   /** The time a repair takes, drawn at each failure. While down the machine starts nothing, takes nothing in and passes nothing on; each unit in its cycle pauses and, once repaired, resumes with the time it had left, so nothing is lost or restarted. A bare duration is a constant. Comes with `mtbf`. */
   mttr?: Distribution;
+  /** The Equipment that a unit gives back as its cycle ends here, which a station before this one `attaches`. A unit that is scrapped or taken apart gives back all it has without this. Absent: none. */
+  releases?: ComponentId;
   repair_by?: By;
   /** Changeover times. The first unit costs none; a unit of another variant takes the `matrix` entry for that change, otherwise `per_variant`, otherwise none. A failure pauses a changeover under way, which resumes with the time it had left once repaired. */
   setup?: {
@@ -359,6 +388,8 @@ export type Component = {
     /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
     time: Distribution;
   };
+  /** An Equipment of which the station needs a piece for each cycle, such as a gripper: from the start of the cycle, with loading and unloading, to its end. Until it has one it is `unequipped`. A finished unit that waits for room keeps none. Needs a `capacity` of 1. Absent: none. */
+  uses?: ComponentId;
 };
 
 /** A component id: letters, digits and `_`, starting with a letter or `_`, optionally joined by single `-`. */
@@ -645,7 +676,7 @@ export type StopEvery = {
   running_time?: Distribution;
 };
 
-/** A taktsim model of the standard production catalog: Assembly, Buffer, Inspection, Line, Machine, Operator, ShiftCalendar, Sink, Source, Split. Generated from the Rust types; do not edit. */
+/** A taktsim model of the standard production catalog: Assembly, Buffer, Equipment, Inspection, Line, Machine, Operator, ShiftCalendar, Sink, Source, Split. Generated from the Rust types; do not edit. */
 export type ModelDocument = {
   components?: (Component)[];
   control?: Control;

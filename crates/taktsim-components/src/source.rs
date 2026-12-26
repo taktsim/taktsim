@@ -917,6 +917,7 @@ impl ComponentType<Flow> for Source {
         room: Some(SourceState::Blocked.as_str()),
         members: None,
         people: None,
+        equipment: None,
     };
     const FOLLOWS_CALENDAR: bool = true;
     /// A part is released when it leaves: ADR-0022 §7.
@@ -1648,6 +1649,7 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::CycleDone { .. }
             | FlowMessage::SetupDone
             | FlowMessage::StepDone
+            | FlowMessage::Equipment(_)
             | FlowMessage::Arrive(_)
             | FlowMessage::Decline
             | FlowMessage::Offer

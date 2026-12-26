@@ -19,7 +19,7 @@ const APART = 84;
 const HOLD = 800;
 
 const watched = (part: Part): boolean =>
-  !['Source', 'Sink', 'Buffer', 'Line', 'ShiftCalendar', 'Operator'].includes(part.type);
+  !['Source', 'Sink', 'Buffer', 'Line', 'ShiftCalendar', 'Operator', 'Equipment'].includes(part.type);
 
 /**
  * The rows, in the order of the flow. Of more than eight stations the first eight, until the run is complete; from then
@@ -294,6 +294,10 @@ class Paint {
         return;
       case 'unattended':
         this.#frame(this.#colour('ink'), x, y, width, height);
+        return;
+      case 'unequipped':
+        for (const line of [y, y + (height - 2) / 2, y + height - 2])
+          this.#fill(this.#colour('ink'), 0.8, x, line, width, 2);
         return;
       case 'setup':
         this.#fill(this.#dots, 1, x, y, width, height);

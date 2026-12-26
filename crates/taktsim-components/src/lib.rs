@@ -59,9 +59,12 @@ mod calendar;
 mod clock;
 mod conserve;
 mod dispatch;
+mod equipment;
+mod equipment_message;
 mod flow;
 mod inspection;
 mod kept;
+mod kit;
 mod line;
 mod machine;
 mod message;
@@ -84,6 +87,8 @@ mod stops;
 pub use assembly::Assembly;
 pub use buffer::{Buffer, Discipline};
 pub use calendar::ShiftCalendar;
+pub use equipment::Equipment;
+pub use equipment_message::{EquipmentMessage, PieceStateNote};
 pub use flow::{
     Flow, FlowShared, IdealTime, MeanTimes, RENAMED_KPIS, SetupMeans, StationFacts, StatusFact,
     sources_without_orders, standard, standard_schema,
@@ -101,12 +106,12 @@ pub use operator::Operator;
 pub use quality::{Outcome, OutcomeBounds, Quality, QualityState};
 pub use run::{
     Audit, BuildError, CalendarShifts, ClassesAt, ClockEnd, ComponentType, Creation, Domain,
-    ItemGroup, Kpi, MAX_ITEMS_ALIVE, MakesAt, MessageFact, Need, OwnStop, PlaceClasses, Ports,
-    Prepared, Registry, Roles, RunFailure, RunOptions, RunReport, ShiftWindow, TIMERS_PER_INSTANT,
-    TaskOfPeople, TimeRoles, WaitRoles, Wiring,
+    EquipmentNeed, ItemGroup, Kpi, MAX_ITEMS_ALIVE, MakesAt, MessageFact, Need, OwnStop,
+    PlaceClasses, Ports, Prepared, Registry, Roles, RunFailure, RunOptions, RunReport, ShiftWindow,
+    TIMERS_PER_INSTANT, TaskOfPeople, TimeRoles, WaitRoles, Wiring,
 };
 pub use shifts::unused_calendars;
 pub use sink::Sink;
 pub use source::Source;
 pub use split::Split;
-pub use state::{CalendarState, LineState, MachineState, PersonState, SourceState};
+pub use state::{CalendarState, LineState, MachineState, PersonState, PieceState, SourceState};

@@ -1743,8 +1743,9 @@ impl KpiFold {
         if let Some(level) = place.people_in.get_mut(usize::from(state)) {
             level.up(time);
         }
-        if place.people.iter().all(Option::is_some) {
-            place.first_state.get_or_insert(time.max(start));
+        // Asked only until all are stated: there can be thousands.
+        if place.first_state.is_none() && place.people.iter().all(Option::is_some) {
+            place.first_state = Some(time.max(start));
         }
         Ok(())
     }

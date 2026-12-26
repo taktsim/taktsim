@@ -1,5 +1,5 @@
 // The texts the page shows (units and numbers are in format.ts), in one place, so that another language is another object of this type.
-import type { CalendarState, LineState, PersonState } from './run.ts';
+import type { CalendarState, LineState, PersonState, PieceState } from './run.ts';
 import type { Does } from './waits.ts';
 
 export interface Words {
@@ -35,6 +35,19 @@ export interface Words {
   readonly peopleHere: string;
   readonly peopleShares: string;
   readonly peopleShare: Readonly<Record<PersonState, string>>;
+  /** So many pieces of equipment are in a state, and at a component. */
+  readonly pieces: Readonly<Record<PieceState, (count: number) => string>>;
+  readonly piecesAt: (count: number, place: string) => string;
+  /** Equipment that a station waits for, as a sentence: what its pieces do, and where those in use are. */
+  readonly gearDoes: (name: string, count: Readonly<Record<PieceState, number>>, places: string) => string;
+  /** One piece, with where the unit is that has it, and for how long it has been so. */
+  readonly pieceDoes: Readonly<Record<PieceState, (place: string, duration: string) => string>>;
+  /** The same of one at the component that is shown. */
+  readonly pieceHere: (duration: string) => string;
+  readonly equipment: string;
+  readonly equipmentHere: string;
+  readonly pieceShares: string;
+  readonly pieceShare: Readonly<Record<PieceState, string>>;
   /** Who does a task, from the model. */
   readonly by: (who: string) => string;
   /** Who ends a breakdown: not who causes it. */
@@ -147,6 +160,7 @@ export const english: Words = {
     blocked: 'stuck: next station full',
     starved: 'waiting for parts',
     unattended: 'waiting for people',
+    unequipped: 'waiting for equipment',
     down: 'broken down',
     setup: 'changing over',
     stopped: 'in a planned stop',
@@ -182,6 +196,7 @@ export const english: Words = {
     starved: (name) => `${name} is waiting for parts.`,
     down: (name) => `${name} is broken down.`,
     unattended: (name) => `${name} is waiting for people.`,
+    unequipped: (name) => `${name} is waiting for equipment.`,
     setup: (name) => `${name} is changing over.`,
     stopped: (name) => `${name} is in a planned stop.`,
     off: (name) => `${name} is off, as planned.`,
@@ -243,6 +258,30 @@ export const english: Words = {
   peopleHere: 'People here',
   peopleShares: 'Time of the people so far',
   peopleShare: { busy: 'at a station', walking: 'on the way', free: 'free', off: 'off' },
+  pieces: {
+    held: (count) => `${String(count)} in use`,
+    returning: (count) => `${String(count)} on the way back`,
+    free: (count) => `${String(count)} free`,
+  },
+  piecesAt: (count, place) => `${String(count)} at ${place}`,
+  gearDoes: (name, { held, returning, free }, places) => {
+    const does = [
+      ...(held === 0 ? [] : [`${String(held)} in use${places === '' ? '' : ` (${places})`}`]),
+      ...(returning === 0 ? [] : [`${String(returning)} on the way back`]),
+      ...(free === 0 ? [] : [`${String(free)} free`]),
+    ];
+    return `${name}: ${does.join(', ')}.`;
+  },
+  pieceDoes: {
+    held: (place, duration) => `at ${place}, with its unit for ${duration}`,
+    returning: (_, duration) => `on the way back, for ${duration}`,
+    free: (_, duration) => `free, for ${duration}`,
+  },
+  pieceHere: (duration) => `with its unit for ${duration}`,
+  equipment: 'Equipment',
+  equipmentHere: 'Equipment here',
+  pieceShares: 'Time of the pieces so far',
+  pieceShare: { held: 'in use', returning: 'on the way back', free: 'free' },
   by: (who) => `by ${who}`,
   clearedBy: (who) => `cleared by ${who}`,
   byNumber: (people, who) => `${String(people)} of ${who}`,
@@ -296,6 +335,11 @@ export const english: Words = {
     repair_by: 'Repaired by',
     people: 'People',
     walking_time: 'Walk to a station',
+    count: 'Pieces',
+    return_time: 'Way back',
+    uses: 'Uses while it works',
+    attaches: 'Gives each unit',
+    releases: 'Takes back',
     setup: 'Changeover',
     capacity: 'Units at once',
     scrap_rate: 'Scrap',

@@ -718,6 +718,12 @@ fn say<'a, D: Domain>(fields: &mut RecordFields<'a>, message: &D::Message, names
             fields.person = Some(u64::from(person) + 1);
             fields.station = at.and_then(|(station, _)| name_of(&names.components, station));
         }
+        MessageFact::Piece { state, item, .. } => {
+            fields.state = Some(state);
+            if let Some(item) = item {
+                about(item);
+            }
+        }
         MessageFact::Class {
             dimension: VARIANT,
             value,

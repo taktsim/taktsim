@@ -22,7 +22,7 @@ use std::path::Path;
 use std::sync::mpsc::Receiver;
 
 use taktsim_components::{Flow, FlowMessage, StationTask, standard};
-use taktsim_core::{ComponentId, Disposal, TraceRecord, TraceSink};
+use taktsim_core::{ComponentId, Disposal, ItemId, TraceRecord, TraceSink};
 use taktsim_model::{Format, Loader};
 use taktsim_run::{
     Moment, Recorder, RecordingRequest, UnitNow, UnstoredRequest, WaitReason, run_unstored,
@@ -73,6 +73,7 @@ const fn name_of(reason: WaitReason) -> &'static str {
         WaitReason::LineEmpty => "lineEmpty",
         WaitReason::LineChangeover => "lineChangeover",
         WaitReason::People => "people",
+        WaitReason::Equipment => "equipment",
     }
 }
 
@@ -221,12 +222,16 @@ impl Both<'_> {
         list(text, now.people(), |text, person| {
             let state = person.state.unwrap_or("");
             let since = person.since.as_secs_f64();
-            let (station, task) = person.at.map_or((-1, 0), |(station, task)| {
-                (
-                    i64::try_from(station.index()).unwrap_or(-1),
-                    number_of(task),
-                )
-            });
+            // A piece of equipment is where the unit is that has it.
+            let unit = person
+                .unit
+                .and_then(|unit| self.moment.unit(ItemId::from_raw(unit)));
+            let station = person
+                .at
+                .map(|(station, _)| station)
+                .or(unit.map(UnitNow::component));
+            let station = station.map_or(-1, |id| i64::try_from(id.index()).unwrap_or(-1));
+            let task = person.at.map_or(0, |(_, task)| number_of(task));
             write!(
                 text,
                 "{{\"state\":\"{state}\",\"since\":{since},\"station\":{station},\"task\":{task}}}"

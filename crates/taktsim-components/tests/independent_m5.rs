@@ -496,22 +496,30 @@ impl Walk {
 
 /// ADR-0022 §5's table, copied by hand, so a change on either side is seen; with
 /// ADR-0037 §4's `off` and ADR-0041 §5's `stopped`, each reachable from every state
-/// and reaching every other; and ADR-0068 §4's `unattended`.
+/// and reaching every other; ADR-0068 §4's `unattended`;
+/// and ADR-0069 §3's `unequipped`.
 fn table(from: MachineState) -> Vec<MachineState> {
-    use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved, Stopped, Unattended};
+    use MachineState::{
+        Blocked, Busy, Down, Idle, Off, Setup, Starved, Stopped, Unattended, Unequipped,
+    };
     match from {
-        Idle | Starved => vec![Busy, Setup, Down, Off, Stopped, Unattended],
-        Setup => vec![Busy, Down, Off, Stopped, Unattended],
+        Idle | Starved => vec![Busy, Setup, Down, Off, Stopped, Unattended, Unequipped],
+        Setup => vec![Busy, Down, Off, Stopped, Unattended, Unequipped],
         Busy => vec![Blocked, Setup, Down, Off, Stopped, Unattended],
-        Blocked => vec![Busy, Setup, Idle, Starved, Down, Off, Stopped, Unattended],
+        Blocked => vec![
+            Busy, Setup, Idle, Starved, Down, Off, Stopped, Unattended, Unequipped,
+        ],
         Down => vec![
-            Idle, Starved, Busy, Blocked, Setup, Off, Stopped, Unattended,
+            Idle, Starved, Busy, Blocked, Setup, Off, Stopped, Unattended, Unequipped,
         ],
         Off => vec![
-            Idle, Busy, Blocked, Starved, Down, Setup, Stopped, Unattended,
+            Idle, Busy, Blocked, Starved, Down, Setup, Stopped, Unattended, Unequipped,
         ],
-        Unattended => vec![Busy, Down, Setup, Off, Stopped],
-        Stopped => vec![Idle, Busy, Blocked, Starved, Down, Setup, Off, Unattended],
+        Unattended => vec![Busy, Down, Setup, Off, Stopped, Unequipped],
+        Unequipped => vec![Busy, Down, Off, Stopped, Unattended],
+        Stopped => vec![
+            Idle, Busy, Blocked, Starved, Down, Setup, Off, Unattended, Unequipped,
+        ],
     }
 }
 
@@ -540,7 +548,8 @@ fn assert_note_invariants(run: &Run) {
                 | MachineState::Setup
                 | MachineState::Off
                 | MachineState::Stopped
-                | MachineState::Unattended => units == 0,
+                | MachineState::Unattended
+                | MachineState::Unequipped => units == 0,
             };
             assert!(fits, "`{name}` at {time}: {note:?}");
             assert_eq!(
@@ -4604,6 +4613,7 @@ impl<'a> ProtocolWalk<'a> {
             | FlowMessage::Repaired
             | FlowMessage::SetupDone
             | FlowMessage::StepDone
+            | FlowMessage::Equipment(_)
             | FlowMessage::NextArrival
             | FlowMessage::MachineState(_)
             | FlowMessage::SourceState(_)

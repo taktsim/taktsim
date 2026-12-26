@@ -2547,6 +2547,10 @@ fn schema_of_a_type_stands_alone() {
                 "cycle_time_by_variant",
                 "mtbf",
                 "mttr",
+                // ADR-0069.
+                "uses",
+                "attaches",
+                "releases",
                 // ADR-0068.
                 "repair_by",
                 "cycle_by",

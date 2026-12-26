@@ -1,0 +1,516 @@
+---
+source: crates/taktsim-run/tests/reference_models.rs
+expression: golden.snapshot()
+---
+case: reference_shared_equipment
+records: taktsim-core/3
+messages: taktsim-components/4
+model hash: 70edf742a54eb71d61aad0b449e97375999fb72967b564021d5a40b2948fbbc1
+system hash: 960bc49497238071d8820904562cd48d0d9132f6bc458342f4fccd63c87a1242
+seed: 37
+components: shifts, pallets, fixtures, gripper, operator, bodies, lids, load, mill, rack, clamp, join, test, rework, unload, sink
+records: 55594 (33089 events) in 31 chunks
+stream sha256: 456cbcd86cb513835f1a0beb735cd7112498e34cafbffcaefafce811a6db1069
+end: 18h (horizon)
+---
+0s note by shifts ShiftName { entry: 0, name: "early" }
+0s note by shifts ShiftName { entry: 1, name: "late" }
+0s note by shifts CalendarState(CalendarStateNote { state: Working, shift: Some(ShiftRef { entry: 0, number: 0 }) })
+0s note by pallets Equipment(State(PieceStateNote { piece: 0, state: Free, unit: None }))
+0s note by pallets Equipment(State(PieceStateNote { piece: 1, state: Free, unit: None }))
+0s note by pallets Equipment(State(PieceStateNote { piece: 2, state: Free, unit: None }))
+0s note by pallets Equipment(State(PieceStateNote { piece: 3, state: Free, unit: None }))
+0s note by pallets Equipment(State(PieceStateNote { piece: 4, state: Free, unit: None }))
+0s note by fixtures Equipment(State(PieceStateNote { piece: 0, state: Free, unit: None }))
+0s note by fixtures Equipment(State(PieceStateNote { piece: 1, state: Free, unit: None }))
+0s note by fixtures Equipment(State(PieceStateNote { piece: 2, state: Free, unit: None }))
+0s note by fixtures Equipment(State(PieceStateNote { piece: 3, state: Free, unit: None }))
+0s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Free, unit: None }))
+0s note by operator PersonState(PersonStateNote { person: 0, state: Free, at: None })
+0s note by bodies VariantName { id: VariantId(0), name: "default" }
+0s note by bodies MaterialName { id: MaterialId(0), name: "body" }
+0s note by bodies SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by lids VariantName { id: VariantId(0), name: "default" }
+0s note by lids MaterialName { id: MaterialId(2), name: "lid" }
+0s note by lids SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by load MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+0s note by mill MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s note by clamp MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+0s note by join MaterialName { id: MaterialId(1), name: "housing" }
+0s note by join MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s note by test MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s note by rework MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s note by unload MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s event #1 bodies -> load Offer
+0s event #4 load -> bodies Accept
+0s item 0 created by bodies
+0s event #5 bodies -> load Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 0
+0s note by load CycleStarted { item: ItemId(0), work: Some(SimDuration(50000000000)) }
+0s note by load MachineState(MachineStateNote { state: Unequipped, units_in_cycle: 0, setup_variant: None })
+0s event #7 load -> pallets Equipment(Wanted { call: 0, unit: ItemId(0) })
+0s event #2 lids -> clamp Offer
+0s event #9 clamp -> lids Accept
+0s item 1 created by lids
+0s event #10 lids -> clamp Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 1
+0s note by clamp CycleStarted { item: ItemId(1), work: Some(SimDuration(30000000000)) }
+0s note by clamp MachineState(MachineStateNote { state: Unequipped, units_in_cycle: 0, setup_variant: None })
+0s event #12 clamp -> pallets Equipment(Wanted { call: 0, unit: ItemId(1) })
+0s event #6 bodies -> load Offer
+0s event #11 lids -> clamp Offer
+0s event #8 pallets -> pallets Equipment(Due)
+0s event #13 pallets -> gripper Equipment(Goes { unit: ItemId(0) })
+0s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(0)) }))
+0s event #14 pallets -> pallets Equipment(Goes { unit: ItemId(0) })
+0s note by pallets Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(0)) }))
+0s event #15 pallets -> load Equipment(Given { call: 0 })
+0s note by load MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+40s event #16 load -> load StepDone
+40s note by load MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
+40s event #17 load -> operator PeopleWanted { call: 0, task: Unload }
+40s event #18 operator -> operator PeopleDue
+40s event #19 operator -> operator PersonGoes { station: ComponentId(7), call: 0, task: Unload, more: false }
+40s note by operator PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(7), Unload)) })
+40s event #20 operator -> load PersonArrived { call: 0 }
+40s note by load MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+50s event #21 load -> load CycleDone { item: ItemId(0) }
+50s note by load MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+50s event #22 load -> operator PeopleReleased { call: 0 }
+50s event #23 load -> pallets Equipment(WorkOver { unit: ItemId(0), gone: false })
+50s event #25 operator -> operator PeopleReturn { station: ComponentId(7), call: 0 }
+50s note by operator PersonState(PersonStateNote { person: 0, state: Free, at: None })
+50s event #27 pallets -> gripper Equipment(Comes { unit: ItemId(0) })
+50s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Free, unit: None }))
+50s event #28 gripper -> pallets Equipment(Freed)
+50s event #24 load -> mill Offer
+50s event #30 mill -> load Accept
+50s note by load MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+50s event #31 load -> mill Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 0
+50s note by mill CycleStarted { item: ItemId(0), work: Some(SimDuration(75845937030)) }
+50s note by mill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+50s event #32 load -> bodies Accept
+50s item 2 created by bodies
+50s event #34 bodies -> load Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 2
+50s note by load CycleStarted { item: ItemId(2), work: Some(SimDuration(50000000000)) }
+50s note by load MachineState(MachineStateNote { state: Unequipped, units_in_cycle: 0, setup_variant: None })
+50s event #36 load -> pallets Equipment(Wanted { call: 1, unit: ItemId(2) })
+50s event #35 bodies -> load Offer
+50s event #29 pallets -> pallets Equipment(Due)
+50s event #37 pallets -> gripper Equipment(Goes { unit: ItemId(1) })
+50s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(1)) }))
+50s event #38 pallets -> fixtures Equipment(Goes { unit: ItemId(1) })
+50s note by fixtures Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(1)) }))
+50s event #39 pallets -> clamp Equipment(Given { call: 0 })
+50s note by clamp MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+50s event #26 operator -> operator PeopleDue
+80s event #40 clamp -> clamp CycleDone { item: ItemId(1) }
+80s note by clamp MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+80s event #41 clamp -> pallets Equipment(WorkOver { unit: ItemId(1), gone: false })
+80s event #43 pallets -> gripper Equipment(Comes { unit: ItemId(1) })
+80s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Free, unit: None }))
+80s event #44 gripper -> pallets Equipment(Freed)
+80s event #42 clamp -> join Offer
+80s event #46 join -> clamp Accept
+80s note by clamp MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+80s event #47 clamp -> join Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 1
+80s event #48 clamp -> lids Accept
+80s item 3 created by lids
+80s event #49 lids -> clamp Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 3
+80s note by clamp CycleStarted { item: ItemId(3), work: Some(SimDuration(30000000000)) }
+80s note by clamp MachineState(MachineStateNote { state: Unequipped, units_in_cycle: 0, setup_variant: None })
+80s event #51 clamp -> pallets Equipment(Wanted { call: 1, unit: ItemId(3) })
+80s event #50 lids -> clamp Offer
+80s event #45 pallets -> pallets Equipment(Due)
+80s event #52 pallets -> gripper Equipment(Goes { unit: ItemId(2) })
+80s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(2)) }))
+80s event #53 pallets -> pallets Equipment(Goes { unit: ItemId(2) })
+80s note by pallets Equipment(State(PieceStateNote { piece: 1, state: Held, unit: Some(ItemId(2)) }))
+80s event #54 pallets -> load Equipment(Given { call: 1 })
+80s note by load MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+2min event #55 load -> load StepDone
+2min note by load MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
+2min event #56 load -> operator PeopleWanted { call: 1, task: Unload }
+2min event #57 operator -> operator PeopleDue
+2min event #58 operator -> operator PersonGoes { station: ComponentId(7), call: 1, task: Unload, more: false }
+2min note by operator PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(7), Unload)) })
+2min event #59 operator -> load PersonArrived { call: 1 }
+2min note by load MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+125.84593703s event #33 mill -> mill CycleDone { item: ItemId(0) }
+125.84593703s note by mill MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+125.84593703s event #61 mill -> rack Offer
+125.84593703s event #62 rack -> mill Accept
+125.84593703s note by mill MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+125.84593703s event #63 mill -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 0
+125.84593703s event #64 rack -> join Offer
+125.84593703s event #65 join -> rack Accept
+125.84593703s event #66 rack -> join Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 0
+125.84593703s item 4 created by join
+125.84593703s note by join Assembled { item: ItemId(4), main: ItemId(0), material: MaterialId(1) }
+125.84593703s item 0 consumed by join
+125.84593703s item 1 consumed by join
+125.84593703s note by join CycleStarted { item: ItemId(4), work: Some(SimDuration(70000000000)) }
+125.84593703s note by join MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+125.84593703s event #67 join -> pallets Equipment(PartOf { part: ItemId(0), unit: ItemId(4) })
+125.84593703s event #68 join -> pallets Equipment(PartOf { part: ItemId(1), unit: ItemId(4) })
+125.84593703s event #70 pallets -> pallets Equipment(Move { from: ItemId(0), to: ItemId(4) })
+125.84593703s note by pallets Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(4)) }))
+125.84593703s event #71 pallets -> fixtures Equipment(Move { from: ItemId(1), to: ItemId(4) })
+125.84593703s note by fixtures Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(4)) }))
+130s event #60 load -> load CycleDone { item: ItemId(2) }
+130s note by load MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+130s event #72 load -> operator PeopleReleased { call: 1 }
+130s event #73 load -> pallets Equipment(WorkOver { unit: ItemId(2), gone: false })
+130s event #75 operator -> operator PeopleReturn { station: ComponentId(7), call: 1 }
+130s note by operator PersonState(PersonStateNote { person: 0, state: Free, at: None })
+130s event #77 pallets -> gripper Equipment(Comes { unit: ItemId(2) })
+130s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Free, unit: None }))
+130s event #78 gripper -> pallets Equipment(Freed)
+130s event #74 load -> mill Offer
+130s event #80 mill -> load Accept
+130s note by load MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+130s event #81 load -> mill Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 2
+130s note by mill CycleStarted { item: ItemId(2), work: Some(SimDuration(84271669532)) }
+130s note by mill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+130s event #82 load -> bodies Accept
+130s item 5 created by bodies
+130s event #84 bodies -> load Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 5
+130s note by load CycleStarted { item: ItemId(5), work: Some(SimDuration(50000000000)) }
+130s note by load MachineState(MachineStateNote { state: Unequipped, units_in_cycle: 0, setup_variant: None })
+130s event #86 load -> pallets Equipment(Wanted { call: 2, unit: ItemId(5) })
+130s event #85 bodies -> load Offer
+130s event #79 pallets -> pallets Equipment(Due)
+130s event #87 pallets -> gripper Equipment(Goes { unit: ItemId(3) })
+130s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(3)) }))
+130s event #88 pallets -> fixtures Equipment(Goes { unit: ItemId(3) })
+130s note by fixtures Equipment(State(PieceStateNote { piece: 1, state: Held, unit: Some(ItemId(3)) }))
+130s event #89 pallets -> clamp Equipment(Given { call: 1 })
+130s note by clamp MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+130s event #76 operator -> operator PeopleDue
+139.562846273s event #3 mill -> mill Failure
+139.562846273s note by mill MachineState(MachineStateNote { state: Down, units_in_cycle: 0, setup_variant: None })
+160s event #90 clamp -> clamp CycleDone { item: ItemId(3) }
+160s note by clamp MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+160s event #92 clamp -> pallets Equipment(WorkOver { unit: ItemId(3), gone: false })
+160s event #94 pallets -> gripper Equipment(Comes { unit: ItemId(3) })
+160s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Free, unit: None }))
+160s event #95 gripper -> pallets Equipment(Freed)
+160s event #93 clamp -> join Offer
+160s event #97 join -> clamp Accept
+160s note by clamp MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+160s event #98 clamp -> join Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 3
+160s event #99 clamp -> lids Accept
+160s item 6 created by lids
+160s event #100 lids -> clamp Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 6
+160s note by clamp CycleStarted { item: ItemId(6), work: Some(SimDuration(30000000000)) }
+160s note by clamp MachineState(MachineStateNote { state: Unequipped, units_in_cycle: 0, setup_variant: None })
+160s event #102 clamp -> pallets Equipment(Wanted { call: 2, unit: ItemId(6) })
+160s event #101 lids -> clamp Offer
+160s event #96 pallets -> pallets Equipment(Due)
+160s event #103 pallets -> gripper Equipment(Goes { unit: ItemId(5) })
+160s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(5)) }))
+160s event #104 pallets -> pallets Equipment(Goes { unit: ItemId(5) })
+160s note by pallets Equipment(State(PieceStateNote { piece: 2, state: Held, unit: Some(ItemId(5)) }))
+160s event #105 pallets -> load Equipment(Given { call: 2 })
+160s note by load MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+195.84593703s event #69 join -> join CycleDone { item: ItemId(4) }
+195.84593703s note by join MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+195.84593703s event #107 join -> test Offer
+195.84593703s event #108 test -> join Accept
+195.84593703s note by join MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+195.84593703s event #109 join -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 4
+195.84593703s note by test CycleStarted { item: ItemId(4), work: Some(SimDuration(60000000000)) }
+195.84593703s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+200s event #106 load -> load StepDone
+200s note by load MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
+200s event #111 load -> operator PeopleWanted { call: 2, task: Unload }
+200s event #112 operator -> operator PeopleDue
+200s event #113 operator -> operator PersonGoes { station: ComponentId(7), call: 2, task: Unload, more: false }
+200s note by operator PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(7), Unload)) })
+200s event #114 operator -> load PersonArrived { call: 2 }
+200s note by load MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+210s event #115 load -> load CycleDone { item: ItemId(5) }
+210s note by load MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+210s event #116 load -> operator PeopleReleased { call: 2 }
+210s event #117 load -> pallets Equipment(WorkOver { unit: ItemId(5), gone: false })
+210s event #119 operator -> operator PeopleReturn { station: ComponentId(7), call: 2 }
+210s note by operator PersonState(PersonStateNote { person: 0, state: Free, at: None })
+210s event #121 pallets -> gripper Equipment(Comes { unit: ItemId(5) })
+210s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Free, unit: None }))
+210s event #122 gripper -> pallets Equipment(Freed)
+210s event #118 load -> mill Offer
+210s event #123 pallets -> pallets Equipment(Due)
+210s event #124 pallets -> gripper Equipment(Goes { unit: ItemId(6) })
+210s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(6)) }))
+210s event #125 pallets -> fixtures Equipment(Goes { unit: ItemId(6) })
+210s note by fixtures Equipment(State(PieceStateNote { piece: 2, state: Held, unit: Some(ItemId(6)) }))
+210s event #126 pallets -> clamp Equipment(Given { call: 2 })
+210s note by clamp MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+210s event #120 operator -> operator PeopleDue
+4min event #127 clamp -> clamp CycleDone { item: ItemId(6) }
+4min note by clamp MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+4min event #128 clamp -> pallets Equipment(WorkOver { unit: ItemId(6), gone: false })
+4min event #130 pallets -> gripper Equipment(Comes { unit: ItemId(6) })
+4min note by gripper Equipment(State(PieceStateNote { piece: 0, state: Free, unit: None }))
+4min event #131 gripper -> pallets Equipment(Freed)
+4min event #129 clamp -> join Offer
+4min event #132 pallets -> pallets Equipment(Due)
+255.84593703s event #110 test -> test CycleDone { item: ItemId(4) }
+255.84593703s decision by test InspectionDecision(InspectionDecision { item: ItemId(4), outcome: Scrap, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.03, rework: 0.08 }, draw: Some(0.005707330549111211) })
+255.84593703s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+255.84593703s item 4 scrapped by test
+255.84593703s note by test MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+255.84593703s event #133 test -> pallets Equipment(WorkOver { unit: ItemId(4), gone: true })
+255.84593703s event #134 pallets -> pallets Equipment(Comes { unit: ItemId(4) })
+255.84593703s note by pallets Equipment(State(PieceStateNote { piece: 0, state: Returning, unit: None }))
+255.84593703s event #135 pallets -> fixtures Equipment(Comes { unit: ItemId(4) })
+255.84593703s note by fixtures Equipment(State(PieceStateNote { piece: 0, state: Free, unit: None }))
+255.84593703s event #137 fixtures -> pallets Equipment(Freed)
+255.84593703s event #138 pallets -> pallets Equipment(Due)
+394.883240505s event #136 pallets -> pallets Equipment(ReturnOver { piece: 0 })
+394.883240505s note by pallets Equipment(State(PieceStateNote { piece: 0, state: Free, unit: None }))
+394.883240505s event #139 pallets -> pallets Equipment(Freed)
+394.883240505s event #140 pallets -> pallets Equipment(Due)
+1046.451903479s event #91 mill -> mill Repaired
+1046.451903479s note by mill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1121.160726738s event #141 mill -> mill CycleDone { item: ItemId(2) }
+1121.160726738s note by mill MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1121.160726738s event #143 mill -> rack Offer
+1121.160726738s event #144 rack -> mill Accept
+1121.160726738s note by mill MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1121.160726738s event #145 mill -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 2
+1121.160726738s event #146 mill -> load Accept
+1121.160726738s note by load MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+1121.160726738s event #148 load -> mill Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 5
+1121.160726738s note by mill CycleStarted { item: ItemId(5), work: Some(SimDuration(104286925765)) }
+1121.160726738s note by mill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1121.160726738s event #149 load -> bodies Accept
+1121.160726738s item 7 created by bodies
+1121.160726738s event #151 bodies -> load Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 7
+1121.160726738s note by load CycleStarted { item: ItemId(7), work: Some(SimDuration(50000000000)) }
+1121.160726738s note by load MachineState(MachineStateNote { state: Unequipped, units_in_cycle: 0, setup_variant: None })
+1121.160726738s event #153 load -> pallets Equipment(Wanted { call: 3, unit: ItemId(7) })
+1121.160726738s event #147 rack -> join Offer
+1121.160726738s event #155 join -> rack Accept
+1121.160726738s event #156 rack -> join Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 2
+1121.160726738s item 8 created by join
+1121.160726738s note by join Assembled { item: ItemId(8), main: ItemId(2), material: MaterialId(1) }
+1121.160726738s item 2 consumed by join
+1121.160726738s item 3 consumed by join
+1121.160726738s note by join CycleStarted { item: ItemId(8), work: Some(SimDuration(70000000000)) }
+1121.160726738s note by join MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1121.160726738s event #157 join -> pallets Equipment(PartOf { part: ItemId(2), unit: ItemId(8) })
+1121.160726738s event #158 join -> pallets Equipment(PartOf { part: ItemId(3), unit: ItemId(8) })
+1121.160726738s event #161 pallets -> pallets Equipment(Move { from: ItemId(2), to: ItemId(8) })
+1121.160726738s note by pallets Equipment(State(PieceStateNote { piece: 1, state: Held, unit: Some(ItemId(8)) }))
+1121.160726738s event #162 pallets -> fixtures Equipment(Move { from: ItemId(3), to: ItemId(8) })
+1121.160726738s note by fixtures Equipment(State(PieceStateNote { piece: 1, state: Held, unit: Some(ItemId(8)) }))
+1121.160726738s event #160 join -> clamp Accept
+1121.160726738s note by clamp MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+1121.160726738s event #163 clamp -> join Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 6
+1121.160726738s event #164 clamp -> lids Accept
+1121.160726738s item 9 created by lids
+1121.160726738s event #165 lids -> clamp Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 9
+1121.160726738s note by clamp CycleStarted { item: ItemId(9), work: Some(SimDuration(30000000000)) }
+1121.160726738s note by clamp MachineState(MachineStateNote { state: Unequipped, units_in_cycle: 0, setup_variant: None })
+1121.160726738s event #167 clamp -> pallets Equipment(Wanted { call: 3, unit: ItemId(9) })
+1121.160726738s event #152 bodies -> load Offer
+1121.160726738s event #166 lids -> clamp Offer
+1121.160726738s event #154 pallets -> pallets Equipment(Due)
+1121.160726738s event #168 pallets -> gripper Equipment(Goes { unit: ItemId(7) })
+1121.160726738s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(7)) }))
+1121.160726738s event #169 pallets -> pallets Equipment(Goes { unit: ItemId(7) })
+1121.160726738s note by pallets Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(7)) }))
+1121.160726738s event #170 pallets -> load Equipment(Given { call: 3 })
+1121.160726738s note by load MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1161.160726738s event #171 load -> load StepDone
+1161.160726738s note by load MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
+1161.160726738s event #172 load -> operator PeopleWanted { call: 3, task: Unload }
+1161.160726738s event #173 operator -> operator PeopleDue
+1161.160726738s event #174 operator -> operator PersonGoes { station: ComponentId(7), call: 3, task: Unload, more: false }
+1161.160726738s note by operator PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(7), Unload)) })
+1161.160726738s event #175 operator -> load PersonArrived { call: 3 }
+1161.160726738s note by load MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1171.160726738s event #176 load -> load CycleDone { item: ItemId(7) }
+1171.160726738s note by load MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1171.160726738s event #177 load -> operator PeopleReleased { call: 3 }
+1171.160726738s event #178 load -> pallets Equipment(WorkOver { unit: ItemId(7), gone: false })
+1171.160726738s event #180 operator -> operator PeopleReturn { station: ComponentId(7), call: 3 }
+1171.160726738s note by operator PersonState(PersonStateNote { person: 0, state: Free, at: None })
+1171.160726738s event #182 pallets -> gripper Equipment(Comes { unit: ItemId(7) })
+1171.160726738s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Free, unit: None }))
+1171.160726738s event #183 gripper -> pallets Equipment(Freed)
+1171.160726738s event #179 load -> mill Offer
+1171.160726738s event #184 pallets -> pallets Equipment(Due)
+1171.160726738s event #185 pallets -> gripper Equipment(Goes { unit: ItemId(9) })
+1171.160726738s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(9)) }))
+1171.160726738s event #186 pallets -> fixtures Equipment(Goes { unit: ItemId(9) })
+1171.160726738s note by fixtures Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(9)) }))
+1171.160726738s event #187 pallets -> clamp Equipment(Given { call: 3 })
+1171.160726738s note by clamp MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1171.160726738s event #181 operator -> operator PeopleDue
+1191.160726738s event #159 join -> join CycleDone { item: ItemId(8) }
+1191.160726738s note by join MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1191.160726738s event #189 join -> test Offer
+1191.160726738s event #190 test -> join Accept
+1191.160726738s note by join MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1191.160726738s event #191 join -> test Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(1) }), item 8
+1191.160726738s note by test CycleStarted { item: ItemId(8), work: Some(SimDuration(60000000000)) }
+1191.160726738s note by test MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1201.160726738s event #188 clamp -> clamp CycleDone { item: ItemId(9) }
+1201.160726738s note by clamp MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1201.160726738s event #193 clamp -> pallets Equipment(WorkOver { unit: ItemId(9), gone: false })
+1201.160726738s event #195 pallets -> gripper Equipment(Comes { unit: ItemId(9) })
+1201.160726738s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Free, unit: None }))
+1201.160726738s event #196 gripper -> pallets Equipment(Freed)
+1201.160726738s event #194 clamp -> join Offer
+1201.160726738s event #197 pallets -> pallets Equipment(Due)
+1225.447652503s event #150 mill -> mill CycleDone { item: ItemId(5) }
+1225.447652503s note by mill MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1225.447652503s event #198 mill -> rack Offer
+1225.447652503s event #199 rack -> mill Accept
+1225.447652503s note by mill MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1225.447652503s event #200 mill -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 5
+1225.447652503s event #201 mill -> load Accept
+1225.447652503s note by load MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+1225.447652503s event #203 load -> mill Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 7
+1225.447652503s note by mill CycleStarted { item: ItemId(7), work: Some(SimDuration(74242564388)) }
+1225.447652503s note by mill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1225.447652503s event #204 load -> bodies Accept
+1225.447652503s item 10 created by bodies
+1225.447652503s event #206 bodies -> load Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 10
+1225.447652503s note by load CycleStarted { item: ItemId(10), work: Some(SimDuration(50000000000)) }
+1225.447652503s note by load MachineState(MachineStateNote { state: Unequipped, units_in_cycle: 0, setup_variant: None })
+1225.447652503s event #208 load -> pallets Equipment(Wanted { call: 4, unit: ItemId(10) })
+1225.447652503s event #202 rack -> join Offer
+1225.447652503s event #210 join -> rack Accept
+1225.447652503s event #211 rack -> join Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 5
+1225.447652503s item 11 created by join
+1225.447652503s note by join Assembled { item: ItemId(11), main: ItemId(5), material: MaterialId(1) }
+1225.447652503s item 5 consumed by join
+1225.447652503s item 6 consumed by join
+1225.447652503s note by join CycleStarted { item: ItemId(11), work: Some(SimDuration(70000000000)) }
+1225.447652503s note by join MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1225.447652503s event #212 join -> pallets Equipment(PartOf { part: ItemId(5), unit: ItemId(11) })
+1225.447652503s event #213 join -> pallets Equipment(PartOf { part: ItemId(6), unit: ItemId(11) })
+1225.447652503s event #216 pallets -> pallets Equipment(Move { from: ItemId(5), to: ItemId(11) })
+1225.447652503s note by pallets Equipment(State(PieceStateNote { piece: 2, state: Held, unit: Some(ItemId(11)) }))
+1225.447652503s event #217 pallets -> fixtures Equipment(Move { from: ItemId(6), to: ItemId(11) })
+1225.447652503s note by fixtures Equipment(State(PieceStateNote { piece: 2, state: Held, unit: Some(ItemId(11)) }))
+1225.447652503s event #215 join -> clamp Accept
+1225.447652503s note by clamp MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+1225.447652503s event #218 clamp -> join Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 9
+1225.447652503s event #219 clamp -> lids Accept
+1225.447652503s item 12 created by lids
+1225.447652503s event #220 lids -> clamp Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 12
+1225.447652503s note by clamp CycleStarted { item: ItemId(12), work: Some(SimDuration(30000000000)) }
+1225.447652503s note by clamp MachineState(MachineStateNote { state: Unequipped, units_in_cycle: 0, setup_variant: None })
+1225.447652503s event #222 clamp -> pallets Equipment(Wanted { call: 4, unit: ItemId(12) })
+1225.447652503s event #207 bodies -> load Offer
+1225.447652503s event #221 lids -> clamp Offer
+1225.447652503s event #209 pallets -> pallets Equipment(Due)
+1225.447652503s event #223 pallets -> gripper Equipment(Goes { unit: ItemId(10) })
+1225.447652503s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(10)) }))
+1225.447652503s event #224 pallets -> pallets Equipment(Goes { unit: ItemId(10) })
+1225.447652503s note by pallets Equipment(State(PieceStateNote { piece: 3, state: Held, unit: Some(ItemId(10)) }))
+1225.447652503s event #225 pallets -> load Equipment(Given { call: 4 })
+1225.447652503s note by load MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+... 55094 records not shown ...
+57555.762386966s item 1287 consumed by join
+57555.762386966s item 1286 consumed by join
+57555.762386966s note by join CycleStarted { item: ItemId(1291), work: Some(SimDuration(70000000000)) }
+57555.762386966s note by join MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+57555.762386966s event #33051 join -> pallets Equipment(PartOf { part: ItemId(1287), unit: ItemId(1291) })
+57555.762386966s event #33052 join -> pallets Equipment(PartOf { part: ItemId(1286), unit: ItemId(1291) })
+57555.762386966s event #33055 pallets -> pallets Equipment(Move { from: ItemId(1287), to: ItemId(1291) })
+57555.762386966s note by pallets Equipment(State(PieceStateNote { piece: 1, state: Held, unit: Some(ItemId(1291)) }))
+57555.762386966s event #33056 pallets -> fixtures Equipment(Move { from: ItemId(1286), to: ItemId(1291) })
+57555.762386966s note by fixtures Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(1291)) }))
+57555.762386966s event #33054 join -> clamp Accept
+57555.762386966s note by clamp MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+57555.762386966s event #33057 clamp -> join Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 1289
+57555.762386966s event #33058 clamp -> lids Accept
+57555.762386966s item 1292 created by lids
+57555.762386966s event #33059 lids -> clamp Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(2) }), item 1292
+57555.762386966s note by clamp CycleStarted { item: ItemId(1292), work: Some(SimDuration(30000000000)) }
+57555.762386966s note by clamp MachineState(MachineStateNote { state: Unequipped, units_in_cycle: 0, setup_variant: None })
+57555.762386966s event #33061 clamp -> pallets Equipment(Wanted { call: 432, unit: ItemId(1292) })
+57555.762386966s event #33060 lids -> clamp Offer
+57555.762386966s event #33062 pallets -> pallets Equipment(Due)
+57556.802253512s event #33020 test -> test CycleDone { item: ItemId(1288) }
+57556.802253512s decision by test InspectionDecision(InspectionDecision { item: ItemId(1288), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.03, rework: 0.08 }, draw: Some(0.8504588799603033) })
+57556.802253512s note by test MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+57556.802253512s event #33063 test -> pallets Equipment(WorkOver { unit: ItemId(1288), gone: false })
+57556.802253512s event #33065 pallets -> fixtures Equipment(Comes { unit: ItemId(1288) })
+57556.802253512s note by fixtures Equipment(State(PieceStateNote { piece: 2, state: Free, unit: None }))
+57556.802253512s event #33066 fixtures -> pallets Equipment(Freed)
+57556.802253512s event #33064 test -> unload Offer
+57556.802253512s event #33068 unload -> test Accept
+57556.802253512s note by test MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+57556.802253512s event #33069 test -> unload Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 }, material: MaterialId(1) }), item 1288
+57556.802253512s note by unload CycleStarted { item: ItemId(1288), work: Some(SimDuration(35000000000)) }
+57556.802253512s note by unload MachineState(MachineStateNote { state: Unequipped, units_in_cycle: 0, setup_variant: None })
+57556.802253512s event #33070 unload -> pallets Equipment(Wanted { call: 416, unit: ItemId(1288) })
+57556.802253512s event #33067 pallets -> pallets Equipment(Due)
+57567.169645954s event #33044 load -> load StepDone
+57567.169645954s note by load MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
+57567.169645954s event #33071 load -> operator PeopleWanted { call: 430, task: Unload }
+57567.169645954s event #33072 operator -> operator PeopleDue
+57567.169645954s event #33073 operator -> operator PersonGoes { station: ComponentId(7), call: 430, task: Unload, more: false }
+57567.169645954s note by operator PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(7), Unload)) })
+57567.169645954s event #33074 operator -> load PersonArrived { call: 430 }
+57567.169645954s note by load MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+57577.169645954s event #33075 load -> load CycleDone { item: ItemId(1290) }
+57577.169645954s note by load MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+57577.169645954s event #33076 load -> operator PeopleReleased { call: 430 }
+57577.169645954s event #33077 load -> pallets Equipment(WorkOver { unit: ItemId(1290), gone: false })
+57577.169645954s event #33079 operator -> operator PeopleReturn { station: ComponentId(7), call: 430 }
+57577.169645954s note by operator PersonState(PersonStateNote { person: 0, state: Free, at: None })
+57577.169645954s event #33081 pallets -> gripper Equipment(Comes { unit: ItemId(1290) })
+57577.169645954s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Free, unit: None }))
+57577.169645954s event #33082 gripper -> pallets Equipment(Freed)
+57577.169645954s event #33078 load -> mill Offer
+57577.169645954s event #33084 mill -> load Accept
+57577.169645954s note by load MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+57577.169645954s event #33085 load -> mill Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 1290
+57577.169645954s note by mill CycleStarted { item: ItemId(1290), work: Some(SimDuration(87493933836)) }
+57577.169645954s note by mill MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+57577.169645954s event #33086 load -> bodies Accept
+57577.169645954s item 1293 created by bodies
+57577.169645954s event #33088 bodies -> load Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, material: MaterialId(0) }), item 1293
+57577.169645954s note by load CycleStarted { item: ItemId(1293), work: Some(SimDuration(50000000000)) }
+57577.169645954s note by load MachineState(MachineStateNote { state: Unequipped, units_in_cycle: 0, setup_variant: None })
+57577.169645954s event #33090 load -> pallets Equipment(Wanted { call: 432, unit: ItemId(1293) })
+57577.169645954s event #33089 bodies -> load Offer
+57577.169645954s event #33083 pallets -> pallets Equipment(Due)
+57577.169645954s event #33091 pallets -> gripper Equipment(Goes { unit: ItemId(1292) })
+57577.169645954s note by gripper Equipment(State(PieceStateNote { piece: 0, state: Held, unit: Some(ItemId(1292)) }))
+57577.169645954s event #33092 pallets -> fixtures Equipment(Goes { unit: ItemId(1292) })
+57577.169645954s note by fixtures Equipment(State(PieceStateNote { piece: 2, state: Held, unit: Some(ItemId(1292)) }))
+57577.169645954s event #33093 pallets -> clamp Equipment(Given { call: 432 })
+57577.169645954s note by clamp MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+57577.169645954s event #33080 operator -> operator PeopleDue
+57587.303319607s event #33025 pallets -> pallets Equipment(ReturnOver { piece: 4 })
+57587.303319607s note by pallets Equipment(State(PieceStateNote { piece: 4, state: Free, unit: None }))
+57587.303319607s event #33095 pallets -> pallets Equipment(Freed)
+57587.303319607s event #33096 pallets -> pallets Equipment(Due)
+16h event #25152 shifts -> shifts CalendarTick
+16h note by shifts CalendarState(CalendarStateNote { state: Off, shift: None })
+16h event #33097 shifts -> load OffBegins
+16h note by load MachineState(MachineStateNote { state: Off, units_in_cycle: 0, setup_variant: None })
+16h event #33098 shifts -> mill OffBegins
+16h note by mill MachineState(MachineStateNote { state: Off, units_in_cycle: 0, setup_variant: None })
+16h event #33099 shifts -> clamp OffBegins
+16h note by clamp MachineState(MachineStateNote { state: Off, units_in_cycle: 0, setup_variant: None })
+16h event #33100 shifts -> join OffBegins
+16h note by join MachineState(MachineStateNote { state: Off, units_in_cycle: 0, setup_variant: None })
+16h event #33101 shifts -> test OffBegins
+16h note by test MachineState(MachineStateNote { state: Off, units_in_cycle: 0, setup_variant: None })
+16h event #33102 shifts -> rework OffBegins
+16h note by rework MachineState(MachineStateNote { state: Off, units_in_cycle: 0, setup_variant: None })
+16h event #33103 shifts -> unload OffBegins
+16h note by unload MachineState(MachineStateNote { state: Off, units_in_cycle: 0, setup_variant: None })
+16h event #33104 shifts -> operator OffBegins
+16h note by operator PersonState(PersonStateNote { person: 0, state: Off, at: None })
+16h event #33108 operator -> operator GroupWorks { works: false, leave: true }
+16h event #33106 load -> pallets Equipment(NotWanted { call: 432 })
+16h event #33107 unload -> pallets Equipment(NotWanted { call: 416 })
+16h event #33109 operator -> operator PeopleDue

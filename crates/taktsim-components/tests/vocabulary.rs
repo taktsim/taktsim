@@ -92,6 +92,7 @@ impl Component<FlowMessage> for PassOn {
             | FlowMessage::CycleDone { .. }
             | FlowMessage::SetupDone
             | FlowMessage::StepDone
+            | FlowMessage::Equipment(_)
             | FlowMessage::NextArrival
             | FlowMessage::MachineState(_)
             | FlowMessage::SourceState(_)

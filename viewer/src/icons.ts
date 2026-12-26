@@ -1,7 +1,7 @@
 // A small sign for each state, so that no state is told by colour alone.
 import type { CalendarState, LineState, StationState } from './run.ts';
 
-export type Sign = StationState | LineState | CalendarState | 'crew';
+export type Sign = StationState | LineState | CalendarState | 'crew' | 'gear';
 
 const DASH = 'M3 7h8';
 const FULL = 'M1 7h8M6 4l3 3-3 3M12 2v10';
@@ -13,6 +13,9 @@ const DOTS = 'M2 7h2M6 7h2M10 7h2';
 const PERSON = 'M7 1.5a2.4 2.4 0 1 0 .01 0M2.5 13c0-6 9-6 9 0';
 /** A person, and a mark that asks for one. */
 const MISSING = 'M5 2a2 2 0 1 0 .01 0M1 12.5c0-5.5 8-5.5 8 0M12 2v5M12 9.5v1.5';
+/** A pallet, and the same with a mark that asks for one. */
+const PALLET = 'M1 5h12v3H1zM2.5 8v3M7 8v3M11.5 8v3';
+const NO_PALLET = 'M1 7h8v2H1zM2 9v3M8 9v3M12 2v5M12 9.5v1.5';
 const CUP = 'M2 4h7v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM9 5h2v3H9';
 
 /** The outline of each sign on a square of 14; none for what simply works. */
@@ -22,6 +25,7 @@ export const PATHS: Readonly<Record<Sign, string>> = {
   blocked: FULL,
   starved: 'M1 7h7M5 4l3 3-3 3M12 2v2M12 6v2M12 10v2',
   unattended: MISSING,
+  unequipped: NO_PALLET,
   down: CROSS,
   setup: TURN,
   stopped: BARS,
@@ -35,6 +39,7 @@ export const PATHS: Readonly<Record<Sign, string>> = {
   break: CUP,
   planned_stop: BARS,
   crew: PERSON,
+  gear: PALLET,
 };
 
 /** The hands of the clock: to play, to pause, and to step to the event before and after. */

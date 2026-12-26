@@ -74,9 +74,9 @@ export interface Layout {
 export const isBuffer = (part: Part): boolean => part.type === 'Buffer';
 /** What the panel lists under "Stations". */
 export const isStation = (part: Part): boolean =>
-  !['Source', 'Sink', 'Buffer', 'ShiftCalendar', 'Operator'].includes(part.type);
+  !['Source', 'Sink', 'Buffer', 'ShiftCalendar', 'Operator', 'Equipment'].includes(part.type);
 /** What no unit comes to: it stands apart from the line. */
-export const isAside = (part: Part): boolean => part.type === 'ShiftCalendar' || part.type === 'Operator';
+export const isAside = (part: Part): boolean => ['ShiftCalendar', 'Operator', 'Equipment'].includes(part.type);
 /** How many places of a Buffer are drawn. */
 export const drawnPlaces = (part: Part): number => Math.min(part.capacity, PLACES);
 
@@ -91,7 +91,13 @@ const GAP = 0.15;
 /** A plate is this long and this deep, and stands so far from its shape. */
 const PLATE = { long: 2.4, deep: 1.1, gap: 0.15 };
 /** How high the symbols are, with what stands on them. */
-const HEIGHTS: Readonly<Partial<Record<Part['type'], number>>> = { Buffer: 0.7, Source: 2, Sink: 3.2, Operator: 1 };
+const HEIGHTS: Readonly<Partial<Record<Part['type'], number>>> = {
+  Buffer: 0.7,
+  Source: 2,
+  Sink: 3.2,
+  Operator: 1,
+  Equipment: 0.4,
+};
 const HEIGHT = 2.35;
 
 /** Gives a station with a shape its room: the plate is in front, or at the right where the units flow to the front. */
@@ -1004,30 +1010,33 @@ function brings(model: Model, into: readonly number[][], start: number): Set<num
   return materials;
 }
 
-/** Gives a clock or a group of people its room. */
+/** Gives a clock, a group of people or equipment its room. */
 function sizeApart(part: Part, place: Place): void {
-  const { across, deep } = part.type === 'Operator' ? roomFor(part.people) : { across: 0.9, deep: 0.9 };
+  const { across, deep } =
+    part.people + part.pieces > 0 ? roomFor(part.people + part.pieces) : { across: 0.9, deep: 0.9 };
   place.left = place.right = across;
   place.back = place.front = deep;
 }
 
 /**
  * Clocks, and beside them the groups of people, stand at the edge of the floor, behind the first station, where no hand
- * has moved them.
+ * has moved them. The equipment stands in a row of its own behind them.
  */
 function placeApart(parts: readonly Part[], places: Place[], byHand: ReadonlySet<number>): void {
-  const apart = [
-    ...parts.filter((part) => part.type === 'ShiftCalendar'),
-    ...parts.filter((part) => part.type === 'Operator'),
-  ];
-  if (apart.length === 0) return;
+  const rows = [
+    [...parts.filter((part) => part.type === 'ShiftCalendar'), ...parts.filter((part) => part.type === 'Operator')],
+    parts.filter((part) => part.type === 'Equipment'),
+  ].filter((row) => row.length > 0);
+  if (rows.length === 0) return;
   const box = bounds(places.filter((_, i) => !isAside(parts[i]!)));
-  let left = box.left;
-  for (const part of apart) {
-    const place = places[part.index]!;
-    if (!byHand.has(part.index)) [place.x, place.z] = [left + place.left, box.back - 5];
-    // A group's name is wider than its floor.
-    left += place.left + place.right + BETWEEN + (part.type === 'Operator' ? 1 : 0);
+  for (const [i, row] of rows.entries()) {
+    let left = box.left;
+    for (const part of row) {
+      const place = places[part.index]!;
+      if (!byHand.has(part.index)) [place.x, place.z] = [left + place.left, box.back - 5 - 8 * i];
+      // A group's name is wider than its floor.
+      left += place.left + place.right + BETWEEN + (part.type === 'ShiftCalendar' ? 0 : 1);
+    }
   }
 }
 

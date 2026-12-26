@@ -655,7 +655,7 @@ impl Failure {
 }
 
 /// The path of the component called `id`, if `document` has one.
-fn component_path(document: &Document, id: &str) -> Option<String> {
+pub(crate) fn component_path(document: &Document, id: &str) -> Option<String> {
     document
         .components()
         .iter()
