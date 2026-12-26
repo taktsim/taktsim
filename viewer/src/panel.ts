@@ -255,11 +255,11 @@ export class Panel {
     if (explained === null) return [];
     const words = this.#words;
     const { model } = this.#recording;
-    const rows = firstChanges(explained).map((change, i) => {
+    const rows = firstChanges(explained).map(({ place, change }) => {
       const button = element(
         'button',
         'station',
-        badge({ place: i + 1, leads: change.standing === 'leading' }),
+        badge({ place, leads: change.standing === 'leading' }),
         element('b', '', change.component),
         element('span', 'share', gainOf(words, explained, change)),
         element('em', '', changeOf(words, model, change)),
@@ -279,7 +279,7 @@ export class Panel {
         element('p', 'note', goalOf(words, explained)),
         element('ul', '', ...rows),
         element('p', '', sentenceOf(words, explained)),
-        element('p', 'note', words.first.step(String(explained.replications))),
+        element('p', 'note', words.first.step(explained.replications)),
       ),
     ];
   }
@@ -296,7 +296,7 @@ export class Panel {
     const mark = marksOf(explained).get(part.id);
     if (mark !== undefined) tried.node.querySelector('h2')!.prepend(badge(mark));
     tried.node.append(element('p', 'note', goalOf(words, explained)));
-    const shows = new Rows(words.first.shows(String(explained.replications)));
+    const shows = new Rows(words.first.shows(explained.replications));
     shows.set(evidenceOf(words, model, changes));
     return [tried.node, shows.node];
   }

@@ -934,6 +934,75 @@ fn an_explained_run_is_shown_with_the_answer() {
     }
 }
 
+/// A port that is taken is said before anything is tried.
+#[test]
+fn an_explained_run_needs_a_free_port() {
+    let dir = dir();
+    let ran = dir.taktsim(&["run", "line.yaml", "--format", "json"]);
+    let id = json(ran.stdout.as_bytes())["experiment_id"].clone();
+    let taken = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = taken.local_addr().unwrap().port().to_string();
+    let args = ["explain", id.as_str().unwrap(), "--view", "--port", &port];
+    let said = dir.taktsim(&[&args[..], &["--format", "json"]].concat());
+    // One line: nothing was tried.
+    let error = json(said.stderr.as_bytes());
+    assert_eq!((said.code, &error["type"]), (7, &Json::from("view.port")));
+    assert_eq!(said.stdout, "");
+}
+
+/// Ctrl+C ends the page, and the exit code is that of the answer: 0, or 3 where the budget
+/// cut it. While it still tries, Ctrl+C ends all, and no page is shown.
+#[cfg(unix)]
+#[test]
+fn ctrl_c_ends_an_explanation_and_its_page() {
+    let dir = Dir::new();
+    let model = "format: \"1.0\"\nmodel: {name: line, seed: 7}\n\
+        experiment: {type: terminating, horizon: 20d}\ncomponents:\n\
+        \x20 - {id: source, type: Source, interarrival: {dist: exponential, mean: 2min}}\n\
+        \x20 - {id: cut, type: Machine, cycle_time: 1min}\n\
+        \x20 - {id: sink, type: Sink}\nflow: [[source, cut, sink]]\n";
+    dir.write("line.yaml", model);
+    let ran = dir.taktsim(&["run", "line.yaml", "--seed", "1..2", "--format", "json"]);
+    let id = json(ran.stdout.as_bytes())["experiment_id"].clone();
+    let id = id.as_str().unwrap();
+    let interrupt = |process: &Child| {
+        let pid = process.id().to_string();
+        let sent = Command::new("kill").args(["-INT", &pid]).status().unwrap();
+        assert!(sent.success());
+    };
+    let asked = ["explain", id, "--view"];
+    let (mut view, before) = View::of(&dir, &asked, Duration::ZERO);
+    assert!(!before.contains(&"run.no_signal_handler".to_owned()));
+    interrupt(&view.process);
+    assert_eq!(view.process.wait().unwrap().code(), Some(0));
+
+    // The base of so many seeds is not needed twice, but every change is.
+    let ran = dir.taktsim(&["run", "line.yaml", "--seed", "1..100", "--format", "json"]);
+    let id = json(ran.stdout.as_bytes())["experiment_id"].clone();
+    let asked = ["explain", id.as_str().unwrap(), "--view", "--threads", "1"];
+    let cut = [&asked[..], &["--max-seconds", "1"]].concat();
+    let (mut view, _) = View::of(&dir, &cut, Duration::ZERO);
+    interrupt(&view.process);
+    assert_eq!(view.process.wait().unwrap().code(), Some(3));
+
+    let mut process = Command::new(env!("CARGO_BIN_EXE_taktsim"))
+        .args(asked)
+        .args(["--no-open", "--format", "json"])
+        .current_dir(dir.path())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stderr = BufReader::new(process.stderr.take().unwrap());
+    let mut said = String::new();
+    stderr.read_line(&mut said).unwrap();
+    assert!(said.contains("explain.change"), "{said}");
+    interrupt(&process);
+    stderr.read_to_string(&mut said).unwrap();
+    assert!(!said.contains("view.ready"), "{said}");
+    assert_eq!(process.wait().unwrap().code(), Some(4), "{said}");
+}
+
 /// A stored run is shown as it was, whatever became of its file, and the page opens at the
 /// moment that was named.
 #[test]

@@ -122,6 +122,16 @@ const ALL: readonly Picture[] = [
   // What to change first, with its place in the line and beside it; and what the runs show of it (ADR-0071).
   { name: 'first', model: EQUIPMENT, explain: true, at: 0.5, does: stand },
   {
+    name: 'first_far',
+    model: EQUIPMENT,
+    explain: true,
+    at: 0.5,
+    does: async (page) => {
+      await stand(page);
+      await near(312, 276, 700)(page);
+    },
+  },
+  {
     name: 'first_evidence',
     model: EQUIPMENT,
     explain: true,

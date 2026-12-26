@@ -87,8 +87,8 @@ export class App implements Listener {
   #shapes = NO_SHAPES;
   /** What the program said last of their file. */
   #shapesFile: ShapesFile | null = null;
-  /** What to change first in the run that is shown, if `taktsim explain` shows it. */
-  #explained: Explained | null = null;
+  /** What to change first in a run, if `taktsim explain` shows it. */
+  readonly #explained = new WeakMap<BlockRecording, Explained>();
   /** From the hand to the middle of the component it holds. */
   #held: { readonly id: string; readonly x: number; readonly z: number } | null = null;
   /** What a hand is moving, and where it has it. */
@@ -230,10 +230,13 @@ export class App implements Listener {
     this.#scene(shown);
   }
 
-  explained(answer: Explained): void {
-    this.#explained = answer;
+  explained(answer: Explained | null): void {
+    const { newest } = this.#playback;
+    if (newest === null) return;
+    if (answer !== null) this.#explained.set(newest, answer);
+    else if (!this.#explained.delete(newest)) return;
     const shown = this.#shown;
-    if (shown !== null) {
+    if (shown?.recording === newest) {
       Object.assign(shown, this.#wordy(shown.recording, shown.layout));
       this.#select(this.#selected);
     }
@@ -350,9 +353,10 @@ export class App implements Listener {
         this.#fit();
       },
     };
+    const explained = this.#explained.get(recording) ?? null;
     return {
-      labels: new Labels(byId('labels'), recording.model, layout, this.#words, actions, marksOf(this.#explained)),
-      panel: new Panel(byId('panel'), recording, this.#words, actions, this.#explained),
+      labels: new Labels(byId('labels'), recording.model, layout, this.#words, actions, marksOf(explained)),
+      panel: new Panel(byId('panel'), recording, this.#words, actions, explained),
     };
   }
 
