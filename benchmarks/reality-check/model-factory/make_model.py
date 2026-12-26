@@ -180,7 +180,9 @@ def main():
         (out / f"factory-{name}.yaml").write_text(f"""\
 # The model factory of the University of Trier, run `{name}`, written by make_model.py.
 # Jobs leave the rack one at a time (infeed), then a carrier takes each to one of two
-# lines by its kind; `v104` visits both. Every line ends at the review.
+# lines by its kind; `v104` visits both. Every line ends at the review. One gripper makes
+# three kinds of move: into the left line (lift), from the right line to it (across), and to
+# the review (out).
 format: "1.0"
 model: {{name: model-factory-{name}, seed: 1}}
 experiment: {{type: terminating, start: "{begin.isoformat()}+02:00", horizon: {minutes}min}}
@@ -188,11 +190,12 @@ orders: {{from: orders-{name}.csv}}
 components:
   - {{id: jobs, type: Source, releases: orders, variants: [{", ".join("v" + v for v in LEFT + RIGHT)}]}}
 {machine("infeed", "infeed")}\
-  - {{id: lift, type: Machine, cycle_time: {move}}}
+  - {{id: gripper, type: Equipment, count: 1}}
+  - {{id: lift, type: Machine, cycle_time: {move}, uses: gripper}}
 {machine("oven-1", "ov_1")}{machine("table-1", "wt_1")}{machine("mill-1", "mm_1")}{machine("sorter-1", "sm_1")}{machine("punch-1", "pm_1")}\
 {machine("oven-2", "ov_2")}{machine("table-2", "wt_2")}{machine("mill-2", "mm_2")}{machine("sorter-2", "sm_2")}{machine("drill-2", "dm_2")}\
-  - {{id: across, type: Machine, cycle_time: {move}}}
-  - {{id: out, type: Machine, cycle_time: {move}}}
+  - {{id: across, type: Machine, cycle_time: {move}, uses: gripper}}
+  - {{id: out, type: Machine, cycle_time: {move}, uses: gripper}}
   - {{id: review, type: Sink}}
 flow:
   - [jobs, infeed]

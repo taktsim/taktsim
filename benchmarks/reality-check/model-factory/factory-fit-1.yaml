@@ -1,6 +1,8 @@
 # The model factory of the University of Trier, run `fit-1`, written by make_model.py.
 # Jobs leave the rack one at a time (infeed), then a carrier takes each to one of two
-# lines by its kind; `v104` visits both. Every line ends at the review.
+# lines by its kind; `v104` visits both. Every line ends at the review. One gripper makes
+# three kinds of move: into the left line (lift), from the right line to it (across), and to
+# the review (out).
 format: "1.0"
 model: {name: model-factory-fit-1, seed: 1}
 experiment: {type: terminating, start: "2021-06-25T14:24:00+02:00", horizon: 99min}
@@ -10,7 +12,8 @@ components:
   - id: infeed
     type: Machine
     cycle_time: {dist: lognormal, mean: 146.2s, sigma: 0.28}
-  - {id: lift, type: Machine, cycle_time: {dist: lognormal, mean: 36.9s, sigma: 0.44}}
+  - {id: gripper, type: Equipment, count: 1}
+  - {id: lift, type: Machine, cycle_time: {dist: lognormal, mean: 36.9s, sigma: 0.44}, uses: gripper}
   - id: oven-1
     type: Machine
     cycle_time: {dist: lognormal, mean: 90.5s, sigma: 0.58}
@@ -96,8 +99,8 @@ components:
     cycle_time_by_variant:
       v102: {dist: lognormal, mean: 18.6s, sigma: 0.10}
       v1106: {dist: lognormal, mean: 34.1s, sigma: 0.11}
-  - {id: across, type: Machine, cycle_time: {dist: lognormal, mean: 36.9s, sigma: 0.44}}
-  - {id: out, type: Machine, cycle_time: {dist: lognormal, mean: 36.9s, sigma: 0.44}}
+  - {id: across, type: Machine, cycle_time: {dist: lognormal, mean: 36.9s, sigma: 0.44}, uses: gripper}
+  - {id: out, type: Machine, cycle_time: {dist: lognormal, mean: 36.9s, sigma: 0.44}, uses: gripper}
   - {id: review, type: Sink}
 flow:
   - [jobs, infeed]

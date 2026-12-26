@@ -5,6 +5,7 @@
 //! reads the store and writes nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use taktsim_components::{Domain, Kpi, Registry};
 use taktsim_model::{ChangeKind, ExperimentKind, Json, changes, suggest_part};
@@ -186,7 +187,7 @@ impl MetricSelector {
     /// Whether it selects `row`: one with its name and every label it states. The row of
     /// one order only if it names the order, so `order_on_time()` is the share over the list and
     /// not a row for each of its orders (ADR-0056 §5).
-    fn matches(&self, row: &Row<'_>) -> bool {
+    pub(crate) fn matches(&self, row: &Row<'_>) -> bool {
         row.metric.name == self.name
             && (!row.labels.contains_key(ORDER) || self.labels.iter().any(|(l, _)| l == ORDER))
             && self
@@ -475,7 +476,7 @@ pub struct WhatIfResponse {
 
 /// `what-if`'s reading of its ids: it takes a run, or an experiment with the values
 /// of each replication.
-const READ_BASE: Reader = Reader {
+pub(crate) const READ_BASE: Reader = Reader {
     namespace: "what_if",
     argument: "<BASE>",
     takes: has_replication_values,
@@ -499,19 +500,19 @@ fn has_replication_values(stored: &Stored) -> bool {
 }
 
 /// One row of a result.
-struct Row<'a> {
-    metric: &'a Metric,
-    value: &'a MetricValue,
-    labels: BTreeMap<String, String>,
+pub(crate) struct Row<'a> {
+    pub(crate) metric: &'a Metric,
+    pub(crate) value: &'a MetricValue,
+    pub(crate) labels: BTreeMap<String, String>,
 }
 
 impl Row<'_> {
-    fn key(&self) -> (&str, &BTreeMap<String, String>) {
+    pub(crate) fn key(&self) -> (&str, &BTreeMap<String, String>) {
         (&self.metric.name, &self.labels)
     }
 
     /// One value per counted run, `None` where undefined; `Err` for a boolean row.
-    fn values(&self) -> Result<Vec<Option<f64>>, ()> {
+    pub(crate) fn values(&self) -> Result<Vec<Option<f64>>, ()> {
         let number = |s: &Scalar| match s {
             Scalar::Integer(n) => {
                 #[allow(clippy::cast_precision_loss)] // A count below 2^53.
@@ -531,7 +532,7 @@ impl Row<'_> {
         }
     }
 
-    fn stored_value(&self) -> Option<f64> {
+    pub(crate) fn stored_value(&self) -> Option<f64> {
         match self.value.value {
             Scalar::Integer(n) => {
                 #[allow(clippy::cast_precision_loss)] // A count below 2^53.
@@ -545,7 +546,7 @@ impl Row<'_> {
 }
 
 /// One side read from the store.
-struct Run<'a> {
+pub(crate) struct Run<'a> {
     id: &'a StoredId,
     reader: &'a Reader,
     stored: Stored,
@@ -558,7 +559,7 @@ struct Run<'a> {
 }
 
 impl<'a> Run<'a> {
-    fn read<D: Domain>(
+    pub(crate) fn read<D: Domain>(
         registry: &Registry<D>,
         store: &Store,
         id: &'a StoredId,
@@ -603,19 +604,8 @@ impl<'a> Run<'a> {
         })
     }
 
-    fn rows(&self) -> Vec<Row<'_>> {
-        self.stored
-            .result
-            .metrics
-            .iter()
-            .flat_map(|metric| {
-                metric.values.iter().map(move |value| Row {
-                    metric,
-                    value,
-                    labels: value.labels.clone().unwrap_or_default(),
-                })
-            })
-            .collect()
+    pub(crate) fn rows(&self) -> Vec<Row<'_>> {
+        rows_of(&self.stored.result.metrics)
     }
 
     fn kpi(&self, metric: &str) -> Option<Kpi> {
@@ -668,8 +658,22 @@ impl<'a> Run<'a> {
     }
 }
 
+/// The rows of a result, in its order.
+pub(crate) fn rows_of(metrics: &[Metric]) -> Vec<Row<'_>> {
+    metrics
+        .iter()
+        .flat_map(|metric| {
+            metric.values.iter().map(move |value| Row {
+                metric,
+                value,
+                labels: value.labels.clone().unwrap_or_default(),
+            })
+        })
+        .collect()
+}
+
 /// How the two sides pair (ADR-0038 §3).
-enum Pairs {
+pub(crate) enum Pairs {
     /// Over these seeds, both sides' positions of each.
     Paired {
         seeds: Vec<u64>,
@@ -686,7 +690,7 @@ enum Pairs {
     Exact,
 }
 
-fn pair(base: &Run<'_>, other: &Run<'_>) -> (Pairs, Pairing) {
+pub(crate) fn pair(base: &Run<'_>, other: &Run<'_>) -> (Pairs, Pairing) {
     let empty = LeftOut {
         base: Vec::new(),
         other: Vec::new(),
@@ -794,7 +798,7 @@ impl SideName {
 }
 
 /// The paired runs of one side folded again over the pair's window.
-struct Refold {
+pub(crate) struct Refold {
     plan: RowPlan,
     /// Per position of a paired run, its metrics over the window.
     runs: BTreeMap<usize, Vec<Metric>>,
@@ -802,10 +806,10 @@ struct Refold {
 
 /// The one window of two paired steady-state experiments (ADR-0038 §3, amended by PR
 /// #120), and each side's runs folded again over it.
-struct OneWindow {
+pub(crate) struct OneWindow {
     entry: PairWindow,
-    base: Option<Refold>,
-    other: Option<Refold>,
+    base: Option<Rc<Refold>>,
+    other: Option<Rc<Refold>>,
 }
 
 impl OneWindow {
@@ -932,7 +936,7 @@ fn one_window<D: Domain>(
             }));
         };
         entry.refolded.push(side.as_str().to_owned());
-        refolds[slot] = Some(folded);
+        refolds[slot] = Some(Rc::new(folded));
     }
     let [base_refold, other_refold] = refolds;
     Ok(Some(OneWindow {
@@ -940,6 +944,70 @@ fn one_window<D: Domain>(
         base: base_refold,
         other: other_refold,
     }))
+}
+
+/// The one window of every paired difference between any two of `runs`, as [`one_window`]
+/// has it for two: from the latest of the warm-ups of those in steady state that draw, and
+/// no earlier than a tenth of their shortest horizon. Each of them is folded again once,
+/// whatever the number of pairs. Per pair `(i, j)` of `pairs`, in their order; `None` for a
+/// pair with any other run, which `one_window` gives no window either.
+pub(crate) fn one_window_for_all<D: Domain>(
+    registry: &Registry<D>,
+    store: &Store,
+    runs: &[Run<'_>],
+    pairs: &[(usize, usize)],
+) -> Result<Vec<Option<OneWindow>>, Failure> {
+    // Per run its own warm-up, if it has a part in the window.
+    let cuts: Vec<Option<SimDuration>> = runs
+        .iter()
+        .map(|run| {
+            let length = run.stored.result.warm_up.as_ref().map(|w| w.length);
+            length.filter(|_| run.steady && !run.exact)
+        })
+        .collect();
+    let horizons = runs.iter().zip(&cuts).filter(|(_, cut)| cut.is_some());
+    let shortest = horizons
+        .map(|(run, _)| run.stored.model.document().experiment().horizon())
+        .min();
+    let (Some(latest), Some(shortest)) = (cuts.iter().copied().flatten().max(), shortest) else {
+        return Ok(pairs.iter().map(|_| None).collect());
+    };
+    let from = paired_window_start(latest, latest, shortest);
+    let mut folded: Option<Vec<Option<Rc<Refold>>>> = Some(Vec::new());
+    for (run, own) in runs.iter().zip(&cuts) {
+        let all: Vec<usize> = (0..run.seeds.len()).collect();
+        let again = if own.is_none_or(|own| own >= from) {
+            Some(None)
+        } else {
+            refold(registry, store, run, &all, from)?.map(|again| Some(Rc::new(again)))
+        };
+        match (again, &mut folded) {
+            (Some(again), Some(list)) => list.push(again),
+            // One without its traces: no pair has the one window.
+            (None, _) | (_, None) => folded = None,
+        }
+    }
+    let windows = pairs.iter().map(|&(i, j)| {
+        let (base, other) = (cuts.get(i).copied()??, cuts.get(j).copied()??);
+        let of = |at: usize| {
+            folded
+                .as_ref()
+                .and_then(|all| all.get(at).cloned().flatten())
+        };
+        Some(OneWindow {
+            entry: PairWindow {
+                from,
+                base_warm_up: base,
+                other_warm_up: other,
+                floor: SimDuration::from_nanos(shortest.as_nanos() / 10),
+                refolded: Vec::new(),
+                not_applied: folded.is_none().then(|| "traces_not_kept".to_owned()),
+            },
+            base: of(i),
+            other: of(j),
+        })
+    });
+    Ok(windows.collect())
 }
 
 /// The paired runs of `run` at `positions` folded again from `from`; `None` if one of
@@ -1207,8 +1275,8 @@ fn difference_accuracy(
 }
 
 /// A value compared, before its verdict.
-struct Compared<'r> {
-    base: Row<'r>,
+pub(crate) struct Compared<'r> {
+    pub(crate) base: Row<'r>,
     other: Row<'r>,
     base_values: Vec<Option<f64>>,
     other_values: Vec<Option<f64>>,
@@ -1336,13 +1404,13 @@ pub fn what_if<D: Domain>(
 
 /// The values judged, and what the error rate says of them.
 #[derive(Default)]
-struct Judged {
-    values: Vec<ValueEntry>,
+pub(crate) struct Judged {
+    pub(crate) values: Vec<ValueEntry>,
     /// The values judged with an interval.
     k: u32,
     covered: u32,
     nominal: u32,
-    assumes: Vec<String>,
+    pub(crate) assumes: Vec<String>,
     warnings: Vec<Diagnostic>,
 }
 
@@ -1355,10 +1423,19 @@ fn judge(
     pairs: &Pairs,
     window: Option<&OneWindow>,
 ) -> Result<Judged, Failure> {
-    let paired_of = match pairs {
-        Pairs::Paired { seeds, .. } => seeds.len(),
-        Pairs::Unpaired { .. } | Pairs::Exact => 0,
-    };
+    let compared = differences(base, other, selected, pairs, window)?;
+    let k = with_an_interval(&compared);
+    verdicts(base, other, compared, pairs, window, k)
+}
+
+/// The differences of the rows, each other − base.
+pub(crate) fn differences<'r>(
+    base: &Run<'_>,
+    other: &Run<'_>,
+    selected: Selected<'r>,
+    pairs: &Pairs,
+    window: Option<&OneWindow>,
+) -> Result<Vec<Compared<'r>>, Failure> {
     let mut compared = Vec::new();
     for (b, o) in selected {
         let (Ok(base_values), Ok(other_values)) = (b.values(), o.values()) else {
@@ -1391,13 +1468,30 @@ fn judge(
             difference,
         });
     }
-    let k = u32::try_from(
-        compared
-            .iter()
-            .filter(|c| c.difference.standard_error().is_some())
-            .count(),
-    )
-    .unwrap_or(u32::MAX);
+    Ok(compared)
+}
+
+/// How many of them have an interval, and so a verdict that can be wrong.
+pub(crate) fn with_an_interval(compared: &[Compared<'_>]) -> u32 {
+    let judged = compared
+        .iter()
+        .filter(|c| c.difference.standard_error().is_some());
+    u32::try_from(judged.count()).unwrap_or(u32::MAX)
+}
+
+/// Each verdict at the level corrected for `k` of them.
+pub(crate) fn verdicts(
+    base: &Run<'_>,
+    other: &Run<'_>,
+    compared: Vec<Compared<'_>>,
+    pairs: &Pairs,
+    window: Option<&OneWindow>,
+    k: u32,
+) -> Result<Judged, Failure> {
+    let paired_of = match pairs {
+        Pairs::Paired { seeds, .. } => seeds.len(),
+        Pairs::Unpaired { .. } | Pairs::Exact => 0,
+    };
     let alpha = Probability::new(LEVEL.alpha()).map_err(|e| internal(&e))?;
     let sequential = base.stored.sequential || other.stored.sequential;
     let steady = base.steady || other.steady;
@@ -1610,7 +1704,7 @@ fn side_entry(row: &Row<'_>, values: Vec<Option<f64>>) -> WhatIfSide {
     }
 }
 
-type Selected<'r> = Vec<(Row<'r>, Row<'r>)>;
+pub(crate) type Selected<'r> = Vec<(Row<'r>, Row<'r>)>;
 
 /// The rows to compare, in the base's order, and the target rows of one side only.
 fn select<'r>(
@@ -1631,13 +1725,11 @@ fn select<'r>(
         }
         for (i, selector) in request.metrics.iter().enumerate() {
             if !rows.iter().any(|row| selector.matches(row)) {
-                errors.push(unknown_metric(
-                    &format!("--metric[{i}]"),
-                    selector,
-                    rows,
-                    side,
-                    run,
-                ));
+                let result = format!("{side} result {}", run.id);
+                let path = format!("--metric[{i}]");
+                let mut line = unknown_metric(&path, selector, rows, &result);
+                line.file = Some(run.reader.argument.to_owned());
+                errors.push(line);
             }
         }
         rows.iter()
@@ -1648,19 +1740,7 @@ fn select<'r>(
     let in_other = chosen(other, other_rows, "other", errors);
     for row in in_base.iter().chain(&in_other) {
         if row.values().is_err() {
-            errors.push(
-                Diagnostic::error(
-                    "what_if.not_numeric",
-                    format!(
-                        "{} holds yes or no values, which have no difference",
-                        row_name(row)
-                    ),
-                )
-                .at(row_name(row))
-                .found("boolean values")
-                .allowed("a row of numbers")
-                .example("throughput(sink)"),
-            );
+            errors.push(not_numeric(row));
         }
     }
     let mut selected = Vec::new();
@@ -1687,7 +1767,22 @@ fn select<'r>(
     (selected, not_compared)
 }
 
-fn copy<'r>(row: &Row<'r>) -> Row<'r> {
+/// `--metric` names a row of yes or no.
+pub(crate) fn not_numeric(row: &Row<'_>) -> Diagnostic {
+    Diagnostic::error(
+        "what_if.not_numeric",
+        format!(
+            "{} holds yes or no values, which have no difference",
+            row_name(row)
+        ),
+    )
+    .at(row_name(row))
+    .found("boolean values")
+    .allowed("a row of numbers")
+    .example("throughput(sink)")
+}
+
+pub(crate) fn copy<'r>(row: &Row<'r>) -> Row<'r> {
     Row {
         metric: row.metric,
         value: row.value,
@@ -1695,12 +1790,13 @@ fn copy<'r>(row: &Row<'r>) -> Row<'r> {
     }
 }
 
-fn unknown_metric(
+/// `--metric` names no row of `result`, such as `base result run-…`. The caller adds the
+/// argument that names it.
+pub(crate) fn unknown_metric(
     path: &str,
     selector: &MetricSelector,
     rows: &[Row<'_>],
-    side: &str,
-    run: &Run<'_>,
+    result: &str,
 ) -> Diagnostic {
     let names: Vec<&str> = {
         let mut names: Vec<&str> = rows.iter().map(|r| r.metric.name.as_str()).collect();
@@ -1709,19 +1805,16 @@ fn unknown_metric(
     };
     if selector.name() == IN_FULL && names.contains(&ON_TIME) && !names.contains(&IN_FULL) {
         // No other metric says the same, so none is suggested.
-        let mut line = Diagnostic::error(
+        return Diagnostic::error(
             "what_if.unknown_metric",
             format!(
-                "the {side} result {} was stored before taktsim reported `{IN_FULL}`: run its \
-                 model again with this version",
-                run.id
+                "the {result} was stored before taktsim reported `{IN_FULL}`: run its model \
+                 again with this version"
             ),
         )
         .at(path)
         .found(selector.text())
         .allowed(names.join(", "));
-        line.file = Some(run.reader.argument.to_owned());
-        return line;
     }
     let (allowed, example, close) = if names.contains(&selector.name()) {
         label_fix(selector, rows)
@@ -1747,26 +1840,20 @@ fn unknown_metric(
     } else {
         String::new()
     };
-    let mut line = Diagnostic::error(
+    Diagnostic::error(
         "what_if.unknown_metric",
-        format!(
-            "`{}` matches no row of the {side} result {}{hint}",
-            selector.text(),
-            run.id
-        ),
+        format!("`{}` matches no row of the {result}{hint}", selector.text()),
     )
     .at(path)
     .found(selector.text())
     .allowed(allowed)
-    .example(example);
-    line.file = Some(run.reader.argument.to_owned());
-    line
+    .example(example)
 }
 
 /// For a metric that exists with labels no row holds: the labels its rows hold, those
 /// of the label asked first, and the selector with the closest value of it. With whether
 /// that value is close, not only an example.
-fn label_fix(selector: &MetricSelector, rows: &[Row<'_>]) -> (String, String, bool) {
+pub(crate) fn label_fix(selector: &MetricSelector, rows: &[Row<'_>]) -> (String, String, bool) {
     let of_metric: Vec<&Row<'_>> = rows
         .iter()
         .filter(|r| r.metric.name == selector.name())
@@ -1798,7 +1885,12 @@ fn label_fix(selector: &MetricSelector, rows: &[Row<'_>]) -> (String, String, bo
         let example = of_metric
             .first()
             .map_or_else(|| selector.name().to_owned(), |r| row_name(r));
-        return (format!("the labels {}", labels.join(", ")), example, false);
+        let allowed = if labels.is_empty() {
+            "no label".to_owned()
+        } else {
+            format!("the labels {}", labels.join(", "))
+        };
+        return (allowed, example, false);
     }
     let values: Vec<&str> = values.into_iter().collect();
     let nearest = suggest_part(value, values.iter().copied());
@@ -1849,7 +1941,10 @@ fn target_entry(
             .collect();
         match matching.as_slice() {
             [] => {
-                errors.push(unknown_metric(&path, target.selector(), rows, side, run));
+                let result = format!("{side} result {}", run.id);
+                let mut line = unknown_metric(&path, target.selector(), rows, &result);
+                line.file = Some(run.reader.argument.to_owned());
+                errors.push(line);
                 None
             }
             [one] => Some(*one),

@@ -13,7 +13,7 @@ use taktsim_model::{
 use taktsim_run::{
     COMPARISON_FORMAT, COMPARISON_SUMMARY_FORMAT, DIAGRAM_FORMAT, Diagnostic, MetricKind,
     REMOVAL_FORMAT, RESULT_FORMAT, RESULT_SUMMARY_FORMAT, SCHEMA_NAMES, SHAPES_CHECK_FORMAT,
-    STORE_LISTING_FORMAT, TRACE_PAGE_FORMAT, VALIDATION_FORMAT, WHAT_IF_FORMAT,
+    STORE_LISTING_FORMAT, SWEEP_FORMAT, TRACE_PAGE_FORMAT, VALIDATION_FORMAT, WHAT_IF_FORMAT,
     WHAT_IF_SUMMARY_FORMAT, diagnostic_schema, metric_kinds, schema_names,
 };
 
@@ -134,6 +134,11 @@ const fn more_value_types(value_name: &str) -> Option<ValueType> {
             allowed: "the `next_cursor` of the previous page of the same run and filter, passed back as given; its content is not part of the contract",
             example: "1.48113.3ac90e2b51f7d604",
         }),
+        b"SETTINGS" => Some(ValueType {
+            word: "settings",
+            allowed: "`<PATH>=<VALUE>,<VALUE>,…` or, for whole numbers, `<PATH>=<FIRST>..<LAST>`: 2 to 20 values of one path as `--set` takes it; a comma in brackets or quotes does not end a value",
+            example: "components.pallets.count=2..6",
+        }),
         b"METRIC" => Some(ValueType {
             word: "metric",
             allowed: "a metric's name as a result gives it, optionally with labels in brackets that every row it selects holds: `<metric name>` or `<metric name>[<label>=<value>,…]`",
@@ -151,7 +156,7 @@ const fn more_value_types(value_name: &str) -> Option<ValueType> {
         }),
         b"TYPE" => Some(ValueType {
             word: "string",
-            allowed: "`all`, `model`, a section of a model file (`experiment`, `flow`, `orders` and the other top-level keys), a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
+            allowed: "`all`, `model`, a section of a model file (`experiment`, `flow`, `orders` and the other top-level keys), a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
             example: "Machine",
         }),
         _ => None,
@@ -265,6 +270,42 @@ const WRITE_ERROR: &[&str] = &["io.stdout"];
 /// (`internal.catalog`), and every other `internal.*` error (ADR-0047 §4).
 const INTERNAL: (u32, &[&str]) = (101, &["internal.*"]);
 
+/// The error types of a run that fails.
+const RUN_FAILED: &[&str] = &[
+    "run.component_failed",
+    "run.invariant_violated",
+    "run.conservation_violated",
+    "run.item_not_received",
+    "run.engine",
+    "run.failed",
+    "run.metrics_differ",
+    "run.stalled",
+    "run.standstill",
+    "run.clock_stopped",
+    "run.too_many_items",
+    "run.no_draw_claim_false",
+    "run.store_differs",
+    "run.stored_run_differs",
+    "run.trace_format",
+    "run.replay_differs",
+    "run.kpi_conservation",
+    "run.kpi_undeclared_state",
+    "run.kpi_no_end",
+    "run.windows_differ",
+    "run.thread_pool",
+];
+
+/// Those of a run whose store, model file or output does not work.
+const RUN_IO: &[&str] = &[
+    "io.stdout",
+    "model.io",
+    "store.format",
+    "store.not_a_store",
+    "store.read",
+    "store.result",
+    "store.write",
+];
+
 /// The exit codes of `run`, with the error types of each.
 const RUN_EXITS: &[(u32, &[&str])] = &[
     (0, &[]),
@@ -285,46 +326,42 @@ const RUN_EXITS: &[(u32, &[&str])] = &[
             "set.*",
         ],
     ),
-    (
-        2,
-        &[
-            "run.component_failed",
-            "run.invariant_violated",
-            "run.conservation_violated",
-            "run.item_not_received",
-            "run.engine",
-            "run.failed",
-            "run.metrics_differ",
-            "run.stalled",
-            "run.standstill",
-            "run.clock_stopped",
-            "run.too_many_items",
-            "run.no_draw_claim_false",
-            "run.store_differs",
-            "run.stored_run_differs",
-            "run.trace_format",
-            "run.replay_differs",
-            "run.kpi_conservation",
-            "run.kpi_undeclared_state",
-            "run.kpi_no_end",
-            "run.windows_differ",
-            "run.thread_pool",
-        ],
-    ),
+    (2, RUN_FAILED),
     (3, &[]),
     (4, &[]),
+    (7, RUN_IO),
+    INTERNAL,
+];
+
+/// The exit codes of `sweep`, with the error types of each (ADR-0070 §6): those of `run`.
+/// A setting whose run fails is part of the answer; 2 says that every one failed.
+const SWEEP_EXITS: &[(u32, &[&str])] = &[
+    (0, &[]),
     (
-        7,
+        1,
         &[
-            "io.stdout",
-            "model.io",
-            "store.format",
-            "store.not_a_store",
-            "store.read",
-            "store.result",
-            "store.write",
+            "args.*",
+            "model.*",
+            "run.no_seed",
+            "run.seed_out_of_range",
+            "run.duplicate_seed",
+            "run.no_budget",
+            "run.budget_too_small",
+            "run.budget_too_large",
+            "run.seed_list_with_precision",
+            "run.no_traces_with_detected_warm_up",
+            "run.build",
+            "set.*",
+            "sweep.*",
+            "what_if.metric_syntax",
+            "what_if.not_numeric",
+            "what_if.unknown_metric",
         ],
     ),
+    (2, RUN_FAILED),
+    (3, &[]),
+    (4, &[]),
+    (7, RUN_IO),
     INTERNAL,
 ];
 
@@ -542,6 +579,7 @@ fn facts(command: &Command) -> Facts {
         Command::Store { command } => store_facts(command),
         Command::View(args) => view_facts(args),
         Command::Compare(_) => compare_facts(),
+        Command::Sweep(_) => sweep_facts(),
         Command::WhatIf(_) => what_if_facts(),
         Command::Describe { .. } => Facts {
             writes: "nothing",
@@ -665,6 +703,20 @@ fn compare_facts() -> Facts {
     }
 }
 
+/// The facts of `sweep` (ADR-0070 §6).
+fn sweep_facts() -> Facts {
+    Facts {
+        writes: "a run or an experiment per setting in the run store",
+        long_running: true,
+        budget: Some(run_budget()),
+        needs_person: false,
+        input_schemas: &[("<model>", "taktsim schema model")],
+        results: vec![json(SWEEP_FORMAT, "taktsim schema sweep")],
+        exits: SWEEP_EXITS,
+        example: "taktsim sweep line.yaml --vary components.cut.cycle_time=40s,45s,50s --seed 1..20 --format json",
+    }
+}
+
 /// The facts of `what-if` (ADR-0038 §12).
 fn what_if_facts() -> Facts {
     Facts {
@@ -704,6 +756,7 @@ pub(crate) const fn result_always_json(command: &Command) -> bool {
         | Command::Shapes { .. }
         | Command::View(_)
         | Command::Compare(_)
+        | Command::Sweep(_)
         | Command::WhatIf(_)
         | Command::Trace { .. }
         | Command::Store {
@@ -732,6 +785,16 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
         Command::View(ViewArgs { command: None, .. }) => {
             &["run.no_signal_handler", "view.lines_left_out"]
         }
+        Command::Sweep(_) => &[
+            "model.unused_calendar",
+            "model.source_without_orders",
+            "run.flag_unused",
+            "run.large_traces",
+            "run.seed_unused",
+            "run.no_signal_handler",
+            "sweep.not_judged",
+            "sweep.no_value",
+        ],
         Command::WhatIf(_) => &[
             "what_if.not_judged",
             "what_if.windows_differ",
@@ -774,6 +837,7 @@ const fn progress_lines(command: &Command) -> &'static [&'static str] {
             "run.threads",
             "run.ended",
         ],
+        Command::Sweep(_) => &["sweep.setting"],
         Command::View(ViewArgs { command: None, .. }) => &["view.ready"],
         Command::View(ViewArgs {
             command: Some(ViewCommand::Focus(_)),
@@ -846,6 +910,24 @@ fn run_budget() -> Json {
     ])
 }
 
+fn run_args() -> crate::args::RunArgs {
+    crate::args::RunArgs {
+        model: std::path::PathBuf::new(),
+        seed: Vec::new(),
+        horizon: None,
+        set: Vec::new(),
+        store: None,
+        max_events: None,
+        max_runs: None,
+        max_seconds: None,
+        threads: None,
+        max_memory_mib: None,
+        no_reuse: false,
+        no_traces: false,
+        details: false,
+    }
+}
+
 /// One value of each command, to take the facts of each. A command the parser has
 /// and this list does not fails `every_command_has_its_facts`.
 pub(crate) fn every_command() -> Vec<Command> {
@@ -860,20 +942,11 @@ pub(crate) fn every_command() -> Vec<Command> {
             model: std::path::PathBuf::new(),
             set: Vec::new(),
         },
-        Command::Run(crate::args::RunArgs {
-            model: std::path::PathBuf::new(),
-            seed: Vec::new(),
-            horizon: None,
-            set: Vec::new(),
-            store: None,
-            max_events: None,
-            max_runs: None,
-            max_seconds: None,
-            threads: None,
-            max_memory_mib: None,
-            no_reuse: false,
-            no_traces: false,
-            details: false,
+        Command::Run(run_args()),
+        Command::Sweep(crate::args::SweepArgs {
+            vary: String::new(),
+            metric: Vec::new(),
+            run: run_args(),
         }),
         Command::Render {
             model: std::path::PathBuf::new(),
@@ -977,6 +1050,7 @@ pub(crate) const fn command_name(command: &Command) -> &'static str {
             ..
         }) => "view focus",
         Command::Compare(_) => "compare",
+        Command::Sweep(_) => "sweep",
         Command::WhatIf(_) => "what-if",
         Command::Trace {
             command: TraceCommand::Query(_),
@@ -1595,7 +1669,9 @@ pub(crate) fn schema_type_names(model: &Json) -> Vec<&str> {
 const fn takes_metrics(command: &Command) -> bool {
     match command {
         Command::Compare(_) | Command::WhatIf(_) => true,
-        Command::Describe { .. }
+        // It names `describe what-if`, so that its own description stays short.
+        Command::Sweep(_)
+        | Command::Describe { .. }
         | Command::Schema { .. }
         | Command::Validate { .. }
         | Command::Run(_)
@@ -1805,18 +1881,18 @@ mod tests {
     /// `run` is long-running from M8 on, and states its budget (ADR-0025 §9); `view` goes on
     /// until it is ended, so it has none (ADR-0063 §6); nothing needs a person.
     #[test]
-    fn run_and_view_are_long_running_and_nothing_needs_a_person() {
+    fn what_runs_a_model_is_long_running_and_nothing_needs_a_person() {
         for command in describe(&taktsim_components::standard().unwrap(), &Topic::All).commands {
             let detail = command.detail.unwrap();
             assert_eq!(
                 detail.long_running,
-                matches!(command.name.as_str(), "run" | "view"),
+                matches!(command.name.as_str(), "run" | "sweep" | "view"),
                 "{}",
                 command.name
             );
             assert_eq!(
                 detail.budget.is_some(),
-                command.name == "run",
+                matches!(command.name.as_str(), "run" | "sweep"),
                 "{}",
                 command.name
             );

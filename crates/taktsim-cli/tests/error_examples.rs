@@ -586,6 +586,25 @@ fn repair_model(dir: &Dir, args: &[String], line: &Line) -> Result<Fixed, String
         );
         return Ok(Fixed::Arguments(fixed));
     }
+    if let Some(setting) = name
+        .strip_prefix("--vary[")
+        .and_then(|rest| rest.strip_suffix(']'))
+    {
+        let setting: usize = setting.parse().map_err(|_| "no index")?;
+        let at = flag_value(args, "--vary", 0).ok_or("no --vary")?;
+        let mut fixed = args.to_vec();
+        let (key, values) = args[at].split_once('=').ok_or("no =")?;
+        let mut values: Vec<String> = values.split(',').map(str::to_owned).collect();
+        let own = format!("{key}={}", values.get(setting).ok_or("no such setting")?);
+        let repaired = repair_override(&own, &repairs)?;
+        let [repaired] = repaired.as_slice() else {
+            return Err("more than the value is changed".to_owned());
+        };
+        let (_, value) = repaired.split_once('=').ok_or("no =")?;
+        value.clone_into(&mut values[setting]);
+        fixed[at] = format!("{key}={}", values.join(","));
+        return Ok(Fixed::Arguments(fixed));
+    }
     let path = file_of(dir, args, &name).ok_or_else(|| format!("no file {name}"))?;
     let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
     let text = match (yaml(&text), &line.example) {
@@ -1084,6 +1103,16 @@ const CASES: &[Case] = &[
         name: "what-if of one with a metric",
         files: &[],
         args: &["what-if", "{E}", "--metric", "throughput(sink)"],
+    },
+    Case {
+        name: "sweep without anything",
+        files: &[],
+        args: &["sweep"],
+    },
+    Case {
+        name: "sweep without a value to vary",
+        files: &[],
+        args: &["sweep", "line.yaml"],
     },
     Case {
         name: "trace query without an id",
@@ -1802,6 +1831,64 @@ const CASES: &[Case] = &[
         )],
         args: &["compare", "{R0}", "week.csv", "--checks", "c.yaml"],
     },
+    // A sweep (ADR-0070).
+    Case {
+        name: "a sweep of no syntax",
+        files: &[],
+        args: &["sweep", "line.yaml", "--vary", "components.weld.cycle_time"],
+    },
+    Case {
+        name: "a sweep of one setting",
+        files: &[],
+        args: &[
+            "sweep",
+            "line.yaml",
+            "--vary",
+            "components.weld.cycle_time=30s",
+        ],
+    },
+    Case {
+        name: "a sweep of one model twice",
+        files: &[],
+        args: &[
+            "sweep",
+            "line.yaml",
+            "--vary",
+            "components.weld.cycle_time=60s,1min",
+        ],
+    },
+    Case {
+        name: "a sweep of a component that is not there",
+        files: &[],
+        args: &[
+            "sweep",
+            "line.yaml",
+            "--vary",
+            "components.wedl.cycle_time=30s,40s",
+        ],
+    },
+    Case {
+        name: "a sweep of a value that is not allowed",
+        files: &[],
+        args: &[
+            "sweep",
+            "line.yaml",
+            "--vary",
+            "components.weld.cycle_time=30s,-1s",
+        ],
+    },
+    Case {
+        name: "a sweep by an unknown metric",
+        files: &[],
+        args: &[
+            "sweep",
+            "line.yaml",
+            "--vary",
+            "components.weld.cycle_time=30s,40s",
+            "--metric",
+            "speed(sink)",
+        ],
+    },
     // What-if (ADR-0038).
     Case {
         name: "a what-if metric of no syntax",
@@ -2168,6 +2255,8 @@ const REACHED: &[&str] = &[
     "run.seed_out_of_range",
     "store.run_in_experiment",
     "store.unknown_id",
+    "sweep.settings",
+    "sweep.syntax",
     "trace.cursor",
     "trace.filter",
     "trace.not_kept",

@@ -731,6 +731,42 @@ pub(crate) fn single_label(key: &str, value: &str) -> Labels {
     BTreeMap::from([(key.to_owned(), value.to_owned())])
 }
 
+/// The unit of a row that some run of the model can have, by its metric and the labels asked
+/// for, although another run may lack it: a lead time needs a finished part, and a class or a
+/// change of variant one that came. `None` for a row that no run can have.
+pub(crate) fn possible_unit(
+    document: &Document,
+    specs: &[KpiSpec],
+    metric: &str,
+    labels: &[(String, String)],
+) -> Option<&'static str> {
+    // What a component did is counted once it did it (`View::metrics`).
+    let is_count = ["created", "consumed", "delivered", "scrapped"]
+        .iter()
+        .filter_map(|word| {
+            metric
+                .strip_prefix(word)?
+                .strip_prefix('(')?
+                .strip_suffix(')')
+        })
+        .any(|id| document.components().iter().any(|entry| entry.id() == id));
+    if is_count {
+        return Some(ITEMS);
+    }
+    let spec = specs.iter().find(|spec| spec.metric == metric)?;
+    let is_fixed = spec.fixed_rows().iter().any(|row| {
+        labels.iter().all(|(label, value)| {
+            let there = row.as_ref().and_then(|row| row.get(label));
+            there == Some(value)
+        })
+    });
+    let has_more_rows = matches!(
+        spec.kpi,
+        Kpi::Deliveries | Kpi::Occupancy | Kpi::Transit | Kpi::Changeovers
+    ) && !labels.iter().any(|(label, _)| label == STATISTIC);
+    (is_fixed || has_more_rows).then(|| spec.unit())
+}
+
 /// The rows of a KPI in this run.
 fn kpi_rows(spec: &KpiSpec, facts: &KpiFacts) -> Vec<KpiRow> {
     let report = &facts.report;
