@@ -296,6 +296,72 @@ fn what_goes_on_later_is_no_standstill() {
     assert_eq!(line, None);
 }
 
+/// `join` has room for the unit of `load` and takes it with the takt, so while anything goes
+/// on nobody can tell. Once nothing is left to happen, all that waits waits for good.
+#[test]
+fn what_cannot_be_told_is_found_once_nothing_happens_any_more() {
+    let parts = "materials:\n  - {id: body, unit: parts}\n  - {id: lid, unit: parts}\nproducts:\n  \
+                 - {id: box, bom: [{material: body, qty: 1 parts}, {material: lid, qty: 1 parts}]}\n";
+    let components = [
+        "id: pallets, type: Equipment, count: 1",
+        "id: bodies, type: Source, material: body",
+        "id: lids, type: Source, material: lid",
+        "id: load, type: Machine, cycle_time: 90s, attaches: pallets",
+        "id: join, type: Assembly, cycle_time: 270s, produces: box, releases: pallets",
+        "id: pack, type: Machine, cycle_time: 30s",
+        "id: grab, type: Machine, cycle_time: 300s, attaches: pallets",
+        "id: clear, type: Machine, cycle_time: 90s, releases: pallets",
+        "id: line, type: Line, stations: [join, pack], takt: 240s",
+        "id: done, type: Sink",
+    ];
+    let flow = [
+        "[bodies, load, join, pack, grab, clear, done]",
+        "[lids, join]",
+    ];
+    let line = failure(&model("4h", &components, &flow, parts)).unwrap();
+    assert!(
+        line.message.ends_with("`load` waits for room, on `join`"),
+        "{}",
+        line.message
+    );
+}
+
+/// `clear` has the only pallet and waits for the fitter, who works at `press` for 20 min:
+/// people come at some time.
+#[test]
+fn who_waits_for_people_goes_on() {
+    let components = [
+        "id: others, type: Source, interarrival: 30min",
+        "id: source, type: Source",
+        "id: pallets, type: Equipment, count: 1",
+        "id: fitter, type: Operator, people: 1",
+        "id: press, type: Machine, cycle_time: 20min, cycle_by: fitter",
+        "id: load, type: Machine, cycle_time: 1min, attaches: pallets",
+        "id: clear, type: Machine, cycle_time: 1min, releases: pallets, cycle_by: fitter",
+        "id: sink, type: Sink",
+    ];
+    let flow = ["[others, press, sink]", "[source, load, clear, sink]"];
+    // The fitter begins at `press` at 30 min, and `clear` waits from then on.
+    assert_eq!(failure(&model("8h", &components, &flow, "")), None);
+}
+
+/// The only pallet is with a unit in `store`, before a station that works on another unit
+/// and then takes that one.
+#[test]
+fn a_unit_in_a_buffer_goes_on_once_there_is_room() {
+    let components = [
+        "id: source, type: Source",
+        "id: others, type: Source, interarrival: 15min",
+        "id: pallets, type: Equipment, count: 1",
+        "id: load, type: Machine, cycle_time: 1min, attaches: pallets",
+        "id: store, type: Buffer, capacity: 2 parts",
+        "id: clear, type: Machine, cycle_time: 10min, releases: pallets",
+        "id: sink, type: Sink",
+    ];
+    let flow = ["[source, load, store, clear, sink]", "[others, clear]"];
+    assert_eq!(failure(&model("8h", &components, &flow, "")), None);
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(40))]
 
