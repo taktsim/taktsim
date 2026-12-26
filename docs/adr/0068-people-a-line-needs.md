@@ -2,7 +2,7 @@
 
 - Status: proposed (accepted by review when its pull request merges)
 - Blocks: M36, M37
-- Amends: spec §4, §14; ADR-0022 §5, §8; ADR-0037 §5; ADR-0061 §3; ADR-0067 §1, §4
+- Amends: spec §4, §14; ADR-0022 §5, §8; ADR-0033 §2; ADR-0037 §5; ADR-0061 §3; ADR-0067 §1, §4
 
 ## Context
 
@@ -33,7 +33,8 @@ components:
 - **A task says who does it: `by`,** in a kind of stop and in `setup`, and `repair_by` beside `mttr`. It
   is a group, a list of groups, or `{people: 2, of: ...}` for a task that needs several at once. A task
   without `by` needs nobody, and a model without `by` keeps every byte of its trace and results.
-- In a list the first group that can go goes, so a second one covers for the first one's break.
+- In a list the first group that can go goes, so a second one covers for the first one's break. A list
+  means "or": `{people: 2, of: [setter, fitters]}` can be two fitters. One of each would get a key of its own.
 - The duration of a task with `by` starts when its people are there. A plant's repair times often
   include the wait for the technician; the schema says so at each key, because it would count twice.
 - A Line that changes over together needs its `by` at every station.
@@ -58,7 +59,11 @@ components:
 - A planned stop of their calendar is time off for people.
 - **People stay only with a task that goes on.** When a station goes off and its repair pauses, or a
   breakdown interrupts a changeover, they are free, and the task asks anew once it goes on.
-- A task that ends at the instant its people leave has ended.
+- **A changeover with `by` is under way only while its people are there.** With `finish`, a station whose
+  setter still walks, or whose changeover a breakdown interrupts, goes off at once; one without `by` ends it.
+- Nobody checks that groups are ever at work together: a task that needs one person of the early and one of
+  the late shift waits for ever, and `state_shares` shows it as `unattended`.
+- A task that ends at the instant its people leave has ended. Who arrives as a shift ends is there in time.
 
 ### 4. The state `unattended`
 
@@ -93,7 +98,8 @@ two words; M37 adds its own.
 - A task's kind is 0 the repair of `mttr`, 1 a stop, with its place in `stops` as number, 2 the changeover.
 - `person` is a place in the group, from 0; the lowest one free goes. `unattended` is code 8 of a
   station's state. The walk is drawn from the group's stream `walking_time`.
-- The message format stays `taktsim-components/4`.
+- The message format stays `taktsim-components/4`. In `trace query`, a `person_state` has `person`, from 1,
+  and `station`.
 
 ### 7. Results
 

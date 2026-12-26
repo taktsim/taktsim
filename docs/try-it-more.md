@@ -1551,6 +1551,10 @@ Lower with the change: press-a waiting for people, 9 % → 5 %, by 4.3 ± 0.5 pe
 
 What is left of the wait is the way there, which a second person does not shorten.
 
+The presses have a state of their own for this wait, `unattended`. If you compare with your
+plant's records (`observe`, `compare`) and these have one code for the whole stop, from when the
+machine stops until it runs again, give that code both states: `states: {"5": [down, unattended]}`.
+
 Then watch the shift: `taktsim view line.yaml`. A small figure walks to the press that
 jammed. Click the other press while it waits: the panel says what for, and what the fitter
 is doing.

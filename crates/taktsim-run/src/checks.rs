@@ -782,7 +782,7 @@ impl Record for RawCheck {
             "data",
             "Which rows of the data measure it, and how to read them.",
         );
-        fields.describe_key("states", "For `state_shares`: each code in the data, as text, and the model's state or states it stands for.");
+        fields.describe_key("states", "For `state_shares`: each code in the data, as text, and the model's state or states it stands for. A stop that waits for people is `unattended` until they are there: a code for the whole stop is `[down, unattended]`.");
         fields.describe_key(
             "ignore_codes",
             "For `state_shares`: codes whose time is left out, each with a label of your own.",
