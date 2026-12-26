@@ -279,7 +279,7 @@ fn same_words(document: &WhatIfDocument) -> &'static str {
 }
 
 /// `a`, `a and b`, `a, b and c`, with `word` before the last.
-fn listed(parts: &[String], word: &str) -> String {
+pub(super) fn listed(parts: &[String], word: &str) -> String {
     match parts {
         [] => String::new(),
         [one] => one.clone(),
@@ -382,7 +382,7 @@ fn same_sentence_of(names: &[String], same: &str) -> String {
 
 /// Appends `line` unless `list` has it: two metrics that say the same in the same
 /// words are said once.
-fn push_new(list: &mut Vec<String>, line: String) {
+pub(super) fn push_new(list: &mut Vec<String>, line: String) {
     if !list.contains(&line) {
         list.push(line);
     }
@@ -435,7 +435,7 @@ fn value_lines(document: &WhatIfDocument, groups: &[(Said, Vec<String>)]) -> Str
 
 /// The kind of a metric and what it is of: `throughput(sink)` is (`throughput`,
 /// `sink`), `wip()` (`wip`, `line`).
-fn kind_and_place(metric: &str) -> (&str, &str) {
+pub(super) fn kind_and_place(metric: &str) -> (&str, &str) {
     match metric.split_once('(') {
         Some((kind, rest)) => {
             let place = rest.trim_end_matches(')');
@@ -453,7 +453,7 @@ fn subject(value: &ValueEntry) -> String {
 }
 
 /// What the value of `metric` with `labels`, in `unit`, is, as [`subject`] says it.
-fn named(metric: &str, labels: &LabelMap, unit: &str) -> String {
+pub(super) fn named(metric: &str, labels: &LabelMap, unit: &str) -> String {
     let (kind, place) = kind_and_place(metric);
     let all = labels;
     let labels = &labels.0;
@@ -745,7 +745,7 @@ fn value_words(value: &Json) -> Option<String> {
 
 /// A change's path in words: `components.buffer.capacity` is `buffer capacity`,
 /// `experiment.warm_up` is `experiment warm up`.
-fn change_name(path: &str) -> String {
+pub(super) fn change_name(path: &str) -> String {
     path.strip_prefix("components.")
         .unwrap_or(path)
         .replace(['.', '_'], " ")
@@ -979,7 +979,7 @@ fn level_note(document: &WhatIfDocument) -> Option<String> {
     })
 }
 
-fn capitalized(text: &str) -> String {
+pub(super) fn capitalized(text: &str) -> String {
     let mut chars = text.chars();
     chars.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(chars).collect()

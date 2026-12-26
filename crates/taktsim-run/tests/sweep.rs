@@ -1,0 +1,457 @@
+//! `sweep` (ADR-0070): each setting is the run that `run` makes with that value, every two
+//! are compared as `what-if` compares them, and the level is corrected for all of them.
+
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)] // Helpers of tests.
+
+mod support;
+
+use std::cell::RefCell;
+
+use proptest::prelude::*;
+use support::TempDir;
+use taktsim_model::{Format, decode_str, parse_overrides};
+use taktsim_run::{
+    Ended, Failure, FailureClass, ModelSource, RunRequest, SeedSpec, Store, StoredId,
+    SweepDocument, SweepRequest, SweepResponse, SweepRow, Vary, WhatIfRequest, list_store,
+    parse_what_if_args, run, sweep, what_if,
+};
+
+/// Two stations and pallets that go round. With the seed of the model every time drawn.
+const ROUND: &str = "format: \"1.0\"\nmodel: {name: round, seed: 1}\n\
+    experiment: {type: terminating, horizon: 8h}\n\
+    components: [{id: pallets, type: Equipment, count: 3, return_time: 40s}, {id: source, type: Source}, \
+    {id: load, type: Machine, cycle_time: 20s, attaches: pallets}, \
+    {id: weld, type: Machine, cycle_time: {dist: normal, mean: 60s, sd: 10s}, releases: pallets}, \
+    {id: sink, type: Sink}]\nflow: [[source, load, weld, sink]]\n";
+
+/// Two parts of one box each need a fixture until they are joined. With two fixtures both go
+/// to the bodies, so that no lid gets one; with five the line always goes on.
+const STUCK_WITH_TWO: &str = "format: \"1.0\"\nmodel: {name: box}\n\
+    experiment: {type: terminating, horizon: 8h}\n\
+    materials: [{id: body, unit: parts}, {id: lid, unit: parts}]\n\
+    products: [{id: box, bom: [{material: body, qty: 1 parts}, {material: lid, qty: 1 parts}]}]\n\
+    components: [{id: in-body, type: Source, material: body}, \
+    {id: in-lid, type: Source, material: lid, interarrival: 10min}, \
+    {id: fixtures, type: Equipment, count: 2}, \
+    {id: fix-body, type: Machine, cycle_time: 1min, attaches: fixtures}, \
+    {id: fix-lid, type: Machine, cycle_time: 1min, attaches: fixtures}, \
+    {id: bodies, type: Buffer, capacity: 2 parts}, \
+    {id: join, type: Assembly, cycle_time: 1min, produces: box}, \
+    {id: clear, type: Machine, cycle_time: 1min, releases: fixtures}, {id: sink, type: Sink}]\n\
+    flow: [[in-body, fix-body, bodies, join], [in-lid, fix-lid, join], [join, clear, sink]]\n";
+
+fn ask(
+    store: &Store,
+    model: &str,
+    vary: &str,
+    metrics: &[&str],
+    request: RunRequest<'_>,
+) -> Result<SweepResponse, Failure> {
+    let registry = taktsim_components::standard().unwrap();
+    let vary = Vary::parse(vary).unwrap();
+    let (metrics, _) = parse_what_if_args::<_, &str>(metrics, &[]).unwrap();
+    let request = SweepRequest {
+        vary: &vary,
+        sets: &[],
+        metrics: &metrics,
+        run: request,
+    };
+    let source = ModelSource::Text(model, Format::Yaml);
+    sweep(&registry, source, &request, store, &|_| {})
+}
+
+fn seeded(seeds: &[u64]) -> RunRequest<'_> {
+    RunRequest {
+        seeds,
+        ..RunRequest::new()
+    }
+}
+
+fn row<'d>(document: &'d SweepDocument, metric: &str) -> &'d SweepRow {
+    document.rows.iter().find(|r| r.metric == metric).unwrap()
+}
+
+fn id_of(document: &SweepDocument, setting: usize) -> StoredId {
+    document.settings[setting]
+        .id
+        .as_ref()
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
+#[test]
+fn each_setting_is_the_run_with_that_value() {
+    let (dir, other) = (TempDir::new(), TempDir::new());
+    let response = ask(
+        &dir.store(),
+        ROUND,
+        "components.pallets.count=1..4",
+        &[],
+        seeded(&[1, 2, 3]),
+    )
+    .unwrap();
+    let document = &response.result;
+    assert!(document.complete);
+    assert_eq!(response.ended, Ended::Complete);
+    let registry = taktsim_components::standard().unwrap();
+    for (i, setting) in document.settings.iter().enumerate() {
+        let overrides =
+            parse_overrides(&[format!("components.pallets.count={}", setting.value)]).unwrap();
+        let request = RunRequest {
+            overrides: &overrides,
+            ..seeded(&[1, 2, 3])
+        };
+        let source = ModelSource::Text(ROUND, Format::Yaml);
+        let alone = run(&registry, source, &request, &other.store())
+            .unwrap()
+            .result;
+        assert_eq!(
+            setting.id,
+            alone.experiment_id.as_ref().map(ToString::to_string)
+        );
+        assert_eq!(setting.replications, 3);
+        let of = |name: &str| alone.metrics.iter().find(|m| m.name == name).unwrap();
+        let rate = &row(document, "throughput(sink)").values[i];
+        assert_eq!(rate.value, of("throughput(sink)").values[0].value.as_f64());
+        assert_eq!(rate.accuracy, of("throughput(sink)").values[0].accuracy);
+    }
+    // By hand: 20 s at `load`, 60 s at `weld` and 40 s back make 120 s a round, so 30 an hour
+    // for each pallet until `weld` limits it.
+    let rates: Vec<f64> = row(document, "throughput(sink)")
+        .values
+        .iter()
+        .map(|v| v.value.unwrap() * 3600.0)
+        .collect();
+    assert!((rates[0] - 30.0).abs() < 0.5, "{rates:?}");
+    assert!(rates[1] > 54.0 && rates[1] < 60.0, "{rates:?}");
+    assert!((rates[3] - 60.0).abs() < 1.5, "{rates:?}");
+}
+
+#[test]
+fn a_difference_is_the_what_if_of_the_two_settings() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let seeds: Vec<u64> = (1..=6).collect();
+    let metrics = ["throughput(sink)"];
+    let two = ask(
+        &store,
+        ROUND,
+        "components.pallets.count=2,3",
+        &metrics,
+        seeded(&seeds),
+    )
+    .unwrap()
+    .result;
+    let four = ask(
+        &store,
+        ROUND,
+        "components.pallets.count=1..4",
+        &metrics,
+        seeded(&seeds),
+    )
+    .unwrap()
+    .result;
+    let registry = taktsim_components::standard().unwrap();
+    let (selectors, targets) = parse_what_if_args::<_, &str>(&metrics, &[]).unwrap();
+    let (base, other) = (id_of(&two, 0), id_of(&two, 1));
+    let request = WhatIfRequest {
+        base: &base,
+        other: Some(&other),
+        metrics: &selectors,
+        targets: &targets,
+    };
+    let alone = what_if(&registry, &store, &request).unwrap().result;
+    let (alone, two) = (&alone.values[0], &two.rows[0].differences[0]);
+    assert_eq!(two.value, alone.difference.value);
+    assert_eq!(two.accuracy, alone.difference.accuracy);
+    assert_eq!(two.verdict, alone.verdict);
+    assert_eq!(two.verdict_interval, alone.verdict_interval);
+    assert_eq!(
+        (&two.claim, &two.claim_reason),
+        (&alone.claim, &alone.claim_reason)
+    );
+
+    // The same two among four: the same difference, its verdict read five times as strictly.
+    // Of the six differences one is 0 in every run: with 3 pallets `weld` never waits, so a
+    // fourth changes nothing.
+    assert_eq!(four.rows[0].differences.len(), 6);
+    assert_eq!(four.rows[0].differences[5].value, Some(0.0));
+    assert_eq!(four.error_rate.judged, 5);
+    assert_eq!(four.error_rate.per_difference, Some(0.05 / 5.0));
+    let among = four.rows[0]
+        .differences
+        .iter()
+        .find(|d| (d.base, d.other) == (1, 2))
+        .unwrap();
+    assert_eq!((among.value, &among.accuracy), (two.value, &two.accuracy));
+    let width = |d: &taktsim_run::SweepDifference| {
+        let read = d.verdict_interval.as_ref().unwrap();
+        read.upper - read.lower
+    };
+    assert!(width(among) > width(two));
+}
+
+#[test]
+fn every_two_settings_are_compared_and_the_best_is_named() {
+    let dir = TempDir::new();
+    let seeds: Vec<u64> = (1..=8).collect();
+    let vary = "components.pallets.count=6,1,2,5";
+    let document = ask(&dir.store(), ROUND, vary, &[], seeded(&seeds))
+        .unwrap()
+        .result;
+    let names: Vec<&str> = document.rows.iter().map(|r| r.metric.as_str()).collect();
+    assert_eq!(names, ["lead_time(sink)", "throughput(sink)"]);
+    for row in &document.rows {
+        let pairs: Vec<(u32, u32)> = row.differences.iter().map(|d| (d.base, d.other)).collect();
+        assert_eq!(pairs, [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]);
+    }
+    let rate = row(&document, "throughput(sink)");
+    // 5 and 6 pallets both keep `weld` busy: nothing tells them apart.
+    let highest = rate.highest.as_ref().unwrap();
+    assert!(matches!(highest.setting, 0 | 3), "{highest:?}");
+    assert_eq!(highest.level_with, [3 - highest.setting]);
+    let lowest = rate.lowest.as_ref().unwrap();
+    assert_eq!((lowest.setting, lowest.level_with.len()), (1, 0));
+    // Between 5 and 6 nothing differs in any run, so there is nothing to be wrong about.
+    assert_eq!(document.error_rate.judged, 10);
+}
+
+#[test]
+fn a_model_that_draws_nothing_has_exact_differences() {
+    let dir = TempDir::new();
+    let model = ROUND
+        .replace(", seed: 1", "")
+        .replace("{dist: normal, mean: 60s, sd: 10s}", "60s");
+    let vary = "components.pallets.count=1,2,3";
+    let document = ask(&dir.store(), &model, vary, &[], RunRequest::new())
+        .unwrap()
+        .result;
+    let rate = row(&document, "throughput(sink)");
+    let verdicts: Vec<&str> = rate
+        .differences
+        .iter()
+        .map(|d| d.verdict.as_str())
+        .collect();
+    assert_eq!(verdicts[0], "higher");
+    assert_eq!(rate.highest.as_ref().unwrap().setting, 1);
+    assert_eq!(rate.highest.as_ref().unwrap().level_with, [2]);
+    assert_eq!(document.error_rate.judged, 0);
+    assert_eq!(document.error_rate.per_difference, None);
+}
+
+#[test]
+fn one_run_each_shows_the_values_and_judges_nothing() {
+    let dir = TempDir::new();
+    let vary = "components.pallets.count=1,2";
+    let response = ask(&dir.store(), ROUND, vary, &[], RunRequest::new()).unwrap();
+    let rate = row(&response.result, "throughput(sink)");
+    assert_eq!(rate.values.len(), 2);
+    assert_eq!(rate.differences[0].verdict, "not_judged");
+    assert_eq!((&rate.highest, &rate.lowest), (&None, &None));
+    let warned: Vec<_> = response
+        .warnings
+        .iter()
+        .map(|w| w.type_name.as_str())
+        .collect();
+    assert_eq!(warned, ["sweep.not_judged"]);
+}
+
+#[test]
+fn a_setting_that_stands_still_is_said_and_the_others_go_on() {
+    let dir = TempDir::new();
+    let vary = "components.fixtures.count=2,5,6";
+    let response = ask(&dir.store(), STUCK_WITH_TWO, vary, &[], RunRequest::new()).unwrap();
+    let document = &response.result;
+    assert_eq!(response.ended, Ended::Complete);
+    assert!(document.complete);
+    let failed = document.settings[0].failed.as_ref().unwrap();
+    assert_eq!(failed.error, "run.standstill");
+    assert!(failed.message.contains("fixtures"), "{}", failed.message);
+    assert_eq!(document.settings[0].id, None);
+    let rate = row(document, "throughput(sink)");
+    let settings: Vec<u32> = rate.values.iter().map(|v| v.setting).collect();
+    assert_eq!(settings, [1, 2]);
+    assert_eq!(
+        (rate.differences[0].base, rate.differences[0].other),
+        (1, 2)
+    );
+
+    // All of them: the sweep has no answer, and says why in the run's own words.
+    let vary = "components.clear.cycle_time=1min,2min";
+    let failure = ask(&dir.store(), STUCK_WITH_TWO, vary, &[], RunRequest::new()).unwrap_err();
+    assert_eq!(failure.class, FailureClass::RunFailed);
+    assert_eq!(failure.diagnostics[0].type_name, "run.standstill");
+}
+
+#[test]
+fn a_setting_that_is_refused_stops_all_before_any_runs() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let refused = |vary: &str| {
+        let failure = ask(&store, ROUND, vary, &[], RunRequest::new()).unwrap_err();
+        assert_eq!(failure.class, FailureClass::Invalid);
+        failure.diagnostics
+    };
+    let zero = refused("components.pallets.count=2,0");
+    assert_eq!(zero.len(), 1);
+    assert_eq!(zero[0].path.as_deref(), Some("components[0].count"));
+    assert_eq!(zero[0].file.as_deref(), Some("--vary[1]"));
+
+    // One wrong name is one error, not one per setting.
+    let unknown = refused("components.pallet.count=2..6");
+    assert_eq!(unknown.len(), 1, "{unknown:?}");
+    assert_eq!(unknown[0].type_name, "set.unknown_component");
+    assert_eq!(unknown[0].path.as_deref(), Some("--vary"));
+    assert_eq!(
+        unknown[0].example.as_deref(),
+        Some("components.pallets.count=2,3,4,5,6")
+    );
+
+    let twice = refused("components.weld.cycle_time=60s,1min");
+    assert_eq!(twice[0].type_name, "sweep.same_model");
+    assert_eq!(twice[0].found.as_deref(), Some("60s, 1min"));
+    assert_eq!(list_store(&store).unwrap().runs, []);
+}
+
+#[test]
+fn a_wrong_metric_is_said_after_one_setting() {
+    let dir = TempDir::new();
+    let vary = Vary::parse("components.pallets.count=1..4").unwrap();
+    let registry = taktsim_components::standard().unwrap();
+    let (metrics, _) = parse_what_if_args::<_, &str>(&["speed(sink)"], &[]).unwrap();
+    let request = SweepRequest {
+        vary: &vary,
+        sets: &[],
+        metrics: &metrics,
+        run: RunRequest::new(),
+    };
+    let said = RefCell::new(0);
+    let failure = sweep(
+        &registry,
+        ModelSource::Text(ROUND, Format::Yaml),
+        &request,
+        &dir.store(),
+        &|_| *said.borrow_mut() += 1,
+    )
+    .unwrap_err();
+    assert_eq!(failure.diagnostics[0].type_name, "what_if.unknown_metric");
+    assert_eq!(failure.diagnostics[0].path.as_deref(), Some("--metric[0]"));
+    assert_eq!(said.into_inner(), 1);
+}
+
+#[test]
+fn a_setting_cut_short_is_shown_and_compared_with_no_other() {
+    let dir = TempDir::new();
+    let request = RunRequest {
+        max_events: Some(2_000),
+        ..RunRequest::new()
+    };
+    let vary = "experiment.horizon=10min,20min,40h";
+    let response = ask(&dir.store(), ROUND, vary, &[], request).unwrap();
+    assert_eq!(response.ended, Ended::EventLimit);
+    let document = response.result;
+    assert!(!document.complete);
+    let complete: Vec<bool> = document.settings.iter().map(|s| s.complete).collect();
+    assert_eq!(complete, [true, true, false]);
+    assert_eq!(document.settings[2].id, None);
+    let rate = row(&document, "throughput(sink)");
+    assert_eq!((rate.values.len(), rate.differences.len()), (3, 1));
+}
+
+/// In steady state every setting may have found a warm-up of its own. All are counted from
+/// one time, so a difference is that of two runs told to count from there.
+#[test]
+fn steady_settings_are_counted_from_one_time() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let model = ROUND.replace(
+        "{type: terminating, horizon: 8h}",
+        "{type: steady_state, horizon: 20h, warm_up: 30min}",
+    );
+    let seeds = [1, 2, 3, 4];
+    let vary = "components.pallets.count=2,3,4";
+    let metrics = ["throughput(sink)"];
+    let own = ask(&store, &model, vary, &metrics, seeded(&seeds))
+        .unwrap()
+        .result;
+    let told = model.replace("warm_up: 30min", "warm_up: 2h");
+    let told = ask(&store, &told, vary, &metrics, seeded(&seeds))
+        .unwrap()
+        .result;
+    let of = |d: &SweepDocument| -> Vec<(Option<f64>, String)> {
+        d.rows[0]
+            .differences
+            .iter()
+            .map(|x| (x.value, x.verdict.clone()))
+            .collect()
+    };
+    assert_eq!(of(&own), of(&told));
+
+    // Without a trace there is nothing to count again.
+    let request = RunRequest {
+        no_traces: true,
+        ..seeded(&seeds)
+    };
+    let bare = TempDir::new();
+    let bare = ask(&bare.store(), &model, vary, &metrics, request)
+        .unwrap()
+        .result;
+    let first = &bare.rows[0].differences[0];
+    assert_eq!(first.claim, "nominal");
+    assert_eq!(first.claim_reason.as_deref(), Some("floor_not_applied"));
+}
+
+#[test]
+fn the_document_is_the_same_again_and_reads_back() {
+    let dir = TempDir::new();
+    let vary = "components.pallets.count=1,2,3";
+    let one = ask(&dir.store(), ROUND, vary, &[], seeded(&[1, 2])).unwrap();
+    let again = ask(&dir.store(), ROUND, vary, &[], seeded(&[1, 2])).unwrap();
+    assert_eq!(one.text, again.text);
+    let read: SweepDocument = decode_str(&one.text, Format::Json).unwrap();
+    assert_eq!(read, one.result);
+}
+
+#[test]
+fn seeds_may_be_given_as_ranges() {
+    let dir = TempDir::new();
+    let specs: Vec<SeedSpec> = vec!["1..3".parse().unwrap()];
+    let request = RunRequest {
+        seed_specs: &specs,
+        ..RunRequest::new()
+    };
+    let vary = "components.pallets.count=1,2";
+    let document = ask(&dir.store(), ROUND, vary, &[], request).unwrap().result;
+    assert!(document.settings.iter().all(|s| s.replications == 3));
+}
+
+#[test]
+fn what_vary_takes_and_refuses() {
+    let kind = |text: &str| {
+        Vary::parse(text).unwrap_err().diagnostics[0]
+            .type_name
+            .clone()
+    };
+    for text in ["", "a.b", "=1,2", "a=1,,2", "a=1,", "a=6..2"] {
+        assert_eq!(kind(text), "sweep.syntax", "{text}");
+    }
+    for text in ["a=1", "a=3..3", "a=1..21", "a=0..18446744073709551615"] {
+        assert_eq!(kind(text), "sweep.settings", "{text}");
+    }
+    let quoted = Vary::parse("components.\"a=b\".x='1,2',[3, 4],\"5\"").unwrap();
+    assert_eq!(quoted.path(), "components.\"a=b\".x");
+    assert_eq!(quoted.values(), ["'1,2'", "[3, 4]", "\"5\""]);
+    assert_eq!(Vary::parse("a = 1 .. 3").unwrap().values(), ["1", "2", "3"]);
+}
+
+proptest! {
+    /// Whatever is typed is taken or refused, and what is taken has 2 to 20 values.
+    #[test]
+    fn vary_never_fails_otherwise(text in "[a-c0-9=,.{}\\[\\]\"' é-]{0,40}") {
+        if let Ok(vary) = Vary::parse(&text) {
+            prop_assert!((2..=20).contains(&vary.values().len()));
+            prop_assert!(vary.values().iter().all(|v| !v.is_empty()));
+        }
+    }
+}

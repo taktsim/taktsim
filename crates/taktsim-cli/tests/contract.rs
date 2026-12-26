@@ -354,6 +354,7 @@ fn describe_carries_its_format_version_and_schema() {
             "store list",
             "store remove",
             "store show",
+            "sweep",
             "trace query",
             "validate",
             "view",

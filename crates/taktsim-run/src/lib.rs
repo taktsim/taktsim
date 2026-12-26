@@ -68,6 +68,8 @@ mod shell;
 mod store;
 mod stored;
 mod summary;
+mod sweep;
+mod sweep_document;
 pub mod text;
 mod trace_space;
 mod unstored;
@@ -141,6 +143,11 @@ pub use summary::{
     SummaryRun, SummaryShare, SummaryShareAccuracy, SummarySide, SummaryTarget, SummaryValue,
     SummaryVerdictInterval, SummaryWarmUp, WHAT_IF_SUMMARY_FORMAT, WhatIfSummary,
     comparison_summary_schema, document_says, result_summary_schema, what_if_summary_schema,
+};
+pub use sweep::{MAX_SETTINGS, SweepRequest, SweepResponse, Vary, sweep};
+pub use sweep_document::{
+    SWEEP_FORMAT, SweepDifference, SweepDocument, SweepErrorRate, SweepExtreme, SweepFailure,
+    SweepRow, SweepSetting, SweepValue, sweep_schema,
 };
 pub use unstored::{UnstoredRequest, run_unstored};
 pub use waiting::{WaitReason, Waiting, WaitsOn};
