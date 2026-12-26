@@ -18,6 +18,7 @@
 - [v0.4 acceptance checklist](v0.4-acceptance.md)
 - [The v0.2 reality check](reality-check-v0.2.md)
 - [The v0.3 reality check](reality-check-v0.3.md)
+- [The v0.5 reality check](reality-check-v0.5.md)
 - [Which kinds of line: the coverage pass](coverage-2026-12.md)
 - [Releasing](releasing.md)
 

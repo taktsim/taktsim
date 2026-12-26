@@ -20,7 +20,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 28] = [
+const STEPS: [(Page, &str); 29] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Watch the line run"),
@@ -52,6 +52,7 @@ const STEPS: [(Page, &str); 28] = [
     (Page::More, "A line where all stations move together"),
     (Page::More, "A line that changes over as one"),
     (Page::More, "Machines that look like yours"),
+    (Page::More, "Several kinds of stop"),
 ];
 
 #[test]
@@ -222,7 +223,7 @@ fn every_file_in_benchmarks_is_on_a_page() {
             linked += 1;
         }
     }
-    assert_eq!(linked, 4);
+    assert_eq!(linked, 5);
 }
 
 /// Every model of `benchmarks/try-it/` loads and runs to the end; a file named
@@ -263,7 +264,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 23);
+    assert_eq!(models, 24);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -912,4 +913,35 @@ fn explore_step_18_machines_that_look_like_yours() {
         }
     }
     assert!(check["warnings"].as_array().unwrap().is_empty(), "{check}");
+}
+
+/// Explore more, step 19: the kinds of stop add up to the press's own time stopped, and
+/// one of them, named in `--set`, is what the page changes.
+#[test]
+fn more_19_several_kinds_of_stop() {
+    let walk = walk(&Page::More.step(19));
+    let shown = |run: usize| {
+        let id = &walk.experiments[run];
+        walk.ok(&["store", "show", id, "--format", "json"]).json()
+    };
+    let before = shown(0);
+    let metrics = before["metrics"].as_array().unwrap();
+    let shares = metrics.iter().find(|m| m["name"] == "stop_share(press)");
+    let values = shares.unwrap()["values"].as_array().unwrap();
+    let value = |v: &taktsim_model::Json| v["value"].as_f64().unwrap();
+    let (kinds, total): (Vec<_>, Vec<_>) = values
+        .iter()
+        .partition(|v| v["labels"]["stop"].as_str().is_some());
+    assert_eq!((kinds.len(), total.len()), (3, 1));
+    let sum: f64 = kinds.iter().map(|v| value(v)).sum();
+    assert!((sum - value(total[0])).abs() < 1e-9);
+    // The file edited as the page's `--set` says gives the same runs.
+    let line = file("stops", "line.yaml");
+    walk.dir
+        .write("line.yaml", &changed(&line, "mean: 25min", "mean: 12min"));
+    let edited = walk.ok(&["run", "line.yaml", "--seed", "1..100", "--format", "json"]);
+    assert_eq!(
+        edited.json()["experiment_id"].as_str().unwrap(),
+        walk.experiments[1]
+    );
 }
