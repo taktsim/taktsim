@@ -139,6 +139,13 @@ creation plus a Source's `due_in`. A unit without one sorts after every unit wit
 A station's cycle time with its losses included, for example
 $\text{cycle time} / A$, with $A$ its availability. [Page 8](08-unreliable-machines.md).
 
+### Equipment
+
+In a model, things in limited number that stations share: pallets, fixtures, a gripper. A
+station `uses` a piece for its cycle; or a part gets one (`attaches`), keeps it over several
+stations and gives it back (`releases`). With none free the station waits, and results say for
+how long.
+
 ### Exponential distribution
 
 The textbook model of "completely random" times: short times are the most

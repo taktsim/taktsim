@@ -3,7 +3,7 @@
 - Status: accepted (2026-11-30, by the owner, explicitly); condensed 2026-12-21
 - Changed since by ADR-0023 (routing), ADR-0028 (a limit on parts), ADR-0029 (cost of the
   checks), ADR-0034 (`sequence`), ADR-0035 (Inspection), ADR-0037 and ADR-0041
-  (calendars), ADR-0039 (setup notes), ADR-0067 (§5, §6, §8, several kinds of stop), ADR-0068 (§5, §8, people), ADR-0054 (§5, an Assembly),
+  (calendars), ADR-0039 (setup notes), ADR-0067 (§5, §6, §8, several kinds of stop), ADR-0068 (§5, §8, people), ADR-0069 (§5, §8, equipment), ADR-0054 (§5, an Assembly),
   ADR-0055 (§5, a Split), ADR-0056 (§7, orders), ADR-0057 (§4, §8, §10, a paced line) and
   PR #279 (§4, §6, a cycle that ends as a breakdown starts); the text below is what holds now
 - Full text, with the questions and the check table that tests cite:
@@ -80,6 +80,7 @@ A state is computed from what the machine holds; the first line that holds wins.
 | --- | --- |
 | `off`, `stopped` | its calendar says so (ADR-0037, ADR-0041) |
 | `unattended` | a repair, a stop, a changeover or a step of a cycle waits for its people (ADR-0068 §4, §8) |
+| `unequipped` | a unit is there and waits for the station's equipment (ADR-0069 §4) |
 | `down` | failed, repair running; or in a breakdown of its `stops` (ADR-0067) |
 | `stopped` | in a planned stop of its own `stops` (ADR-0067 §4) |
 | `setup` | a changeover is running |
@@ -95,7 +96,7 @@ feeds it as well, so its waiting says something about demand. The rule is fixed 
 model is built and counts stations (`STATION`), not the type Machine. An Assembly is *idle* only
 if every material of its list has a supplier that a Source reaches that way (ADR-0054 §3).
 
-Allowed changes, beside `off`, `stopped` and `unattended`, which every state may enter and leave: `idle`
+Allowed changes, beside `off`, `stopped`, `unattended` and `unequipped`, which every state may enter and leave: `idle`
 and `starved` go to `busy`, `setup`, `down`, and to `blocked` at the first station of a Line that
 changes over together (ADR-0058); `setup` to `busy`, `down`, and at a station of such a Line to
 `idle`, `starved` and `blocked`, while the others change over; `busy` to `blocked`,
@@ -139,13 +140,13 @@ no state.
 
 Streams are keyed by component id and purpose, and the names are a contract: Source
 `interarrival`, `variant`; Machine `cycle_time`, `failures`, `repairs`, `setup`; Line `setup`
-(ADR-0058 §6), two for each kind of stop (ADR-0067 §5), an Operator's `walking_time` (ADR-0068 §6), and `loading_time` and `unloading_time` (ADR-0068 §8). Each is taken only when its key is there, and `variant` only with two or more variants, never with
+(ADR-0058 §6), two for each kind of stop (ADR-0067 §5), an Operator's `walking_time` (ADR-0068 §6), and `loading_time` and `unloading_time` (ADR-0068 §8), and an Equipment's `return_time` (ADR-0069 §6). Each is taken only when its key is there, and `variant` only with two or more variants, never with
 `sequence`.
 
 At one instant, lower goes first: 0 `Failure`, 1 `Repaired`, `StopOver` and a person's arrival, 2 calendar messages,
 3 `CycleDone` and `SetupDone`, 4 `NextArrival`, 5 `Arrive`, `Return` and `Status`,
 6 `Accept`, 7 `Decline`, 8 `Offer`, `OfferOf`, `Withdraw` and a
-Line's `TaktOver`, 9 `Pick`, 10 `StopDue`, 11 giving out people (ADR-0068 §6). A Line's other messages go with 5 (ADR-0057 §7).
+Line's `TaktOver`, 9 `Pick`, 10 `StopDue`, 11 giving out equipment (ADR-0069 §6), 12 giving out people (ADR-0068 §6). A Line's other messages go with 5 (ADR-0057 §7).
 
 ### 9. Trace
 

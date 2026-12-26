@@ -20,7 +20,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 31] = [
+const STEPS: [(Page, &str); 32] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Watch the line run"),
@@ -55,6 +55,7 @@ const STEPS: [(Page, &str); 31] = [
     (Page::More, "Several kinds of stop"),
     (Page::More, "Who comes when a machine stops"),
     (Page::More, "One person for several machines"),
+    (Page::More, "How many pallets?"),
 ];
 
 #[test]
@@ -977,6 +978,16 @@ fn more_21_one_person_for_several_machines() {
         assert!(more > 1.17 && more < 1.24, "{more}");
     }
     assert!(share(1, "workers", "free") > 0.4);
+}
+
+/// Explore more, step 22: with four pallets the first station waits for one almost half of
+/// the day; two more take most of that wait.
+#[test]
+fn more_22_how_many_pallets() {
+    let walk = walk(&Page::More.step(22));
+    let waits = |run: usize| state_share(&walk, run, "load", "unequipped").unwrap();
+    assert!((waits(0) - 0.45).abs() < 0.02, "{}", waits(0));
+    assert!(waits(1) < 0.2, "{}", waits(1));
 }
 
 /// A share of `state_shares(<id>)` in the experiment of the walk's run `run`.

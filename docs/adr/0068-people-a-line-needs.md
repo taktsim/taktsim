@@ -1,6 +1,7 @@
 # ADR-0068: The people a line needs
 
 - Status: accepted (2026-12-26, PRs #325 and #327)
+- Changed since by ADR-0069 (§5, who gives out equipment; §6, the priority of `PeopleDue`)
 - Blocks: M36, M37
 - Amends: spec §4, §14; ADR-0022 §5, §8; ADR-0033 §2; ADR-0037 §5; ADR-0061 §3; ADR-0067 §1, §4
 
@@ -75,15 +76,17 @@ components:
 
 ### 5. One mechanism for people and shared equipment
 
-Inside they are one: a pool with a number and the rule of §2. The first pool written gives out all of
-them, because only one place can give a task a person *and* a gripper at once. M37 adds its own word.
+Inside they follow one rule, that of §2: a number, and the longest wait first. The first `Operator`
+written gives out all people, and the first `Equipment` all equipment (ADR-0069). A cycle that needs
+both gets its equipment first and calls its people then, so no person waits beside a station that has
+no pallet. In a model they are two words.
 
 ### 6. Trace
 
 | Tag | Message | Priority |
 | --- | --- | --- |
 | 56, 57 | `PeopleWanted`, `PeopleReleased`: station to the first pool | 5 |
-| 58 | `PeopleDue`: the first pool to itself | 11, the last |
+| 58 | `PeopleDue`: the first pool to itself | 12, the last |
 | 59, 60 | `PersonGoes`, with whether the group gets more, `PeopleReturn`: first pool to a group | 5 |
 | 61 | `WalkOver`: a group to itself | 1 |
 | 62 | `PersonArrived`: group to station | 1 |
@@ -139,5 +142,5 @@ them, because only one place can give a task a person *and* a gripper at once. M
 | `Operator`, `people`, `walking_time`, `by`, `repair_by`, `cycle_by`, `inspect_by`, `load`, `unload`, and that the last two come on top | a model format migration |
 | Who is served first, all at once, and the end of a shift (§2, §3) | every result with people |
 | `unattended`, and that a stop includes the wait (§4) | every such trace and result, and comparisons with stop lists |
-| Tags 56 to 66, state code 8, priority 11, the streams `walking_time`, `loading_time`, `unloading_time` | a new message format, or every such draw |
+| Tags 56 to 66, state code 8, priority 12, the streams `walking_time`, `loading_time`, `unloading_time` | a new message format, or every such draw |
 | The states of a group (§7) | every such result |
