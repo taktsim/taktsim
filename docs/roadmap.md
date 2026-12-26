@@ -20,8 +20,8 @@ v0.3.0 (2026-12-22, without a macOS build: owner, PR #234), v0.3.1
 done.
 
 **Next: v0.5 People and stops** (owner, 2026-12-24), before Calibrate. Its
-content was settled on 2026-12-25 ("v0.5 People and stops" below). M35 is done
-(2026-12-26, PR #324); M36 is next.
+content was settled on 2026-12-25 ("v0.5 People and stops" below). M35 and M36 are
+done (2026-12-26, PRs #324, #325 and #327); M37 is next.
 
 The container image
 is published for 0.3.0, 0.3.1 and 0.4.0 (PR #235, ADR-0059); each publishing is the
@@ -909,7 +909,8 @@ what holds the line back; Calibrate needs it too (spec §6, "Guard rails").
   reason; and a packaging machine from a public log of stops,
   which M35's ADR names with its licence.
 
-**M36 People.** The largest milestone, so two pull requests: first people for
+**M36 People.** Status: done (2026-12-26, PRs #325 and #327; designed in
+ADR-0068). The largest milestone, so two pull requests: first people for
 interruptions (clearing a stop, a repair, a refill, a changeover), then people
 for the work itself (loading and unloading while the machine runs alone, a
 whole cycle by hand, a task that needs two people).
