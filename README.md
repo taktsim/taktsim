@@ -307,7 +307,7 @@ The acceptance checklists of [v0.1](docs/v0.1-acceptance.md),
 [v0.2](docs/v0.2-acceptance.md), [v0.3](docs/v0.3-acceptance.md) and
 [v0.4](docs/v0.4-acceptance.md) link each criterion to its test, with the latest result.
 
-**Not yet:** operators and shared resources (v0.5),
+**Not yet:** shared equipment such as pallets (v0.5),
 fitting a model to data (v0.6).
 
 **Planned releases** ([spec §11](docs/spec.md#11-release-tiers-and-acceptance-criteria))

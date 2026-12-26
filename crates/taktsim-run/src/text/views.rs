@@ -122,7 +122,7 @@ fn record_line(record: &PageRecord) -> String {
         "#{} {} {} {}",
         record.index, record.time, record.kind, record.component
     );
-    let fields: [(&str, Option<String>); 9] = [
+    let fields: [(&str, Option<String>); 11] = [
         ("from", record.from.clone()),
         ("seq", record.seq.map(|n| n.to_string())),
         ("item", record.item.map(|n| n.to_string())),
@@ -132,6 +132,8 @@ fn record_line(record: &PageRecord) -> String {
         ("state", record.state.clone()),
         ("variant", record.variant.clone()),
         ("order", record.order.clone()),
+        ("person", record.person.map(|n| n.to_string())),
+        ("station", record.station.clone()),
     ];
     for (name, value) in fields {
         if let Some(value) = value {

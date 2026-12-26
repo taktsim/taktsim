@@ -53,7 +53,7 @@ const CURSOR_FORMAT: u32 = 1;
 /// ```
 /// assert_eq!(taktsim_run::TRACE_FIELDS[0], "index");
 /// ```
-pub const TRACE_FIELDS: [&str; 13] = [
+pub const TRACE_FIELDS: [&str; 15] = [
     "index",
     "kind",
     "time",
@@ -67,6 +67,8 @@ pub const TRACE_FIELDS: [&str; 13] = [
     "state",
     "variant",
     "order",
+    "person",
+    "station",
 ];
 
 /// The record kinds a filter's `kind` takes.
@@ -135,6 +137,10 @@ pub struct PageRecord {
     pub variant: Option<String>,
     /// The order its message states, by name.
     pub order: Option<String>,
+    /// Which person of the group it is about, from 1.
+    pub person: Option<u64>,
+    /// The station that person walks to or is at.
+    pub station: Option<String>,
 }
 
 impl Encode for PageRecord {
@@ -153,6 +159,8 @@ impl Encode for PageRecord {
             .with_optional("state", self.state.as_ref())
             .with_optional("variant", self.variant.as_ref())
             .with_optional("order", self.order.as_ref())
+            .with_optional("person", self.person.as_ref())
+            .with_optional("station", self.station.as_ref())
     }
 }
 
@@ -176,6 +184,8 @@ impl Record for PageRecord {
         let state = fields.optional("state");
         let variant = fields.optional("variant");
         let order = fields.optional("order");
+        let person = fields.optional("person");
+        let station = fields.optional("station");
         fields.describe_key("index", "Its position in the trace, from 0.");
         fields.describe_key(
             "kind",
@@ -213,6 +223,14 @@ impl Record for PageRecord {
             "order",
             "The order the record states: of the unit that is `released`. A unit keeps it, and what is made of units is of the orders of all of them; their other records do not repeat it. And in the `order_name` notes at the start, which list all.",
         );
+        fields.describe_key(
+            "person",
+            "For a `person_state`: which person of `component`, a group of people, from 1. The `state` is then that of this person.",
+        );
+        fields.describe_key(
+            "station",
+            "For a `person_state`: the station that the person walks to or is at.",
+        );
         Some(Self {
             index: index?,
             kind: kind?,
@@ -227,6 +245,8 @@ impl Record for PageRecord {
             state: state?,
             variant: variant?,
             order: order?,
+            person: person?,
+            station: station?,
         })
     }
 }
@@ -427,6 +447,11 @@ fn filter_env<D: Domain>(
                 .with_enum("state", states.iter().copied())?
                 .with_path("state", Type::Enum("state".into()))?;
         }
+        if names.people {
+            env = env
+                .with_path("person", Type::Int)?
+                .with_path("station", Type::Enum("component".into()))?;
+        }
         // Nor has a model without variants or orders one of these.
         for (field, known) in [("variant", &names.variants), ("order", &names.orders)] {
             if !known.is_empty() {
@@ -581,6 +606,8 @@ struct RecordFields<'a> {
     state: Option<&'static str>,
     variant: Option<&'a str>,
     order: Option<&'a str>,
+    person: Option<u64>,
+    station: Option<&'a str>,
 }
 
 /// A whole number as a filter's `int`; no trace holds 2^63 records or items.
@@ -604,6 +631,8 @@ impl Values for RecordFields<'_> {
             "state" => self.state.map(Value::Text),
             "variant" => self.variant.map(Value::Text),
             "order" => self.order.map(Value::Text),
+            "person" => self.person.map(int),
+            "station" => self.station.map(Value::Text),
             _ => None,
         }
     }
@@ -625,6 +654,8 @@ impl RecordFields<'_> {
             state: self.state.map(str::to_owned),
             variant: self.variant.map(str::to_owned),
             order: self.order.map(str::to_owned),
+            person: self.person,
+            station: self.station.map(str::to_owned),
         }
     }
 }
@@ -648,8 +679,8 @@ const VARIANT: &str = "variant";
 /// no variants to tell apart, and its records do not repeat it.
 const UNNAMED: &str = "default";
 
-/// Adds what a message states (ADR-0025 §1): a state, a variant, an order, and the item
-/// it names, if it names one and not several.
+/// Adds what a message states (ADR-0025 §1): a state, a variant, an order, a person with
+/// their station, and the item it names, if it names one and not several.
 fn say<'a, D: Domain>(fields: &mut RecordFields<'a>, message: &D::Message, names: &'a Names) {
     fields.message = Some(D::message_name(message));
     let (mut item, mut others) = (None, false);
@@ -658,8 +689,11 @@ fn say<'a, D: Domain>(fields: &mut RecordFields<'a>, message: &D::Message, names
         item = Some(named);
     };
     D::read_message(message, &mut |fact| match fact {
-        MessageFact::State { name, .. } | MessageFact::Person { state: name, .. } => {
-            fields.state = Some(name);
+        MessageFact::State { name, .. } => fields.state = Some(name),
+        MessageFact::Person { person, state, at } => {
+            fields.state = Some(state);
+            fields.person = Some(u64::from(person) + 1);
+            fields.station = at.and_then(|(station, _)| name_of(&names.components, station));
         }
         MessageFact::Class {
             dimension: VARIANT,
@@ -711,6 +745,8 @@ struct Names {
     orders: Vec<String>,
     /// Whether any type of the registry states states.
     states: bool,
+    /// Whether the model has people.
+    people: bool,
 }
 
 impl Names {
@@ -720,6 +756,7 @@ impl Names {
             "state" => self.states,
             "variant" => !self.variants.is_empty(),
             "order" => !self.orders.is_empty(),
+            "person" | "station" => self.people,
             _ => true,
         };
         TRACE_FIELDS.into_iter().filter(known).collect()
@@ -738,6 +775,7 @@ impl Names {
                 .unwrap_or_default(),
             orders: D::groups(document).into_iter().map(|g| g.name).collect(),
             states: !registry.roles().all_states().is_empty(),
+            people: document.components().iter().any(|c| D::people(c).is_some()),
         }
     }
 }
@@ -771,6 +809,8 @@ fn fields_of<'a, D: Domain>(
         state: None,
         variant: None,
         order: None,
+        person: None,
+        station: None,
     };
     match record {
         TraceRecord::Event {
