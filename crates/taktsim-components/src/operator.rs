@@ -123,7 +123,7 @@ impl ComponentParams for Operator {
             "people",
             "How many people the group has. Each does one task at a time, and any of them can \
              do what the group does. A group is on no edge of `flow`: the tasks name it, in \
-             `by` and `repair_by`.",
+             `by`, `cycle_by`, `inspect_by` and `repair_by`.",
         );
         Some(Self {
             people: people?.0,
@@ -176,6 +176,7 @@ impl ComponentType<Flow> for Operator {
                 None,
             ),
             people: vec![Person::default(); usize::from(self.people)],
+            asked: Vec::new(),
             works: !follow.is_some_and(|f| f.starts_off),
             leave: follow.is_some_and(|f| f.work == Some(WorkRule::Pause)),
             walk: walk
@@ -212,6 +213,8 @@ struct Person {
     job: Option<Job>,
     /// What the last note said, and of which station and task.
     noted: Option<(PersonState, Option<(ComponentId, StationTask)>)>,
+    /// The station where they last worked, and when they were done there.
+    was_at: Option<(ComponentId, SimTime)>,
 }
 
 impl Person {
@@ -230,6 +233,8 @@ struct Group {
     /// The first group of the model, by name and once started.
     first: (String, Option<ComponentId>),
     people: Vec<Person>,
+    /// The tasks they are asked for at this instant, until all of them are known.
+    asked: Vec<(ComponentId, u32, StationTask)>,
     /// Whether it is working time.
     works: bool,
     /// Whether those on a task leave it as working time ends.
@@ -247,24 +252,56 @@ impl Group {
         self.dispatcher.as_mut().ok_or_else(|| unexpected(message))
     }
 
-    /// One of them goes to `job`: the first who is free.
+    /// They are asked for `ask`, and once no `more` follow, they go: first who was at one of
+    /// these stations until this very instant stays there, and then the first who are free
+    /// walk to the others.
     fn go(
         &mut self,
-        (station, call, task): (ComponentId, u32, StationTask),
+        ask: (ComponentId, u32, StationTask),
+        more: bool,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
-        let free = self.people.iter().position(|person| person.job.is_none());
-        let Some(person) = free.filter(|_| self.works) else {
-            return Err(unexpected(&FlowMessage::PersonGoes {
-                station,
-                call,
-                task,
-            }));
-        };
-        let after = match &mut self.walk {
-            Some((time, Some(stream))) => clock::draw(time, stream)?,
-            Some((_, None)) | None => Some(SimDuration::ZERO),
-        };
+        self.asked.push(ask);
+        if more {
+            return Ok(());
+        }
+        let mut walk = Vec::new();
+        for ask in std::mem::take(&mut self.asked) {
+            let here = Some((ask.0, ctx.now()));
+            let mut people = self.people.iter();
+            match people.position(|person| person.job.is_none() && person.was_at == here) {
+                Some(person) => self.send(person, ask, Some(SimDuration::ZERO), ctx)?,
+                None => walk.push(ask),
+            }
+        }
+        for ask in walk {
+            let free = self.people.iter().position(|person| person.job.is_none());
+            let Some(person) = free.filter(|_| self.works) else {
+                let (station, call, task) = ask;
+                return Err(unexpected(&FlowMessage::PersonGoes {
+                    station,
+                    call,
+                    task,
+                    more,
+                }));
+            };
+            let after = match &mut self.walk {
+                Some((time, Some(stream))) => clock::draw(time, stream)?,
+                Some((_, None)) | None => Some(SimDuration::ZERO),
+            };
+            self.send(person, ask, after, ctx)?;
+        }
+        Ok(())
+    }
+
+    /// `person` is at the station `after` this time; `None` is longer than the clock.
+    fn send(
+        &mut self,
+        person: usize,
+        (station, call, task): (ComponentId, u32, StationTask),
+        after: Option<SimDuration>,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
         let way = if after == Some(SimDuration::ZERO) {
             ctx.send(station, FlowMessage::PersonArrived { call })?;
             Way::There
@@ -319,8 +356,10 @@ impl Group {
             else {
                 continue;
             };
-            if let Way::Walks(Some(event)) = job.way {
-                ctx.cancel(event)?;
+            match job.way {
+                Way::Walks(Some(event)) => ctx.cancel(event)?,
+                Way::Walks(None) => {}
+                Way::There => person.was_at = Some((station, ctx.now())),
             }
             person.job = None;
         }
@@ -389,7 +428,8 @@ impl Component<FlowMessage> for Group {
                 station,
                 call,
                 task,
-            } => self.go((*station, *call, *task), ctx)?,
+                more,
+            } => self.go((*station, *call, *task), *more, ctx)?,
             FlowMessage::WalkOver { person } => self.arrive(*person, ctx)?,
             FlowMessage::PeopleReturn { station, call } => {
                 self.come_back(*station, *call, ctx)?;
@@ -413,6 +453,7 @@ impl Component<FlowMessage> for Group {
             | FlowMessage::Repaired
             | FlowMessage::CycleDone { .. }
             | FlowMessage::SetupDone
+            | FlowMessage::StepDone
             | FlowMessage::NextArrival
             | FlowMessage::Accept
             | FlowMessage::MachineState(_)
@@ -716,6 +757,7 @@ impl Dispatcher {
     /// Gives out the people who are free.
     fn give_out(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         self.is_due = false;
+        let mut goes: Vec<(ComponentId, (ComponentId, u32, StationTask))> = Vec::new();
         for (station, given) in self.choose() {
             let Some(call) = self.calls.get_mut(&station) else {
                 continue;
@@ -728,16 +770,20 @@ impl Dispatcher {
                 let Some(group) = pool.group else {
                     continue;
                 };
-                for _ in 0..*people {
-                    let goes = FlowMessage::PersonGoes {
-                        station,
-                        call: call.number,
-                        task: call.task,
-                    };
-                    ctx.send(group, goes)?;
-                }
+                let ask = (station, call.number, call.task);
+                goes.extend((0..*people).map(|_| (group, ask)));
             }
             call.given = given;
+        }
+        let mut goes = goes.into_iter();
+        while let Some((group, (station, call, task))) = goes.next() {
+            let one = FlowMessage::PersonGoes {
+                station,
+                call,
+                task,
+                more: goes.as_slice().iter().any(|(of, _)| *of == group),
+            };
+            ctx.send(group, one)?;
         }
         Ok(())
     }

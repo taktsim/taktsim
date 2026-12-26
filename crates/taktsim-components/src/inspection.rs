@@ -12,6 +12,7 @@ use taktsim_model::{
 };
 use taktsim_units::{Count, Ratio, SimDuration};
 
+use crate::by_hand::ByHand;
 use crate::flow::{
     Flow, FlowShared, IdealTime, MeanTimes, SetupMeans, StationFacts, StatusFact, variant_id,
 };
@@ -253,6 +254,7 @@ pub struct Inspection {
     mttr: Option<Distribution>,
     repair_by: Option<By>,
     stops: Option<StopKinds>,
+    by_hand: ByHand,
     ideal_inspection_time: Option<SimDuration>,
     ideal_inspection_times: Option<ByVariant<IdealInspectionTimes>>,
 }
@@ -327,9 +329,12 @@ impl Inspection {
     fn ideals(&self) -> Ideals<'_> {
         Ideals {
             keys: ("ideal_inspection_time", "ideal_inspection_time_by_variant"),
-            mean: mean_of(&self.time),
+            mean: self.by_hand.mean_with(mean_of(&self.time)),
             has_mean: true,
-            means: means_of(self.times.as_ref()),
+            means: means_of(self.times.as_ref())
+                .into_iter()
+                .map(|(name, mean)| (name, self.by_hand.mean_with(mean)))
+                .collect(),
             ideal: self.ideal_inspection_time,
             own: self
                 .ideal_inspection_times
@@ -435,7 +440,7 @@ fn draws_outcome(bounds: impl IntoIterator<Item = OutcomeBounds>) -> bool {
 
 impl Encode for Inspection {
     fn encode(&self) -> Json {
-        Json::object([])
+        let station = Json::object([])
             .with("inspection_time", &self.time)
             .with_optional("inspection_time_by_variant", self.times.as_ref())
             .with_optional("scrap_rate", self.scrap_rate.as_ref())
@@ -454,7 +459,8 @@ impl Encode for Inspection {
             .with_optional(
                 "ideal_inspection_time_by_variant",
                 self.ideal_inspection_times.as_ref(),
-            )
+            );
+        self.by_hand.encode_into("inspect_by", station)
     }
 }
 
@@ -569,6 +575,11 @@ impl Inspection {
         self.stops.as_ref()
     }
 
+    /// What people do in each inspection.
+    pub(crate) const fn by_hand(&self) -> &ByHand {
+        &self.by_hand
+    }
+
     /// Who repairs it, if somebody has to.
     pub(crate) const fn repair_by(&self) -> Option<&By> {
         self.repair_by.as_ref()
@@ -589,6 +600,7 @@ impl ComponentParams for Inspection {
         let rework_to = fields.optional::<ComponentRef>("rework_to");
         let retest = fields.optional::<Retest>("retest");
         let max_reworks = fields.optional::<MaxReworks>("max_reworks");
+        let by_hand = ByHand::read(fields, ("inspect_by", "inspection_time"));
         let capacity = fields.optional::<Units>("capacity");
         let mtbf = fields.optional::<Mtbf>("mtbf");
         let mttr = fields.optional::<Mttr>("mttr");
@@ -670,10 +682,12 @@ impl ComponentParams for Inspection {
             mttr: mttr?.map(|m| m.0),
             repair_by: repair_by?,
             stops: stops?,
+            by_hand: by_hand?,
             ideal_inspection_time: ideal?.map(|t| t.0),
             ideal_inspection_times: ideals?,
         };
         ok &= inspection.ideals().within_means(fields);
+        ok &= inspection.by_hand.fits(inspection.capacity, fields);
         if !ok {
             return None;
         }
@@ -683,7 +697,12 @@ impl ComponentParams for Inspection {
     fn references(&self) -> Vec<&ComponentRef> {
         let repair = self.repair_by.iter().flat_map(By::groups);
         let stops = self.stops.iter().flat_map(StopKinds::groups_named);
-        self.rework_to.iter().chain(repair).chain(stops).collect()
+        self.rework_to
+            .iter()
+            .chain(repair)
+            .chain(stops)
+            .chain(self.by_hand.groups_named())
+            .collect()
     }
 }
 
@@ -720,6 +739,8 @@ impl ComponentType<Flow> for Inspection {
     const SUMMARY: &'static [&'static str] = &[
         "inspection_time",
         "inspection_time_by_variant",
+        "load",
+        "unload",
         "scrap_rate",
         "scrap_rate_by_variant",
         "rework_rate",
@@ -755,6 +776,7 @@ impl ComponentType<Flow> for Inspection {
             mttr,
             repair_by: _,
             stops,
+            by_hand,
             ideal_inspection_time: _,
             ideal_inspection_times: _,
         } = self;
@@ -772,6 +794,7 @@ impl ComponentType<Flow> for Inspection {
             || mtbf.as_ref().is_some_and(draws)
             || mttr.as_ref().is_some_and(draws)
             || stops.as_ref().is_some_and(StopKinds::draws_random)
+            || by_hand.draws_random()
             || draws_outcome(own.chain([first]).chain(retest))
     }
 
@@ -787,10 +810,10 @@ impl ComponentType<Flow> for Inspection {
             places: Some(self.capacity.map_or(1, Count::get)),
             takes_rule: true,
             mean_time: Some(MeanTimes {
-                default: mean_of(&self.time),
+                default: self.by_hand.mean_with(mean_of(&self.time)),
                 by_variant: means_of(self.times.as_ref())
                     .into_iter()
-                    .map(|(name, mean)| (name.to_owned(), mean))
+                    .map(|(name, mean)| (name.to_owned(), self.by_hand.mean_with(mean)))
                     .collect(),
             }),
             setup: Some(SetupMeans::default()),
@@ -823,6 +846,7 @@ impl ComponentType<Flow> for Inspection {
             wiring,
         )?;
         behaviour.time_by_variant(self.times.as_ref(), wiring)?;
+        behaviour.steps = self.by_hand.at_run_time(wiring)?;
         let mut by_variant = BTreeMap::new();
         for (name, scrap, rework) in self.rates_by_variant() {
             by_variant.insert(

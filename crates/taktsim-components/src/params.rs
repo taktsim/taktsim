@@ -307,7 +307,8 @@ impl IdealDuration {
     /// What the schema says it is.
     const DESCRIPTION: &'static str = "The time one unit takes at the rated speed, a constant \
         duration above zero: ISO 22400's planned run time per item, what performance is \
-        measured against. Absent: the mean time. Not above the mean time.";
+        measured against. With `load` and `unload` in it, if the station has them. Absent: \
+        the mean time. Not above the mean time.";
 }
 
 impl Decode for IdealDuration {

@@ -1,0 +1,18 @@
+format: "1.0"
+model: {name: turning-shop, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00Z", horizon: 8h}
+components:
+  - {id: workers, type: Operator, people: 1, walking_time: 10s}
+  - {id: blanks, type: Source}
+  - {id: lathe-a, type: Machine, cycle_time: 4min, load: {time: 40s, by: workers}, unload: {time: 20s, by: workers}}
+  - {id: lathe-b, type: Machine, cycle_time: 4min, load: {time: 40s, by: workers}, unload: {time: 20s, by: workers}}
+  - {id: lathe-c, type: Machine, cycle_time: 4min, load: {time: 40s, by: workers}, unload: {time: 20s, by: workers}}
+  - {id: tray, type: Buffer, capacity: 12 parts}
+  - {id: deburr, type: Machine, cycle_time: {dist: triangular, min: 30s, mode: 40s, max: 65s}, cycle_by: workers}
+  - {id: boxes, type: Sink}
+flow:
+  - {from: blanks, to: [lathe-a, lathe-b, lathe-c]}
+  - [lathe-a, tray]
+  - [lathe-b, tray]
+  - [lathe-c, tray]
+  - [tray, deburr, boxes]

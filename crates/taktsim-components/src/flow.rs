@@ -15,6 +15,7 @@ use taktsim_units::SimDuration;
 
 use crate::assembly::{Assembly, AssemblyPlan};
 use crate::buffer::Buffer;
+use crate::by_hand::ByHand;
 use crate::calendar::ShiftCalendar;
 use crate::dispatch::TakerPlan;
 use crate::inspection::Inspection;
@@ -2509,6 +2510,7 @@ impl Domain for Flow {
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)
             | FlowMessage::SetupOver
+            | FlowMessage::StepDone
             | FlowMessage::StartWork
             | FlowMessage::StopDue
             | FlowMessage::StopOver
@@ -2586,6 +2588,7 @@ impl Domain for Flow {
         "people_left",
         "group_works",
         "person_state",
+        "step_done",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -2653,6 +2656,7 @@ impl Domain for Flow {
             FlowMessage::PeopleLeft { .. } => "people_left",
             FlowMessage::GroupWorks { .. } => "group_works",
             FlowMessage::PersonState(_) => "person_state",
+            FlowMessage::StepDone => "step_done",
         }
     }
 }
@@ -2678,16 +2682,19 @@ pub(crate) fn stop_kinds(component: &Entry) -> Option<&StopKinds> {
     }
 }
 
-/// Who does each task of a station but its `stops`: its repair, and its changeover or that
-/// of its Line (ADR-0068 §1).
+/// Who does each task of a station but its `stops`: its repair, its changeover or that of
+/// its Line, and what people do in a cycle (ADR-0068 §1, §8).
 pub(crate) fn tasks_beside_stops<'d>(
     document: &'d Document,
     component: &'d Entry,
 ) -> BTreeMap<StationTask, &'d By> {
     let machine = machine_keys(component);
-    let repair = match component.params::<Inspection>() {
-        Some(inspection) => inspection.repair_by(),
-        None => machine.and_then(Machine::repair_by),
+    let (repair, by_hand) = match component.params::<Inspection>() {
+        Some(inspection) => (inspection.repair_by(), Some(inspection.by_hand())),
+        None => (
+            machine.and_then(Machine::repair_by),
+            machine.map(Machine::by_hand),
+        ),
     };
     let of_its_line = || {
         let mut lines = document
@@ -2705,6 +2712,7 @@ pub(crate) fn tasks_beside_stops<'d>(
         .map(|by| (StationTask::Repair, by))
         .into_iter()
         .chain(setup.map(|by| (StationTask::Setup, by)))
+        .chain(by_hand.into_iter().flat_map(ByHand::tasks))
         .collect()
 }
 

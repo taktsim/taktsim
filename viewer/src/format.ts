@@ -39,8 +39,9 @@ export function parameter(value: unknown, words: Words): string {
   if (typeof value !== 'object' || value === null) return String(value);
   const v = value as Record<string, unknown>;
   const text = (key: string): string => String(v[key]);
-  if ('per_variant' in v) {
-    const lasts = parameter(v['per_variant'], words);
+  const time = v['per_variant'] ?? v['time'];
+  if (time !== undefined) {
+    const lasts = parameter(time, words);
     return v['by'] === undefined ? lasts : `${lasts}, ${words.by(who(v['by'] as By, words))}`;
   }
   switch (v['dist']) {
@@ -55,6 +56,17 @@ export function parameter(value: unknown, words: Words): string {
     default:
       return 'mean' in v ? words.average(text('mean')) : text('dist');
   }
+}
+
+/** The parameters of a component that have a name for people, but for some keys: each with its name and its value. */
+export function parameters(component: object, words: Words, without: readonly string[] = []): [string, string][] {
+  const values = component as Readonly<Record<string, unknown>>;
+  return Object.entries(words.parameters)
+    .filter(([key]) => values[key] !== undefined && !without.includes(key))
+    .map(([key, name]) => {
+      const value = values[key];
+      return [name, key.endsWith('_by') ? who(value as By, words) : parameter(value, words)];
+    });
 }
 
 /** Who does a task, such as `fitter or setter` or `2 of fitters`. */

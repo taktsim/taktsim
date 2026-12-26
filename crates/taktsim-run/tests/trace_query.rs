@@ -947,6 +947,34 @@ fn a_limit_above_the_most_is_refused() {
     assert!(stored.page(None, 10_000, None).is_ok());
 }
 
+/// The end of a step of a cycle is a message like any other, and a filter can name it.
+#[test]
+#[allow(clippy::unwrap_used)] // Test.
+fn a_model_with_loading_can_be_asked_for_its_messages() {
+    let yaml = "format: \"1.0\"\nmodel: {name: m}\n\
+        experiment: {type: terminating, horizon: 5min}\n\
+        components:\n\
+        - {id: source, type: Source}\n\
+        - {id: cut, type: Machine, cycle_time: 1min, load: {time: 30s, by: hands}}\n\
+        - {id: sink, type: Sink}\n\
+        - {id: hands, type: Operator, people: 1}\n\
+        flow: [[source, cut, sink]]\n";
+    let stored = Stored::new(yaml);
+    let times = |filter: &str| {
+        let page = stored.page(Some(filter), 100, None).unwrap();
+        let times = page.records.iter().map(|r| r.time.to_string());
+        times.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        times("message == 'step_done'"),
+        ["30s", "2min", "210s", "5min"]
+    );
+    assert_eq!(
+        times("message == 'person_state' and state == 'busy'").len(),
+        4
+    );
+}
+
 /// A record of a person says which of the group, from 1, and at which station; a model
 /// without people has no such field to name.
 #[test]
@@ -974,6 +1002,13 @@ fn a_person_and_their_station_can_be_asked_for() {
         .collect();
     assert_eq!(said, ["10min fitters walking", "11min fitters busy"]);
     assert_eq!(page.records[0].person, Some(1));
+    let text = page.encode().to_string();
+    let read: TracePage = decode_str(&text, Format::Json).unwrap();
+    assert_eq!(read.records[0].person, Some(1));
+    let nobody = text.replace("\"person\":1", "\"person\":0");
+    assert_ne!(nobody, text);
+    let e = decode_str::<TracePage>(&nobody, Format::Json).unwrap_err();
+    assert!(e.to_string().contains("a whole number from 1"), "{e}");
     let failure = Stored::new(LINE)
         .page(Some("person == 1"), 10, None)
         .unwrap_err();

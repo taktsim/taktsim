@@ -26,6 +26,8 @@ export type ChoiceRule = "first_free" | "shortest_queue" | "lowest_utilization" 
 export type Component = {
   /** From 1 to 65535 parts. */
   capacity?: Count;
+  /** Who does the work of `cycle_time` by hand: it goes on only while they are there. With a `load` or `unload`, each step is a task of its own, and in between its people may go to a station that has waited longer; for one visit without a break, put the times of both into `cycle_time`. Needs a `capacity` of 1. Absent: the station works alone. */
+  cycle_by?: By;
   /** The time one unit takes, drawn when its cycle starts. A bare duration is a constant. */
   cycle_time: Distribution;
   /** The time one unit of a variant takes, instead of `cycle_time`, from the same stream. Each is a variant some Source declares, and not a constant 0s. */
@@ -33,11 +35,17 @@ export type Component = {
     [name: string]: Distribution;
   };
   id: ComponentId;
-  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time. */
+  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. With `load` and `unload` in it, if the station has them. Absent: the mean time. Not above the mean time. */
   ideal_cycle_time?: Duration;
   /** The ideal time of one unit of a variant, instead of `ideal_cycle_time`. Each is a variant some Source declares; a variant not listed takes `ideal_cycle_time`, or else its own mean cycle time. Not above the variant's mean cycle time. */
   ideal_cycle_time_by_variant?: {
     [name: string]: Duration;
+  };
+  /** People put each unit in before the station works on it, which it then does alone. Needs a `capacity` of 1. Absent: loading takes no time, or is part of the time of the cycle. */
+  load?: {
+    by: By;
+    /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
+    time: Distribution;
   };
   /** The up time from the end of a repair (or time zero) to the next failure, in calendar time: it counts all the time the machine is up, whatever it does, so a failure can strike while it works, waits, is blocked or changes over, and it never counts the time it is down. A bare duration is a constant: the machine fails on a fixed schedule, so name a distribution unless regular failures are meant. Comes with `mttr`. */
   mtbf?: Distribution;
@@ -69,6 +77,12 @@ export type Component = {
   /** The kinds of stop of this station, each with its own name, count and length. Instead of `mtbf` and `mttr`, which are one kind without a name, counted in calendar time. One stop at a time: another that falls due meanwhile follows it. */
   stops?: [(StationStop), ...(StationStop)[]];
   type: "Assembly";
+  /** People take each unit out once the station is done with it, and only then is it finished. The station waits for them with the unit in it. Needs a `capacity` of 1. Absent: unloading takes no time, or is part of the time of the cycle. */
+  unload?: {
+    by: By;
+    /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
+    time: Distribution;
+  };
 } | {
   /** The places of the buffer, at least 1. A buffer of no places is a direct edge. The buffers an on-demand Source reaches through buffers alone hold at most 65535 places together. */
   capacity: Count;
@@ -80,17 +94,25 @@ export type Component = {
   /** From 1 to 65535 parts. */
   capacity?: Count;
   id: ComponentId;
-  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time. */
+  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. With `load` and `unload` in it, if the station has them. Absent: the mean time. Not above the mean time. */
   ideal_inspection_time?: Duration;
   /** The ideal time of one inspection of a variant, instead of `ideal_inspection_time`. Each is a variant some Source declares; a variant not listed takes `ideal_inspection_time`, or else its own mean inspection time. Not above the variant's mean inspection time. */
   ideal_inspection_time_by_variant?: {
     [name: string]: Duration;
   };
+  /** Who does the work of `inspection_time` by hand: it goes on only while they are there. With a `load` or `unload`, each step is a task of its own, and in between its people may go to a station that has waited longer; for one visit without a break, put the times of both into `inspection_time`. Needs a `capacity` of 1. Absent: the station works alone. */
+  inspect_by?: By;
   /** The time one inspection takes, per part, drawn when it starts. A bare duration is a constant; not a constant 0s. */
   inspection_time: Distribution;
   /** The time one inspection of a variant takes, instead of `inspection_time`, from the same stream. Each is a variant some Source declares, and not a constant 0s. */
   inspection_time_by_variant?: {
     [name: string]: Distribution;
+  };
+  /** People put each unit in before the station works on it, which it then does alone. Needs a `capacity` of 1. Absent: loading takes no time, or is part of the time of the cycle. */
+  load?: {
+    by: By;
+    /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
+    time: Distribution;
   };
   /** The most times a part may be sent to rework in its life, by any Inspection: a part sent that often that fails again is scrapped. Absent: no limit. */
   max_reworks?: number;
@@ -122,6 +144,12 @@ export type Component = {
   /** The kinds of stop of this station, each with its own name, count and length. Instead of `mtbf` and `mttr`, which are one kind without a name, counted in calendar time. One stop at a time: another that falls due meanwhile follows it. */
   stops?: [(StationStop), ...(StationStop)[]];
   type: "Inspection";
+  /** People take each unit out once the station is done with it, and only then is it finished. The station waits for them with the unit in it. Needs a `capacity` of 1. Absent: unloading takes no time, or is part of the time of the cycle. */
+  unload?: {
+    by: By;
+    /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
+    time: Distribution;
+  };
 } | {
   id: ComponentId;
   /** A changeover all stations make together. Before the first unit of another variant is worked, the line runs empty; then every Machine and Assembly of it changes over from the same instant, for one time drawn for the line: the `matrix` entry for that change, otherwise `per_variant`, otherwise none. The first unit costs none. The stations have no `setup` of their own. A failure pauses that station's changeover, and work starts when the last is done. */
@@ -152,6 +180,8 @@ export type Component = {
 } | {
   /** From 1 to 65535 parts. */
   capacity?: Count;
+  /** Who does the work of `cycle_time` by hand: it goes on only while they are there. With a `load` or `unload`, each step is a task of its own, and in between its people may go to a station that has waited longer; for one visit without a break, put the times of both into `cycle_time`. Needs a `capacity` of 1. Absent: the station works alone. */
+  cycle_by?: By;
   /** The time one unit takes, drawn when its cycle starts. A bare duration is a constant. */
   cycle_time?: Distribution;
   /** The time one unit of a variant takes, instead of `cycle_time`, from the same stream. Each is a variant some Source declares, and not a constant 0s. */
@@ -159,11 +189,17 @@ export type Component = {
     [name: string]: Distribution;
   };
   id: ComponentId;
-  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time. */
+  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. With `load` and `unload` in it, if the station has them. Absent: the mean time. Not above the mean time. */
   ideal_cycle_time?: Duration;
   /** The ideal time of one unit of a variant, instead of `ideal_cycle_time`. Each is a variant some Source declares; a variant not listed takes `ideal_cycle_time`, or else its own mean cycle time. Not above the variant's mean cycle time. */
   ideal_cycle_time_by_variant?: {
     [name: string]: Duration;
+  };
+  /** People put each unit in before the station works on it, which it then does alone. Needs a `capacity` of 1. Absent: loading takes no time, or is part of the time of the cycle. */
+  load?: {
+    by: By;
+    /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
+    time: Distribution;
   };
   /** The up time from the end of a repair (or time zero) to the next failure, in calendar time: it counts all the time the machine is up, whatever it does, so a failure can strike while it works, waits, is blocked or changes over, and it never counts the time it is down. A bare duration is a constant: the machine fails on a fixed schedule, so name a distribution unless regular failures are meant. Comes with `mttr`. */
   mtbf?: Distribution;
@@ -193,9 +229,15 @@ export type Component = {
   /** The kinds of stop of this station, each with its own name, count and length. Instead of `mtbf` and `mttr`, which are one kind without a name, counted in calendar time. One stop at a time: another that falls due meanwhile follows it. */
   stops?: [(StationStop), ...(StationStop)[]];
   type: "Machine";
+  /** People take each unit out once the station is done with it, and only then is it finished. The station waits for them with the unit in it. Needs a `capacity` of 1. Absent: unloading takes no time, or is part of the time of the cycle. */
+  unload?: {
+    by: By;
+    /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
+    time: Distribution;
+  };
 } | {
   id: ComponentId;
-  /** How many people the group has. Each does one task at a time, and any of them can do what the group does. A group is on no edge of `flow`: the tasks name it, in `by` and `repair_by`. */
+  /** How many people the group has. Each does one task at a time, and any of them can do what the group does. A group is on no edge of `flow`: the tasks name it, in `by`, `cycle_by`, `inspect_by` and `repair_by`. */
   people: number;
   type: "Operator";
   /** The time one of them takes to the station of the next task, drawn for each way, also from one task to the next. The task begins as they arrive. A bare duration is a constant. Absent: no time. */
@@ -258,6 +300,8 @@ export type Component = {
 } | {
   /** From 1 to 65535 parts. */
   capacity?: Count;
+  /** Who does the work of `cycle_time` by hand: it goes on only while they are there. With a `load` or `unload`, each step is a task of its own, and in between its people may go to a station that has waited longer; for one visit without a break, put the times of both into `cycle_time`. Needs a `capacity` of 1. Absent: the station works alone. */
+  cycle_by?: By;
   /** The time one unit takes, drawn when its cycle starts. A bare duration is a constant. */
   cycle_time: Distribution;
   /** The time one unit of a variant takes, instead of `cycle_time`, from the same stream. Each is a variant some Source declares, and not a constant 0s. */
@@ -267,11 +311,17 @@ export type Component = {
   /** What one unit becomes, each material once, at most 65535 parts in all. It may be left out where `takes` is a product: then a unit gives back its parts list. */
   gives?: [(GivenLine), ...(GivenLine)[]];
   id: ComponentId;
-  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. Absent: the mean time. Not above the mean time. */
+  /** The time one unit takes at the rated speed, a constant duration above zero: ISO 22400's planned run time per item, what performance is measured against. With `load` and `unload` in it, if the station has them. Absent: the mean time. Not above the mean time. */
   ideal_cycle_time?: Duration;
   /** The ideal time of one unit of a variant, instead of `ideal_cycle_time`. Each is a variant some Source declares; a variant not listed takes `ideal_cycle_time`, or else its own mean cycle time. Not above the variant's mean cycle time. */
   ideal_cycle_time_by_variant?: {
     [name: string]: Duration;
+  };
+  /** People put each unit in before the station works on it, which it then does alone. Needs a `capacity` of 1. Absent: loading takes no time, or is part of the time of the cycle. */
+  load?: {
+    by: By;
+    /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
+    time: Distribution;
   };
   /** The up time from the end of a repair (or time zero) to the next failure, in calendar time: it counts all the time the machine is up, whatever it does, so a failure can strike while it works, waits, is blocked or changes over, and it never counts the time it is down. A bare duration is a constant: the machine fails on a fixed schedule, so name a distribution unless regular failures are meant. Comes with `mttr`. */
   mtbf?: Distribution;
@@ -303,6 +353,12 @@ export type Component = {
   /** The one material it takes, an id of `materials` or `products`: every edge to it brings this and nothing else. */
   takes: ComponentId;
   type: "Split";
+  /** People take each unit out once the station is done with it, and only then is it finished. The station waits for them with the unit in it. Needs a `capacity` of 1. Absent: unloading takes no time, or is part of the time of the cycle. */
+  unload?: {
+    by: By;
+    /** The time it takes for one unit, from when its people are there, drawn when the cycle starts. Not in `cycle_time`: it comes on top. */
+    time: Distribution;
+  };
 };
 
 /** A component id: letters, digits and `_`, starting with a letter or `_`, optionally joined by single `-`. */

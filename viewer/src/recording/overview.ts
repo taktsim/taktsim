@@ -2,7 +2,7 @@
 // It takes the blocks one by one as they arrive, and keeps a few bytes per stretch however long the run is.
 import { movesWithLine } from '../model.ts';
 import type { Model } from '../model.ts';
-import { CHANGEOVER, REPAIR } from '../run.ts';
+import { CHANGEOVER, CYCLE, LOAD, REPAIR, UNLOAD } from '../run.ts';
 import type { CalendarState, LineState, StationState } from '../run.ts';
 import * as blocks from './blocks.ts';
 
@@ -89,6 +89,9 @@ export function column(course: Course, first: number, end: number): { look: Look
   }
   return { look, level };
 }
+
+/** What people do in each cycle. */
+const STEPS: readonly number[] = [LOAD, CYCLE, UNLOAD];
 
 /**
  * Whether one look goes on with the stop of the other: it waits for people, and then they are there, or they leave and it
@@ -203,7 +206,17 @@ export class Overview {
     const begins = (this.#now[component] !== look || stop !== -1) && !same;
     this.#now[component] = look;
     this.#stop[component] = stop;
-    if (begins && STOPS.includes(look)) this.stops.push({ time, component });
+    // As a stop ends, its station can wait once more for the people of the stop, and in the same instant go on with
+    // something else: what took no time was no start.
+    if (!same) this.#takeBack(component, time);
+    // People who are part of each cycle are waited for all the time: that is lost time, but nothing to jump to.
+    if (begins && STOPS.includes(look) && !STEPS.includes(stop)) this.stops.push({ time, component });
+  }
+
+  /** Forgets the start that a component has at this very instant, if it has one. */
+  #takeBack(component: number, time: number): void {
+    for (let i = this.stops.length - 1; i >= 0 && this.stops[i]!.time === time; i--)
+      if (this.stops[i]!.component === component) this.stops.splice(i, 1);
   }
 
   /** Counts what the component does now, up to `time`, and writes the stretches that end before. */

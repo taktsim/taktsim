@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { lastStops } from '../src/events.ts';
 import { BlockRecording } from '../src/recording/recording.ts';
 import type { Header } from '../src/recording/recording.ts';
-import { REPAIR } from '../src/run.ts';
+import { CHANGEOVER, CYCLE, LOAD, REPAIR, UNLOAD } from '../src/run.ts';
 import {
   countInside,
   cycleProgress,
@@ -19,7 +19,7 @@ import {
 } from '../src/tracks.ts';
 import { waitAt } from '../src/waits.ts';
 import { block } from './block.ts';
-import { FURTHER_ORDER, WAIT, ATTRIBUTES, MOVE, PERSON, STATE } from '../src/recording/blocks.ts';
+import { FURTHER_ORDER, WAIT, ATTRIBUTES, MOVE, PERSON, STATE, taskOf } from '../src/recording/blocks.ts';
 import { BLOCKS, run } from './run.ts';
 
 /** Everything the page reads about the machine and the sink at a moment. */
@@ -297,7 +297,7 @@ model: {name: x}
   const [BUSY, DOWN, UNATTENDED] = [1, 4, 6];
   const PEOPLE = ['busy', 'walking', 'free', 'off'];
   const [AT_WORK, WALKING, FREE] = [1, 2, 3];
-  const [REPAIR_NUMBER, JAM] = [1, 3];
+  const [REPAIR_NUMBER, JAM] = [1, 6];
   const recording = new BlockRecording({
     run: 1,
     file: 'x.yaml',
@@ -383,4 +383,147 @@ model: {name: x}
     { time: 5, component: 1 },
     { time: 30, component: 1 },
   ]);
+});
+
+/** `cut` waits 5 s for a loader, is loaded for 5 s, runs alone, and jams at 15 s while nobody is there. */
+test('a wait for the people of a cycle is lost time, but no stop to jump to', () => {
+  const doc = parse(`
+components:
+  - {id: source, type: Source}
+  - {id: cut, type: Machine, cycle_time: 1min, load: {time: 5s, by: hands}, stops: [{stop: jam, every: {cycles: 1}, duration: 10s}]}
+  - {id: sink, type: Sink}
+  - {id: hands, type: Operator, people: 1, walking_time: 5s}
+flow: [[source, cut, sink]]
+model: {name: x}
+`) as Header['doc'];
+  const MACHINE = ['idle', 'busy', 'blocked', 'starved', 'down', 'setup', 'unattended'];
+  const [BUSY, DOWN, UNATTENDED, LOADING] = [1, 4, 6, 3];
+  const PEOPLE = ['busy', 'walking', 'free', 'off'];
+  const recording = new BlockRecording({
+    run: 1,
+    file: 'x.yaml',
+    seed: 1,
+    horizon: 20,
+    doc,
+    states: [['waiting', 'blocked'], MACHINE, [], PEOPLE],
+    variants: [],
+    materials: [],
+    orders: [],
+  });
+  recording.add(
+    block(
+      0,
+      0,
+      20,
+      [
+        { times: [0, 0] },
+        { state: UNATTENDED, about: LOADING, times: MACHINE.map(() => 0) },
+        {},
+        { times: [0, 0, 0, 0], people: [[2, 0, 2, LOADING]] },
+      ],
+      [
+        [5, STATE, 1, BUSY, 0, 0],
+        [5, PERSON, 3, 0, 1, 2, LOADING],
+        [10, PERSON, 3, 0, 3, 0, 0],
+        [15, STATE, 1, DOWN, 0, 1],
+      ],
+    ),
+  );
+  assert.equal(recording.at(7)!.components[3]!.crew!.people[0]!.task[1], LOAD);
+  while (recording.survey());
+  assert.deepEqual(recording.overview.stops, [{ time: 15, component: 1 }]);
+  assert.deepEqual([...recording.overview.lost], [0, 10, 0, 0]);
+});
+
+test('nor is a wait for whoever works by hand or unloads', () => {
+  const line = `
+components:
+  - {id: a, type: Source}
+  - {id: m, type: Machine, cycle_time: 45s, cycle_by: hands, unload: {time: 5s, by: hands}}
+  - {id: s, type: Sink}
+  - {id: hands, type: Operator, people: 1}
+flow: [[a, m, s]]
+model: {name: x}
+`;
+  const recording = new BlockRecording({
+    run: 1,
+    file: null,
+    seed: null,
+    horizon: 40,
+    doc: parse(line) as Header['doc'],
+    states: [['waiting', 'blocked'], ['idle', 'busy', 'unattended'], [], ['busy', 'free']],
+    variants: [],
+    materials: [],
+    orders: [],
+  });
+  const [BUSY, UNATTENDED, BY_HAND, UNLOADING] = [1, 2, 4, 5];
+  recording.add(
+    block(
+      0,
+      0,
+      40,
+      [{}, { state: BUSY }, {}, { people: [[2, 0, 0, 0]] }],
+      [
+        [10, STATE, 1, UNATTENDED, 0, BY_HAND],
+        [15, STATE, 1, BUSY, 1, 0],
+        [20, STATE, 1, UNATTENDED, 0, UNLOADING],
+        [30, STATE, 1, BUSY, 1, 0],
+      ],
+    ),
+  );
+  while (recording.survey());
+  assert.deepEqual(recording.overview.stops, []);
+});
+
+/** As the engine writes it: the jam ends, and before the station waits for its loading, it waits for the jam once more. */
+test('the end of a stop at a station that people also load is no stop to jump to', () => {
+  const doc = parse(`
+components:
+  - {id: source, type: Source}
+  - {id: cut, type: Machine, cycle_time: 1min, load: {time: 30s, by: hands}, stops: [{stop: jam, every: {cycles: 1}, duration: 20s, by: hands}]}
+  - {id: sink, type: Sink}
+  - {id: hands, type: Operator, people: 1}
+flow: [[source, cut, sink]]
+model: {name: x}
+`) as Header['doc'];
+  const MACHINE = ['idle', 'busy', 'blocked', 'starved', 'down', 'setup', 'unattended'];
+  const [BUSY, DOWN, UNATTENDED, LOADING, JAM] = [1, 4, 6, 3, 6];
+  const recording = new BlockRecording({
+    run: 1,
+    file: 'x.yaml',
+    seed: 1,
+    horizon: 40,
+    doc,
+    states: [['waiting', 'blocked'], MACHINE, [], ['busy', 'walking', 'free', 'off']],
+    variants: [],
+    materials: [],
+    orders: [],
+  });
+  recording.add(
+    block(
+      0,
+      0,
+      40,
+      [{ times: [0, 0] }, { state: BUSY }, {}, { people: [[3, 0, 0, 0]] }],
+      [
+        // Nobody has to walk, so that the wait takes no time: the stop has its start all the same.
+        [10, STATE, 1, UNATTENDED, 0, 0],
+        [10, STATE, 1, UNATTENDED, 0, LOADING],
+        [10, STATE, 1, UNATTENDED, 0, 0],
+        [10, STATE, 1, UNATTENDED, 0, JAM],
+        [10, STATE, 1, DOWN, 0, 1],
+        [30, STATE, 1, DOWN, 0, 0],
+        [30, STATE, 1, UNATTENDED, 0, JAM],
+        [30, STATE, 1, UNATTENDED, 0, 0],
+        [30, STATE, 1, UNATTENDED, 0, LOADING],
+        [30, STATE, 1, BUSY, 1, 0],
+      ],
+    ),
+  );
+  while (recording.survey());
+  assert.deepEqual(recording.overview.stops, [{ time: 10, component: 1 }]);
+});
+
+test('the number of a task in a recording is its own', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 8].map(taskOf), [-1, REPAIR, CHANGEOVER, LOAD, CYCLE, UNLOAD, 0, 2]);
 });

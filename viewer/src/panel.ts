@@ -1,10 +1,9 @@
 // The panel beside the drawing: the line in words, or the station or Buffer that is selected.
 import { lastStops } from './events.ts';
 import type { Happening } from './events.ts';
-import { clock, duration, parameter, percent, who } from './format.ts';
+import { clock, duration, parameter, parameters, percent, who } from './format.ts';
 import { makeSign, setSign } from './icons.ts';
 import { isBuffer, isStation } from './layout.ts';
-import type { By } from './generated/model.ts';
 import type { Part } from './model.ts';
 import { PERSON_STATES, STATION_STATES } from './run.ts';
 import type { ComponentTrack, Recording, Tracks } from './run.ts';
@@ -474,13 +473,7 @@ export class Panel {
   }
 
   #parameters(part: Part): [string, string][] {
-    const document = part.document as unknown as Record<string, unknown>;
-    const rows: [string, string][] = [];
-    for (const [key, name] of Object.entries(this.#words.parameters)) {
-      const value = document[key];
-      if (value === undefined || (key === 'capacity' && isBuffer(part))) continue;
-      rows.push([name, key === 'repair_by' ? who(value as By, this.#words) : parameter(value, this.#words)]);
-    }
+    const rows = parameters(part.document, this.#words, isBuffer(part) ? ['capacity'] : []);
     if (part.takt > 0) rows.unshift([this.#words.takt, duration(part.takt)]);
     return rows;
   }

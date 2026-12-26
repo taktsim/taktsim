@@ -912,13 +912,16 @@ impl<D: Domain> TraceSink<D::Message> for Recorder<'_, D> {
     }
 }
 
-/// A task that people do, as a page counts them: 1 the repair, 2 the changeover, and from 3
-/// on the station's kinds of stop, in the model's order.
+/// A task that people do, as a page counts them: 1 the repair, 2 the changeover, 3 to 5 the
+/// steps of a cycle, and from 6 on the station's kinds of stop, in the model's order.
 fn task_number(task: StationTask) -> u64 {
     match task {
         StationTask::Repair => 1,
         StationTask::Setup => 2,
-        StationTask::Stop(stop) => u64::from(stop) + 3,
+        StationTask::Load => 3,
+        StationTask::Cycle => 4,
+        StationTask::Unload => 5,
+        StationTask::Stop(stop) => u64::from(stop) + 6,
     }
 }
 

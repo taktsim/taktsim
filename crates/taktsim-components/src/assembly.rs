@@ -120,6 +120,8 @@ impl ComponentType<Flow> for Assembly {
         "produces",
         "cycle_time",
         "cycle_time_by_variant",
+        "load",
+        "unload",
         "capacity",
         "mtbf",
         "mttr",

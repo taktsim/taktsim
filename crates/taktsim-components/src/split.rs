@@ -646,6 +646,8 @@ impl ComponentType<Flow> for Split {
         "takes",
         "cycle_time",
         "cycle_time_by_variant",
+        "load",
+        "unload",
         "capacity",
         "mtbf",
         "mttr",

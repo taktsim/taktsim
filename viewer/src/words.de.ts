@@ -74,7 +74,13 @@ export const german: Words = {
       : count >= capacity
         ? `${name} ist voll.`
         : `${name} hat ${String(count)} von ${String(capacity)}.`,
-  tasks: { repair: 'Reparatur', changeover: 'Umrüsten' },
+  tasks: {
+    repair: 'Reparatur',
+    changeover: 'Umrüsten',
+    load: 'Beladen',
+    cycle: 'Arbeit von Hand',
+    unload: 'Entladen',
+  },
   freeOf: (free, people) => `${String(free)} von ${String(people)} frei`,
   group: {
     busy: (count) => `${String(count)} an einer Station`,
@@ -142,7 +148,11 @@ export const german: Words = {
   scrapped: 'bisher Ausschuss',
   parameters: {
     cycle_time: 'Bearbeitungszeit',
+    cycle_by: 'Bearbeitet von',
     inspection_time: 'Prüfzeit',
+    inspect_by: 'Geprüft von',
+    load: 'Beladen',
+    unload: 'Entladen',
     interarrival: 'Zeit zwischen Ankünften',
     mtbf: 'Zeit zwischen Störungen',
     mttr: 'Reparaturzeit',

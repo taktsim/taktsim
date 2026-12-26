@@ -109,7 +109,7 @@
         "person": {
           "description": "For a `person_state`: which person of `component`, a group of people, from 1. The `state` is then that of this person.",
           "maximum": 9007199254740991,
-          "minimum": 0,
+          "minimum": 1,
           "type": "integer"
         },
         "seq": {

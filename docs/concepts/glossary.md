@@ -110,7 +110,8 @@ where the raw process time is the sum of all stations' cycle times. [Page 10](10
 
 ### Cycle time
 
-The time a station needs per part. Some textbooks use the word for lead
+The time a station needs per part, without loading and unloading if the model
+states them (`load`, `unload`). Some textbooks use the word for lead
 time; these pages and taktsim's model files do not.
 [Page 1](01-production-line.md).
 
@@ -270,7 +271,8 @@ that lost no part to scrap either.
 In a model, a group of people who can stand in for each other: how many they are, when they
 work and how long they walk to a station. A stop, a repair or a changeover that names the
 group with `by` or `repair_by` begins when one of them is there; until then the station
-waits, and results say for how long.
+waits, and results say for how long. The work itself can need them too: `load` and `unload`
+beside a machine that runs alone in between, or `cycle_by` for a whole cycle by hand.
 
 ### Order
 
