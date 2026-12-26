@@ -62,7 +62,7 @@ components:
   are free, and it asks anew once it goes on.
 - **A changeover with `by` is under way only while its people are there.** With `finish`, a station whose
   setter still walks, or whose changeover a breakdown interrupts, goes off at once; one without `by` ends it.
-- Nobody checks that groups meet: a task for early and late shift waits for ever.
+- Nobody checks that groups meet: a task needing both early and late shift waits for ever.
 - A task that ends at the instant its people leave has ended. Who arrives as a shift ends is there in time.
 
 ### 4. The state `unattended`
@@ -84,7 +84,7 @@ them, because only one place can give a task a person *and* a gripper at once. M
 | --- | --- | --- |
 | 56, 57 | `PeopleWanted`, `PeopleReleased`: station to the first pool | 5 |
 | 58 | `PeopleDue`: the first pool to itself | 11, the last |
-| 59, 60 | `PersonGoes`, with whether more follow, `PeopleReturn`: first pool to a group | 5 |
+| 59, 60 | `PersonGoes`, with whether the group gets more, `PeopleReturn`: first pool to a group | 5 |
 | 61 | `WalkOver`: a group to itself | 1 |
 | 62 | `PersonArrived`: group to station | 1 |
 | 63 | `PeopleLeft`: first pool to station | 2 |
