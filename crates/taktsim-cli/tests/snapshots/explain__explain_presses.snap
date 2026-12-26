@@ -1,0 +1,21 @@
+---
+source: crates/taktsim-cli/tests/explain.rs
+expression: view.stdout
+---
+What to change first, for more boxes parts per hour: 6 changes tried, 10 runs each.
+
+     today                              172 ± 5
+  1  press-a: cycle time 30 s → 27 s    +9.6 ± 0.4
+  2  press-b: cycle time 30 s → 27 s    +9.4 ± 0.3
+  3  fitters: people 1 → 2              +8.0 ± 1.9
+  4  press-b: stops (jam) 10 % shorter  +1.9 ± 0.9
+  5  press-a: stops (jam) 10 % shorter  +1.9 ± 1.0
+  and 1 other that gains less: --details
+
+One of these brings most, but they cannot be told apart: press-a: cycle time 30 s → 27 s, press-b: cycle time 30 s → 27 s and fitters: people 1 → 2. Run the model with more seeds and explain that.
+
+What the run shows of press-a:
+  Press-a working  72 ± 3 %
+
+Each change is one small step: a tenth less time or scrap, or a tenth more people, pieces or places, by one at least. What it costs is not counted.
+The answer and the gains hold together 95 % sure. Each ± is 95 % sure on its own.

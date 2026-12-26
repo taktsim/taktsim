@@ -1115,6 +1115,11 @@ const CASES: &[Case] = &[
         args: &["sweep", "line.yaml"],
     },
     Case {
+        name: "explain without an id",
+        files: &[],
+        args: &["explain"],
+    },
+    Case {
         name: "trace query without an id",
         files: &[],
         args: &["trace", "query"],
@@ -1889,6 +1894,22 @@ const CASES: &[Case] = &[
             "speed(sink)",
         ],
     },
+    // What to change first (ADR-0071).
+    Case {
+        name: "explain a metric that selects several values",
+        files: &[],
+        args: &["explain", "{E}", "--metric", "state_shares(weld)"],
+    },
+    Case {
+        name: "explain a metric that is better neither way",
+        files: &[],
+        args: &["explain", "{E}", "--metric", "utilization(weld)"],
+    },
+    Case {
+        name: "explain an unknown metric",
+        files: &[],
+        args: &["explain", "{E}", "--metric", "speed(sink)"],
+    },
     // What-if (ADR-0038).
     Case {
         name: "a what-if metric of no syntax",
@@ -2238,6 +2259,8 @@ const REACHED: &[&str] = &[
     "checks.unsupported_format",
     "compare.unit_mismatch",
     "compare.unmapped_state",
+    "explain.metric_rows",
+    "explain.no_direction",
     "observations.field_count",
     "observations.header",
     "observations.missing_column",

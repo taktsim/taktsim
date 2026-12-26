@@ -14,6 +14,7 @@
             "view focus",
             "compare",
             "sweep",
+            "explain",
             "what-if",
             "trace",
             "trace query",
@@ -108,6 +109,7 @@
             "comparison",
             "what-if",
             "sweep",
+            "explain",
             "result-summary",
             "comparison-summary",
             "what-if-summary",
@@ -188,7 +190,7 @@
       "long_running": false,
       "name": "schema",
       "needs_person": false,
-      "purpose": "Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
+      "purpose": "Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
       "result_schemas": [
         {
           "document": "https://json-schema.org/draft/2020-12/schema",
@@ -1417,6 +1419,217 @@
         "sweep.no_value"
       ],
       "writes": "a run or an experiment per setting in the run store"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The run or experiment to improve on: a result's `experiment_id`, or `runs[].run_id`. With several seeds, at best 20, the changes can be told apart",
+          "name": "<id>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "id"
+        },
+        {
+          "allowed": [],
+          "help": "The value that is to get better: a metric's name, such as `lead_time(sink)` or `oee(weld)`; `taktsim describe what-if` lists the metrics. Without it, the parts per hour of the only Sink",
+          "name": "--metric",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "metric"
+        },
+        {
+          "allowed": [],
+          "default": "20",
+          "help": "The most changes to try, each with every seed of the run; those first where the run shows the largest share of time",
+          "name": "--max-changes",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The most seconds of wall-clock time for all changes together; then the answer is of those that were tried",
+          "name": "--max-seconds",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The most replications at once; otherwise as many as there are cores",
+          "name": "--threads",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The memory replications at once may take, in MiB; 2048 otherwise",
+          "name": "--max-memory-mib",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "Keep the runs of the changes without their trace; the answer is the same, but `view` cannot show them. Refused for a warm-up MSER-5 detects",
+          "name": "--no-traces",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [],
+          "help": "The run store; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "As text, also every change with its values and its run, what was not tried, and what the answer assumes. `--format json` holds all of it either way",
+          "name": "--details",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "budget": {
+        "flags": [
+          "--max-changes",
+          "--max-seconds"
+        ],
+        "required": "`--max-seconds`, for a run with `experiment.precision`; `--max-changes` is 20 without it"
+      },
+      "example": "taktsim explain exp-0000000000000000000000000000000000000000000000000000000000000000 --metric \"throughput(sink)\" --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "store.unknown_id",
+            "run.no_budget",
+            "run.no_traces_with_detected_warm_up",
+            "explain.*",
+            "what_if.metric_syntax",
+            "what_if.no_replication_values",
+            "what_if.not_numeric",
+            "what_if.unknown_metric"
+          ]
+        },
+        {
+          "code": 2,
+          "error_types": [
+            "run.component_failed",
+            "run.invariant_violated",
+            "run.conservation_violated",
+            "run.item_not_received",
+            "run.engine",
+            "run.failed",
+            "run.metrics_differ",
+            "run.stalled",
+            "run.standstill",
+            "run.clock_stopped",
+            "run.too_many_items",
+            "run.no_draw_claim_false",
+            "run.store_differs",
+            "run.stored_run_differs",
+            "run.trace_format",
+            "run.replay_differs",
+            "run.kpi_conservation",
+            "run.kpi_undeclared_state",
+            "run.kpi_no_end",
+            "run.windows_differ",
+            "run.thread_pool"
+          ]
+        },
+        {
+          "code": 3,
+          "error_types": []
+        },
+        {
+          "code": 4,
+          "error_types": []
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "model.io",
+            "store.format",
+            "store.not_a_store",
+            "store.read",
+            "store.result",
+            "store.write"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [],
+      "long_running": true,
+      "name": "explain",
+      "needs_person": false,
+      "progress_types": [
+        "explain.change"
+      ],
+      "purpose": "Say which change brings most in a model that was run: try a small improvement of each station, person, buffer and equipment, and rank them by what each gains, with its accuracy and what the run shows of it; no model file is changed",
+      "result_schemas": [
+        {
+          "document": "taktsim-explain/1",
+          "format": "json",
+          "schema_command": "taktsim schema explain"
+        }
+      ],
+      "warning_types": [
+        "explain.not_judged",
+        "run.large_traces",
+        "run.no_signal_handler"
+      ],
+      "writes": "a run or an experiment per change in the run store"
     },
     {
       "arguments": [
