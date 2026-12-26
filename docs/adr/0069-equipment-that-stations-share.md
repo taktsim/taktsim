@@ -2,7 +2,7 @@
 
 - Status: proposed (accepted by review when its pull request merges)
 - Blocks: M37
-- Amends: spec §4, §11, §14; ADR-0022 §5, §8; ADR-0033 §2; ADR-0037 §5; ADR-0061 §3; ADR-0068 §5, §6
+- Amends: spec §4, §14; ADR-0022 §5, §8; ADR-0024 §3; ADR-0033 §2; ADR-0037 §5; ADR-0061 §3; ADR-0068 §5, §6
 
 ## Context
 
@@ -61,13 +61,14 @@ not `starved`, because its part is there. It is inside planned time and lowers a
 ### 5. A line that stands still for good
 
 - **The run fails with `run.standstill`** (exit code 2) and names who waits, for what, where the pieces
-  are and since when. A result that averages a line at work with a line that never moves again would
+  are, since when and with which seed, with a `count` to try. A result that averages a line at work with a line that never moves again would
   mislead.
 - A part of the line stands still for good if each of its stations waits for another of it and at least
   one for pieces that its units have. It is looked for whenever something waits for equipment, so also
   while the rest of the line goes on, a machine breaks down now and then, or a night passes.
 - **What it reports is always a standstill. It does not find each one:** where it cannot tell, such as
   behind a condition that reads the state of the line, it takes the wait for one that ends.
+  A wait for the takt of a Line ends by itself.
 
 ### 6. Trace
 
@@ -86,6 +87,7 @@ not `starved`, because its part is there. It is inside planned time and lowers a
 
 `PeopleDue` moves from priority 11 to 12, still the last. The first Equipment written gives out the
 pieces of all; people have a place of their own that does (ADR-0068 §5). `unequipped` is state code 9.
+In `trace query`, `piece_state` has `piece`, from 1, and the unit as `item`.
 The message format stays `taktsim-components/4`, and a model without equipment keeps every byte.
 
 ### 7. Results

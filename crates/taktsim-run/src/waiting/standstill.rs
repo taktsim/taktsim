@@ -15,29 +15,44 @@ use taktsim_components::{Domain, Registry};
 use taktsim_core::TraceRecord;
 use taktsim_model::Document;
 use taktsim_trace::TraceReader;
-use taktsim_units::SimTime;
+use taktsim_units::{SimDuration, SimTime};
 
 use super::{View, WaitReason};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass, component_path};
 use crate::moment::Moment;
+use crate::text::numbers::duration_places;
 
 impl View<'_> {
-    /// The components that wait and that nothing can set going again. `nothing_happens`: no
-    /// event is left, so that is each that waits.
-    fn stuck(self, nothing_happens: bool) -> BTreeSet<usize> {
+    /// The components that wait and that nothing can set going again, if one of `unequipped`,
+    /// those that wait for equipment, is among them; else none. `nothing_happens`: no event
+    /// is left, so that is each that waits.
+    fn stuck(self, nothing_happens: bool, unequipped: &[usize]) -> BTreeSet<usize> {
         let mut stuck: BTreeSet<usize> = (0..self.components.len())
             .filter(|index| self.reason(*index).is_some())
             .collect();
         if nothing_happens {
             return stuck;
         }
-        // What stands, less what waits for something that goes on, until all of it stays.
+        // What stands, less what waits for something that goes on, until all of it stays. One
+        // that goes on sets going what is before or after it along the flow, so they are
+        // looked at one way and then the other. Those that wait for equipment come first:
+        // mostly a piece of it is on its way, and then nothing else matters.
+        let mut order = unequipped.to_vec();
         loop {
-            let ends = |index: &usize| !self.waits_for_ever(*index, &stuck);
-            match stuck.iter().copied().find(ends) {
-                Some(index) => stuck.remove(&index),
-                None => return stuck,
-            };
+            order.retain(|index| self.waits_for_ever(*index, &stuck) || !stuck.remove(index));
+            if !unequipped.iter().any(|index| stuck.contains(index)) {
+                return BTreeSet::new();
+            }
+            let before = stuck.len();
+            let forward: Vec<usize> = stuck.iter().copied().collect();
+            for index in forward.iter().chain(forward.iter().rev()) {
+                if stuck.contains(index) && !self.waits_for_ever(*index, &stuck) {
+                    stuck.remove(index);
+                }
+            }
+            if stuck.len() == before {
+                return stuck;
+            }
         }
     }
 
@@ -54,10 +69,18 @@ impl View<'_> {
                 .entrance(index)
                 .is_some_and(|entrance| self.never_brings(entrance, stuck)),
             WaitReason::Equipment => on.iter().any(|kind| self.never_free(*kind, stuck)),
-            WaitReason::Advance
-            | WaitReason::LateStation
-            | WaitReason::LineEmpty
-            | WaitReason::LineChangeover => on.iter().any(|other| stuck.contains(other)),
+            // A Line that waits for a unit moves on with its takt when one can come in, which
+            // is what its first station waits for.
+            WaitReason::Advance => on
+                .iter()
+                .any(|line| stuck.contains(line) && self.reason(*line) != Some(WaitReason::Units)),
+            // A station that only waits for the advance is not late.
+            WaitReason::LateStation => on.iter().any(|station| {
+                stuck.contains(station) && self.reason(*station) != Some(WaitReason::Advance)
+            }),
+            WaitReason::LineEmpty | WaitReason::LineChangeover => {
+                on.iter().any(|other| stuck.contains(other))
+            }
             // Whoever is busy elsewhere is done with it at some time: people are called only
             // to a task that has its equipment (ADR-0069 §3).
             WaitReason::People => false,
@@ -74,8 +97,7 @@ impl View<'_> {
             }
             for next in &link.after {
                 let stores = self.link(*next).is_some_and(|link| link.capacity.is_some());
-                let takes = self.takes(*next, at);
-                if takes && (stores || link.by_state) || !stores && !stuck.contains(next) {
+                if self.takes(*next, at) || !stores && !stuck.contains(next) {
                     return false;
                 }
                 if stores && seen.insert(*next) {
@@ -145,6 +167,7 @@ impl View<'_> {
 pub(crate) struct Watch<D: Domain> {
     moment: Moment<D>,
     ids: Vec<String>,
+    seed: Option<u64>,
     /// Whether a component has changed its state in this instant.
     changed: bool,
     found: Option<Failure>,
@@ -153,7 +176,11 @@ pub(crate) struct Watch<D: Domain> {
 impl<D: Domain> Watch<D> {
     /// Of a run of `document`; `None` for a model in which no unit keeps equipment: what is
     /// used for one cycle is always given back.
-    pub(crate) fn of(registry: &Registry<D>, document: &Document) -> Option<Self> {
+    pub(crate) fn of(
+        registry: &Registry<D>,
+        document: &Document,
+        seed: Option<u64>,
+    ) -> Option<Self> {
         let components = document.components();
         let keeps = components
             .iter()
@@ -161,6 +188,7 @@ impl<D: Domain> Watch<D> {
         keeps.then(|| Self {
             moment: Moment::new(registry, document),
             ids: components.iter().map(|c| c.id().to_owned()).collect(),
+            seed,
             changed: false,
             found: None,
         })
@@ -190,13 +218,14 @@ impl<D: Domain> Watch<D> {
     fn look(&mut self, nothing_happens: bool, document: &Document) {
         let view = self.moment.view();
         let waits = |index: &usize| view.reason(*index) == Some(WaitReason::Equipment);
-        if self.found.is_some()
-            || !std::mem::take(&mut self.changed)
-            || !(0..self.ids.len()).any(|index| waits(&index))
-        {
+        if self.found.is_some() || !std::mem::take(&mut self.changed) {
             return;
         }
-        let stuck = view.stuck(nothing_happens);
+        let unequipped: Vec<usize> = (0..self.ids.len()).filter(waits).collect();
+        if unequipped.is_empty() {
+            return;
+        }
+        let stuck = view.stuck(nothing_happens, &unequipped);
         let unequipped: Vec<usize> = stuck.iter().copied().filter(waits).collect();
         if !unequipped.is_empty() {
             self.found = Some(self.says(&stuck, &unequipped, document));
@@ -211,9 +240,14 @@ impl<D: Domain> Watch<D> {
             format!("`{id}`")
         };
         let on = |index: &usize| view.waits(*index).map_or_else(Vec::new, |(_, on)| on);
+        // Of two kinds that a station lacks, one can be in use elsewhere and come back.
         let mut wanted: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         for station in unequipped {
-            for kind in on(station) {
+            let mut kinds = on(station);
+            if kinds.iter().any(|kind| view.never_free(*kind, stuck)) {
+                kinds.retain(|kind| view.never_free(*kind, stuck));
+            }
+            for kind in kinds {
                 wanted.entry(kind).or_default().push(*station);
             }
         }
@@ -262,13 +296,29 @@ impl<D: Domain> Watch<D> {
             .filter_map(|index| Some(view.components.get(*index)?.state()?.since))
             .max()
             .unwrap_or(SimTime::START);
+        let seed = self
+            .seed
+            .map_or_else(String::new, |seed| format!(", with seed {seed}"));
+        // Of each kind a `--set`: as many pieces as there are, and twice as many.
+        let counts = |times: usize| {
+            let count = |kind: &usize| {
+                let pieces = view.components.get(*kind).map_or(0, |c| c.people().len());
+                let id = self.ids.get(*kind).map_or("", String::as_str);
+                format!("components.{id}.count={}", times * pieces)
+            };
+            wanted.keys().map(count).collect::<Vec<_>>()
+        };
+        let from = SimDuration::from_nanos(since.as_nanos());
         let mut line = Diagnostic::error(
             "run.standstill",
             format!(
-                "from {since} on the line stands still for good: {}",
+                "from {} on{seed}, the line stands still for good: {}",
+                duration_places(from, 0),
                 parts.join("; ")
             ),
         )
+        .found(counts(1).join(", "))
+        .example(format!("--set {}", counts(2).join(" --set ")))
         .allowed(
             "more pieces, or units that give them back before they wait for one another: a \
              `count` above the places from where they get one to where they `releases` it is \
@@ -309,9 +359,10 @@ pub(crate) fn check<D: Domain>(
     registry: &Registry<D>,
     document: &Document,
     path: &Path,
+    seed: Option<u64>,
     nothing_happens: bool,
 ) -> Result<(), Failure> {
-    let Some(mut watch) = Watch::of(registry, document) else {
+    let Some(mut watch) = Watch::of(registry, document, seed) else {
         return Ok(());
     };
     let file = File::open(path).map_err(|e| crate::io_failure("store.read", path, &e))?;
