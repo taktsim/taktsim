@@ -20,7 +20,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 29] = [
+const STEPS: [(Page, &str); 30] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Watch the line run"),
@@ -53,6 +53,7 @@ const STEPS: [(Page, &str); 29] = [
     (Page::More, "A line that changes over as one"),
     (Page::More, "Machines that look like yours"),
     (Page::More, "Several kinds of stop"),
+    (Page::More, "Who comes when a machine stops"),
 ];
 
 #[test]
@@ -264,7 +265,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 24);
+    assert_eq!(models, 25);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -944,4 +945,26 @@ fn more_19_several_kinds_of_stop() {
         edited.json()["experiment_id"].as_str().unwrap(),
         walk.experiments[1]
     );
+}
+
+/// Explore more, step 20: with one fitter each press waits for more than the way, and the
+/// second fitter of the page's `--set` takes about half of the wait, as the page says.
+#[test]
+fn more_20_who_comes_when_a_machine_stops() {
+    let walk = walk(&Page::More.step(20));
+    let share = |run: usize, id: &str, state: &str| {
+        let shown = walk.ok(&["store", "show", &walk.experiments[run], "--format", "json"]);
+        let metrics = shown.json()["metrics"].as_array().unwrap().to_vec();
+        let name = format!("state_shares({id})");
+        let shares = metrics.iter().find(|m| m["name"] == name.as_str()).unwrap();
+        let values = shares["values"].as_array().unwrap();
+        let row = values.iter().find(|v| v["labels"]["state"] == state);
+        row.unwrap()["value"].as_f64().unwrap()
+    };
+    for press in ["press-a", "press-b"] {
+        let one = share(0, press, "unattended");
+        let two = share(1, press, "unattended");
+        assert!(two > 0.4 * one && two < 0.6 * one, "{press}: {one}, {two}");
+    }
+    assert!(share(0, "fitters", "free") > 0.5);
 }
