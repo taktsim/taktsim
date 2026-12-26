@@ -112,6 +112,12 @@
           "minimum": 1,
           "type": "integer"
         },
+        "piece": {
+          "description": "For a `piece_state`: which piece of `component`, an Equipment, from 1. The `state` is then that of this piece, and `item` the unit that has it, if one does.",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
         "seq": {
           "description": "For an event, its number in the order in which events were scheduled.",
           "maximum": 9007199254740991,
