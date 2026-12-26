@@ -10,7 +10,7 @@ system hash: 6e816be79b5bf40f6c3ad8182e3cfc86cb0794a7c241ddac525331b710ed9de2
 seed: 37
 components: shifts, hands, fitter, source, mill, rack, bench, look, sink
 records: 18964 (11460 events) in 11 chunks
-stream sha256: 6798fd81bf1f4f2bc138aff61e2226c57a4c3b0780e342572e186fd350690b94
+stream sha256: 6802c849a18107b0a4809b9cd06da622411c93477530ac3b9f4eb0079c2f470c
 end: 26h (horizon)
 ---
 0s note by shifts ShiftName { entry: 0, name: "early" }
@@ -35,9 +35,9 @@ end: 26h (horizon)
 0s event #5 mill -> hands PeopleWanted { call: 0, task: Load }
 0s event #4 source -> mill Offer
 0s event #6 hands -> hands PeopleDue
-0s event #7 hands -> hands PersonGoes { station: ComponentId(4), call: 0, task: Load }
+0s event #7 hands -> hands PersonGoes { station: ComponentId(4), call: 0, task: Load, more: true }
+0s event #8 hands -> hands PersonGoes { station: ComponentId(4), call: 0, task: Load, more: false }
 0s note by hands PersonState(PersonStateNote { person: 0, state: Walking, at: Some((ComponentId(4), Load)) })
-0s event #8 hands -> hands PersonGoes { station: ComponentId(4), call: 0, task: Load }
 0s note by hands PersonState(PersonStateNote { person: 1, state: Walking, at: Some((ComponentId(4), Load)) })
 20.133797448s event #9 hands -> hands WalkOver { person: 0 }
 20.133797448s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(4), Load)) })
@@ -57,7 +57,7 @@ end: 26h (horizon)
 59.962920377s note by mill MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
 59.962920377s event #19 mill -> hands PeopleWanted { call: 1, task: Stop(0) }
 59.962920377s event #20 hands -> hands PeopleDue
-59.962920377s event #21 hands -> hands PersonGoes { station: ComponentId(4), call: 1, task: Stop(0) }
+59.962920377s event #21 hands -> hands PersonGoes { station: ComponentId(4), call: 1, task: Stop(0), more: false }
 59.962920377s note by hands PersonState(PersonStateNote { person: 0, state: Walking, at: Some((ComponentId(4), Stop(0))) })
 69.523574824s event #22 hands -> hands WalkOver { person: 0 }
 69.523574824s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(4), Stop(0))) })
@@ -74,7 +74,7 @@ end: 26h (horizon)
 357.627445968s note by mill MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
 357.627445968s event #30 mill -> hands PeopleWanted { call: 2, task: Unload }
 357.627445968s event #31 hands -> hands PeopleDue
-357.627445968s event #32 hands -> hands PersonGoes { station: ComponentId(4), call: 2, task: Unload }
+357.627445968s event #32 hands -> hands PersonGoes { station: ComponentId(4), call: 2, task: Unload, more: false }
 357.627445968s note by hands PersonState(PersonStateNote { person: 0, state: Walking, at: Some((ComponentId(4), Unload)) })
 371.171394056s event #33 hands -> hands WalkOver { person: 0 }
 371.171394056s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(4), Unload)) })
@@ -103,12 +103,12 @@ end: 26h (horizon)
 386.171394056s event #50 bench -> hands PeopleWanted { call: 0, task: Cycle }
 386.171394056s event #46 source -> mill Offer
 386.171394056s event #40 hands -> hands PeopleDue
-386.171394056s event #51 hands -> hands PersonGoes { station: ComponentId(4), call: 3, task: Load }
+386.171394056s event #51 hands -> hands PersonGoes { station: ComponentId(4), call: 3, task: Load, more: true }
+386.171394056s event #52 hands -> hands PersonGoes { station: ComponentId(4), call: 3, task: Load, more: false }
 386.171394056s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(4), Load)) })
-386.171394056s event #54 hands -> mill PersonArrived { call: 3 }
-386.171394056s event #52 hands -> hands PersonGoes { station: ComponentId(4), call: 3, task: Load }
 386.171394056s note by hands PersonState(PersonStateNote { person: 1, state: Walking, at: Some((ComponentId(4), Load)) })
-386.171394056s event #53 hands -> fitter PersonGoes { station: ComponentId(6), call: 0, task: Cycle }
+386.171394056s event #54 hands -> mill PersonArrived { call: 3 }
+386.171394056s event #53 hands -> fitter PersonGoes { station: ComponentId(6), call: 0, task: Cycle, more: false }
 386.171394056s note by fitter PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(6), Cycle)) })
 386.171394056s event #56 fitter -> bench PersonArrived { call: 0 }
 386.171394056s note by bench MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
@@ -135,7 +135,7 @@ end: 26h (horizon)
 472.915653275s note by look MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
 472.915653275s event #71 look -> hands PeopleWanted { call: 0, task: Cycle }
 472.915653275s event #68 hands -> hands PeopleDue
-472.915653275s event #72 hands -> hands PersonGoes { station: ComponentId(7), call: 0, task: Cycle }
+472.915653275s event #72 hands -> hands PersonGoes { station: ComponentId(7), call: 0, task: Cycle, more: false }
 472.915653275s note by hands PersonState(PersonStateNote { person: 0, state: Walking, at: Some((ComponentId(7), Cycle)) })
 492.640116889s event #73 hands -> hands WalkOver { person: 0 }
 492.640116889s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(7), Cycle)) })
@@ -148,7 +148,7 @@ end: 26h (horizon)
 532.640116889s event #78 hands -> hands PeopleReturn { station: ComponentId(7), call: 0 }
 532.640116889s note by hands PersonState(PersonStateNote { person: 0, state: Free, at: None })
 532.640116889s event #79 hands -> hands PeopleDue
-532.640116889s event #80 hands -> hands PersonGoes { station: ComponentId(7), call: 1, task: Unload }
+532.640116889s event #80 hands -> hands PersonGoes { station: ComponentId(7), call: 1, task: Unload, more: false }
 532.640116889s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(7), Unload)) })
 532.640116889s event #81 hands -> look PersonArrived { call: 1 }
 532.640116889s note by look MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
@@ -168,7 +168,7 @@ end: 26h (horizon)
 637.884263244s note by mill MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
 637.884263244s event #89 mill -> hands PeopleWanted { call: 4, task: Unload }
 637.884263244s event #90 hands -> hands PeopleDue
-637.884263244s event #91 hands -> hands PersonGoes { station: ComponentId(4), call: 4, task: Unload }
+637.884263244s event #91 hands -> hands PersonGoes { station: ComponentId(4), call: 4, task: Unload, more: false }
 637.884263244s note by hands PersonState(PersonStateNote { person: 0, state: Walking, at: Some((ComponentId(4), Unload)) })
 658.373276554s event #92 hands -> hands WalkOver { person: 0 }
 658.373276554s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(4), Unload)) })
@@ -197,12 +197,12 @@ end: 26h (horizon)
 673.373276554s event #109 bench -> hands PeopleWanted { call: 1, task: Cycle }
 673.373276554s event #105 source -> mill Offer
 673.373276554s event #99 hands -> hands PeopleDue
-673.373276554s event #110 hands -> hands PersonGoes { station: ComponentId(4), call: 5, task: Load }
+673.373276554s event #110 hands -> hands PersonGoes { station: ComponentId(4), call: 5, task: Load, more: true }
+673.373276554s event #111 hands -> hands PersonGoes { station: ComponentId(4), call: 5, task: Load, more: false }
 673.373276554s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(4), Load)) })
-673.373276554s event #113 hands -> mill PersonArrived { call: 5 }
-673.373276554s event #111 hands -> hands PersonGoes { station: ComponentId(4), call: 5, task: Load }
 673.373276554s note by hands PersonState(PersonStateNote { person: 1, state: Walking, at: Some((ComponentId(4), Load)) })
-673.373276554s event #112 hands -> fitter PersonGoes { station: ComponentId(6), call: 1, task: Cycle }
+673.373276554s event #113 hands -> mill PersonArrived { call: 5 }
+673.373276554s event #112 hands -> fitter PersonGoes { station: ComponentId(6), call: 1, task: Cycle, more: false }
 673.373276554s note by fitter PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(6), Cycle)) })
 673.373276554s event #115 fitter -> bench PersonArrived { call: 1 }
 673.373276554s note by bench MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
@@ -229,7 +229,7 @@ end: 26h (horizon)
 786.271487462s note by look MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
 786.271487462s event #130 look -> hands PeopleWanted { call: 2, task: Cycle }
 786.271487462s event #127 hands -> hands PeopleDue
-786.271487462s event #131 hands -> hands PersonGoes { station: ComponentId(7), call: 2, task: Cycle }
+786.271487462s event #131 hands -> hands PersonGoes { station: ComponentId(7), call: 2, task: Cycle, more: false }
 786.271487462s note by hands PersonState(PersonStateNote { person: 0, state: Walking, at: Some((ComponentId(7), Cycle)) })
 810.555329473s event #132 hands -> hands WalkOver { person: 0 }
 810.555329473s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(7), Cycle)) })
@@ -242,7 +242,7 @@ end: 26h (horizon)
 850.555329473s event #137 hands -> hands PeopleReturn { station: ComponentId(7), call: 2 }
 850.555329473s note by hands PersonState(PersonStateNote { person: 0, state: Free, at: None })
 850.555329473s event #138 hands -> hands PeopleDue
-850.555329473s event #139 hands -> hands PersonGoes { station: ComponentId(7), call: 3, task: Unload }
+850.555329473s event #139 hands -> hands PersonGoes { station: ComponentId(7), call: 3, task: Unload, more: false }
 850.555329473s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(7), Unload)) })
 850.555329473s event #140 hands -> look PersonArrived { call: 3 }
 850.555329473s note by look MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
@@ -262,7 +262,7 @@ end: 26h (horizon)
 886.95406339s note by mill MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
 886.95406339s event #148 mill -> hands PeopleWanted { call: 6, task: Unload }
 886.95406339s event #149 hands -> hands PeopleDue
-886.95406339s event #150 hands -> hands PersonGoes { station: ComponentId(4), call: 6, task: Unload }
+886.95406339s event #150 hands -> hands PersonGoes { station: ComponentId(4), call: 6, task: Unload, more: false }
 886.95406339s note by hands PersonState(PersonStateNote { person: 0, state: Walking, at: Some((ComponentId(4), Unload)) })
 910.983748769s event #151 hands -> hands WalkOver { person: 0 }
 910.983748769s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(4), Unload)) })
@@ -291,12 +291,12 @@ end: 26h (horizon)
 925.983748769s event #168 bench -> hands PeopleWanted { call: 2, task: Cycle }
 925.983748769s event #164 source -> mill Offer
 925.983748769s event #158 hands -> hands PeopleDue
-925.983748769s event #169 hands -> hands PersonGoes { station: ComponentId(4), call: 7, task: Load }
+925.983748769s event #169 hands -> hands PersonGoes { station: ComponentId(4), call: 7, task: Load, more: true }
+925.983748769s event #170 hands -> hands PersonGoes { station: ComponentId(4), call: 7, task: Load, more: false }
 925.983748769s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(4), Load)) })
-925.983748769s event #172 hands -> mill PersonArrived { call: 7 }
-925.983748769s event #170 hands -> hands PersonGoes { station: ComponentId(4), call: 7, task: Load }
 925.983748769s note by hands PersonState(PersonStateNote { person: 1, state: Walking, at: Some((ComponentId(4), Load)) })
-925.983748769s event #171 hands -> fitter PersonGoes { station: ComponentId(6), call: 2, task: Cycle }
+925.983748769s event #172 hands -> mill PersonArrived { call: 7 }
+925.983748769s event #171 hands -> fitter PersonGoes { station: ComponentId(6), call: 2, task: Cycle, more: false }
 925.983748769s note by fitter PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(6), Cycle)) })
 925.983748769s event #174 fitter -> bench PersonArrived { call: 2 }
 925.983748769s note by bench MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
@@ -323,7 +323,7 @@ end: 26h (horizon)
 1082.369291445s note by look MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
 1082.369291445s event #189 look -> hands PeopleWanted { call: 4, task: Cycle }
 1082.369291445s event #186 hands -> hands PeopleDue
-1082.369291445s event #190 hands -> hands PersonGoes { station: ComponentId(7), call: 4, task: Cycle }
+1082.369291445s event #190 hands -> hands PersonGoes { station: ComponentId(7), call: 4, task: Cycle, more: false }
 1082.369291445s note by hands PersonState(PersonStateNote { person: 0, state: Walking, at: Some((ComponentId(7), Cycle)) })
 1102.397829689s event #191 hands -> hands WalkOver { person: 0 }
 1102.397829689s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(7), Cycle)) })
@@ -336,7 +336,7 @@ end: 26h (horizon)
 1142.397829689s event #196 hands -> hands PeopleReturn { station: ComponentId(7), call: 4 }
 1142.397829689s note by hands PersonState(PersonStateNote { person: 0, state: Free, at: None })
 1142.397829689s event #197 hands -> hands PeopleDue
-1142.397829689s event #198 hands -> hands PersonGoes { station: ComponentId(7), call: 5, task: Unload }
+1142.397829689s event #198 hands -> hands PersonGoes { station: ComponentId(7), call: 5, task: Unload, more: false }
 1142.397829689s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(7), Unload)) })
 1142.397829689s event #199 hands -> look PersonArrived { call: 5 }
 1142.397829689s note by look MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
@@ -356,7 +356,7 @@ end: 26h (horizon)
 1174.672206389s note by mill MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
 1174.672206389s event #207 mill -> hands PeopleWanted { call: 8, task: Unload }
 1174.672206389s event #208 hands -> hands PeopleDue
-1174.672206389s event #209 hands -> hands PersonGoes { station: ComponentId(4), call: 8, task: Unload }
+1174.672206389s event #209 hands -> hands PersonGoes { station: ComponentId(4), call: 8, task: Unload, more: false }
 1174.672206389s note by hands PersonState(PersonStateNote { person: 0, state: Walking, at: Some((ComponentId(4), Unload)) })
 1199.26009576s event #210 hands -> hands WalkOver { person: 0 }
 1199.26009576s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(4), Unload)) })
@@ -385,12 +385,12 @@ end: 26h (horizon)
 1214.26009576s event #227 bench -> hands PeopleWanted { call: 3, task: Cycle }
 1214.26009576s event #223 source -> mill Offer
 1214.26009576s event #217 hands -> hands PeopleDue
-1214.26009576s event #228 hands -> hands PersonGoes { station: ComponentId(4), call: 9, task: Load }
+1214.26009576s event #228 hands -> hands PersonGoes { station: ComponentId(4), call: 9, task: Load, more: true }
+1214.26009576s event #229 hands -> hands PersonGoes { station: ComponentId(4), call: 9, task: Load, more: false }
 1214.26009576s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(4), Load)) })
-1214.26009576s event #231 hands -> mill PersonArrived { call: 9 }
-1214.26009576s event #229 hands -> hands PersonGoes { station: ComponentId(4), call: 9, task: Load }
 1214.26009576s note by hands PersonState(PersonStateNote { person: 1, state: Walking, at: Some((ComponentId(4), Load)) })
-1214.26009576s event #230 hands -> fitter PersonGoes { station: ComponentId(6), call: 3, task: Cycle }
+1214.26009576s event #231 hands -> mill PersonArrived { call: 9 }
+1214.26009576s event #230 hands -> fitter PersonGoes { station: ComponentId(6), call: 3, task: Cycle, more: false }
 1214.26009576s note by fitter PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(6), Cycle)) })
 1214.26009576s event #233 fitter -> bench PersonArrived { call: 3 }
 1214.26009576s note by bench MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
@@ -437,11 +437,11 @@ end: 26h (horizon)
 93059.762786037s event #11828 bench -> hands PeopleWanted { call: 194, task: Cycle }
 93059.762786037s event #11824 source -> mill Offer
 93059.762786037s event #11818 hands -> hands PeopleDue
-93059.762786037s event #11829 hands -> fitter PersonGoes { station: ComponentId(4), call: 418, task: Setup }
+93059.762786037s event #11829 hands -> fitter PersonGoes { station: ComponentId(4), call: 418, task: Setup, more: false }
 93059.762786037s note by fitter PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(4), Setup)) })
 93059.762786037s event #11831 fitter -> mill PersonArrived { call: 418 }
 93059.762786037s note by mill MachineState(MachineStateNote { state: Setup, units_in_cycle: 0, setup_variant: Some(VariantId(0)) })
-93059.762786037s event #11830 hands -> hands PersonGoes { station: ComponentId(6), call: 194, task: Cycle }
+93059.762786037s event #11830 hands -> hands PersonGoes { station: ComponentId(6), call: 194, task: Cycle, more: false }
 93059.762786037s note by hands PersonState(PersonStateNote { person: 0, state: Walking, at: Some((ComponentId(6), Cycle)) })
 93083.409411585s event #11833 hands -> hands WalkOver { person: 0 }
 93083.409411585s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(6), Cycle)) })
@@ -460,7 +460,7 @@ end: 26h (horizon)
 93147.592706182s note by look MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
 93147.592706182s event #11842 look -> hands PeopleWanted { call: 388, task: Cycle }
 93147.592706182s event #11839 hands -> hands PeopleDue
-93147.592706182s event #11843 hands -> hands PersonGoes { station: ComponentId(7), call: 388, task: Cycle }
+93147.592706182s event #11843 hands -> hands PersonGoes { station: ComponentId(7), call: 388, task: Cycle, more: false }
 93147.592706182s note by hands PersonState(PersonStateNote { person: 0, state: Walking, at: Some((ComponentId(7), Cycle)) })
 93156.086802584s event #11844 hands -> hands WalkOver { person: 0 }
 93156.086802584s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(7), Cycle)) })
@@ -473,7 +473,7 @@ end: 26h (horizon)
 93196.086802584s event #11849 hands -> hands PeopleReturn { station: ComponentId(7), call: 388 }
 93196.086802584s note by hands PersonState(PersonStateNote { person: 0, state: Free, at: None })
 93196.086802584s event #11850 hands -> hands PeopleDue
-93196.086802584s event #11851 hands -> hands PersonGoes { station: ComponentId(7), call: 389, task: Unload }
+93196.086802584s event #11851 hands -> hands PersonGoes { station: ComponentId(7), call: 389, task: Unload, more: false }
 93196.086802584s note by hands PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(7), Unload)) })
 93196.086802584s event #11852 hands -> look PersonArrived { call: 389 }
 93196.086802584s note by look MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
@@ -497,9 +497,9 @@ end: 26h (horizon)
 93539.762786037s event #11862 hands -> fitter PeopleReturn { station: ComponentId(4), call: 418 }
 93539.762786037s note by fitter PersonState(PersonStateNote { person: 0, state: Free, at: None })
 93539.762786037s event #11863 hands -> hands PeopleDue
-93539.762786037s event #11864 hands -> hands PersonGoes { station: ComponentId(4), call: 419, task: Load }
+93539.762786037s event #11864 hands -> hands PersonGoes { station: ComponentId(4), call: 419, task: Load, more: true }
+93539.762786037s event #11865 hands -> hands PersonGoes { station: ComponentId(4), call: 419, task: Load, more: false }
 93539.762786037s note by hands PersonState(PersonStateNote { person: 0, state: Walking, at: Some((ComponentId(4), Load)) })
-93539.762786037s event #11865 hands -> hands PersonGoes { station: ComponentId(4), call: 419, task: Load }
 93539.762786037s note by hands PersonState(PersonStateNote { person: 1, state: Walking, at: Some((ComponentId(4), Load)) })
 93548.871504827s event #11867 hands -> hands WalkOver { person: 1 }
 93548.871504827s note by hands PersonState(PersonStateNote { person: 1, state: Busy, at: Some((ComponentId(4), Load)) })

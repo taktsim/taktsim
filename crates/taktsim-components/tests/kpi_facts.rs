@@ -201,6 +201,7 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             station: ComponentId::from_index(2),
             call: 1,
             task: StationTask::Setup,
+            more: false,
         },
         FlowMessage::PeopleReturn {
             station: ComponentId::from_index(2),

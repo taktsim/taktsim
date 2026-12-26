@@ -962,6 +962,156 @@ fn who_is_there_goes_before_the_first_who_is_free() {
     );
 }
 
+/// At 5 min person 0 has just unloaded `b` and is needed there again, and `a`, written first,
+/// asks too. Person 0 stays, and person 1, who is free, walks to `a`.
+#[test]
+fn who_is_there_stays_though_another_station_goes_first() {
+    let group = "id: hands, type: Operator, people: 2, walking_time: 30s";
+    let step = "{time: 1min, by: hands}";
+    let r = run(
+        &line(
+            "7min",
+            &[
+                ("a", &format!("unload: {step}")),
+                ("b", &format!("load: {step}, unload: {step}")),
+            ],
+            &[group],
+            "",
+        )
+        .replace(
+            "id: a, type: Machine, cycle_time: 1min",
+            "id: a, type: Machine, cycle_time: 5min",
+        )
+        .replace(
+            "id: b, type: Machine, cycle_time: 1min",
+            "id: b, type: Machine, cycle_time: 2min",
+        ),
+        1,
+    );
+    assert_eq!(
+        people(&r, "hands")[1..],
+        [
+            "0s 0 walking b",
+            "30s 0 busy b",
+            "90s 0 free",
+            "210s 0 walking b",
+            "4min 0 busy b",
+            "5min 0 busy b",
+            "5min 1 walking a",
+            "330s 1 busy a",
+            "6min 0 free",
+            "390s 1 free",
+        ]
+    );
+}
+
+/// At 190 s person 0 is done at `b` and person 1 at `c`. `a`, written first, and `b` ask: it
+/// is person 1, whom `c` no longer needs, who walks to `a`.
+#[test]
+fn who_is_needed_where_they_are_is_not_sent_elsewhere() {
+    let group = "id: hands, type: Operator, people: 2, walking_time: 10s";
+    let r = run(
+        &line(
+            "205s",
+            &[
+                ("a", &jam("190s", "hands")),
+                ("b", "cycle_by: hands"),
+                ("c", &jam("1min", "hands").replace("3min", "2min")),
+            ],
+            &[group],
+            "",
+        ),
+        1,
+    );
+    let from_190: Vec<String> = people(&r, "hands").split_off(7);
+    assert_eq!(
+        from_190,
+        ["190s 0 busy b", "190s 1 walking a", "200s 1 busy a"]
+    );
+}
+
+/// Who is still on the way to load `a` as it jams is not there: they walk for the whole
+/// minute once more, to clear it.
+#[test]
+fn who_was_still_on_the_way_is_not_there() {
+    let keys = format!(
+        "load: {{time: 30s, by: fitters}}, {}",
+        jam("30s", "fitters")
+    );
+    let r = run(&line("290s", &[("a", &keys)], &[FITTER], ""), 1);
+    assert_eq!(states(&r, "a"), ["0s unattended", "90s down", "270s busy"]);
+}
+
+/// The pause of an Inspection begins at 2 min, as its first unit has been inspected: a unit that
+/// may be scrapped leaves at that instant (ADR-0037 §5), one that is still to be unloaded
+/// does not.
+#[test]
+fn the_last_step_of_an_inspection_ends_with_its_shift() {
+    let scrapped = |keys: &str| {
+        let yaml = line(
+            "10min",
+            &[("a", "")],
+            &[
+                "id: hands, type: Operator, people: 1",
+                &shift(
+                    "day",
+                    "06:00",
+                    "07:00",
+                    ", breaks: [{from: \"06:02\", to: \"06:07\"}]",
+                ),
+            ],
+            "shifts:\n  - {calendar: day, applies_to: [a], work: pause}\n",
+        )
+        .replace(
+            "type: Machine, cycle_time: 1min, ",
+            &format!(
+                "type: Inspection, inspection_time: 1min, scrap_rate: 100%, \
+                 load: {{time: 1min, by: hands}}{keys}"
+            ),
+        );
+        let r = run(&yaml, 1);
+        let first = r.records.iter().find_map(|record| match record {
+            Record::ItemDisposed { time, .. } => Some(*time),
+            Record::Event { .. }
+            | Record::ItemCreated { .. }
+            | Record::Note { .. }
+            | Record::Decision { .. } => None,
+        });
+        first.unwrap()
+    };
+    assert_eq!(scrapped(""), t("2min"));
+    assert_eq!(scrapped(", unload: {time: 15s, by: hands}"), t("435s"));
+}
+
+/// A station that waits for people does no work for `lowest_utilization`: `a` waits 8 min
+/// for its first loading and has then worked 90 s, less than `b`, so the unit of 12 min goes
+/// to `a`.
+#[test]
+fn waiting_for_people_is_no_work_for_a_rule() {
+    let yaml = "format: \"1.0\"\nmodel: {name: test}\n\
+        experiment: {type: terminating, horizon: 13min, start: \"2026-03-02T06:00:00+01:00\"}\n\
+        components:\n\
+        \x20 - {id: source, type: Source, interarrival: 2min}\n\
+        \x20 - {id: a, type: Machine, cycle_time: 1min, load: {time: 30s, by: hands}}\n\
+        \x20 - {id: b, type: Machine, cycle_time: 1min}\n\
+        \x20 - {id: sink, type: Sink}\n\
+        \x20 - {id: hands, type: Operator, people: 1}\n\
+        \x20 - {id: late, type: ShiftCalendar, pattern: [{shift: late, days: [mon], from: \"06:10\", to: \"08:00\"}]}\n\
+        flow:\n  - {from: source, to: [a, b], choose: lowest_utilization}\n  - [a, sink]\n  - [b, sink]\n\
+        shifts:\n  - {calendar: late, applies_to: [hands], work: pause}\n";
+    let r = run(yaml, 1);
+    assert_eq!(
+        states(&r, "a"),
+        [
+            "0s idle",
+            "2min unattended",
+            "10min busy",
+            "690s idle",
+            "12min busy"
+        ]
+    );
+}
+
 /// Running time counts while a step goes on, not while it waits for people: 90 s of the
 /// first unit, and the jam after 100 s comes 10 s into the loading of the second.
 #[test]
@@ -1090,6 +1240,19 @@ fn an_ideal_time_may_be_as_long_as_all_steps() {
             with(longest).err()
         );
         assert!(with(longest + 1).is_err(), "{keys}{}s", longest + 1);
+    }
+}
+
+/// The mean time of a unit includes a loading, and an unloading, that comes alone.
+#[test]
+fn an_ideal_time_includes_either_step_alone() {
+    for step in ["load", "unload"] {
+        let with = |seconds: u32| {
+            let keys = format!("{step}: {{time: 30s, by: fitters}}, ideal_cycle_time: {seconds}s");
+            try_load(&line("1h", &[("a", &keys)], &[FITTER], ""))
+        };
+        assert!(with(90).is_ok(), "{step}: {:?}", with(90).err());
+        assert!(with(91).is_err(), "{step}");
     }
 }
 

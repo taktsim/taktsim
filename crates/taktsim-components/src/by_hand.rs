@@ -133,7 +133,10 @@ impl ByHand {
             cycle_by,
             &format!(
                 "Who does the work of `{cycle_time}` by hand: it goes on only while they are \
-                 there. Needs a `capacity` of 1. Absent: the station works alone."
+                 there. With a `load` or `unload`, each step is a task of its own, and in \
+                 between its people may go to a station that has waited longer; for one visit \
+                 without a break, put the times of both into `{cycle_time}`. Needs a \
+                 `capacity` of 1. Absent: the station works alone."
             ),
         );
         Some(Self {
@@ -236,7 +239,7 @@ impl ByHand {
         Ok(Some(Box::new(Steps {
             load: time(&self.load)?,
             unload: time(&self.unload)?,
-            streams: None,
+            streams: (None, None),
             now: StationTask::Cycle,
             to_come: Vec::new(),
         })))
@@ -250,12 +253,26 @@ pub(crate) struct Step {
     pub(crate) time: Option<SimDuration>,
 }
 
+/// The time of a step from its own stream.
+fn draw_step(
+    time: &DurationDistribution,
+    stream: &mut Option<Stream>,
+) -> Result<Option<SimDuration>, ComponentError> {
+    let Some(stream) = stream else {
+        return Err(ComponentError::Unexpected {
+            state: "a cycle before the station started",
+            event: "start".to_owned(),
+        });
+    };
+    clock::draw(time, stream)
+}
+
 /// The steps of a cycle, one after the other: loading, the work, unloading.
 pub(crate) struct Steps {
     load: Option<DurationDistribution>,
     unload: Option<DurationDistribution>,
-    /// The `loading_time` and `unloading_time` streams, once started.
-    streams: Option<(Stream, Stream)>,
+    /// The `loading_time` and `unloading_time` streams, once started, for each step it has.
+    streams: (Option<Stream>, Option<Stream>),
     /// The step that the unit in its cycle is in.
     now: StationTask,
     /// The steps after it, the next one last.
@@ -268,7 +285,12 @@ impl Steps {
         &mut self,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
-        self.streams = Some((ctx.stream("loading_time")?, ctx.stream("unloading_time")?));
+        if self.load.is_some() {
+            self.streams.0 = Some(ctx.stream("loading_time")?);
+        }
+        if self.unload.is_some() {
+            self.streams.1 = Some(ctx.stream("unloading_time")?);
+        }
         Ok(())
     }
 
@@ -278,15 +300,9 @@ impl Steps {
         &mut self,
         work: Option<SimDuration>,
     ) -> Result<(Option<SimDuration>, Option<SimDuration>), ComponentError> {
-        let Some((loading, unloading)) = &mut self.streams else {
-            return Err(ComponentError::Unexpected {
-                state: "a cycle before the station started",
-                event: "start".to_owned(),
-            });
-        };
         self.to_come.clear();
         if let Some(time) = &self.unload {
-            let time = clock::draw(time, unloading)?;
+            let time = draw_step(time, &mut self.streams.1)?;
             self.to_come.push(Step {
                 task: StationTask::Unload,
                 time,
@@ -297,7 +313,7 @@ impl Steps {
             time: work,
         });
         if let Some(time) = &self.load {
-            let time = clock::draw(time, loading)?;
+            let time = draw_step(time, &mut self.streams.0)?;
             self.to_come.push(Step {
                 task: StationTask::Load,
                 time,
