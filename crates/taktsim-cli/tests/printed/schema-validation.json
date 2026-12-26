@@ -65,8 +65,15 @@
                   "type": "string"
                 },
                 "signal": {
-                  "description": "The signal, as in the data.",
+                  "description": "The signal, as in the data; the first, when several are read as one.",
                   "type": "string"
+                },
+                "signals": {
+                  "description": "When several signals are read as one, such as the reasons a plant's list has for one kind of stop: all of them; absent for a check of one signal.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
                 }
               },
               "required": [
@@ -168,8 +175,15 @@
                         "type": "string"
                       },
                       "signal": {
-                        "description": "The signal, as in the data.",
+                        "description": "The signal, as in the data; the first, when several are read as one.",
                         "type": "string"
+                      },
+                      "signals": {
+                        "description": "When several signals are read as one, such as the reasons a plant's list has for one kind of stop: all of them; absent for a check of one signal.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
                       }
                     },
                     "required": [

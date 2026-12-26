@@ -95,8 +95,11 @@ pub fn metric(kind: &str, row: Option<&str>) -> Option<String> {
         }
         ("wip", _) => "parts inside".to_owned(),
         ("setup_share", _) => "changing over".to_owned(),
-        ("stop_share", None) => "line stopped".to_owned(),
+        ("stop_share", None) => "stopped".to_owned(),
         ("stop_share", Some(station)) => format!("line stopped by {station}"),
+        ("stops", _) => "stops".to_owned(),
+        ("stop_length", Some("max")) => "longest stop".to_owned(),
+        ("stop_length", _) => "average length of a stop".to_owned(),
         ("oee", None | Some("oee")) => "OEE".to_owned(),
         ("oee", Some(factor)) => factor.to_owned(),
         _ => return None,
@@ -489,7 +492,16 @@ mod tests {
             Some("time from start to finish, 90 % of parts within")
         );
         assert_eq!(metric("oee", None).as_deref(), Some("OEE"));
-        assert_eq!(metric("stop_share", None).as_deref(), Some("line stopped"));
+        assert_eq!(metric("stop_share", None).as_deref(), Some("stopped"));
+        assert_eq!(metric("stops", None).as_deref(), Some("stops"));
+        assert_eq!(
+            metric("stop_length", Some("mean")).as_deref(),
+            Some("average length of a stop")
+        );
+        assert_eq!(
+            metric("stop_length", Some("max")).as_deref(),
+            Some("longest stop")
+        );
         assert_eq!(
             metric("stop_share", Some("doors")).as_deref(),
             Some("line stopped by doors")

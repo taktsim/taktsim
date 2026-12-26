@@ -29,6 +29,7 @@ use crate::comparison::{
 use crate::coverage::{self, Edges};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::id::{ExperimentId, StoredId, sha256_bytes_hex};
+use crate::metrics::STOP;
 use crate::result::{Accuracy, AccuracyKind, Metric, Over, ResultDocument, SamplingInterval};
 use crate::store::{MODEL_FILE, RESULT_FILE, Store};
 use crate::text::numbers;
@@ -315,6 +316,11 @@ fn assumptions(checks: &Checks, frame: &Frame, judged: &[String], sequential: bo
             codes.join(", "),
             check.entity.as_str()
         ));
+    }
+    if checks.list.iter().any(|c| c.kpi == Kpi::StopLengths) {
+        assumes.push(
+            "a stop's length in the data is time the plant was to work: breaks and nights it went through are not in it (ADR-0067 §6)".to_owned(),
+        );
     }
     assumes.extend(oee_assumptions(checks));
     assumes
@@ -641,7 +647,14 @@ fn affected(checks: &Checks, spans: &[CheckSpans], edges: &Edges) -> Vec<Coverag
 fn data_entry(check: &Check) -> DataEntry {
     DataEntry {
         entity: check.entity.as_str().to_owned(),
-        signal: check.signal.as_str().to_owned(),
+        signal: check
+            .signals
+            .first()
+            .map_or_else(String::new, |s| s.as_str().to_owned()),
+        signals: (check.signals.len() > 1).then(|| {
+            let names = check.signals.iter();
+            names.map(|name| name.as_str().to_owned()).collect()
+        }),
         kind: check.kind.word().to_owned(),
     }
 }
@@ -684,11 +697,13 @@ fn reading_windows(
 /// The `compare.beyond_readings` warning of `coverage`: its facts in a sentence, and as
 /// fields.
 fn beyond_readings_warning(coverage: Coverage) -> Diagnostic {
-    let metrics: Vec<&str> = coverage
-        .checks_affected
-        .iter()
-        .map(|c| c.metric.as_str())
-        .collect();
+    let mut metrics: Vec<&str> = Vec::new();
+    for check in &coverage.checks_affected {
+        // Two rows of one metric are one name here.
+        if !metrics.contains(&check.metric.as_str()) {
+            metrics.push(&check.metric);
+        }
+    }
     let mut beyond_edges = Vec::new();
     if coverage.before_first > 0.0 {
         beyond_edges.push(format!(
@@ -1229,7 +1244,7 @@ impl Rows {
         let mut named_by = vec![Vec::new(); rows.len()];
         for (r, row) in rows.iter().enumerate() {
             for (c, check) in checks.list.iter().enumerate() {
-                if row.entity == check.entity && row.signal == check.signal {
+                if row.entity == check.entity && check.signals.contains(&row.signal) {
                     named_by[r].push(c);
                     if row.value.is_some() && !row.implausible {
                         series[c].push(r);
@@ -2062,23 +2077,20 @@ impl<'a> Measure<'a> {
                 .collect()
         };
         match check.kind {
-            DataKind::Events if check.kpi == Kpi::Transit => {
+            // Each row is one stop, and its value how long it took.
+            DataKind::Events if check.kpi == Kpi::Stops => {
                 let inside = events();
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                // Durations at least 0, below 584 years: ADR-0017 flags the rest.
-                let nanos: Vec<u64> = inside
-                    .iter()
-                    .map(|&r| (self.rows.value(r) * 1e9).round() as u64)
-                    .collect();
-                let times = LeadTimes::new(nanos);
-                let value = match check.statistic {
-                    Some((_, Some(p))) => times
-                        .percentile(p)
-                        .map(taktsim_units::SimDuration::as_secs_f64),
-                    Some(("min", None)) => times.min().map(taktsim_units::SimDuration::as_secs_f64),
-                    Some(("max", None)) => times.max().map(taktsim_units::SimDuration::as_secs_f64),
-                    Some(_) | None => times.mean_secs(),
+                #[allow(clippy::cast_precision_loss)] // Far below 2^53 rows.
+                let count = inside.len() as f64;
+                Ok((vec![count], inside, 0.0))
+            }
+            DataKind::Events if [Kpi::Transit, Kpi::StopLengths].contains(&check.kpi) => {
+                let inside = if check.kpi == Kpi::StopLengths {
+                    self.ended_stops(series, (a, b), i)
+                } else {
+                    events()
                 };
+                let value = self.statistic(check, &inside);
                 value
                     .map(|v| (vec![v], inside, 0.0))
                     .ok_or(PeriodUndefined::NoEvents)
@@ -2137,6 +2149,33 @@ impl<'a> Measure<'a> {
             DataKind::Held => self.held(check, series, a, b, length),
             DataKind::Reported { .. } => self.reported(check, series, (a, b)),
         }
+    }
+
+    /// The check's statistic of the durations in `rows`.
+    fn statistic(&self, check: &Check, rows: &[usize]) -> Option<f64> {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        // Durations at least 0, below 584 years: ADR-0017 flags the rest.
+        let nanos = |&r: &usize| (self.rows.value(r) * 1e9).round() as u64;
+        let times = LeadTimes::new(rows.iter().map(nanos).collect());
+        let time = match check.statistic {
+            Some((_, Some(p))) => times.percentile(p),
+            Some(("min", None)) => times.min(),
+            Some(("max", None)) => times.max(),
+            Some(_) | None => return times.mean_secs(),
+        };
+        time.map(taktsim_units::SimDuration::as_secs_f64)
+    }
+
+    /// The stops that ended in the window, as the model's lengths are (ADR-0067 §6): each
+    /// row is stamped with its start, and its value is how long it took.
+    fn ended_stops(&self, series: &[usize], (a, b): (i128, i128), i: u32) -> Vec<usize> {
+        let ended = |&r: &usize| {
+            #[allow(clippy::cast_possible_truncation)]
+            // A duration below 584 years: ADR-0017 flags the rest.
+            let end = self.rows.all[r].t + (self.rows.value(r) * 1e9).round() as i128;
+            (a..=b).contains(&end) && self.frame.place(end) == Placement::In(i)
+        };
+        series.iter().copied().filter(ended).collect()
     }
 
     /// The value of the one row whose span is the window (ADR-0039 §10); two are
@@ -2655,8 +2694,11 @@ pub(crate) fn threshold_text(threshold: &ThresholdEntry, unit: &str) -> String {
 
 /// The row of a value in words, for a person: ` code 2`, ` p90`.
 pub(crate) fn row_text(row: &RowEntry) -> String {
-    if let Some(label) = &row.label {
-        return format!("[{label}]");
+    match (&row.label, &row.statistic) {
+        // One kind of stop (ADR-0067 §7).
+        (Some(label), Some(statistic)) => return format!("[{label},statistic={statistic}]"),
+        (Some(label), None) => return format!("[{label}]"),
+        (None, _) => {}
     }
     if let Some(factor) = &row.factor {
         return format!(" {factor}");
@@ -2714,6 +2756,14 @@ fn simulated(metrics: &[Metric], check: &Check, states: Option<&[String]>) -> Si
                     .is_some_and(|labels| labels.get(*dimension) == Some(class)),
             },
             Kpi::Occupancy | Kpi::ChangeoverShare => v.labels.is_none(),
+            Kpi::Stops => {
+                let stop = v.labels.as_ref().and_then(|labels| labels.get(STOP));
+                stop == check.class.as_ref().map(|(_, stop)| stop)
+            }
+            Kpi::StopLengths => v.labels.as_ref().is_some_and(|labels| {
+                labels.get(STOP) == check.class.as_ref().map(|(_, stop)| stop)
+                    && labels.get("statistic").map(String::as_str) == check.statistic.map(|s| s.0)
+            }),
             Kpi::Oee => v
                 .labels
                 .as_ref()

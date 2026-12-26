@@ -31,6 +31,8 @@ use crate::{Diagnostic, RunResponse};
 
 /// The label of a state share's state.
 const STATE: &str = "state";
+/// The label of a kind of stop of a station.
+const STOP: &str = "stop";
 /// The label of a lead time's statistic.
 const STATISTIC: &str = "statistic";
 /// The warning of a seed not used, which the answer says.
@@ -131,8 +133,13 @@ enum Section {
     SetupShare,
     /// Said by `SetupShare`.
     Setups,
-    /// How long each Line was stopped, and by which station (ADR-0057 §6).
+    /// How long each Line was stopped, and by which station (ADR-0057 §6); or each station,
+    /// and by which kind of its stops (ADR-0067 §6).
     HeldUp,
+    /// How many stops of its own a station had, beside `HeldUp`.
+    Stops,
+    /// How long they lasted, beside it too.
+    StopLengths,
     /// What a Split gave, beside what it consumed; what a Source or an Assembly created
     /// is not said.
     Created,
@@ -164,6 +171,8 @@ const fn section_of(word: Word) -> Section {
         Word::Kpi(Kpi::ChangeoverShare) => Section::SetupShare,
         Word::Kpi(Kpi::Changeovers) => Section::Setups,
         Word::Kpi(Kpi::HeldUpShare) => Section::HeldUp,
+        Word::Kpi(Kpi::Stops) => Section::Stops,
+        Word::Kpi(Kpi::StopLengths) => Section::StopLengths,
         Word::Kpi(
             Kpi::GroupStatuses
             | Kpi::GroupsOnTime
@@ -976,38 +985,75 @@ fn setups(rows: &[Row<'_>], lines: &mut Vec<(String, String)>, style: Style) {
 }
 
 /// `final 12 % of planned time: doors 9 % · trim 4 %`: each Line that a station stopped,
-/// and the stations that did, the one that did it longest first (ADR-0057 §6).
+/// and the stations that did, the one that did it longest first (ADR-0057 §6); and each
+/// station with stops of its own, by kind, with how many and how long (ADR-0067 §6).
 fn held_up(rows: &[Row<'_>], lines: &mut Vec<(String, String)>, style: Style) {
+    let share = |v: &MetricValue| v.value.as_f64().unwrap_or(0.0);
     for row in in_section(rows, Section::HeldUp) {
         let Some(total) = whole(row.metric).filter(|v| nonzero(v)) else {
             continue;
         };
-        let mut stations: Vec<(&str, &MetricValue)> = row
-            .metric
-            .values
-            .iter()
-            .filter_map(|v| Some((label(v, "station")?, v)))
-            .filter(|(_, v)| nonzero(v))
-            .collect();
-        let share = |v: &MetricValue| v.value.as_f64().unwrap_or(0.0);
-        stations.sort_by(|(_, a), (_, b)| share(b).total_cmp(&share(a)));
-        let stations: Vec<String> = stations
+        let causes_by = |key: &str| {
+            let mut causes: Vec<(&str, &MetricValue)> = row
+                .metric
+                .values
+                .iter()
+                .filter_map(|v| Some((label(v, key)?, v)))
+                .filter(|(_, v)| nonzero(v))
+                .collect();
+            causes.sort_by(|(_, a), (_, b)| share(b).total_cmp(&share(a)));
+            causes
+        };
+        let stations = causes_by("station");
+        let own = causes_by(STOP);
+        let name = match (style, own.is_empty()) {
+            (Style::Technical, _) => "Stop share",
+            (Style::Plain | Style::Answer, true) => "Line stopped",
+            (Style::Plain | Style::Answer, false) => "Stopped",
+        };
+        let causes: Vec<String> = stations
             .iter()
             .map(|(station, v)| format!("{station} {}", share_text(v, style)))
+            .chain(own.iter().map(|(stop, v)| {
+                let more = stops_text(rows, row.place(), stop, style);
+                format!("{stop} {}{more}", share_text(v, style))
+            }))
             .collect();
-        let label = match style {
-            Style::Technical => "Stop share",
-            Style::Plain | Style::Answer => "Line stopped",
-        };
         lines.push((
-            label.to_owned(),
+            name.to_owned(),
             format!(
                 "{} {} of planned time: {}",
                 row.place().unwrap_or(""),
                 share_text(total, style),
-                stations.join(" · ")
+                causes.join(" · ")
             ),
         ));
+    }
+}
+
+/// How many stops of the kind `stop` the station at `place` had, and how long they were on
+/// average: ` (31 stops, average 3 min 2 s)`; nothing without the metrics.
+fn stops_text(rows: &[Row<'_>], place: Option<&str>, stop: &str, style: Style) -> String {
+    let value = |section: Section, statistic: Option<&str>| {
+        let row = in_section(rows, section)
+            .into_iter()
+            .find(|row| row.place() == place)?;
+        let value = row
+            .metric
+            .values
+            .iter()
+            .find(|v| label(v, STOP) == Some(stop) && label(v, STATISTIC) == statistic)?;
+        Some(value_text(row.metric, value, style))
+    };
+    let length = value(Section::StopLengths, Some("mean")).map(|mean| format!("average {mean}"));
+    let parts: Vec<String> = [value(Section::Stops, None), length]
+        .into_iter()
+        .flatten()
+        .collect();
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", parts.join(", "))
     }
 }
 
@@ -1653,6 +1699,8 @@ fn plain_notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
             | Section::SetupShare
             | Section::Setups
             | Section::HeldUp
+            | Section::Stops
+            | Section::StopLengths
             | Section::Orders
             | Section::Elsewhere
             | Section::Other => plain_name(row),
@@ -1680,9 +1728,9 @@ fn plain_notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
                     AccuracyKind::Censored { units_inside, .. } => {
                         Some(censored_note(&name, *units_inside, runs, "parts"))
                     }
-                    AccuracyKind::PartlyUndefined { undefined, of, .. } => Some(format!(
-                        "{name}: no value in {undefined} of {of} runs; the value is over the others."
-                    )),
+                    AccuracyKind::PartlyUndefined { undefined, of, .. } => {
+                        undefined_note(&name, value, *undefined, *of)
+                    }
                     AccuracyKind::IdealTimeNotStated { .. } => {
                         let place = row.place().unwrap_or("");
                         if !ideal.contains(&place) {
@@ -1740,6 +1788,20 @@ fn ideal_note(places: &[&str]) -> Option<String> {
         "No ideal cycle time is stated for {places}, so {whose} performance is measured \
          against {whose} own average time: about 100 % by construction, with no speed losses \
          counted. State `ideal_cycle_time` to count them."
+    ))
+}
+
+/// That a value has none in some runs. Each kind of stop has a length of its own, and none
+/// in a run without such a stop; the note on its mean stands for its longest.
+fn undefined_note(name: &str, value: &MetricValue, undefined: u32, of: u32) -> Option<String> {
+    let label = |key| value.labels.as_ref().and_then(|labels| labels.get(key));
+    let stop = label(STOP);
+    if stop.is_some() && label(STATISTIC).is_some_and(|word| word == "max") {
+        return None;
+    }
+    let kind = stop.map_or_else(String::new, |stop| format!(": {stop}"));
+    Some(format!(
+        "{name}{kind}: no value in {undefined} of {of} runs; the value is over the others."
     ))
 }
 
@@ -1814,6 +1876,8 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>], more_seeds: &str) -> Vec<Str
             | Section::SetupShare
             | Section::Setups
             | Section::HeldUp
+            | Section::Stops
+            | Section::StopLengths
             | Section::Orders
             | Section::Elsewhere
             | Section::Other => row.metric.name.clone(),

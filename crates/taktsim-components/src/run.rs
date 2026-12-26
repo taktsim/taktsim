@@ -191,6 +191,33 @@ pub trait Domain: 'static {
         None
     }
 
+    /// The kinds of stop `component` has of its own, in the order of their positions in a
+    /// trace, such as a jam and a tool change (ADR-0067 §6). By default none.
+    ///
+    /// ```
+    /// use taktsim_components::{Domain, Flow};
+    /// use taktsim_model::{Format, Loader};
+    ///
+    /// let registry = taktsim_components::standard()?;
+    /// let model = Loader::new(registry.catalog()).load_str(
+    ///     "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+    ///      components:\n\
+    ///      - {id: source, type: Source}\n\
+    ///      - {id: cut, type: Machine, cycle_time: 1min, stops: [{stop: tool, every: {cycles: 50}, duration: 6min, planned: true}]}\n\
+    ///      - {id: sink, type: Sink}\n\
+    ///      flow: [[source, cut, sink]]\n",
+    ///     Format::Yaml,
+    /// )?;
+    /// let stops = Flow::own_stops(&model.document().components()[1]);
+    /// assert_eq!((stops[0].name.as_str(), stops[0].planned), ("tool", true));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    fn own_stops(component: &Entry) -> Vec<OwnStop> {
+        let _ = component;
+        Vec::new()
+    }
+
     /// The components that `component` is made of, by id, in its own order, such as the
     /// stations of a line: what can hold it up (ADR-0057 §6). By default none.
     #[must_use]
@@ -542,6 +569,13 @@ pub enum MessageFact<'a> {
         /// Whether it begins (`true`) or ceases.
         begins: bool,
     },
+    /// A stop of the resource itself takes this step (ADR-0067 §6).
+    Stop {
+        /// Its kind, by its position in [`Domain::own_stops`].
+        stop: u16,
+        /// What it does.
+        step: crate::StopStep,
+    },
     /// The component that sent this, a member of the resource ([`Domain::members`]), tells
     /// it whether an item waits to come in there, such as the first station of a line
     /// whose items move on together (ADR-0057 §7).
@@ -698,9 +732,29 @@ pub enum Kpi {
     GroupLeadTime,
     /// The items of groups that were scrapped, in all and per group.
     GroupLosses,
-    /// The share of planned time in which one of its members held it up, in all and per
-    /// member (ADR-0057 §6).
+    /// The share of planned time in which something held it up, in all and per cause: one of
+    /// its members (ADR-0057 §6), or a stop of its own (ADR-0067 §6).
     HeldUpShare,
+    /// The stops of its own that began in the window, in all and per kind (ADR-0067 §6).
+    Stops,
+    /// How long those lasted that ended in the window, per kind.
+    StopLengths,
+}
+
+/// A kind of stop that a component has of its own (ADR-0067 §6).
+///
+/// ```
+/// use taktsim_components::OwnStop;
+///
+/// let jam = OwnStop { name: "jam".into(), planned: false };
+/// assert!(!jam.planned);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnStop {
+    /// Its name.
+    pub name: String,
+    /// Whether it is planned, as a tool change is.
+    pub planned: bool,
 }
 
 /// A group of items that a model asks for, such as an order (ADR-0056): what a result
@@ -1749,7 +1803,7 @@ impl<D: Domain> Registry<D> {
     ///         "held", "inspected", "lead_time", "oee", "order_completion", "order_lateness",
     ///         "order_lead_time", "order_on_time", "order_on_time_in_full", "order_scrapped",
     ///         "order_status", "outcome_shares", "setup_share", "setups", "state_shares",
-    ///         "stop_share", "throughput", "utilization", "wip",
+    ///         "stop_length", "stop_share", "stops", "throughput", "utilization", "wip",
     ///     ]
     /// );
     /// assert!(registry.kpis().any(|(_, _, kpi)| kpi == Kpi::Transit));

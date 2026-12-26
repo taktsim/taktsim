@@ -14,7 +14,7 @@ use taktsim_stats::{
 };
 use taktsim_units::{Rate, Ratio, SimDuration, SimTime};
 
-use crate::checks::parse_parts;
+use crate::checks::parse_number;
 use crate::compare::{Reader, Stored, read_stored};
 use crate::compare_advice::SeedsRun;
 use crate::comparison::{LEVEL, per_value};
@@ -629,14 +629,16 @@ impl<'a> Run<'a> {
         };
         let labels = row.value.labels.as_ref();
         match kpi {
-            Kpi::Deliveries | Kpi::Outcomes | Kpi::HeldUpShare => labels.is_none(),
+            Kpi::Deliveries | Kpi::Outcomes | Kpi::HeldUpShare | Kpi::Stops => labels.is_none(),
             Kpi::Occupancy
             | Kpi::AwaitingRelease
             | Kpi::StateShares
             | Kpi::InProgress
             | Kpi::OutcomeShares
             | Kpi::ChangeoverShare => true,
-            Kpi::Transit => labels.is_some_and(|l| l.get("statistic").is_some_and(|s| s == "mean")),
+            Kpi::Transit | Kpi::StopLengths => {
+                labels.is_some_and(|l| l.get("statistic").is_some_and(|s| s == "mean"))
+            }
             // `oee`'s product, not its factors (ADR-0038 §6 as ADR-0039 §6 amends it).
             Kpi::Oee => labels.is_some_and(|l| l.get("factor").is_some_and(|f| f == "oee")),
             Kpi::Changeovers
@@ -1948,12 +1950,14 @@ fn quantity_in(unit: &str, text: &str) -> Option<f64> {
             .parse::<SimDuration>()
             .ok()
             .map(SimDuration::as_secs_f64),
-        _ => parse_parts(text),
+        "stops" => parse_number(text, "stop"),
+        _ => parse_number(text, "part"),
     }
 }
 
 const fn dimension_words(unit: &str) -> (&'static str, &'static str) {
     match unit.as_bytes() {
+        b"stops" => ("a number of stops, a fraction allowed", "2 stops"),
         b"items/s" => ("a rate: parts/s, parts/min or parts/h", "56.25 parts/h"),
         b"share" => ("a share with its unit: `10%`", "10%"),
         b"s" => ("a duration: d, h, min, s, ms", "4min"),

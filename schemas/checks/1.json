@@ -23,7 +23,7 @@
                 "description": "For `interval_counts` and `reported`: how long a time each row is about."
               },
               "kind": {
-                "description": "What a row means. `events`: something happened then, a count of parts or one part's lead time. `interval_counts`: a count over `interval`. `counter`: a running total. `held`: a level or state that holds until the next row. `reported`: a figure the plant computed over `interval`.",
+                "description": "What a row means. `events`: something happened then, a count of parts, one part's lead time, or a stop, from the timestamp on, with its length as the value. `interval_counts`: a count over `interval`. `counter`: a running total. `held`: a level or state that holds until the next row. `reported`: a figure the plant computed over `interval`.",
                 "enum": [
                   "events",
                   "interval_counts",
@@ -33,10 +33,23 @@
                 ]
               },
               "signal": {
-                "description": "The `signal` of the rows to read, as in the data.",
-                "maxLength": 256,
-                "minLength": 1,
-                "type": "string"
+                "anyOf": [
+                  {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ],
+                "description": "The `signal` of the rows to read, as in the data. For `stops` and `stop_length`: the reason the plant's list gives, or a list of those that are this kind of stop."
               },
               "stamped": {
                 "description": "For `interval_counts` and `reported`: whether the timestamp is the `start` or the `end` of that time.",
@@ -66,12 +79,13 @@
             "type": "object"
           },
           "metric": {
-            "description": "A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system, and optionally its row in brackets, as `what-if --metric` writes it: `lead_time(<id>)[statistic=p90]` (mean, min, p50, p90, p95, p99 or max; mean if left out), `oee(<id>)[factor=availability]` (availability, performance, quality or oee; oee if left out), `throughput(<id>)[material=bolt]` (a material, in a model where two or more can reach that Sink; the total if left out). `taktsim describe compare` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked.",
+            "description": "A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system, and optionally its row in brackets, as `what-if --metric` writes it: `lead_time(<id>)[statistic=p90]` (mean, min, p50, p90, p95, p99 or max; mean if left out), `oee(<id>)[factor=availability]` (availability, performance, quality or oee; oee if left out), `throughput(<id>)[material=bolt]` (a material, in a model where two or more can reach that Sink; the total if left out), `stops(<id>)[stop=jam]` (all kinds together if left out), `stop_length(<id>)[stop=jam]` (their mean; `[stop=jam,statistic=max]` the longest). `taktsim describe compare` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked.",
             "examples": [
               "throughput(sink)",
               "state_shares(weld)",
               "lead_time(sink)[statistic=p90]",
               "oee(weld)[factor=availability]",
+              "stops(weld)[stop=jam]",
               "wip()"
             ],
             "type": "string"

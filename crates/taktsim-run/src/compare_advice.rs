@@ -666,6 +666,7 @@ mod tests {
             data: DataEntry {
                 entity: "Line".into(),
                 signal: "good".into(),
+                signals: None,
                 kind: "counter".into(),
             },
             row: RowEntry {

@@ -3,7 +3,7 @@
 - Status: accepted (2026-11-30, by the owner, explicitly); condensed 2026-12-21
 - Changed since by ADR-0023 (routing), ADR-0028 (a limit on parts), ADR-0029 (cost of the
   checks), ADR-0034 (`sequence`), ADR-0035 (Inspection), ADR-0037 and ADR-0041
-  (calendars), ADR-0039 (setup notes), ADR-0054 (§5, an Assembly),
+  (calendars), ADR-0039 (setup notes), ADR-0067 (§5, §6, §8, several kinds of stop), ADR-0054 (§5, an Assembly),
   ADR-0055 (§5, a Split), ADR-0056 (§7, orders), ADR-0057 (§4, §8, §10, a paced line) and
   PR #279 (§4, §6, a cycle that ends as a breakdown starts); the text below is what holds now
 - Full text, with the questions and the check table that tests cite:
@@ -79,7 +79,8 @@ A state is computed from what the machine holds; the first line that holds wins.
 | State | When |
 | --- | --- |
 | `off`, `stopped` | its calendar says so (ADR-0037, ADR-0041) |
-| `down` | failed, repair running |
+| `down` | failed, repair running; or in a breakdown of its `stops` (ADR-0067) |
+| `stopped` | in a planned stop of its own `stops` (ADR-0067 §4) |
 | `setup` | a changeover is running |
 | `busy` | at least one unit is in its cycle |
 | `blocked` | no unit in a cycle, a finished one waits, or a piece of one that a Split took apart (ADR-0055 §2), or a new unit waits for its Line to run empty and change over (ADR-0058 §3) |
@@ -103,6 +104,9 @@ zero time. `idle` and `starved` never turn into each other. A Source is `waiting
 no state.
 
 ### 6. Failures
+
+`mtbf` with `mttr` is one kind of breakdown. `stops` names several and says what each counts
+(ADR-0067); a station has one or the other.
 
 - The clock counts up time whatever the machine does, so a machine can fail while idle,
   blocked or in setup. All its units stop, and each resumes with the time it had left, but for
@@ -134,13 +138,13 @@ no state.
 
 Streams are keyed by component id and purpose, and the names are a contract: Source
 `interarrival`, `variant`; Machine `cycle_time`, `failures`, `repairs`, `setup`; Line `setup`
-(ADR-0058 §6). Each is taken only when its key is there, and `variant` only with two or more variants, never with
+(ADR-0058 §6), and two for each kind of stop (ADR-0067 §5). Each is taken only when its key is there, and `variant` only with two or more variants, never with
 `sequence`.
 
-At one instant, lower goes first: 0 `Failure`, 1 `Repaired`, 2 calendar messages,
+At one instant, lower goes first: 0 `Failure`, 1 `Repaired` and `StopOver`, 2 calendar messages,
 3 `CycleDone` and `SetupDone`, 4 `NextArrival`, 5 `Arrive`, `Return` and `Status`,
 6 `Accept`, 7 `Decline`, 8 `Offer`, `OfferOf`, `Withdraw` and a
-Line's `TaktOver`, 9 `Pick`. A Line's other messages go with 5 (ADR-0057 §7).
+Line's `TaktOver`, 9 `Pick`, 10 `StopDue`. A Line's other messages go with 5 (ADR-0057 §7).
 
 ### 9. Trace
 

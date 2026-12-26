@@ -5,7 +5,7 @@
 - Changed since by PR #116 and #123 (details the code settled), ADR-0037 (§3, §5, §7, §9, §13),
   ADR-0038 (§8), ADR-0039 (§3, §5, §9), ADR-0041 (§3), ADR-0042 and ADR-0043 (§3, §7, §8),
   ADR-0046 (§3, §8), ADR-0047 (§3, §7, §8, §11), ADR-0049 (§7, §8), ADR-0051 (§5, §8) and, from
-  v0.3, ADR-0052 (§5, §7, §8, question 1), ADR-0054 and ADR-0056 (§3), and #181 (§8, `gaps_beyond_threshold`); the text below is what holds now
+  v0.3, ADR-0052 (§5, §7, §8, question 1), ADR-0054, ADR-0056 and ADR-0067 (§3, §5, a list of stops), and #181 (§8, `gaps_beyond_threshold`); the text below is what holds now
 - Full text, with the options, worked examples and tests:
   `git show 33f4d47:docs/adr/0036-comparing-a-run-with-measured-data.md`
 
@@ -73,6 +73,8 @@ checks:
   them a lead time is its `mean`, and `oee` the whole `oee`. The same
   metric and row twice is `checks.duplicate`.
 - `entity` and `signal` are compared byte for byte, never guessed. Unknown keys are errors.
+  For a list of stops `signal` is the reason, or a list of reasons that are one kind
+  (ADR-0067 §7).
 - `interval` and `stamped` (`start` or `end`) are required for `interval_counts` and
   `reported`, and refused for the other kinds.
 - `states` is required for state shares and maps each code to one or several states of the
@@ -95,6 +97,7 @@ checks:
 | `state_shares(<id>)`, one row per code | `held` | whole numbers, mapped by `states` |
 | `wip(<id>)`, `wip()` | `held` | a count |
 | `lead_time(<id>)`, one statistic | `events` | a duration |
+| `stops(<id>)`, all or one kind's; `stop_length(<id>)`, one kind's | `events` | a duration, how long the stop took |
 | `oee(<id>)`, one factor; `setup_share(<id>)` | `reported` | a share |
 
 Any other metric is `checks.not_comparable`, those of orders among them (ADR-0056 §5).
@@ -116,7 +119,7 @@ order.
 
 | Kind | A row means | Value of one period | Undefined when |
 | --- | --- | --- | --- |
-| `events` | something happened: a count, or one unit with its lead time | the counts ÷ the window's length; or the statistic of the durations, nearest rank | lead time with no row (`no_events`) |
+| `events` | something happened: a count, or one unit with its lead time | the counts ÷ the window's length; or the statistic of the durations, nearest rank; of stops, the number of rows, or the statistic of those that end inside | lead time, or a stop's length, with no row (`no_events`) |
 | `interval_counts` | a count over an interval that ends or starts at the timestamp | the sum inside the window ÷ its length | the intervals do not cover it exactly (`gap`) |
 | `counter` | a cumulative count | the difference between the window's bounds ÷ its length | no reading exactly at a bound (`no_reading_at_bound`); a decrease (`counter_decreased`) |
 | `held` | a value that holds until the next row | the time in each code's states ÷ the time not in an ignored code; or the time-weighted mean | nothing at or before the start (`unknown_at_start`); all time ignored (`all_ignored`) |

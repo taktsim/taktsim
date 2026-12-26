@@ -471,6 +471,7 @@ impl RowPlan {
                 Kpi::Deliveries
                 | Kpi::Outcomes
                 | Kpi::Changeovers
+                | Kpi::Stops
                 | Kpi::GroupStatuses
                 | Kpi::GroupLosses => RowKind::Zero,
                 Kpi::Occupancy
@@ -482,6 +483,7 @@ impl RowPlan {
                 | Kpi::Oee
                 | Kpi::ChangeoverShare
                 | Kpi::HeldUpShare
+                | Kpi::StopLengths
                 | Kpi::GroupsOnTime
                 | Kpi::GroupsOnTimeInFull
                 | Kpi::GroupLateness

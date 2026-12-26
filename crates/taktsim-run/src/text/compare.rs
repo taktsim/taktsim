@@ -262,11 +262,14 @@ fn beyond_readings(document: &ComparisonDocument) -> Option<String> {
         (true, false) => format!("{} come before {first}", duration(c.before_first)),
         (false, _) => format!("{} come after {last_alone}", duration(c.after_last)),
     };
-    let read: Vec<String> = c
-        .checks_affected
-        .iter()
-        .map(|check| read_as(&check.metric))
-        .collect();
+    let mut read: Vec<String> = Vec::new();
+    for check in &c.checks_affected {
+        // Two rows of one metric are read alike.
+        let text = read_as(&check.metric);
+        if !read.contains(&text) {
+            read.push(text);
+        }
+    }
     let with = if read.is_empty() {
         String::new()
     } else {
@@ -365,6 +368,7 @@ fn read_as(metric: &str) -> String {
         "lead_time" => format!("no parts timed at {place}"),
         "state_shares" => format!("{place}'s state kept as last read"),
         "wip" => format!("the parts inside {place} kept as last read"),
+        "stops" | "stop_length" => format!("no stops counted at {place}"),
         _ => format!("{metric} read as no change"),
     }
 }
@@ -449,7 +453,10 @@ fn what(entry: &CheckEntry) -> String {
         .as_deref()
         .or(entry.row.factor.as_deref());
     let class = entry.row.label.as_ref();
-    let class = class.map_or_else(String::new, |label| format!(" [{label}]"));
+    let class = class.map_or_else(String::new, |label| match label.strip_prefix("stop=") {
+        Some(stop) => format!(": {stop}"),
+        None => format!(" [{label}]"),
+    });
     words::metric(kind, row).map_or_else(
         || {
             let named = format!("{}{}", entry.metric, row_text(&entry.row));
@@ -491,7 +498,9 @@ fn data_apart(entry: &CheckEntry, checks: &[CheckEntry]) -> Option<String> {
             d.entity.as_str(),
         ),
         (
-            others.iter().any(|o| o.signal != d.signal),
+            others
+                .iter()
+                .any(|o| (&o.signal, &o.signals) != (&d.signal, &d.signals)),
             d.signal.as_str(),
         ),
         (others.iter().any(|o| o.kind != d.kind), d.kind.as_str()),
@@ -1014,6 +1023,7 @@ mod tests {
             data: DataEntry {
                 entity: "Line".into(),
                 signal: "good".into(),
+                signals: None,
                 kind: "counter".into(),
             },
             row: RowEntry {
@@ -1341,6 +1351,7 @@ mod tests {
                     data: DataEntry {
                         entity: "Line".into(),
                         signal: "good".into(),
+                        signals: None,
                         kind: "events".into(),
                     },
                 })
@@ -1558,6 +1569,7 @@ mod tests {
             "a, b and c"
         );
         assert_eq!(read_as("throughput(sink)"), "no parts counted at sink");
+        assert_eq!(read_as("stops(cut)"), "no stops counted at cut");
         assert_eq!(
             read_as("state_shares(weld)"),
             "weld's state kept as last read"

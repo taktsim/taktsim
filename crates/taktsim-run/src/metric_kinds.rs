@@ -26,7 +26,7 @@ const ITEMS_ALIVE: &str = "items_alive";
 /// assert_eq!(throughput.unit, "items/s");
 /// assert!(throughput.comparable);
 /// let lead_time = kinds.iter().find(|k| k.name == "lead_time").ok_or("lead_time")?;
-/// assert!(lead_time.meaning.as_ref().is_some_and(|m| m.starts_with("From when the first station")));
+/// assert!(lead_time.meaning.as_ref().is_some_and(|m| m.starts_with("From entering the first station")));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,7 +100,9 @@ impl Record for MetricKind {
 /// ```
 /// let kinds = taktsim_run::metric_kinds(&taktsim_components::standard()?);
 /// let names: Vec<&str> = kinds.iter().filter(|k| k.comparable).map(|k| k.name.as_str()).collect();
-/// assert_eq!(names, ["lead_time", "oee", "setup_share", "state_shares", "throughput", "wip"]);
+/// let comparable =
+///     ["lead_time", "oee", "setup_share", "state_shares", "stop_length", "stops", "throughput", "wip"];
+/// assert_eq!(names, comparable);
 /// let wip = kinds.iter().find(|k| k.name == "wip").ok_or("wip")?;
 /// assert_eq!(wip.forms, ["wip(<id>)", "wip()"]);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -146,23 +148,25 @@ pub fn metric_kinds<D: Domain>(registry: &Registry<D>) -> Vec<MetricKind> {
 const fn meaning(kpi: Kpi) -> Option<&'static str> {
     match kpi {
         Kpi::Transit => Some(
-            "From when the first station or buffer takes a unit to its delivery, nights included. A trace's `age` also has the wait in the Source.",
+            "From entering the first station or buffer to delivery, nights included. A trace's `age` adds the wait in the Source.",
         ),
         Kpi::AwaitingRelease => {
             Some("Units created that nothing has room for yet; not in `wip()` nor `lead_time`.")
         }
-        Kpi::StateShares => Some(
-            "Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between.",
-        ),
+        Kpi::StateShares => {
+            Some("Nights count, as `off`. `starved` waits for a station, `idle` for a Source.")
+        }
         Kpi::InProgress => Some("Of the whole time, nights too; units in a cycle over places."),
         Kpi::Oee => Some("Of planned time, without `off`. Waiting and `setup` lower it."),
-        Kpi::ChangeoverShare | Kpi::HeldUpShare => Some("Of planned time, without `off`."),
-        Kpi::GroupLeadTime => Some("From the release date, not the first unit's start."),
+        Kpi::ChangeoverShare | Kpi::HeldUpShare => Some("Of planned time."),
+        Kpi::GroupLeadTime => Some("From the release date."),
         Kpi::Deliveries
         | Kpi::Occupancy
         | Kpi::Outcomes
         | Kpi::OutcomeShares
         | Kpi::Changeovers
+        | Kpi::Stops
+        | Kpi::StopLengths
         | Kpi::GroupStatuses
         | Kpi::GroupLateness
         | Kpi::GroupsOnTime
@@ -235,7 +239,7 @@ mod tests {
             };
             let named = kind.forms[0].replace("<id>", id);
             let model = format!(
-                "format: \"1.0\"\nmodel: {{name: m, seed: 1}}\nexperiment: {{type: terminating, horizon: 1h}}\nmaterials: [{{id: part, unit: parts}}]\nproducts: [{{id: unit, bom: [{{material: part, qty: 2 parts}}]}}]\ncomponents:\n  - {{id: source, type: Source, material: part, interarrival: 1min}}\n  - {{id: join, type: Assembly, produces: unit, cycle_time: 20s}}\n  - {{id: cut, type: Machine, cycle_time: 40s}}\n  - {{id: press, type: Machine, cycle_time: 40s}}\n  - {{id: pair, type: Line, stations: [cut, press], takt: 50s}}\n  - {{id: buffer, type: Buffer, capacity: 5 parts}}\n  - {{id: check, type: Inspection, inspection_time: 10s, scrap_rate: 2%}}\n  - {{id: sink, type: Sink}}\nflow: [[source, cut, press, buffer, join, check, sink]]\nobserve: [\"{named}\"]\n"
+                "format: \"1.0\"\nmodel: {{name: m, seed: 1}}\nexperiment: {{type: terminating, horizon: 1h}}\nmaterials: [{{id: part, unit: parts}}]\nproducts: [{{id: unit, bom: [{{material: part, qty: 2 parts}}]}}]\ncomponents:\n  - {{id: source, type: Source, material: part, interarrival: 1min}}\n  - {{id: join, type: Assembly, produces: unit, cycle_time: 20s, stops: [{{stop: jam, every: {{cycles: 9}}, duration: 1min}}]}}\n  - {{id: cut, type: Machine, cycle_time: 40s}}\n  - {{id: press, type: Machine, cycle_time: 40s}}\n  - {{id: pair, type: Line, stations: [cut, press], takt: 50s}}\n  - {{id: buffer, type: Buffer, capacity: 5 parts}}\n  - {{id: check, type: Inspection, inspection_time: 10s, scrap_rate: 2%}}\n  - {{id: sink, type: Sink}}\nflow: [[source, cut, press, buffer, join, check, sink]]\nobserve: [\"{named}\"]\n"
             );
             // The metrics of orders need a list of them.
             let model = if kpis

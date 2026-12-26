@@ -1,0 +1,17 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+components:
+  - {id: source, type: Source}
+  - id: cut
+    type: Machine
+    cycle_time: 1min
+    mtbf: 1h
+    mttr: 3min
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, sink]
+observe: ["stop_length(cut)", "stops(cut)", "stop_share(cut)"]
+# expect: observe[0] @ 14:11 NotAllowed
+# expect: observe[1] @ 14:31 NotAllowed
+# expect: observe[2] @ 14:45 NotAllowed

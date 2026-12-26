@@ -160,6 +160,38 @@ pub enum Fact {
         /// Whether it begins (`true`) or ceases.
         begins: bool,
     },
+    /// A stop of `resource` itself, of its kind `stop`, takes this step (ADR-0067 §6). One
+    /// is under way at a time.
+    Stop {
+        /// When.
+        time: SimTime,
+        /// The resource.
+        resource: u32,
+        /// The kind, by its position at the resource.
+        stop: u16,
+        /// What it does.
+        step: StopStep,
+    },
+}
+
+/// What a stop does (ADR-0067 §6): it holds its resource up from `Begins` or `GoesOn` to the
+/// next `Pauses` or `Ends`.
+///
+/// ```
+/// use taktsim_stats::StopStep;
+///
+/// assert_ne!(StopStep::Pauses, StopStep::Ends);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StopStep {
+    /// It begins.
+    Begins,
+    /// It costs no planned time from here on, though it is not over.
+    Pauses,
+    /// It costs planned time again.
+    GoesOn,
+    /// It is over.
+    Ends,
 }
 
 impl Fact {
@@ -176,7 +208,8 @@ impl Fact {
             | Self::Finished { time, .. }
             | Self::Assembled { time, .. }
             | Self::Change { time, .. }
-            | Self::HeldUp { time, .. } => Some(time),
+            | Self::HeldUp { time, .. }
+            | Self::Stop { time, .. } => Some(time),
             Self::Class { .. } => None,
         }
     }
@@ -414,6 +447,10 @@ struct PlaceFold {
     /// 1 while some member holds it up, and per member that ever did.
     held_up: Level,
     held_up_by: BTreeMap<u32, Level>,
+    /// Its own stops, by kind.
+    stops: BTreeMap<u16, StopFold>,
+    /// The one under way, with what it has cost so far, before the window too.
+    stopping: Option<Stopping>,
     /// Whether what it finishes at a window's bound counts in the window before it
     /// ([`KpiFold::with_ends_of`]).
     by_calendar: bool,
@@ -444,6 +481,8 @@ impl PlaceFold {
             made: BTreeMap::new(),
             held_up: Level::new(start),
             held_up_by: BTreeMap::new(),
+            stops: BTreeMap::new(),
+            stopping: None,
             by_calendar: false,
         }
     }
@@ -460,8 +499,42 @@ impl PlaceFold {
             .into_iter()
             .chain(self.level_by_class.values_mut())
             .chain(self.held_up_by.values_mut())
+            .chain(self.stops.values_mut().map(|stop| &mut stop.time))
         {
             level.advance(end);
+        }
+    }
+}
+
+/// What the fold keeps per kind of stop of a place.
+#[derive(Debug, Clone)]
+struct StopFold {
+    /// Begun in the window.
+    begun: u64,
+    /// How long each one took that ended in the window.
+    lasted: Vec<u64>,
+    /// 1 while one costs planned time.
+    time: Level,
+}
+
+/// The stop under way at a place.
+#[derive(Debug, Clone, Copy)]
+struct Stopping {
+    /// The nanoseconds of planned time it has cost up to `since`.
+    so_far: u64,
+    /// Since when it costs more, if it does now.
+    since: Option<SimTime>,
+}
+
+impl Stopping {
+    /// With what it has cost up to `time`.
+    fn up_to(self, time: SimTime) -> Self {
+        let more = self
+            .since
+            .map_or(0, |since| time.as_nanos().saturating_sub(since.as_nanos()));
+        Self {
+            so_far: self.so_far + more,
+            since: self.since.map(|_| time),
         }
     }
 }
@@ -484,6 +557,16 @@ impl ItemFold {
             .find(|(of, _)| Some(*of) == dimension)
             .map(|(_, class)| *class)
     }
+}
+
+/// What a report says of one kind of stop.
+fn stop_kpis((kind, fold): (u16, StopFold)) -> (u16, StopKpis) {
+    let kpis = StopKpis {
+        begun: fold.begun,
+        lasted: LeadTimes::new(fold.lasted),
+        nanos: fold.time.integral,
+    };
+    (kind, kpis)
 }
 
 /// The integral of each level, by class or member.
@@ -768,6 +851,19 @@ impl KpiFold {
                     .iter()
                     .map(|(by, level)| (*by, rebase(level)))
                     .collect(),
+                stops: place
+                    .stops
+                    .iter()
+                    .map(|(kind, stop)| {
+                        let fresh = StopFold {
+                            begun: 0,
+                            lasted: Vec::new(),
+                            time: rebase(&stop.time),
+                        };
+                        (*kind, fresh)
+                    })
+                    .collect(),
+                stopping: place.stopping,
                 by_calendar: place.by_calendar,
                 ..PlaceFold::new(&place.spec, from)
             })
@@ -1002,6 +1098,12 @@ impl KpiFold {
                 by,
                 begins,
             } => self.held_up(time, resource, by, begins),
+            Fact::Stop {
+                time,
+                resource,
+                stop,
+                step,
+            } => self.stop(time, resource, stop, step),
         }
     }
 
@@ -1115,6 +1217,7 @@ impl KpiFold {
                     made: place.made,
                     held_up: place.held_up.integral,
                     held_up_by: integrals(place.held_up_by),
+                    stops: place.stops.into_iter().map(stop_kpis).collect(),
                 })
                 .collect(),
         })
@@ -1386,6 +1489,63 @@ impl KpiFold {
             .set(time, u64::from(begins));
         let any = place.held_up_by.values().any(|level| level.value > 0);
         place.held_up.set(time, u64::from(any));
+        Ok(())
+    }
+
+    /// A stop of `resource` of the kind `kind` takes `step`. Its end counts as finished work
+    /// does, in the shift it ended with.
+    fn stop(
+        &mut self,
+        time: SimTime,
+        resource: u32,
+        kind: u16,
+        step: StopStep,
+    ) -> Result<(), StatsError> {
+        self.clock(time)?;
+        let start = self.start;
+        let place = self.place_mut(resource)?;
+        let fold = place.stops.entry(kind).or_insert_with(|| StopFold {
+            begun: 0,
+            lasted: Vec::new(),
+            time: Level::new(start),
+        });
+        let under_way = place.stopping.map(|stop| stop.up_to(time));
+        let holds = match step {
+            StopStep::Begins => {
+                fold.begun += u64::from(time >= start);
+                place.stopping = Some(Stopping {
+                    so_far: 0,
+                    since: Some(time),
+                });
+                true
+            }
+            StopStep::GoesOn => {
+                place.stopping = under_way.map(|stop| Stopping {
+                    since: Some(time),
+                    ..stop
+                });
+                true
+            }
+            StopStep::Pauses => {
+                place.stopping = under_way.map(|stop| Stopping {
+                    since: None,
+                    ..stop
+                });
+                false
+            }
+            StopStep::Ends => {
+                place.stopping = None;
+                false
+            }
+        };
+        fold.time.set(time, u64::from(holds));
+        if let (StopStep::Ends, Some(ended)) = (step, under_way) {
+            self.count((time, resource, Act::Finishes), |place| {
+                if let Some(stop) = place.stops.get_mut(&kind) {
+                    stop.lasted.push(ended.so_far);
+                }
+            });
+        }
         Ok(())
     }
 
@@ -1982,6 +2142,75 @@ pub struct PlaceKpis {
     made: BTreeMap<u16, u64>,
     held_up: u128,
     held_up_by: BTreeMap<u32, u128>,
+    stops: BTreeMap<u16, StopKpis>,
+}
+
+/// What the stops of one kind came to at a place (ADR-0067 §6).
+///
+/// ```
+/// use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec, StopStep};
+/// use taktsim_units::SimTime;
+///
+/// // A stop of kind 0 from 2 s to 9 s, of which 3 s to 5 s are outside working time.
+/// let mut fold = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START);
+/// for (time, step) in [
+///     ("2s", StopStep::Begins),
+///     ("3s", StopStep::Pauses),
+///     ("5s", StopStep::GoesOn),
+///     ("9s", StopStep::Ends),
+/// ] {
+///     fold.push(Fact::Stop { time: time.parse()?, resource: 0, stop: 0, step })?;
+/// }
+/// let report = fold.finish("10s".parse()?)?;
+/// let place = report.place(0).ok_or("the place")?;
+/// let stop = place.stops().get(&0).ok_or("the kind")?;
+/// assert_eq!(stop.begun(), 1);
+/// assert_eq!(stop.lasted().mean_secs(), Some(5.0));
+/// assert_eq!(place.stop_share(&report, Some(0)), Some(0.5));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StopKpis {
+    begun: u64,
+    lasted: LeadTimes,
+    nanos: u128,
+}
+
+impl StopKpis {
+    /// How many began in the window.
+    ///
+    /// ```
+    /// # use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec, StopStep};
+    /// # use taktsim_units::SimTime;
+    /// # let mut fold = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START);
+    /// fold.push(Fact::Stop { time: "1s".parse()?, resource: 0, stop: 4, step: StopStep::Begins })?;
+    /// let report = fold.finish("3s".parse()?)?;
+    /// let stops = report.place(0).and_then(|p| p.stops().get(&4));
+    /// assert_eq!(stops.map(|s| s.begun()), Some(1));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn begun(&self) -> u64 {
+        self.begun
+    }
+
+    /// The planned time each one took that ended in the window, also what it took before the
+    /// window. One still under way at the end is not among them.
+    ///
+    /// ```
+    /// # use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec, StopStep};
+    /// # use taktsim_units::SimTime;
+    /// # let mut fold = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START);
+    /// fold.push(Fact::Stop { time: "1s".parse()?, resource: 0, stop: 4, step: StopStep::Begins })?;
+    /// let report = fold.finish("3s".parse()?)?;
+    /// let stops = report.place(0).and_then(|p| p.stops().get(&4));
+    /// assert_eq!(stops.map(|s| s.lasted().is_empty()), Some(true));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn lasted(&self) -> &LeadTimes {
+        &self.lasted
+    }
 }
 
 impl PlaceKpis {
@@ -2056,6 +2285,41 @@ impl PlaceKpis {
         let nanos = match by {
             Some(by) => self.held_up_by.get(&by).copied().unwrap_or(0),
             None => self.held_up,
+        };
+        let planned = self.planned_nanos(report);
+        (planned > 0).then(|| to_f64(nanos) / to_f64(u128::from(planned)))
+    }
+
+    /// Its own stops, by kind; empty if it had none by the end of the window.
+    ///
+    /// ```
+    /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
+    /// # use taktsim_units::SimTime;
+    /// # let report = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START).finish("1s".parse()?)?;
+    /// assert!(report.place(0).is_some_and(|p| p.stops().is_empty()));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn stops(&self) -> &BTreeMap<u16, StopKpis> {
+        &self.stops
+    }
+
+    /// The share of its planned time that its stops of `kind` cost it, or all of them for
+    /// `None`; `None` for a window without planned time. One stop is under way at a time, so
+    /// the kinds add up to the whole (ADR-0067 §6).
+    ///
+    /// ```
+    /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
+    /// # use taktsim_units::SimTime;
+    /// # let report = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START).finish("1s".parse()?)?;
+    /// assert_eq!(report.place(0).and_then(|p| p.stop_share(&report, None)), Some(0.0));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn stop_share(&self, report: &KpiReport, kind: Option<u16>) -> Option<f64> {
+        let nanos = match kind {
+            Some(kind) => self.stops.get(&kind).map_or(0, |stop| stop.nanos),
+            None => self.stops.values().map(|stop| stop.nanos).sum(),
         };
         let planned = self.planned_nanos(report);
         (planned > 0).then(|| to_f64(nanos) / to_f64(u128::from(planned)))

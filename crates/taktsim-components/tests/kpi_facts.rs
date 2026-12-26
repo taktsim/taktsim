@@ -5,7 +5,7 @@ use taktsim_components::{
     FlowMessage, InspectionDecision, ItemAttrs, JointSetup, Kpi, LineState, MachineState,
     MachineStateNote, MaterialId, MessageFact, OfferedUnit, Outcome, OutcomeBounds, Registry, Rest,
     RouteDecision, RouteRule, ShiftRef, Sink, Source, SourceState, SourceStateNote, StationReport,
-    StationUnit, TargetStatus, VariantId, standard,
+    StationUnit, StopStep, TargetStatus, VariantId, standard,
 };
 use taktsim_core::{ComponentId, ItemId};
 use taktsim_model::DispatchRule;
@@ -179,6 +179,17 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             work: Some(SimDuration::from_nanos(7)),
         },
         FlowMessage::TaktStarted,
+        FlowMessage::StopDue,
+        FlowMessage::StopOver,
+        FlowMessage::StationStopName {
+            stop: 1,
+            planned: true,
+            name: "tool-change".to_owned(),
+        },
+        FlowMessage::StationStop {
+            stop: 1,
+            step: StopStep::Begins,
+        },
     ];
     messages
         .into_iter()
@@ -217,7 +228,14 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 | FlowMessage::SetupWanted { .. }
                 | FlowMessage::SetupTogether(_)
                 | FlowMessage::SetupOver
-                | FlowMessage::StartWork => vec![],
+                | FlowMessage::StartWork
+                // A stop of a station states something when it takes a step (ADR-0067 §5).
+                | FlowMessage::StopDue
+                | FlowMessage::StopOver
+                | FlowMessage::StationStopName { .. } => vec![],
+                FlowMessage::StationStop { .. } => {
+                    vec!["Stop { stop: 1, step: Begins }".to_owned()]
+                }
                 FlowMessage::StationReport(_) => vec!["Entry { waits: true }".to_owned()],
                 // A cycle begins, and a line's takt (ADR-0061 §7).
                 FlowMessage::CycleStarted { .. } => {
@@ -450,7 +468,21 @@ fn the_standard_kpis_of_adr_0025() {
                 ])
             ),
             // ADR-0057 §6.
-            ("stop_share", Kpi::HeldUpShare, words(&["Line"])),
+            (
+                "stop_length",
+                Kpi::StopLengths,
+                words(&["Assembly", "Inspection", "Machine", "Split"])
+            ),
+            (
+                "stop_share",
+                Kpi::HeldUpShare,
+                words(&["Assembly", "Inspection", "Line", "Machine", "Split"])
+            ),
+            (
+                "stops",
+                Kpi::Stops,
+                words(&["Assembly", "Inspection", "Machine", "Split"])
+            ),
             ("throughput", Kpi::Deliveries, words(&["Sink"])),
             (
                 "utilization",

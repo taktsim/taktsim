@@ -76,6 +76,7 @@ mod sink;
 mod source;
 mod split;
 mod state;
+mod stops;
 
 pub use assembly::Assembly;
 pub use buffer::{Buffer, Discipline};
@@ -90,15 +91,15 @@ pub use machine::{Machine, Setup};
 pub use message::{
     CalendarStateNote, DispatchCandidate, DispatchDecision, FlowMessage, InspectionDecision,
     ItemAttrs, JointSetup, MachineStateNote, MaterialId, OfferedUnit, Rest, RouteCandidate,
-    RouteDecision, RouteRule, ShiftRef, SourceStateNote, StationReport, StationUnit, TargetStatus,
-    VariantId,
+    RouteDecision, RouteRule, ShiftRef, SourceStateNote, StationReport, StationUnit, StopStep,
+    TargetStatus, VariantId,
 };
 pub use quality::{Outcome, OutcomeBounds, Quality, QualityState};
 pub use run::{
     Audit, BuildError, CalendarShifts, ClassesAt, ClockEnd, ComponentType, Creation, Domain,
-    ItemGroup, Kpi, MAX_ITEMS_ALIVE, MakesAt, MessageFact, Need, PlaceClasses, Ports, Prepared,
-    Registry, Roles, RunFailure, RunOptions, RunReport, ShiftWindow, TIMERS_PER_INSTANT, TimeRoles,
-    WaitRoles, Wiring,
+    ItemGroup, Kpi, MAX_ITEMS_ALIVE, MakesAt, MessageFact, Need, OwnStop, PlaceClasses, Ports,
+    Prepared, Registry, Roles, RunFailure, RunOptions, RunReport, ShiftWindow, TIMERS_PER_INSTANT,
+    TimeRoles, WaitRoles, Wiring,
 };
 pub use shifts::unused_calendars;
 pub use sink::Sink;

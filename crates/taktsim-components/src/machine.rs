@@ -35,6 +35,7 @@ use crate::run::{BuildError, ClockEnd, ComponentType, Creation, TimeRoles, WaitR
 use crate::shifts::Follow;
 use crate::split::Splitter;
 use crate::state::MachineState;
+use crate::stops::{self, StopKinds, Stops};
 use taktsim_model::{ClockRule, WorkRule};
 
 /// One entry of a setup's `matrix`: the time of one change of variant.
@@ -366,7 +367,8 @@ enum General {
 
 /// `type: Machine`: `cycle_time`, which may be left out if `cycle_time_by_variant`
 /// gives a time to every variant that can arrive; `mtbf` and `mttr`, both or neither;
-/// `setup`; and `capacity`, default `1 parts`.
+/// or `stops`, several kinds of stop with a name each; `setup`; and `capacity`, default
+/// `1 parts`.
 ///
 /// ```
 /// use taktsim_components::Machine;
@@ -395,6 +397,7 @@ pub struct Machine {
     cycle_time_by_variant: Option<ByVariant<CycleTimes>>,
     mtbf: Option<Distribution>,
     mttr: Option<Distribution>,
+    stops: Option<StopKinds>,
     setup: Option<Setup>,
     capacity: Option<Count>,
     ideal_cycle_time: Option<SimDuration>,
@@ -402,12 +405,15 @@ pub struct Machine {
 }
 
 impl Machine {
-    /// Reads a Machine's keys, for an Assembly and a Split; `both` is an entry of the type
-    /// with `mtbf` and `mttr`.
-    pub(crate) fn read(fields: &mut Fields<'_, '_>, both: &'static str) -> Option<Self> {
+    /// Reads a Machine's keys, for an Assembly and a Split; `examples` are an entry of the
+    /// type with `mtbf` and `mttr`, and one with `stops`.
+    pub(crate) fn read(
+        fields: &mut Fields<'_, '_>,
+        examples: (&'static str, &'static str),
+    ) -> Option<Self> {
         let cycle_time = fields.required::<CycleTime>("cycle_time");
         let cycle_time = cycle_time.map(|time| General::Stated(time.0));
-        Self::read_with(fields, cycle_time, both)
+        Self::read_with(fields, cycle_time, examples)
     }
 
     /// Reads the other keys beside `cycle_time`. If that is left out, the time of the first
@@ -415,12 +421,13 @@ impl Machine {
     fn read_with(
         fields: &mut Fields<'_, '_>,
         cycle_time: Option<General>,
-        both: &'static str,
+        (both, with_stops): (&'static str, &'static str),
     ) -> Option<Self> {
         let cycle_time_by_variant =
             fields.optional::<ByVariant<CycleTimes>>("cycle_time_by_variant");
         let mtbf = fields.optional::<Mtbf>("mtbf");
         let mttr = fields.optional::<Mttr>("mttr");
+        let stops = fields.optional::<StopKinds>("stops");
         let setup = fields.optional::<SetupEntry>("setup");
         let capacity = fields.optional::<Units>("capacity");
         let ideal_cycle_time = fields.optional::<IdealDuration>("ideal_cycle_time");
@@ -428,6 +435,9 @@ impl Machine {
             fields.optional::<ByVariant<IdealCycleTimes>>("ideal_cycle_time_by_variant");
         fields.needs("mtbf", &["mttr"]);
         fields.needs("mttr", &["mtbf"]);
+        if !stops::refuse_beside_mtbf(fields, with_stops) {
+            return None;
+        }
         let lone = match (fields.entry("mtbf"), fields.entry("mttr")) {
             (Some(_), None) => Some("mtbf"),
             (None, Some(_)) => Some("mttr"),
@@ -462,6 +472,7 @@ impl Machine {
             cycle_time_by_variant,
             mtbf: mtbf?.map(|m| m.0),
             mttr: mttr?.map(|m| m.0),
+            stops: stops?,
             setup: setup?.map(|s| s.0),
             capacity: capacity?.map(|c| c.0),
             ideal_cycle_time: ideal_cycle_time?.map(|t| t.0),
@@ -482,6 +493,7 @@ impl Machine {
                 purpose: "cycle_time",
                 mtbf: self.mtbf.as_ref(),
                 mttr: self.mttr.as_ref(),
+                stops: self.stops.as_ref(),
             },
             wiring,
         )?;
@@ -496,6 +508,11 @@ impl Machine {
     /// Its `capacity`, if written.
     pub(crate) const fn capacity(&self) -> Option<Count> {
         self.capacity
+    }
+
+    /// Its `stops`, if written.
+    pub(crate) const fn stops(&self) -> Option<&StopKinds> {
+        self.stops.as_ref()
     }
 
     /// Its `setup`, if written.
@@ -610,6 +627,7 @@ impl Encode for Machine {
             .with_optional("cycle_time_by_variant", self.cycle_time_by_variant.as_ref())
             .with_optional("mtbf", self.mtbf.as_ref())
             .with_optional("mttr", self.mttr.as_ref())
+            .with_optional("stops", self.stops.as_ref())
             .with_optional("setup", self.setup.as_ref())
             .with_optional("capacity", self.capacity.as_ref())
             .with_optional("ideal_cycle_time", self.ideal_cycle_time.as_ref())
@@ -642,8 +660,12 @@ impl ComponentParams for Machine {
         Self::read_with(
             fields,
             cycle_time,
-            "{id: cut, type: Machine, cycle_time: 42s, mtbf: {dist: exponential, mean: 6h}, \
-             mttr: 12min}",
+            (
+                "{id: cut, type: Machine, cycle_time: 42s, mtbf: {dist: exponential, mean: 6h}, \
+                 mttr: 12min}",
+                "{id: cut, type: Machine, cycle_time: 42s, stops: [{stop: breakdown, every: \
+                 {calendar_time: {dist: exponential, mean: 6h}}, duration: 12min}]}",
+            ),
         )
     }
 }
@@ -658,6 +680,7 @@ impl ComponentType<Flow> for Machine {
         "capacity",
         "mtbf",
         "mttr",
+        "stops",
         "setup",
     ];
     const TIME_ROLES: TimeRoles = TimeRoles {
@@ -685,6 +708,7 @@ impl ComponentType<Flow> for Machine {
             cycle_time_by_variant,
             mtbf,
             mttr,
+            stops,
             setup,
             capacity: _,
             ideal_cycle_time: _,
@@ -696,6 +720,7 @@ impl ComponentType<Flow> for Machine {
                 .is_some_and(|times| times.0.iter().any(|(_, time)| draws(time)))
             || mtbf.as_ref().is_some_and(draws)
             || mttr.as_ref().is_some_and(draws)
+            || stops.as_ref().is_some_and(StopKinds::draws_random)
             || setup.as_ref().is_some_and(Setup::draws_random)
     }
 
@@ -725,7 +750,12 @@ impl ComponentType<Flow> for Machine {
             takes_returns: true,
             rework_to: None,
             sets_quality: false,
-            fails: self.mtbf.is_some(),
+            stops: self.mtbf.is_some() || self.stops.is_some(),
+            counts_calendar_time: self.mtbf.is_some()
+                || self
+                    .stops
+                    .as_ref()
+                    .is_some_and(StopKinds::counts_calendar_time),
         }
     }
 
@@ -738,7 +768,7 @@ impl ComponentType<Flow> for Machine {
 }
 
 /// The sampler of `distribution`, or the error at the component's `path`.
-fn sampler(
+pub(crate) fn sampler(
     distribution: &Distribution,
     path: &taktsim_model::FieldPath,
 ) -> Result<DurationDistribution, BuildError> {
@@ -760,6 +790,7 @@ pub(crate) struct Station<'a> {
     pub(crate) purpose: &'static str,
     pub(crate) mtbf: Option<&'a Distribution>,
     pub(crate) mttr: Option<&'a Distribution>,
+    pub(crate) stops: Option<&'a StopKinds>,
 }
 
 /// When the machine fails and how long a repair takes: one machine, one
@@ -855,6 +886,8 @@ pub(crate) struct MachineBehaviour {
     cycle_times: BTreeMap<VariantId, DurationDistribution>,
     cycle_stream: Option<Stream>,
     failures: Option<FailureProcess>,
+    /// Its kinds of stop, instead of `failures` (ADR-0067).
+    stops: Option<Box<Stops>>,
     /// When a new variant needs a changeover: its own, or at the first station of a Line
     /// that changes over together, the line's.
     setup_times: SetupTimes,
@@ -887,6 +920,7 @@ pub(crate) struct MachineBehaviour {
     /// The variant it is set up for; `None` until the first unit, which costs
     /// no setup.
     ready_for: Option<VariantId>,
+    /// In a stop of its own: failed, or in one of its `stops`.
     down: bool,
     /// Unit-nanoseconds worked, exact, up to `worked_at`; kept only if someone
     /// hears about it (ADR-0023 §5).
@@ -1007,6 +1041,11 @@ impl MachineBehaviour {
             cycle_times: BTreeMap::new(),
             cycle_stream: None,
             failures,
+            stops: station
+                .stops
+                .map(|kinds| kinds.at_run_time(path, wiring.clock_end()))
+                .transpose()?
+                .map(Box::new),
             setup_times: match shared.member(wiring.id()).and_then(|m| m.setup.as_ref()) {
                 Some(setup) => setup.times(wiring)?,
                 None => SetupTimes::default(),
@@ -1155,6 +1194,26 @@ impl MachineBehaviour {
         }
     }
 
+    /// Counts running time towards its stops only while `busy`, and stands their other
+    /// clocks still while off, where its key says so.
+    fn sync_stop_clocks(
+        &mut self,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let off = self.is_off();
+        let busy = self.timers_run() && !self.cycles.is_empty();
+        let follow = self.follow;
+        match &mut self.stops {
+            Some(stops) => stops.sync(busy, off, follow, ctx),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether it is in a stop of its own that is planned.
+    fn is_stopped_as_planned(&self) -> bool {
+        self.stops.as_deref().is_some_and(Stops::is_planned)
+    }
+
     /// The state, from what the machine holds. The first line that holds
     /// wins.
     fn state(&self) -> MachineState {
@@ -1174,6 +1233,8 @@ impl MachineBehaviour {
             } else {
                 MachineState::Off
             }
+        } else if self.is_stopped_as_planned() {
+            MachineState::Stopped
         } else if self.down {
             MachineState::Down
         } else if self.changeover.is_some() {
@@ -1260,12 +1321,15 @@ impl MachineBehaviour {
         if self.line.is_none() {
             return Ok(());
         }
+        // A planned stop is to its Line what one of its calendar is.
+        let planned = self.is_stopped_as_planned();
         let rest = match self.closed {
+            None if planned => Rest::Stopped,
             None => Rest::Working,
             Some(closed) if closed.stopped => Rest::Stopped,
             Some(_) => Rest::Off,
         };
-        let here = (self.unit_in_line(), self.down, rest);
+        let here = (self.unit_in_line(), self.down && !planned, rest);
         let waits = !self.lane.is_empty()
             || self.inlet.has_waiting()
             || self
@@ -1587,6 +1651,11 @@ impl MachineBehaviour {
                 self.outlet.offer(ctx)?;
             }
         }
+        self.sync_stop_clocks(ctx)?;
+        let off = self.is_off();
+        if let Some(stops) = &mut self.stops {
+            stops.write_note(off, ctx);
+        }
         self.write_note(ctx);
         self.report(ctx)?;
         self.report_to_line(ctx)
@@ -1736,6 +1805,34 @@ impl MachineBehaviour {
         }
         Ok(())
     }
+
+    /// Some kind of its stops falls due: the first begins, unless one is under way.
+    fn stop_due(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        let Some(stops) = &mut self.stops else {
+            return Err(self.unexpected(&FlowMessage::StopDue));
+        };
+        stops.fall_due(ctx)?;
+        self.down = stops.is_under_way();
+        self.sync_work_timers(ctx)
+    }
+
+    /// The stop under way is over: the next one that is due begins, or everything resumes,
+    /// as after a repair.
+    fn stop_over(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        let ended = match &mut self.stops {
+            Some(stops) => stops.end(ctx)?,
+            None => false,
+        };
+        if !ended {
+            return Err(self.unexpected(&FlowMessage::StopOver));
+        }
+        self.down = self.stops.as_deref().is_some_and(Stops::is_under_way);
+        if !self.down {
+            self.outlet.repaired();
+            self.sync_work_timers(ctx)?;
+        }
+        Ok(())
+    }
 }
 
 impl Component<FlowMessage> for MachineBehaviour {
@@ -1755,7 +1852,11 @@ impl Component<FlowMessage> for MachineBehaviour {
         if let Some(process) = &mut self.failures {
             process.start(ctx)?;
         }
+        if let Some(stops) = &mut self.stops {
+            stops.start(ctx)?;
+        }
         self.sync_failure_clock(ctx)?;
+        self.sync_stop_clocks(ctx)?;
         if let Some(inspector) = &mut self.inspector {
             inspector.start(ctx)?;
         }
@@ -1778,6 +1879,8 @@ impl Component<FlowMessage> for MachineBehaviour {
         match d.message {
             FlowMessage::Failure => self.fail(ctx)?,
             FlowMessage::Repaired => self.repaired(ctx)?,
+            FlowMessage::StopDue => self.stop_due(ctx)?,
+            FlowMessage::StopOver => self.stop_over(ctx)?,
             FlowMessage::CycleDone { item } => self.cycle_done(*item, d.message, ctx)?,
             FlowMessage::SetupDone => self.setup_done(d.message, ctx)?,
             FlowMessage::Pick => self.inlet.pick_came(),
@@ -1862,6 +1965,8 @@ impl Component<FlowMessage> for MachineBehaviour {
             | FlowMessage::TaktOver
             | FlowMessage::LineState(_)
             | FlowMessage::LineStop { .. }
+            | FlowMessage::StationStopName { .. }
+            | FlowMessage::StationStop { .. }
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupOver) => return Err(self.unexpected(message)),
         }
@@ -1949,6 +2054,7 @@ impl Component<FlowMessage> for MachineBehaviour {
                 detail: format!("{} on the lane, C {bound}", self.lane.len()),
             });
         }
+        self.check_stops()?;
         self.check_calendar_invariants()?;
         self.check_line_invariants()?;
         if !self.down && !self.outside() {
@@ -1992,6 +2098,19 @@ impl Component<FlowMessage> for MachineBehaviour {
 }
 
 impl MachineBehaviour {
+    /// ADR-0067 §3: one stop at a time, and it is what holds the station up.
+    fn check_stops(&self) -> Result<(), Violation> {
+        match &self.stops {
+            Some(stops) if stops.is_under_way() != self.down || !stops.takes_turns() => {
+                Err(Violation {
+                    invariant: "a station stands exactly while one of its stops is under way, and none waits for its turn while it works",
+                    detail: format!("down: {}", self.down),
+                })
+            }
+            Some(_) | None => Ok(()),
+        }
+    }
+
     /// ADR-0037 §7: outside working time nothing starts and nothing is offered, and
     /// while off no work timer runs.
     fn check_calendar_invariants(&self) -> Result<(), Violation> {
@@ -2080,6 +2199,9 @@ impl MachineBehaviour {
         let Some((mut attrs, _, _)) = self.cycles.remove(&item, &mut self.ledger) else {
             return Err(self.unexpected(message));
         };
+        if let Some(stops) = &mut self.stops {
+            stops.cycle_ended(ctx)?;
+        }
         let outcome = match self.inspector.as_deref_mut() {
             Some(inspector) => inspector.decide(item, &mut attrs, ctx)?,
             None => Outcome::Pass,
@@ -2282,6 +2404,7 @@ mod tests {
             cycle_times: BTreeMap::new(),
             cycle_stream: None,
             failures: None,
+            stops: None,
             setup_times: SetupTimes::default(),
             setup_stream: None,
             has_setup: false,

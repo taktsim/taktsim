@@ -689,7 +689,8 @@ fn say<'a, D: Domain>(fields: &mut RecordFields<'a>, message: &D::Message, names
         | MessageFact::TaktStarted
         | MessageFact::Shift { .. }
         | MessageFact::Entry { .. }
-        | MessageFact::HeldUp { .. } => {}
+        | MessageFact::HeldUp { .. }
+        | MessageFact::Stop { .. } => {}
     });
     fields.item = fields.item.or(item.filter(|_| !others));
 }

@@ -12,11 +12,11 @@ Every command of `taktsim` 0.4.0, as `taktsim describe all` prints it (format `t
 | 1 | invalid input: arguments, model, data, unknown run id; nothing ran |
 | 2 | run failed: invariant or conservation violation, engine error |
 | 3 | budget exhausted: partial result printed, with the stop reason |
-| 4 | interrupted: partial result printed, with the stop reason |
-| 5 | check not passed; the result itself is complete and valid |
+| 4 | interrupted: partial result printed, as for 3 |
+| 5 | check not passed; the result is complete and valid |
 | 6 | a person's confirmation is required |
-| 7 | I/O failure: a file or the run store cannot be read or written, or stdout cannot be written |
-| 101 | internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault |
+| 7 | I/O failure: a file, the run store or stdout |
+| 101 | internal bug, never the input's fault |
 
 With `--format json`, an error is one JSON line on stderr, with its `type`, `path`, `found`, `allowed` and `example` or `fix` (`taktsim schema error`). As text, the default, it is a line `error[<type>] <path>: <message>` followed by `found`, `allowed` and `example` or `fix`, one per line.
 
@@ -33,20 +33,22 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 | `items_alive` | `items_alive` | any | items | no |  |
 | `held` | `held(<id>)` | `Source` | items | no | Units created that nothing has room for yet; not in `wip()` nor `lead_time`. |
 | `inspected` | `inspected(<id>)` | `Inspection` | outcomes | no |  |
-| `lead_time` | `lead_time(<id>)` | `Sink` | s | yes | From when the first station or buffer takes a unit to its delivery, nights included. A trace's `age` also has the wait in the Source. |
+| `lead_time` | `lead_time(<id>)` | `Sink` | s | yes | From entering the first station or buffer to delivery, nights included. A trace's `age` adds the wait in the Source. |
 | `oee` | `oee(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | share | yes | Of planned time, without `off`. Waiting and `setup` lower it. |
 | `order_completion` | `order_completion()` | any | s | no |  |
 | `order_lateness` | `order_lateness()` | any | s | no |  |
-| `order_lead_time` | `order_lead_time()` | any | s | no | From the release date, not the first unit's start. |
+| `order_lead_time` | `order_lead_time()` | any | s | no | From the release date. |
 | `order_on_time` | `order_on_time()` | any | share | no |  |
 | `order_on_time_in_full` | `order_on_time_in_full()` | any | share | no |  |
 | `order_scrapped` | `order_scrapped()` | any | items | no |  |
 | `order_status` | `order_status()` | any | orders | no |  |
 | `outcome_shares` | `outcome_shares(<id>)` | `Inspection` | share | no |  |
-| `setup_share` | `setup_share(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | share | yes | Of planned time, without `off`. |
+| `setup_share` | `setup_share(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | share | yes | Of planned time. |
 | `setups` | `setups(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | setups | no |  |
-| `state_shares` | `state_shares(<id>)` | `Assembly`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Source`, `Split` | share | yes | Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between. |
-| `stop_share` | `stop_share(<id>)` | `Line` | share | no | Of planned time, without `off`. |
+| `state_shares` | `state_shares(<id>)` | `Assembly`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Source`, `Split` | share | yes | Nights count, as `off`. `starved` waits for a station, `idle` for a Source. |
+| `stop_length` | `stop_length(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | s | yes |  |
+| `stop_share` | `stop_share(<id>)` | `Assembly`, `Inspection`, `Line`, `Machine`, `Split` | share | no | Of planned time. |
+| `stops` | `stops(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | stops | yes |  |
 | `throughput` | `throughput(<id>)` | `Sink` | items/s | yes |  |
 | `utilization` | `utilization(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | share | no | Of the whole time, nights too; units in a cycle over places. |
 | `wip` | `wip(<id>)`, `wip()` | `Assembly`, `Buffer`, `Inspection`, `Machine`, `Split` | items | yes |  |
@@ -62,7 +64,7 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 - [`view`](#taktsim-view): Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C
 - [`view focus`](#taktsim-view-focus): Point a person to a component at a moment, in the page of a `taktsim view` that is running on this machine
 - [`compare`](#taktsim-compare): Compare a stored run or experiment with measured data, check by check
-- [`what-if`](#taktsim-what-if): Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target
+- [`what-if`](#taktsim-what-if): Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict; and the share of replications that reach a target
 - [`trace query`](#taktsim-trace-query): Print one page of the records of a stored run's trace that a filter matches, and the cursor of the next page
 - [`store list`](#taktsim-store-list): List the experiments and the runs that belong to no experiment, with what removing each would free
 - [`store show`](#taktsim-store-show): Print the stored result of a run or an experiment, byte for byte
@@ -85,8 +87,8 @@ Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`.
-- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+- **7**: I/O failure: a file, the run store or stdout. Errors: `io.stdout`.
+- **101**: internal bug, never the input's fault. Errors: `internal.*`.
 
 Warnings: none.
 
@@ -111,8 +113,8 @@ Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`.
-- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+- **7**: I/O failure: a file, the run store or stdout. Errors: `io.stdout`.
+- **101**: internal bug, never the input's fault. Errors: `internal.*`.
 
 Warnings: none.
 
@@ -132,7 +134,7 @@ Check a model without running it; with `--set`, return the new version.
 | --- | --- | --- | --- | --- | --- |
 | `<model>` | path | yes |  |  | The model file, `.yaml`, `.yml` or `.json` |
 | `--set …` | override | no |  |  | A value changed before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`: a new version of the model, with its own hash. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file |
-| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one |
 
 Input schemas:
 
@@ -142,8 +144,8 @@ Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `set.*`.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`.
-- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+- **7**: I/O failure: a file, the run store or stdout. Errors: `io.stdout`, `model.io`.
+- **101**: internal bug, never the input's fault. Errors: `internal.*`.
 
 Warnings: `model.unused_calendar`, `model.source_without_orders`.
 
@@ -176,7 +178,7 @@ Run a model and keep the run in the run store.
 | `--no-reuse` | boolean | no |  |  | Run even if the store has this run, and compare; it is never overwritten. A stored run without its trace gets it back |
 | `--no-traces` | boolean | no |  |  | Keep the runs this computes without their trace; the result is the same bytes. Refused for a warm-up MSER-5 detects. A trace already stored stays |
 | `--details` | boolean | no |  |  | As text, also the technical lines: the seeds, each value with its error bar in the JSON document's units and names, every note on accuracy, and the progress lines on stderr. `--format json` holds all of it either way |
-| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one |
 
 Input schemas:
 
@@ -188,9 +190,9 @@ Exit codes:
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `run.no_seed`, `run.seed_out_of_range`, `run.duplicate_seed`, `run.no_budget`, `run.budget_too_small`, `run.budget_too_large`, `run.seed_list_with_precision`, `run.no_traces_with_detected_warm_up`, `run.build`, `set.*`.
 - **2**: run failed: invariant or conservation violation, engine error. Errors: `run.component_failed`, `run.invariant_violated`, `run.conservation_violated`, `run.item_not_received`, `run.engine`, `run.failed`, `run.metrics_differ`, `run.stalled`, `run.clock_stopped`, `run.too_many_items`, `run.no_draw_claim_false`, `run.store_differs`, `run.stored_run_differs`, `run.trace_format`, `run.replay_differs`, `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end`, `run.windows_differ`, `run.thread_pool`.
 - **3**: budget exhausted: partial result printed, with the stop reason.
-- **4**: interrupted: partial result printed, with the stop reason.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.format`, `store.not_a_store`, `store.read`, `store.result`, `store.write`.
-- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+- **4**: interrupted: partial result printed, as for 3.
+- **7**: I/O failure: a file, the run store or stdout. Errors: `io.stdout`, `model.io`, `store.format`, `store.not_a_store`, `store.read`, `store.result`, `store.write`.
+- **101**: internal bug, never the input's fault. Errors: `internal.*`.
 
 Warnings: `model.unused_calendar`, `model.source_without_orders`, `run.flag_unused`, `run.large_traces`, `run.seed_unused`, `run.no_signal_handler`.
 
@@ -212,7 +214,7 @@ Draw a model's flow as a Mermaid diagram, for a person to check that it is their
 | --- | --- | --- | --- | --- | --- |
 | `<model>` | path | yes |  |  | The model file, `.yaml`, `.yml` or `.json` |
 | `--set …` | override | no |  |  | A value changed before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`: a new version of the model, with its own hash. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file |
-| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one |
 
 Input schemas:
 
@@ -222,8 +224,8 @@ Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `set.*`.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`.
-- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+- **7**: I/O failure: a file, the run store or stdout. Errors: `io.stdout`, `model.io`.
+- **101**: internal bug, never the input's fault. Errors: `internal.*`.
 
 Warnings: none.
 
@@ -242,7 +244,7 @@ Check the shapes of a model's stations and units, in `line.shapes.yaml` beside `
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
 | `<model>` | path | yes |  |  | The model file, `.yaml`, `.yml` or `.json` |
-| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one |
 
 Input schemas:
 
@@ -253,8 +255,8 @@ Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `shapes.no_file`.
-- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+- **7**: I/O failure: a file, the run store or stdout. Errors: `io.stdout`, `model.io`, `shapes.no_file`.
+- **101**: internal bug, never the input's fault. Errors: `internal.*`.
 
 Warnings: `shapes.keeps_symbol`, `shapes.unknown_station`, `shapes.unknown_unit`, `shapes.unused`.
 
@@ -278,7 +280,7 @@ Show a model in the browser, moving, and follow its files while they are edited;
 | `--set …` | override | no |  |  | A value changed each time before the model is checked, `<PATH>=<VALUE>`, such as `components.buffer.capacity=40 parts`; the file stays as it is. Repeat it for more. `format`, `include`, `flow`, `control`, `observe`, and a component's `id` and `type`, cannot be set: edit the file |
 | `--port` | integer | no |  |  | The port of this machine that the page is on; without it 8300, or any free one if that is taken |
 | `--no-open` | boolean | no |  |  | Only say the page's address, and open no browser |
-| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one |
 
 Input schemas:
 
@@ -289,8 +291,8 @@ Exit codes:
 - **0**: success. Errors: `model.*`, `run.*`, `set.*`, `trace.read`, `view.recording_too_long`.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `set.*`, `store.unknown_id`, `trace.not_kept`, `view.past_the_end`.
 - **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.*`, `trace.format`, `trace.read`, `view.port`.
-- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+- **7**: I/O failure: a file, the run store or stdout. Errors: `io.stdout`, `model.io`, `store.*`, `trace.format`, `trace.read`, `view.port`.
+- **101**: internal bug, never the input's fault. Errors: `internal.*`.
 
 Warnings: `run.no_signal_handler`, `view.lines_left_out`.
 
@@ -313,14 +315,14 @@ Point a person to a component at a moment, in the page of a `taktsim view` that 
 | `<component>` | string | yes |  |  | The `id` of a component in the model that is shown |
 | `--at` | duration | no |  |  | The moment, as the time since the start of the run; the page stops there. Without it, the page stays at the moment it shows |
 | `--port` | integer | no | `8300` |  | The port that `taktsim view` said, if it is not 8300 |
-| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one |
 
 Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `view.nothing_shown`, `view.past_the_end`, `view.unknown_component`.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `view.not_running`.
-- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+- **7**: I/O failure: a file, the run store or stdout. Errors: `io.stdout`, `view.not_running`.
+- **101**: internal bug, never the input's fault. Errors: `internal.*`.
 
 Warnings: none.
 
@@ -343,8 +345,8 @@ Compare a stored run or experiment with measured data, check by check.
 | `<observations>` | path | yes |  |  | The measured data: an observation CSV (`taktsim schema observations`) |
 | `--checks` | path | yes |  |  | The checks file: which data are which metric, the periods and the thresholds (`taktsim schema checks`) |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
-| `--details` | boolean | no |  |  | As text, also the technical lines: each metric's name and unit as in the JSON document, each gap with its interval, what more data would do, the rows not used and what the comparison assumes. `--format json` holds all of it either way |
-| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+| `--details` | boolean | no |  |  | As text, also the technical lines: metrics and units as in the JSON document, each gap's interval, what more data would do, the rows not used and what is assumed. `--format json` always holds them |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one |
 
 Input schemas:
 
@@ -356,9 +358,9 @@ Exit codes:
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `checks.*`, `observations.*`, `compare.no_start`, `compare.provenance`, `compare.repeated_report`, `compare.unit_mismatch`, `compare.unmapped_state`.
 - **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`.
-- **5**: check not passed; the result itself is complete and valid.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`, `checks.io`, `observations.io`.
-- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+- **5**: check not passed; the result is complete and valid.
+- **7**: I/O failure: a file, the run store or stdout. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`, `checks.io`, `observations.io`.
+- **101**: internal bug, never the input's fault. Errors: `internal.*`.
 
 Warnings: `compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`, `compare.beyond_readings`.
 
@@ -368,7 +370,7 @@ taktsim compare exp-000000000000000000000000000000000000000000000000000000000000
 
 ## `taktsim what-if`
 
-Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target.
+Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict; and the share of replications that reach a target.
 
 - Writes: nothing.
 - Long-running: no.
@@ -379,19 +381,19 @@ Compare two stored runs or experiments, paired by seed: each value's difference 
 | --- | --- | --- | --- | --- | --- |
 | `<base>` | id | yes |  |  | The base run or experiment: a result's `runs[].run_id` or its `experiment_id`. Every difference is other − base |
 | `<other>` | id | no |  |  | The other run or experiment; without it, only the targets are reported |
-| `--metric …` | metric | no |  |  | A value to judge: a metric's name, with labels in brackets for some of its rows, such as `state_shares(weld)[state=setup]`. Repeat it for more; without it, every target row in both results |
-| `--target …` | target | no |  |  | A target: `<METRIC> >= <quantity>` or `<METRIC> <= <quantity>`, such as `delivered(sink) >= 450 parts`; the share of replications that reach it, with its interval. Repeat it for more |
+| `--metric …` | metric | no |  |  | A value to judge: a metric's name, or some of its rows by their labels, such as `state_shares(weld)[state=setup]`. Without it, every target row in both results |
+| `--target …` | target | no |  |  | A target, with `>=` or `<=`, such as `delivered(sink) >= 450 parts`; the share of replications that reach it, with its interval |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
-| `--details` | boolean | no |  |  | As text, also the technical lines: the ids and how the runs pair, each value with its error bar as the JSON document names it, the interval each verdict reads and what the verdicts assume. `--format json` holds all of it either way |
-| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+| `--details` | boolean | no |  |  | As text, also the technical lines: ids, pairing, error bars, intervals and what is assumed. `--format json` always holds them |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one |
 
 Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `what_if.*`.
 - **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`, `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end`.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`.
-- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+- **7**: I/O failure: a file, the run store or stdout. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`.
+- **101**: internal bug, never the input's fault. Errors: `internal.*`.
 
 Warnings: `what_if.not_judged`, `what_if.windows_differ`, `what_if.floor_not_applied`.
 
@@ -414,15 +416,15 @@ Print one page of the records of a stored run's trace that a filter matches, and
 | `--limit` | integer | no | `100` |  | The most records on the page, from 1 to 10000 |
 | `--cursor` | cursor | no |  |  | The previous page's `next_cursor`, passed back as given, for the next page |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
-| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one |
 
 Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `trace.filter`, `trace.cursor`, `trace.not_kept`, `store.unknown_id`.
 - **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`, `trace.format`, `trace.read`.
-- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+- **7**: I/O failure: a file, the run store or stdout. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`, `trace.format`, `trace.read`.
+- **101**: internal bug, never the input's fault. Errors: `internal.*`.
 
 Warnings: none.
 
@@ -441,14 +443,14 @@ List the experiments and the runs that belong to no experiment, with what removi
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
-| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one |
 
 Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`.
-- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+- **7**: I/O failure: a file, the run store or stdout. Errors: `io.stdout`, `store.format`, `store.read`.
+- **101**: internal bug, never the input's fault. Errors: `internal.*`.
 
 Warnings: `store.none_here`.
 
@@ -474,8 +476,8 @@ Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`.
-- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+- **7**: I/O failure: a file, the run store or stdout. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`.
+- **101**: internal bug, never the input's fault. Errors: `internal.*`.
 
 Warnings: `store.traces_missing`.
 
@@ -498,14 +500,14 @@ Remove runs and experiments, by id or by selection, with their runs that no othe
 | `--model-hash` | model_hash | no |  |  | Also every experiment and run of the model with this hash, `model_hash` in `taktsim store list --format json`; with `--loose`, only its runs that belong to no experiment |
 | `--dry-run` | boolean | no |  |  | Say what would be removed, and remove nothing |
 | `--store` | path | no |  |  | The run store; otherwise the nearest `.taktsim/` upward, else one here |
-| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json`, for scripts, is one document on stdout and JSON Lines on stderr; `json-summary` is its short part, where it has one |
 
 Exit codes:
 
 - **0**: success.
 - **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `store.run_in_experiment`.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.write`, `store.not_a_store`, `store.unreadable_experiment`.
-- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+- **7**: I/O failure: a file, the run store or stdout. Errors: `io.stdout`, `store.format`, `store.read`, `store.write`, `store.not_a_store`, `store.unreadable_experiment`.
+- **101**: internal bug, never the input's fault. Errors: `internal.*`.
 
 Warnings: `store.none_here`, `store.tmp_left`.
 

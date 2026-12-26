@@ -4,10 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use taktsim_model::expr::ExprKind;
 use taktsim_model::{
-    Component as Entry, ComponentRef, Document, Edge, Encode, FieldPath, Findings, Json,
-    Observable, Place, Segment,
+    Component as Entry, ComponentRef, Document, Edge, Encode, Findings, Json, Place,
 };
 
 use super::{
@@ -398,6 +396,8 @@ pub(super) fn needs_key(line: &Line, kpi: Kpi) -> Option<&'static str> {
         | Kpi::Outcomes
         | Kpi::OutcomeShares
         | Kpi::Oee
+        | Kpi::Stops
+        | Kpi::StopLengths
         | Kpi::GroupStatuses
         | Kpi::GroupsOnTime
         | Kpi::GroupsOnTimeInFull
@@ -405,53 +405,6 @@ pub(super) fn needs_key(line: &Line, kpi: Kpi) -> Option<&'static str> {
         | Kpi::GroupCompletion
         | Kpi::GroupLeadTime
         | Kpi::GroupLosses => None,
-    }
-}
-
-/// The observables that say nothing of a Line without a key, with what computes them.
-const OBSERVABLES: [(&str, Kpi); 3] = [
-    ("setup_share", Kpi::ChangeoverShare),
-    ("setups", Kpi::Changeovers),
-    ("stop_share", Kpi::HeldUpShare),
-];
-
-/// An observable of a Line needs the key it is about (ADR-0058 §5).
-fn check_observables(document: &Document, findings: &mut Findings) {
-    let lacks = |observable: &Observable| {
-        let ExprKind::Call(call) = observable.expr().clone().into_kind() else {
-            return None;
-        };
-        let name = call.name.value.as_str();
-        let (_, kpi) = OBSERVABLES.into_iter().find(|(known, _)| *known == name)?;
-        let [id] = &call.args[..] else {
-            return None;
-        };
-        let (_, line) = lines(document).find(|(entry, _)| entry.id() == id.value.as_str())?;
-        Some((id.value.as_str().to_owned(), needs_key(line, kpi)?))
-    };
-    let key = |key: &str| Segment::Key(key.to_owned());
-    let observed = document.observe().iter().enumerate().map(|(i, o)| {
-        let path = FieldPath::default().child(key("observe"));
-        (o, path.child(Segment::Index(i)))
-    });
-    let precise = document.experiment().precision().iter().map(|p| {
-        let path = FieldPath::default().child(key("experiment"));
-        let path = path.child(key("precision"));
-        (p.observable(), path.child(key(p.observable().text())))
-    });
-    for (observable, path) in observed.chain(precise) {
-        if let Some((id, missing)) = lacks(observable) {
-            not_allowed(
-                findings,
-                (observable.place(), &path),
-                format!("`{}` of a Line without a `{missing}`", observable.text()),
-                &format!(
-                    "`stop_share` of a Line with a `takt`, `setup_share` and `setups` of one with a \
-                     `setup`: give the Line a `{missing}`, or leave this out"
-                ),
-                &format!("state_shares({id})"),
-            );
-        }
     }
 }
 
@@ -465,7 +418,6 @@ pub(super) fn check(
     if lines(document).next().is_none() {
         return;
     }
-    check_observables(document, findings);
     let flows = Flows::new(document, graph, facts);
     let mut taken: BTreeMap<&str, &str> = BTreeMap::new();
     for (entry, line) in lines(document) {

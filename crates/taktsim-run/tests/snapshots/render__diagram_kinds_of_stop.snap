@@ -1,0 +1,15 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0{{"shifts<br/>ShiftCalendar<br/>pattern: {breaks: [{from: #quot;09:00#quot;, to: #quot;09:30#quot;}], days: [mon, tue], from: #quot;06:00#quot;, shift: early, to: #quot;14:00#quot;}<br/>pattern: {breaks: [{from: #quot;18:00#quot;, to: #quot;18:30#quot;}], days: [mon], from: #quot;14:00#quot;, shift: late, to: #quot;22:00#quot;}"}}
+    c1(["source<br/>Source"])
+    c2["cut<br/>Machine<br/>cycle_time: 55s<br/>stops: {duration: {dist: lognormal, mean: 2min, sigma: 0.8}, every: {running_time: {dist: exponential, mean: 20min}}, stop: jam}<br/>stops: {duration: 6min, every: {cycles: 60}, planned: true, stop: tool-change}<br/>stops: {duration: {dist: uniform, max: 10min, min: 1min}, every: {calendar_time: {dist: exponential, mean: 3h}}, stop: power}<br/>calendar: shifts"]
+    c3["buffer<br/>Buffer<br/>capacity: 8 parts"]
+    c4["check<br/>Inspection<br/>inspection_time: 50s<br/>scrap_rate: 2%<br/>stops: {duration: 90s, every: {running_time: {dist: exponential, mean: 40min}}, stop: camera}<br/>stops: {duration: 3min, every: {cycles: 100}, planned: true, stop: clean}<br/>calendar: shifts"]
+    c5(["sink<br/>Sink"])
+    c1 --> c2
+    c2 --> c3
+    c3 --> c4
+    c4 --> c5

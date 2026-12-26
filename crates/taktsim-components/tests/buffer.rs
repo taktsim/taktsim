@@ -129,6 +129,10 @@ fn priority_gives_the_highest_then_the_first_into_the_buffer() {
             | FlowMessage::SetupOver
             | FlowMessage::CycleStarted { .. }
             | FlowMessage::TaktStarted
+            | FlowMessage::StopDue
+            | FlowMessage::StopOver
+            | FlowMessage::StationStopName { .. }
+            | FlowMessage::StationStop { .. }
             | FlowMessage::StartWork => None,
         })
         .collect();

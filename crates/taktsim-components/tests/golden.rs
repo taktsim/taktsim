@@ -11,7 +11,7 @@ use support::{
 };
 use taktsim_components::FlowMessage;
 use taktsim_core::{EngineConfig, TraceSink};
-use taktsim_trace::golden::{self, Case};
+use taktsim_trace::golden::{self, Case, Golden};
 use taktsim_trace::{Header, ModelHash, Record, SystemHash, TraceHash, TraceWriter};
 
 /// The SHA-256 of every record's line of case `name`, by the code of M5
@@ -173,9 +173,15 @@ fn stream_hash<'a>(
     writer.finish().unwrap().1.hash.to_string()
 }
 
-/// Records case `name` from `yaml` with `seed` and compares its snapshot.
+/// Records case `name` from `yaml` with `seed`, compares its snapshot and checks that every
+/// record explains itself (ADR-0023 §9).
 #[allow(clippy::unwrap_used)] // Test helper.
-fn case(name: &str, seed: u64, horizon: &str, yaml: &str) {
+fn snapshot<'a>(
+    name: &'a str,
+    seed: u64,
+    horizon: &str,
+    yaml: &str,
+) -> (Case<'a>, Golden, support::Run) {
     let model = load(yaml);
     let registry = registry();
     let case = Case {
@@ -191,9 +197,15 @@ fn case(name: &str, seed: u64, horizon: &str, yaml: &str) {
     })
     .unwrap();
     insta::assert_snapshot!(name, golden.snapshot());
-    // Every record of every case explains itself (ADR-0023 §9).
     let run = run_model(&model, seed);
     check_records(&run);
+    (case, golden, run)
+}
+
+/// [`snapshot`] of a case that is older than the notes of [`is_start`]: without them its
+/// records are what they were.
+fn case(name: &str, seed: u64, horizon: &str, yaml: &str) {
+    let (case, golden, run) = snapshot(name, seed, horizon, yaml);
     // Every record but a changeover's note, which ADR-0039 §7 adds to a model with
     // setups: the rest keeps its lines.
     let mut all = String::new();
@@ -651,4 +663,19 @@ fn m25_joint_changeover() {
         "  - [panels, printer, gap, placer, check, oven, end]",
     );
     case("m25_joint_changeover", 58, "2h", &yaml);
+}
+
+/// Four kinds of stop on one station, one of each count and one planned, with drawn times,
+/// and an Inspection with one of its own (ADR-0067).
+#[test]
+fn m35_stops() {
+    let yaml = document(
+        "3h",
+        "  - {id: source, type: Source, interarrival: {dist: exponential, mean: 70s}}\n  \
+         - {id: cut, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {running_time: {dist: exponential, mean: 15min}}, duration: {dist: lognormal, mean: 2min, sigma: 0.8}}, {stop: tool-change, every: {cycles: 40}, duration: 6min, planned: true}, {stop: power, every: {calendar_time: {dist: exponential, mean: 1h}}, duration: 4min}]}\n  \
+         - {id: check, type: Inspection, inspection_time: 20s, scrap_rate: 5%, stops: [{stop: camera, every: {cycles: 25}, duration: {dist: uniform, min: 30s, max: 90s}}]}\n  \
+         - {id: sink, type: Sink}",
+        "  - [source, cut, check, sink]",
+    );
+    snapshot("m35_stops", 35, "3h", &yaml);
 }

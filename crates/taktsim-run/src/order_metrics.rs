@@ -76,6 +76,8 @@ pub(crate) fn order_rows(kpi: Kpi, facts: &KpiFacts) -> Vec<OrderRow> {
         | Kpi::Oee
         | Kpi::ChangeoverShare
         | Kpi::HeldUpShare
+        | Kpi::Stops
+        | Kpi::StopLengths
         | Kpi::Changeovers => Vec::new(),
     }
 }

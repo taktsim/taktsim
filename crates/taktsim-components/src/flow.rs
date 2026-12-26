@@ -24,10 +24,11 @@ use crate::message::{CalendarStateNote, FlowMessage, ItemAttrs, MaterialId, Vari
 use crate::params::MAX_UNITS;
 use crate::quality::{QualityState, SHARE_TOLERANCE};
 use crate::route::{Pick, RouteEdge, RouteTable, StatusRule, TargetPlan};
-use crate::run::{BuildError, ClassesAt, Domain, Kpi, MessageFact, Need, Ports, Registry};
+use crate::run::{BuildError, ClassesAt, Domain, Kpi, MessageFact, Need, OwnStop, Ports, Registry};
 use crate::sink::Sink;
 use crate::source::Source;
 use crate::split::{Split, SplitPlan};
+use crate::stops::StopKinds;
 
 pub use self::orders::sources_without_orders;
 pub(crate) use self::orders::{Plan, plans};
@@ -35,6 +36,7 @@ pub(crate) use self::orders::{Plan, plans};
 mod fixes;
 mod lines;
 mod materials;
+mod observed;
 mod orders;
 
 pub(crate) use materials::material_id;
@@ -261,9 +263,11 @@ pub struct StationFacts {
     /// It sets a part's quality state, so a condition may read `quality` and
     /// `reworks` (ADR-0035 §2).
     pub sets_quality: bool,
-    /// It can fail: it has `mtbf`. Needed for `shifts[i].repairs` and `.failures`
-    /// (ADR-0037 §5).
-    pub fails: bool,
+    /// It has stops of its own: `mtbf`, or `stops`. Needed for `shifts[i].repairs`
+    /// (ADR-0037 §5, ADR-0067 §4).
+    pub stops: bool,
+    /// One of them counts calendar time. Needed for `shifts[i].failures`.
+    pub counts_calendar_time: bool,
 }
 
 /// What every builder of a flow model reads: the sorted variant names, which
@@ -2133,6 +2137,7 @@ impl Domain for Flow {
             materials::check_reworks_past_a_split(document, &graph, findings);
             materials::check_supply(document, roles, &facts, env.as_ref(), &returns, findings);
         }
+        observed::check(document, findings);
         lines::check(document, &graph, &facts, findings);
     }
 
@@ -2286,6 +2291,19 @@ impl Domain for Flow {
         crate::shifts::loss_stops(document, component)
     }
 
+    /// The kinds of stop of a station (ADR-0067).
+    fn own_stops(component: &Entry) -> Vec<OwnStop> {
+        stop_kinds(component).map_or_else(Vec::new, |kinds| {
+            kinds
+                .iter()
+                .map(|kind| OwnStop {
+                    name: kind.name().to_owned(),
+                    planned: kind.is_planned(),
+                })
+                .collect()
+        })
+    }
+
     /// The stations of a Line.
     fn members(document: &Document, component: &Entry) -> Vec<String> {
         let _ = document;
@@ -2344,9 +2362,12 @@ impl Domain for Flow {
     }
 
     /// A Line is held up only on a takt, and changes over only with a `setup` (ADR-0058
-    /// §5).
+    /// §5). A station has figures of its stops only with `stops` (ADR-0067 §6).
     fn needs_key(component: &Entry, kpi: Kpi) -> Option<&'static str> {
-        lines::needs_key(component.params::<Line>()?, kpi)
+        match component.params::<Line>() {
+            Some(line) => lines::needs_key(line, kpi),
+            None => observed::station_needs(component, kpi),
+        }
     }
 
     /// A calendar without planned stops is never in `planned_stop`, and a follower
@@ -2393,14 +2414,7 @@ impl Domain for Flow {
                 count,
                 from,
                 material,
-            } => (0..u64::from(*count)).for_each(|nth| {
-                facts(MessageFact::Assembled {
-                    item: first.as_u64().saturating_add(nth),
-                    main: from.as_u64(),
-                    dimension: MATERIAL,
-                    value: material.get(),
-                });
-            }),
+            } => read_pieces((*first, *count), (*from, *material), facts),
             FlowMessage::OrderName { order, id } => facts(MessageFact::GroupName {
                 group: *order,
                 name: id,
@@ -2432,6 +2446,10 @@ impl Domain for Flow {
                 work: *work,
             }),
             FlowMessage::TaktStarted => facts(MessageFact::TaktStarted),
+            FlowMessage::StationStop { stop, step } => facts(MessageFact::Stop {
+                stop: *stop,
+                step: *step,
+            }),
             FlowMessage::StationReport(report) => facts(MessageFact::Entry {
                 waits: report.entry,
             }),
@@ -2469,7 +2487,10 @@ impl Domain for Flow {
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)
             | FlowMessage::SetupOver
-            | FlowMessage::StartWork => {}
+            | FlowMessage::StartWork
+            | FlowMessage::StopDue
+            | FlowMessage::StopOver
+            | FlowMessage::StationStopName { .. } => {}
         }
     }
 
@@ -2522,6 +2543,10 @@ impl Domain for Flow {
         "start_work",
         "cycle_started",
         "takt_started",
+        "stop_due",
+        "stop_over",
+        "station_stop_name",
+        "station_stop",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -2575,7 +2600,32 @@ impl Domain for Flow {
             FlowMessage::SetupTogether(_) => "setup_together",
             FlowMessage::SetupOver => "setup_over",
             FlowMessage::StartWork => "start_work",
+            FlowMessage::StopDue => "stop_due",
+            FlowMessage::StopOver => "stop_over",
+            FlowMessage::StationStopName { .. } => "station_stop_name",
+            FlowMessage::StationStop { .. } => "station_stop",
         }
+    }
+}
+
+/// The keys of a Machine that a station has: its own, an Assembly's or a Split's.
+fn machine_keys(component: &Entry) -> Option<&Machine> {
+    component
+        .params::<Machine>()
+        .or_else(|| component.params::<Assembly>().map(Assembly::machine))
+        .or_else(|| component.params::<Split>().map(Split::machine))
+}
+
+/// Whether a component is of a type that may have `stops`.
+fn can_stop(component: &Entry) -> bool {
+    machine_keys(component).is_some() || component.params::<Inspection>().is_some()
+}
+
+/// The `stops` of a station, if it has them (ADR-0067 §1).
+pub(crate) fn stop_kinds(component: &Entry) -> Option<&StopKinds> {
+    match component.params::<Inspection>() {
+        Some(inspection) => inspection.stops(),
+        None => machine_keys(component)?.stops(),
     }
 }
 
@@ -2828,6 +2878,22 @@ const fn about(item: ItemId) -> MessageFact<'static> {
     }
 }
 
+/// The units a Split makes of one: `count` from `first` on, each of the material.
+fn read_pieces(
+    (first, count): (ItemId, u32),
+    (from, material): (ItemId, MaterialId),
+    facts: &mut dyn FnMut(MessageFact<'_>),
+) {
+    for nth in 0..u64::from(count) {
+        facts(MessageFact::Assembled {
+            item: first.as_u64().saturating_add(nth),
+            main: from.as_u64(),
+            dimension: MATERIAL,
+            value: material.get(),
+        });
+    }
+}
+
 /// The variant and the material of a unit that arrives.
 fn read_classes(attrs: &ItemAttrs, facts: &mut dyn FnMut(MessageFact<'_>)) {
     facts(MessageFact::Class {
@@ -2884,7 +2950,7 @@ pub const RENAMED_KPIS: [(&str, &str); 3] = [
 ///         "held", "inspected", "lead_time", "oee", "order_completion", "order_lateness",
 ///         "order_lead_time", "order_on_time", "order_on_time_in_full", "order_scrapped",
 ///         "order_status", "outcome_shares", "setup_share", "setups", "state_shares",
-///         "stop_share", "throughput", "utilization", "wip",
+///         "stop_length", "stop_share", "stops", "throughput", "utilization", "wip",
 ///     ]
 /// );
 /// # Ok::<(), taktsim_model::CatalogError>(())
@@ -2902,7 +2968,15 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         "Split",
     ]);
     let held = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Source"]);
-    let stop_share = Signature::new(Arity::Exactly(1), Type::Number).accepting(["Line"]);
+    let stop_share = Signature::new(Arity::Exactly(1), Type::Number).accepting([
+        "Assembly",
+        "Inspection",
+        "Line",
+        "Machine",
+        "Split",
+    ]);
+    let stop_length = Signature::new(Arity::Exactly(1), Type::Quantity(Dimension::Time))
+        .accepting(["Assembly", "Inspection", "Machine", "Split"]);
     let state_shares = Signature::new(Arity::AtLeast(1), Type::Number).accepting([
         "Assembly",
         "Inspection",
@@ -2950,6 +3024,8 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         .with_kpi("setup_share", change_over(), Kpi::ChangeoverShare)?
         .with_kpi("setups", change_over(), Kpi::Changeovers)?
         .with_kpi("stop_share", stop_share, Kpi::HeldUpShare)?
+        .with_kpi("stops", stations(), Kpi::Stops)?
+        .with_kpi("stop_length", stop_length, Kpi::StopLengths)?
         .with_kpi("order_status", of_orders(Type::Number), Kpi::GroupStatuses)?
         .with_kpi("order_on_time", of_orders(Type::Number), Kpi::GroupsOnTime)?
         .with_kpi(

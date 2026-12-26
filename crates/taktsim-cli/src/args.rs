@@ -22,9 +22,8 @@ pub(crate) struct Cli {
     #[command(subcommand)]
     pub(crate) command: Command,
     /// How to print the result: `text` is for people and may change in any release;
-    /// `json` is one document on stdout and JSON Lines on stderr, what scripts read;
-    /// `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the
-    /// same document for the other commands, and on stderr only what the document does not say.
+    /// `json`, for scripts, is one document on stdout and JSON Lines on stderr;
+    /// `json-summary` is its short part, where it has one.
     #[arg(
         long,
         global = true,
@@ -87,7 +86,7 @@ pub(crate) enum Command {
     View(ViewArgs),
     /// Compare a stored run or experiment with measured data, check by check.
     Compare(CompareArgs),
-    /// Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target.
+    /// Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict; and the share of replications that reach a target.
     WhatIf(WhatIfArgs),
     /// Read a stored run's trace.
     #[command(subcommand_required = true)]
@@ -300,9 +299,9 @@ pub(crate) struct CompareArgs {
     /// The run store; otherwise the nearest `.taktsim/` upward, else one here.
     #[arg(long, value_name = "PATH")]
     pub(crate) store: Option<PathBuf>,
-    /// As text, also the technical lines: each metric's name and unit as in the JSON
-    /// document, each gap with its interval, what more data would do, the rows not used
-    /// and what the comparison assumes. `--format json` holds all of it either way.
+    /// As text, also the technical lines: metrics and units as in the JSON document, each
+    /// gap's interval, what more data would do, the rows not used and what is assumed.
+    /// `--format json` always holds them.
     #[arg(long)]
     pub(crate) details: bool,
 }
@@ -317,22 +316,19 @@ pub(crate) struct WhatIfArgs {
     /// The other run or experiment; without it, only the targets are reported.
     #[arg(value_name = "OTHER")]
     pub(crate) other: Option<StoredId>,
-    /// A value to judge: a metric's name, with labels in brackets for some of its rows,
-    /// such as `state_shares(weld)[state=setup]`. Repeat it for more; without it, every
-    /// target row in both results.
+    /// A value to judge: a metric's name, or some of its rows by their labels, such as
+    /// `state_shares(weld)[state=setup]`. Without it, every target row in both results.
     #[arg(long, value_name = "METRIC")]
     pub(crate) metric: Vec<String>,
-    /// A target: `<METRIC> >= <quantity>` or `<METRIC> <= <quantity>`, such as
-    /// `delivered(sink) >= 450 parts`; the share of replications that reach it, with
-    /// its interval. Repeat it for more.
+    /// A target, with `>=` or `<=`, such as `delivered(sink) >= 450 parts`; the share of replications that reach it, with
+    /// its interval.
     #[arg(long, value_name = "TARGET")]
     pub(crate) target: Vec<String>,
     /// The run store; otherwise the nearest `.taktsim/` upward, else one here.
     #[arg(long, value_name = "PATH")]
     pub(crate) store: Option<PathBuf>,
-    /// As text, also the technical lines: the ids and how the runs pair, each value
-    /// with its error bar as the JSON document names it, the interval each verdict
-    /// reads and what the verdicts assume. `--format json` holds all of it either way.
+    /// As text, also the technical lines: ids, pairing, error bars, intervals and what is
+    /// assumed. `--format json` always holds them.
     #[arg(long)]
     pub(crate) details: bool,
 }

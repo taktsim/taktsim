@@ -9,9 +9,10 @@ use taktsim_model::{
 };
 
 use crate::calendar::{self, Plan, ShiftCalendar};
-use crate::flow::StationFacts;
+use crate::flow::{StationFacts, stop_kinds};
 use crate::line::Line;
 use crate::run::{CalendarShifts, Roles, ShiftWindow};
+use crate::stops::StopKinds;
 
 /// What a component that follows a calendar does when working time ends, and whether
 /// it starts off (ADR-0037 §5).
@@ -251,7 +252,7 @@ fn check_rule<'a>(
     let (roles, types, facts) = (cx.roles, &cx.types, cx.facts);
     check_calendar_ref(rule, roles, types, &cx.calendar_ids, findings);
     let followers = roles.followers();
-    let (mut station, mut fails) = (false, false);
+    let (mut station, mut stops, mut counts) = (false, false, false);
     for reference in rule.applies_to() {
         let Some(type_name) = types.get(reference.id()) else {
             continue;
@@ -281,10 +282,22 @@ fn check_rule<'a>(
             continue;
         }
         station |= roles.is_station(type_name);
-        fails |= facts
-            .get(reference.id())
-            .is_some_and(|(_, stated)| stated.fails);
+        if let Some((_, stated)) = facts.get(reference.id()) {
+            stops |= stated.stops;
+            counts |= stated.counts_calendar_time;
+        }
     }
+    for (path, kind) in key_errors(rule, (station, stops, counts)) {
+        findings.error(rule.place(), &path, kind);
+    }
+}
+
+/// The keys of an entry of `shifts` that what it applies to needs, or has no use for: whether
+/// one is a station, has stops, and has a clock that counts calendar time.
+fn key_errors(
+    rule: &taktsim_model::ShiftRule,
+    (station, stops, counts): (bool, bool, bool),
+) -> Vec<(FieldPath, LoadErrorKind)> {
     let missing = |key: &'static str, expected: &'static str, example: &'static str| {
         (
             rule.key_path(key),
@@ -324,25 +337,30 @@ fn check_rule<'a>(
         (false, Some(_)) => errors.push(refused("work", "station")),
         (true, Some(_)) | (false, None) => {}
     }
-    for (key, value) in [("repairs", rule.repairs()), ("failures", rule.failures())] {
-        match (fails, value) {
-            (true, None) => errors.push(missing(
-                key,
-                "pause or continue: `applies_to` names a component with `mtbf`, whose \
-                 clocks stand still or run on while off",
-                if key == "repairs" {
-                    "repairs: pause"
-                } else {
-                    "failures: pause"
-                },
-            )),
-            (false, Some(_)) => errors.push(refused(key, "component with `mtbf`")),
-            (true, Some(_)) | (false, None) => {}
-        }
+    match (stops, rule.repairs()) {
+        (true, None) => errors.push(missing(
+            "repairs",
+            "pause or continue: `applies_to` names a component with `mtbf` or `stops`, and a \
+             stop under way stands still or runs on while off",
+            "repairs: pause",
+        )),
+        (false, Some(_)) => errors.push(refused("repairs", "component with `mtbf` or `stops`")),
+        (true, Some(_)) | (false, None) => {}
     }
-    for (path, kind) in errors {
-        findings.error(rule.place(), &path, kind);
+    match (counts, rule.failures()) {
+        (true, None) => errors.push(missing(
+            "failures",
+            "pause or continue: `applies_to` names a component with `mtbf`, or with a stop \
+             counted in `calendar_time`, whose clock stands still or runs on while off",
+            "failures: pause",
+        )),
+        (false, Some(_)) => errors.push(refused(
+            "failures",
+            "component with `mtbf` or a stop counted in `calendar_time`",
+        )),
+        (true, Some(_)) | (false, None) => {}
     }
+    errors
 }
 
 /// What each component that follows a calendar does, and each calendar's plan.
@@ -386,9 +404,14 @@ pub(crate) fn prepare(document: &Document) -> (BTreeMap<String, Plan>, BTreeMap<
     (plans, follows)
 }
 
+/// Whether a station has a planned stop of its own (ADR-0067 §4).
+fn has_planned_stop(component: &taktsim_model::Component) -> bool {
+    stop_kinds(component).is_some_and(StopKinds::any_planned)
+}
+
 /// The states of `component` no run of `document` reaches (ADR-0041 §5, §8): a calendar's
 /// `planned_stop` when it declares no planned stop; anyone else's `stopped` unless the
-/// calendar it follows has a stop that counts as a loss.
+/// calendar it follows has a stop that counts as a loss, or it has a planned stop itself.
 pub(crate) fn unreachable_states(
     document: &Document,
     component: &taktsim_model::Component,
@@ -409,7 +432,11 @@ pub(crate) fn unreachable_states(
             never.push("setup");
         }
         if line.is_paced() {
-            if !ids().filter_map(on).any(ShiftCalendar::has_loss_stops) {
+            let has_planned = |id: &str| {
+                let mut components = document.components().iter();
+                components.any(|c| c.id() == id && has_planned_stop(c))
+            };
+            if !ids().filter_map(on).any(ShiftCalendar::has_loss_stops) && !ids().any(has_planned) {
                 never.push("stopped");
             }
             if ids().find_map(on).is_none() {
@@ -429,7 +456,9 @@ pub(crate) fn unreachable_states(
         }
         return never;
     }
-    if calendar_of(document, component.id()).is_some_and(ShiftCalendar::has_loss_stops) {
+    if has_planned_stop(component)
+        || calendar_of(document, component.id()).is_some_and(ShiftCalendar::has_loss_stops)
+    {
         Vec::new()
     } else {
         vec!["stopped"]

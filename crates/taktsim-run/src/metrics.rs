@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::io::Read;
 
-use taktsim_components::{Domain, Kpi, Ports, RENAMED_KPIS, Registry, Roles};
+use taktsim_components::{Domain, Kpi, OwnStop, Ports, RENAMED_KPIS, Registry, Roles};
 use taktsim_core::{Disposal, ItemCounts, TraceRecord};
 use taktsim_model::Document;
 use taktsim_model::expr::ExprKind;
@@ -45,6 +45,10 @@ const SETUPS: &str = "setups";
 const FACTOR: &str = "factor";
 /// The label of a row of a line's station (ADR-0057 §6).
 const STATION: &str = "station";
+/// The label of a row of a kind of stop of a station (ADR-0067 §6).
+pub(crate) const STOP: &str = "stop";
+/// The unit of a count of those stops.
+const STOPS: &str = "stops";
 /// The factors of OEE, in the order of their rows; the last is their product.
 pub(crate) const FACTORS: [&str; 4] = ["availability", "performance", "quality", "oee"];
 /// The statistic a target on a lead time is about.
@@ -89,10 +93,15 @@ pub(crate) const fn kpi_unit(kpi: Kpi) -> &'static str {
         | Kpi::HeldUpShare
         | Kpi::GroupsOnTime
         | Kpi::GroupsOnTimeInFull => SHARE,
-        Kpi::Transit | Kpi::GroupLateness | Kpi::GroupCompletion | Kpi::GroupLeadTime => SECONDS,
+        Kpi::Transit
+        | Kpi::StopLengths
+        | Kpi::GroupLateness
+        | Kpi::GroupCompletion
+        | Kpi::GroupLeadTime => SECONDS,
         Kpi::GroupStatuses => ORDERS,
         Kpi::Outcomes => OUTCOMES,
         Kpi::Changeovers => SETUPS,
+        Kpi::Stops => STOPS,
     }
 }
 
@@ -750,10 +759,10 @@ fn kpi_rows(spec: &KpiSpec, facts: &KpiFacts) -> Vec<KpiRow> {
             rows
         }
         Kpi::Occupancy => {
-            let mean = match spec.place {
-                Some(_) => place.and_then(|place| place.mean_level(report)),
-                None => report.mean_wip(),
-            };
+            let mean = spec.place.map_or_else(
+                || report.mean_wip(),
+                |_| place.and_then(|p| p.mean_level(report)),
+            );
             let by_class = facts.level_rows(spec.place).into_iter();
             mean.map(|value| (None, value))
                 .into_iter()
@@ -765,16 +774,13 @@ fn kpi_rows(spec: &KpiSpec, facts: &KpiFacts) -> Vec<KpiRow> {
                 .collect()
         }
         Kpi::AwaitingRelease => {
-            let mean = match spec.place {
-                Some(_) => place.and_then(|place| place.mean_held(report)),
-                None => report.mean_held(),
-            };
+            let mean = spec.place.map_or_else(
+                || report.mean_held(),
+                |_| place.and_then(|place| place.mean_held(report)),
+            );
             Vec::from_iter(mean.map(|value| (None, value)))
         }
-        Kpi::StateShares => {
-            let Some(place) = place else {
-                return Vec::new();
-            };
+        Kpi::StateShares => place.map_or_else(Vec::new, |place| {
             spec.states
                 .iter()
                 .enumerate()
@@ -788,7 +794,7 @@ fn kpi_rows(spec: &KpiSpec, facts: &KpiFacts) -> Vec<KpiRow> {
                     Some((Some(labels), share))
                 })
                 .collect()
-        }
+        }),
         Kpi::InProgress => {
             let mean = place.and_then(|place| place.mean_in_progress(report));
             Vec::from_iter(mean.map(|mean| (None, mean / f64::from(spec.places))))
@@ -804,18 +810,19 @@ fn kpi_rows(spec: &KpiSpec, facts: &KpiFacts) -> Vec<KpiRow> {
                 .filter_map(|(value, factor)| Some((Some(spec.factor_labels(factor)), value?)))
                 .collect()
         }),
-        Kpi::ChangeoverShare => place
-            .and_then(|place| {
-                ratio(
-                    u128::from(place.changeover_nanos()),
-                    u128::from(place.planned_nanos(report)),
-                )
-            })
-            .map_or_else(Vec::new, |share| vec![(None, share)]),
+        Kpi::ChangeoverShare => {
+            let share = place.and_then(|place| {
+                let of = u128::from(place.planned_nanos(report));
+                ratio(u128::from(place.changeover_nanos()), of)
+            });
+            Vec::from_iter(share.map(|share| (None, share)))
+        }
         Kpi::Changeovers => {
             place.map_or_else(Vec::new, |place| changeover_rows(spec, place, facts))
         }
         Kpi::HeldUpShare => place.map_or_else(Vec::new, |place| held_up_rows(spec, place, report)),
+        Kpi::Stops => place.map_or_else(Vec::new, |place| stop_rows(spec, place)),
+        Kpi::StopLengths => place.map_or_else(Vec::new, |place| stop_length_rows(spec, place)),
         // Rows of the orders state what is left of them, so they are made apart.
         Kpi::GroupStatuses
         | Kpi::GroupsOnTime
@@ -848,17 +855,28 @@ pub(crate) const fn is_of_orders(kpi: Kpi) -> bool {
         | Kpi::Oee
         | Kpi::ChangeoverShare
         | Kpi::HeldUpShare
+        | Kpi::Stops
+        | Kpi::StopLengths
         | Kpi::Changeovers => false,
     }
 }
 
 /// The rows of `stop_share`: the total, then one per member, those that never held it up
-/// included (ADR-0057 §6).
+/// included (ADR-0057 §6); at a station, one per kind of its stops (ADR-0067 §6).
 fn held_up_rows(
     spec: &KpiSpec,
     place: &PlaceKpis,
     report: &taktsim_stats::KpiReport,
 ) -> Vec<KpiRow> {
+    if !spec.stops.is_empty() {
+        return std::iter::once((None, None))
+            .chain(spec.own_stops().map(|(kind, name)| {
+                let labels = spec.stop_labels(name);
+                (Some(labels), Some(kind))
+            }))
+            .filter_map(|(labels, kind)| Some((labels, place.stop_share(report, kind)?)))
+            .collect();
+    }
     std::iter::once((None, None))
         .chain(spec.members.iter().map(|(name, member)| {
             let labels = spec.station_labels(name);
@@ -866,6 +884,47 @@ fn held_up_rows(
         }))
         .filter_map(|(labels, member)| Some((labels, place.held_up_share(report, member)?)))
         .collect()
+}
+
+/// The rows of `stops`: the total, then one per kind, those that never came included
+/// (ADR-0067 §6).
+fn stop_rows(spec: &KpiSpec, place: &PlaceKpis) -> Vec<KpiRow> {
+    #[allow(clippy::cast_precision_loss)] // A count of stops.
+    let number = |n: u64| n as f64;
+    let begun = |kind: u16| {
+        let stops = place.stops().get(&kind);
+        stops.map_or(0, taktsim_stats::StopKpis::begun)
+    };
+    let total = spec.own_stops().map(|(kind, _)| begun(kind)).sum();
+    std::iter::once((None, number(total)))
+        .chain(
+            spec.own_stops()
+                .map(|(kind, name)| (Some(spec.stop_labels(name)), number(begun(kind)))),
+        )
+        .collect()
+}
+
+/// The rows of `stop_length`: per kind the mean and the longest, none for a kind of which
+/// no stop ended (ADR-0067 §6).
+fn stop_length_rows(spec: &KpiSpec, place: &PlaceKpis) -> Vec<KpiRow> {
+    let mut rows = Vec::new();
+    for (kind, name) in spec.own_stops() {
+        let Some(lasted) = place
+            .stops()
+            .get(&kind)
+            .map(taktsim_stats::StopKpis::lasted)
+        else {
+            continue;
+        };
+        let values = [
+            (MEAN, lasted.mean_secs()),
+            (MAX, lasted.max().map(SimDuration::as_secs_f64)),
+        ];
+        for (statistic, value) in values {
+            rows.extend(value.map(|value| (Some(spec.length_labels(name, statistic)), value)));
+        }
+    }
+    rows
 }
 
 /// The rows of `setups`: the total, then one per change of variant this run made, in
@@ -1067,6 +1126,8 @@ pub(crate) struct KpiSpec {
     outcomes: &'static [&'static str],
     /// The components it is made of, by id and position, such as a line's stations.
     members: Vec<(String, u32)>,
+    /// The kinds of stop it has of its own.
+    stops: Vec<OwnStop>,
     /// What `utilization` divides by.
     places: u32,
     /// Whether some variant's ideal time is its mean time (ADR-0039 §6).
@@ -1097,6 +1158,26 @@ impl KpiSpec {
             ("resource".to_owned(), self.subject.clone()),
             (STATION.to_owned(), station.to_owned()),
         ])
+    }
+
+    /// The kinds of its stops, each by its place in the trace and its name.
+    fn own_stops(&self) -> impl Iterator<Item = (u16, &str)> {
+        (0..=u16::MAX).zip(self.stops.iter().map(|stop| stop.name.as_str()))
+    }
+
+    /// The labels of the row of `stop`, one of the kinds of its stops.
+    fn stop_labels(&self, stop: &str) -> Labels {
+        Labels::from([
+            ("resource".to_owned(), self.subject.clone()),
+            (STOP.to_owned(), stop.to_owned()),
+        ])
+    }
+
+    /// The labels of a statistic of the lengths of its stops of the kind `stop`.
+    fn length_labels(&self, stop: &str, statistic: &str) -> Labels {
+        let mut labels = self.stop_labels(stop);
+        labels.insert(STATISTIC.to_owned(), statistic.to_owned());
+        labels
     }
 
     /// The labels of the row of a change of variant.
@@ -1161,15 +1242,19 @@ impl KpiSpec {
     /// Whether a row with these labels is one a declared precision covers (ADR-0025 §5).
     pub(crate) fn is_target_row(&self, labels: Option<&Labels>) -> bool {
         match self.kpi {
-            Kpi::Deliveries | Kpi::Outcomes | Kpi::Occupancy | Kpi::HeldUpShare => {
-                labels.is_none()
-            }
+            Kpi::Deliveries
+            | Kpi::Outcomes
+            | Kpi::Occupancy
+            | Kpi::HeldUpShare
+            | Kpi::Stops => labels.is_none(),
             Kpi::AwaitingRelease
             | Kpi::StateShares
             | Kpi::InProgress
             | Kpi::OutcomeShares
             | Kpi::ChangeoverShare => true,
-            Kpi::Transit => labels.is_some_and(|l| l.get(STATISTIC).is_some_and(|s| s == MEAN)),
+            Kpi::Transit | Kpi::StopLengths => {
+                labels.is_some_and(|l| l.get(STATISTIC).is_some_and(|s| s == MEAN))
+            }
             // The product alone: the factors move with it (ADR-0039 §6).
             Kpi::Oee => labels.is_some_and(|l| l.get(FACTOR).is_some_and(|f| f == "oee")),
             Kpi::Changeovers
@@ -1182,6 +1267,16 @@ impl KpiSpec {
             | Kpi::GroupLeadTime
             | Kpi::GroupLosses => false,
         }
+    }
+
+    /// The labels of a total, and of a row per kind of its stops.
+    fn stop_fixed_rows(&self) -> Vec<Option<Labels>> {
+        std::iter::once(None)
+            .chain(
+                self.own_stops()
+                    .map(|(_, name)| Some(self.stop_labels(name))),
+            )
+            .collect()
     }
 
     /// The labels of its rows that the model determines, in order. A `Deliveries`
@@ -1211,6 +1306,14 @@ impl KpiSpec {
                 .collect(),
             Kpi::GroupCompletion => std::iter::once(Some(single_label(STATISTIC, MAX)))
                 .chain(self.order_labels())
+                .collect(),
+            Kpi::Stops => self.stop_fixed_rows(),
+            Kpi::HeldUpShare if !self.stops.is_empty() => self.stop_fixed_rows(),
+            Kpi::StopLengths => self
+                .own_stops()
+                .flat_map(|(_, name)| {
+                    [MEAN, MAX].map(|statistic| Some(self.length_labels(name, statistic)))
+                })
                 .collect(),
             Kpi::HeldUpShare => std::iter::once(None)
                 .chain(
@@ -1296,6 +1399,8 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
             | Kpi::Oee
             | Kpi::ChangeoverShare
             | Kpi::HeldUpShare
+            | Kpi::Stops
+            | Kpi::StopLengths
             | Kpi::Changeovers => false,
         };
         if has_system_row && signature.arity().allows(0) {
@@ -1309,6 +1414,7 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
                 states: Vec::new(),
                 outcomes: &[],
                 members: Vec::new(),
+                stops: Vec::new(),
                 places: 1,
                 ideal_not_stated: false,
                 orders: if of_orders {
@@ -1336,6 +1442,7 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
                     states: registry.roles().states_of(document, entry),
                     outcomes: registry.roles().outcomes(entry.type_name()),
                     members: places.members(position).to_vec(),
+                    stops: places.stops(position).to_vec(),
                     places: registry.places(entry),
                     ideal_not_stated: places.ideal_not_stated(position),
                     orders: Vec::new(),
@@ -1717,6 +1824,8 @@ mod tests {
                 }
                 Kpi::Deliveries
                 | Kpi::HeldUpShare
+                | Kpi::Stops
+                | Kpi::StopLengths
                 | Kpi::GroupStatuses
                 | Kpi::GroupsOnTime
                 | Kpi::GroupsOnTimeInFull

@@ -989,6 +989,10 @@ impl Component<FlowMessage> for LineBehaviour {
             | FlowMessage::Advance
             | FlowMessage::LineState(_)
             | FlowMessage::LineStop { .. }
+            | FlowMessage::StopDue
+            | FlowMessage::StopOver
+            | FlowMessage::StationStopName { .. }
+            | FlowMessage::StationStop { .. }
             | FlowMessage::SetupTogether(_)
             | FlowMessage::StartWork) => return Err(self.unexpected(message)),
         }
