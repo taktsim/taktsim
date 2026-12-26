@@ -7,7 +7,8 @@
 //   npm run compare -- --whole line_c mm1  of these models only
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readdirSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -469,6 +470,18 @@ const all = readdirSync(join(root, 'benchmarks/models'))
 // A Line that changes over as one, which no reference model has, and the line of the reality check.
 all.push(join(root, 'benchmarks/try-it/joint-changeover/line.yaml'));
 all.push(join(root, 'benchmarks/reality-check/heavy_clay.yaml'));
+// The day and a bit with people fits into the first blocks, and a jump reads it from the start. Three days do not: what
+// each person did before the first block that is read then comes from the recording's sums. It always runs to its end.
+const folder = mkdtempSync(join(tmpdir(), 'taktsim-compare-'));
+process.on('exit', () => {
+  rmSync(folder, { recursive: true, force: true });
+});
+const threeDays = readFileSync(join(root, 'benchmarks/models/shared_people.yaml'), 'utf8')
+  .replace(/horizon: \w+/, 'horizon: 72h')
+  .replaceAll(/days: \[[^\]]*\]/g, 'days: [mon, tue, wed]');
+const people = join(folder, 'people_three_days.yaml');
+writeFileSync(people, threeDays);
+all.push(people);
 
 const given = process.argv.slice(2);
 const whole = given.includes('--whole');
@@ -492,7 +505,7 @@ const program = built
   .find(({ target, executable }) => target?.name === 'moments' && typeof executable === 'string')?.executable;
 if (typeof program !== 'string') throw new Error('cargo did not build the program');
 let differences = 0;
-for (const model of models) differences += await compareModel(program, model, whole);
+for (const model of models) differences += await compareModel(program, model, whole || model === people);
 if (differences > 0) {
   console.error('the page does not read what the engine says');
   process.exitCode = 1;
