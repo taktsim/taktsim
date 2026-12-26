@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-10-25, M0 pull request #1 merged); amended
   2026-12-23: the Python tools and CI job left with the unfinished package
-  `python/` (owner)
+  `python/` (owner); 2026-12-26: fewer paths need the owner's review (owner)
 - Date: 2026-10-25
 - Blocks: M0
 - Spec: §7 Layer 1 and Tooling baseline, §10 Tooling; ADR-0007, ADR-0010
@@ -54,8 +54,8 @@ root). Tests may unwrap, expect, panic and print (`clippy.toml`).
 - Tool binaries installed with `taiki-e/install-action`; caching with
   `Swatinem/rust-cache`.
 - `ci/check-gates.sh` requires the `gate-change` label for changes to lints,
-  toolchain, MSRV, `deny.toml`, `.gitattributes`, workflows or `ci/`; those
-  paths also need the owner's review (`CODEOWNERS`).
+  toolchain, MSRV, `deny.toml`, `.gitattributes`, workflows or `ci/`; some of
+  those paths also need the owner's review (`CODEOWNERS`).
 - `ci/check-commits.sh` enforces Conventional Commits, DCO sign-off (GitHub
   bots exempt, since they cannot sign off) and "a core commit changes or
   names a test".

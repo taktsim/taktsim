@@ -306,12 +306,15 @@ is an engineering decision for the review, named in the milestone summary.
   required checks are every CI job except mutants, benchmarks, viewer pace,
   viewer on Windows, trace memory, schema freshness and trace hashes; the
   `main` ruleset on GitHub is the authority. No human approval is required,
-  except for the rule files below; the owner may still stop any PR.
-- **The rule files are locked.** `.github/CODEOWNERS` lists them (this
-  file, CONTRIBUTING.md, and the gate files), and the `main`
-  ruleset requires the owner's approval for a PR that touches one, so such
+  except for the locked files below; the owner may still stop any PR.
+- **Some files are locked** (owner, 2026-12-26): this file, CI
+  (`.github/`, `ci/`) and packages (the root `Cargo.toml`, `deny.toml`,
+  `viewer/package.json`, `packaging/`). `.github/CODEOWNERS` lists them, and
+  the `main` ruleset requires the owner's approval for a PR that touches one, so such
   a PR waits for the owner however green it is. Say in the PR description
-  what changes in the rules and why.
+  what changes in them and why. The other gate files are not locked, so
+  GitHub does not hold back a PR that loosens one: the agent asks the owner
+  first ("CI gates"), and the independent review checks that it did.
 - Agents push and open PRs as the GitHub App `taktsim-bot`, so the owner
   can approve them; commits stay authored and signed off by the owner, who
   answers for them (DCO).
