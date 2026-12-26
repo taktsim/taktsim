@@ -5,17 +5,20 @@ the files as data. Run it from outside the folder that holds the downloads:
 
   python3 -I make_stops.py brick DowntimeDataset.csv DAILY FIRST LAST [OUT]
   python3 -I make_stops.py packaging raw_data.csv FIRST LAST [OUT]
+  python3 -I make_stops.py survey raw_data.csv
 
 The first reads the days FIRST to LAST of the brick plant (dates), where DAILY is
 `baseline_daily_with_definitions.csv`; the second the weeks FIRST to LAST of
 packaging machine `s_2`, counted from the first week of its log. Each prints the
 parameters of the kinds of stop fitted on that stretch and, with OUT, writes its
 list of stops: one row per stop, stamped with its start, with the reason as `signal`
-and the length in seconds as `value`.
+and the length in seconds as `value`. The third says of each packaging machine, over its
+whole log, how its stops go with its running and idle hours.
 """
 
 import csv
 import math
+import statistics
 import sys
 from collections import defaultdict
 from datetime import date, datetime, timedelta
@@ -66,9 +69,7 @@ def brick(path: str, daily: str, first: str, last: str, out: str | None) -> None
         if r["StopStartTime"][:10] not in days:
             continue
         start = datetime.strptime(r["StopStartTime"], STAMP)
-        # The same word can be planned or not: only then does the reason say which.
-        planned = r["StopType"] != "Unplanned"
-        reason = r["Stop"] + (" (unplanned)" if r["Stop"] == "CLEANING" and not planned else "")
+        reason = r["Stop"]
         seconds = 60 * float(r["StopDuration(min)"])
         stops[reason].append(seconds)
         running -= seconds
@@ -77,25 +78,66 @@ def brick(path: str, daily: str, first: str, last: str, out: str | None) -> None
     write(out, lines)
 
 
-def packaging(path: str, first: str, last: str, out: str | None) -> None:
-    rows = []
+def packaging_log(path: str) -> dict[str, list[tuple]]:
+    """The rows of each machine, in order: start, end, state and alarm."""
+    rows: dict[str, list[tuple]] = defaultdict(list)
     with open(path, newline="", encoding="utf-8") as f:
         for r in csv.DictReader(f):
-            if r["equipment_ID"] == "s_2":
-                rows.append((float(r["start"]), float(r["end"]), r["type"], r["alarm"]))
-    rows.sort()
-    begin = min(row[0] for row in rows) // WEEK + int(first)
-    end = begin + int(last) - int(first)
-    # The log has a new row whenever a counter is read: rows of the same alarm that
-    # follow each other within a second are one stop.
+            row = (float(r["start"]), float(r["end"]), r["type"], r["alarm"])
+            rows[r["equipment_ID"]].append(row)
+    return {machine: sorted(rows[machine]) for machine in sorted(rows)}
+
+
+def joined(rows: list[tuple]) -> list[list]:
+    """The log has a new row whenever a counter is read: rows of the same alarm that
+    follow each other within a second are one stop."""
     held: list[list] = []
     for start, stop, kind, alarm in rows:
-        if not begin <= start // WEEK <= end:
-            continue
         if held and held[-1][2:] == [kind, alarm] and start - held[-1][1] < 1:
             held[-1][1] = stop
         else:
             held.append([start, stop, kind, alarm])
+    return held
+
+
+def survey(path: str) -> None:
+    """Which state each stop follows within a minute, and how well the number of stops
+    of a week goes with its running hours, over the weeks with more than 80 h of log."""
+    after_all = after_idle = 0
+    idle_all = 0.0
+    for machine, rows in packaging_log(path).items():
+        held = joined(rows)
+        idle = sum(stop - start for start, stop, kind, _ in held if kind == "idle") / 3600
+        weeks: dict[int, list[float]] = defaultdict(lambda: [0.0, 0.0, 0.0])
+        for start, stop, kind, _ in held:
+            week = weeks[int(start // WEEK)]
+            week[2] += (stop - start) / 3600
+            if kind in ("production", "performance_loss"):
+                week[1] += (stop - start) / 3600
+        stops = from_idle = 0
+        for before, now in zip(held, held[1:]):
+            follows = now[0] - before[1] < 60 and before[2] != "downtime"
+            if now[2] == "downtime" and follows:
+                stops += 1
+                from_idle += before[2] == "idle"
+                weeks[int(now[0] // WEEK)][0] += 1
+        whole = [week for week in weeks.values() if week[2] > 80]
+        fits = statistics.correlation([w[1] for w in whole], [w[0] for w in whole])
+        print(
+            f"{machine}: {stops} stops, {from_idle} while idle, in {idle:.0f} idle hours;"
+            f" stops and running hours of {len(whole)} weeks correlate by {fits:.2f}"
+        )
+        after_all += stops
+        after_idle += from_idle
+        idle_all += idle
+    print(f"all: {after_all} stops, {after_idle} while idle, in {idle_all:.0f} idle hours")
+
+
+def packaging(path: str, first: str, last: str, out: str | None) -> None:
+    rows = packaging_log(path)["s_2"]
+    begin = rows[0][0] // WEEK + int(first)
+    end = begin + int(last) - int(first)
+    held = joined([row for row in rows if begin <= row[0] // WEEK <= end])
     # A clock of its own, which stands still while the machine waits, is switched off
     # or is in scheduled downtime: what is left is work and stops.
     clock = 0.0
@@ -130,6 +172,8 @@ def main() -> None:
         brick(*given[:4], given[4] if len(given) > 4 else None)
     elif command == "packaging":
         packaging(*given[:3], given[3] if len(given) > 3 else None)
+    elif command == "survey":
+        survey(given[0])
     else:
         sys.exit(f"unknown command {command}")
 

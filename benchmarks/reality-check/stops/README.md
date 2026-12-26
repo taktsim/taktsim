@@ -31,9 +31,8 @@ machine, the reason as the log has it, and its length in seconds.
   The hours in which the machine waited, was off or was in scheduled downtime were cut out,
   and the rest moved together on a clock that starts on 4 January 2021: the times in the file
   are not those of the plant.
-- **Brick.** 10 November to 12 December 2025, five weeks. `CLEANING` that the plant logged as
-  unplanned is called `CLEANING (unplanned)`, because the same word also names planned stops.
-  Product codes, locations and remarks were left out.
+- **Brick.** 10 November to 12 December 2025, five weeks. Product codes, locations, remarks and
+  whether a stop was planned were left out.
 
 | Original file | SHA-256, as downloaded on 2026-12-25 |
 | --- | --- |
@@ -59,6 +58,12 @@ python3 -I make_stops.py packaging raw_data.csv 43 52
 python3 -I make_stops.py packaging raw_data.csv 53 62 packaging-test.csv
 python3 -I make_stops.py brick DowntimeDataset.csv baseline_daily_with_definitions.csv 2025-09-22 2025-11-07
 python3 -I make_stops.py brick DowntimeDataset.csv baseline_daily_with_definitions.csv 2025-11-10 2025-12-12 brick-test.csv
+```
+
+This prints what section 3 of the report says of all five packaging machines:
+
+```sh
+python3 -I make_stops.py survey raw_data.csv
 ```
 
 `crates/taktsim-cli/tests/reality_check.rs` checks that both models validate and that
