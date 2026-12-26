@@ -3,13 +3,13 @@
 
 mod support;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use proptest::prelude::*;
 use support::{Run, check_records, run, t, try_load};
 use taktsim_components::{FlowMessage, MachineState, PersonState};
 use taktsim_trace::Record;
-use taktsim_units::SimTime;
+use taktsim_units::{SimDuration, SimTime};
 
 /// Machines that always have work, each with a Source and a Sink of its own, as `id: keys`,
 /// with `people`, the other components, and `shifts`.
@@ -62,7 +62,8 @@ fn states(r: &Run, station: &str) -> Vec<String> {
         .collect()
 }
 
-/// What each person of `group` does from when on, as `time number state station`; what
+/// What each person of `group` does from when on, as `time number state station`: twice the
+/// same for two tasks in a row at one station; what
 /// takes no time is left out.
 fn people(r: &Run, group: &str) -> Vec<String> {
     let id = r.id(group);
@@ -720,6 +721,279 @@ fn a_line_changes_over_with_people_at_each_station() {
     assert!(one.contains(&"8min busy".to_owned()), "{one:?}");
 }
 
+/// What the people of a cycle do, in keys.
+const HANDLED: &str = "load: {time: 30s, by: fitters}, unload: {time: 15s, by: fitters}";
+
+/// The second case of ADR-0068: `a` and `b` work 1 min alone, and one person loads them in
+/// 30 s and unloads them in 15 s. `b` waits 30 s for its first unit and 15 s at 2 min, while
+/// `a` is loaded. From then on they take turns, one unit each in 105 s, and nobody waits.
+#[test]
+fn one_person_loads_two_machines() {
+    let group = "id: fitters, type: Operator, people: 1";
+    let r = run(
+        &line("10min", &[("a", HANDLED), ("b", HANDLED)], &[group], ""),
+        1,
+    );
+    assert_eq!(states(&r, "a"), ["0s busy"]);
+    assert_eq!(
+        states(&r, "b"),
+        ["0s unattended", "30s busy", "2min unattended", "135s busy"]
+    );
+    let done = |id: &str| -> Vec<SimTime> { r.arrivals(id).into_iter().map(|d| d.time).collect() };
+    assert_eq!(
+        done("a-out"),
+        [105, 210, 315, 420, 525].map(|s| t(&format!("{s}s")))
+    );
+    assert_eq!(
+        done("b-out"),
+        [150, 255, 360, 465, 570].map(|s| t(&format!("{s}s")))
+    );
+    assert_eq!(
+        people(&r, "fitters")[..8],
+        [
+            "0s 0 busy a",
+            "30s 0 busy b",
+            "1min 0 free",
+            "90s 0 busy a",
+            "105s 0 busy a",
+            "135s 0 busy b",
+            "150s 0 busy b",
+            "3min 0 free",
+        ]
+    );
+}
+
+/// Who has just unloaded a machine is there to load it, so walks 10 s only after the time
+/// in which it runs alone.
+#[test]
+fn nobody_walks_to_where_they_are() {
+    let group = "id: fitters, type: Operator, people: 1, walking_time: 10s";
+    let r = run(&line("4min", &[("a", HANDLED)], &[group], ""), 1);
+    assert_eq!(
+        people(&r, "fitters"),
+        [
+            "0s 0 walking a",
+            "10s 0 busy a",
+            "40s 0 free",
+            "100s 0 walking a",
+            "110s 0 busy a",
+            "125s 0 busy a",
+            "155s 0 free",
+            "215s 0 walking a",
+            "225s 0 busy a",
+            "4min 0 busy a",
+        ]
+    );
+    assert_eq!(
+        states(&r, "a"),
+        [
+            "0s unattended",
+            "10s busy",
+            "100s unattended",
+            "110s busy",
+            "215s unattended",
+            "225s busy"
+        ]
+    );
+}
+
+/// A cycle by hand and a break from 2 to 5 min. With `pause` the second unit is left with
+/// 30 s to go; with `finish` it is done first.
+#[test]
+fn work_by_hand_stands_in_a_break() {
+    let group = "id: fitters, type: Operator, people: 1, walking_time: 30s";
+    let day = shift(
+        "day",
+        "06:00",
+        "07:00",
+        ", breaks: [{from: \"06:02\", to: \"06:05\"}]",
+    );
+    let of = |work: &str| {
+        let shifts =
+            format!("shifts:\n  - {{calendar: day, applies_to: [fitters], work: {work}}}\n");
+        let machines = [("a", "cycle_by: fitters")];
+        let r = run(&line("440s", &machines, &[group, &day], &shifts), 1);
+        let done: Vec<String> = r
+            .arrivals("a-out")
+            .iter()
+            .map(|d| d.time.to_string())
+            .collect();
+        (states(&r, "a"), done)
+    };
+    let (pause, done) = of("pause");
+    assert_eq!(
+        pause,
+        ["0s unattended", "30s busy", "2min unattended", "330s busy"]
+    );
+    assert_eq!(done, ["90s", "6min", "7min"]);
+    let (finish, done) = of("finish");
+    assert_eq!(
+        finish,
+        ["0s unattended", "30s busy", "150s unattended", "330s busy"]
+    );
+    assert_eq!(done, ["90s", "150s", "390s"]);
+}
+
+/// The machine's own shift ends at 2 min with `finish`: what it does alone goes on until
+/// 150 s, and a step that people have begun ends. The next step waits for the next shift.
+#[test]
+fn a_station_finishes_the_step_it_is_in() {
+    let group = "id: fitters, type: Operator, people: 1";
+    let day = shift(
+        "day",
+        "06:00",
+        "07:00",
+        ", breaks: [{from: \"06:02\", to: \"06:05\"}]",
+    );
+    let shifts = "shifts:\n  - {calendar: day, applies_to: [a], work: finish}\n";
+    let of = |load: &str| {
+        let keys =
+            format!("load: {{time: {load}, by: fitters}}, unload: {{time: 30s, by: fitters}}");
+        let r = run(&line("350s", &[("a", &keys)], &[group, &day], shifts), 1);
+        (states(&r, "a"), people(&r, "fitters"))
+    };
+    let (station, person) = of("90s");
+    assert_eq!(station, ["0s busy", "150s off", "5min busy"]);
+    assert_eq!(person[..3], ["0s 0 busy a", "90s 0 free", "5min 0 busy a"]);
+    let (station, person) = of("130s");
+    assert_eq!(station, ["0s busy", "190s off", "5min busy"]);
+    assert_eq!(person[..3], ["0s 0 busy a", "130s 0 free", "5min 0 busy a"]);
+}
+
+/// A step that ends at the instant its people leave has ended, and the machine goes on
+/// alone; the next step waits for them.
+#[test]
+fn a_step_that_ends_with_the_shift_has_ended() {
+    let group = "id: fitters, type: Operator, people: 1";
+    let day = shift(
+        "day",
+        "06:00",
+        "07:00",
+        ", breaks: [{from: \"06:02\", to: \"06:05\"}]",
+    );
+    let keys = "load: {time: 2min, by: fitters}, unload: {time: 15s, by: fitters}";
+    for (whose, expected) in [
+        ("fitters", ["0s busy", "3min unattended", "5min busy"]),
+        // Its own shift ends too: it stands, and runs from 5 to 6 min.
+        ("a, fitters", ["0s busy", "2min off", "5min busy"]),
+    ] {
+        let shifts =
+            format!("shifts:\n  - {{calendar: day, applies_to: [{whose}], work: pause}}\n");
+        let r = run(&line("6min", &[("a", keys)], &[group, &day], &shifts), 1);
+        assert_eq!(states(&r, "a")[..3], expected);
+    }
+}
+
+/// A jam at 2 min, 1 min before the machine is loaded, sends the loader away. At 5 min they
+/// are asked anew, and load for the minute that was left.
+#[test]
+fn a_stop_sends_the_loader_away() {
+    let group = "id: fitters, type: Operator, people: 1, walking_time: 10s";
+    let keys = "load: {time: 3min, by: fitters}, stops: [{stop: jam, every: {calendar_time: 130s}, \
+                duration: 170s}]";
+    let r = run(&line("8min", &[("a", keys)], &[group], ""), 1);
+    assert_eq!(
+        states(&r, "a")[..5],
+        [
+            "0s unattended",
+            "10s busy",
+            "130s down",
+            "5min unattended",
+            "310s busy"
+        ]
+    );
+    // 60 s of loading and 60 s of work after 310 s.
+    assert_eq!(
+        people(&r, "fitters")[2..5],
+        ["130s 0 free", "5min 0 walking a", "310s 0 busy a"]
+    );
+    assert_eq!(people(&r, "fitters")[5], "370s 0 free");
+}
+
+/// Running time counts while a step goes on, not while it waits for people: 90 s of the
+/// first unit, and the jam after 100 s comes 10 s into the loading of the second.
+#[test]
+fn waiting_for_people_is_no_running_time() {
+    let group = "id: fitters, type: Operator, people: 1, walking_time: 30s";
+    let keys = "load: {time: 30s, by: fitters}, stops: [{stop: jam, every: {running_time: 100s}, \
+                duration: 1h}]";
+    let r = run(&line("5min", &[("a", keys)], &[group], ""), 1);
+    assert_eq!(
+        states(&r, "a"),
+        [
+            "0s unattended",
+            "30s busy",
+            "2min unattended",
+            "150s busy",
+            "160s down"
+        ]
+    );
+}
+
+/// In a Line with a takt of 2 min, `one` is loaded for 30 s and works 1 min, and `two` is
+/// worked by hand for 1 min by the same person. Both fit, so units leave every 2 min.
+#[test]
+fn a_line_keeps_its_takt_with_people() {
+    let yaml = "format: \"1.0\"\nmodel: {name: test}\n\
+        experiment: {type: terminating, horizon: 15min}\n\
+        components:\n\
+        \x20 - {id: source, type: Source}\n\
+        \x20 - {id: one, type: Machine, cycle_time: 1min, load: {time: 30s, by: hands}}\n\
+        \x20 - {id: two, type: Machine, cycle_time: 1min, cycle_by: hands}\n\
+        \x20 - {id: sink, type: Sink}\n\
+        \x20 - {id: whole, type: Line, stations: [one, two], takt: 2min}\n\
+        \x20 - {id: hands, type: Operator, people: 1}\n\
+        flow:\n  - [source, one, two, sink]\n";
+    let r = run(yaml, 1);
+    let left: Vec<SimTime> = r.arrivals("sink").into_iter().map(|d| d.time).collect();
+    assert!(left.len() >= 5, "{left:?}");
+    for pair in left.windows(2) {
+        assert_eq!(pair[1].as_nanos() - pair[0].as_nanos(), 120_000_000_000);
+    }
+}
+
+/// A heavy part that two people load, of whom one is at `a` until 1 min.
+#[test]
+fn a_step_can_need_two_people() {
+    let group = "id: fitters, type: Operator, people: 2";
+    let two = "load: {time: 30s, by: {people: 2, of: fitters}}";
+    let r = run(
+        &line(
+            "80s",
+            &[("a", "cycle_by: fitters"), ("b", two)],
+            &[group],
+            "",
+        ),
+        1,
+    );
+    // Of 1 min the older wait goes first, so `a` waits for one of the two until 90 s.
+    assert_eq!(states(&r, "b"), ["0s unattended", "1min busy"]);
+    assert_eq!(states(&r, "a"), ["0s busy", "1min unattended"]);
+}
+
+/// Every type of station takes them; an Inspection says `inspect_by`.
+#[test]
+fn every_station_takes_work_by_hand() {
+    let yaml = "format: \"1.0\"\nmodel: {name: test}\n\
+        experiment: {type: terminating, horizon: 330s}\n\
+        materials: [{id: panel, unit: parts}, {id: board, unit: parts}, {id: bolt, unit: parts}]\n\
+        products: [{id: kit, bom: [{material: board, qty: 1 part}, {material: bolt, qty: 1 part}]}]\n\
+        components:\n\
+        \x20 - {id: panels, type: Source, material: panel}\n\
+        \x20 - {id: bolts, type: Source, material: bolt}\n\
+        \x20 - {id: cut, type: Split, takes: panel, gives: [{material: board, qty: 1 part}], cycle_time: 1min, load: {time: 30s, by: hands}}\n\
+        \x20 - {id: put, type: Assembly, produces: kit, cycle_time: 1min, unload: {time: 30s, by: hands}}\n\
+        \x20 - {id: look, type: Inspection, inspection_time: 1min, inspect_by: hands, load: {time: 30s, by: hands}}\n\
+        \x20 - {id: sink, type: Sink}\n\
+        \x20 - {id: hands, type: Operator, people: 3}\n\
+        flow:\n  - [panels, cut, put, look, sink]\n  - [bolts, put]\n";
+    let r = run(yaml, 1);
+    check_records(&r);
+    assert_eq!(states(&r, "put"), ["0s starved", "90s busy"]);
+    assert_eq!(states(&r, "look"), ["0s starved", "3min busy"]);
+    assert_eq!(r.arrivals("sink")[0].time, t("270s"));
+}
+
 /// The states of a group and of a station, and the keys refused where they mean nothing.
 #[test]
 fn what_is_refused_says_what_to_do() {
@@ -749,6 +1023,21 @@ fn what_is_refused_says_what_to_do() {
             machine("mtbf: 1h, mttr: 1min, repair_by: {people: 0, of: fitters}"),
             "components[1].repair_by.people",
             "from 1 to 1000 people",
+        ),
+        (
+            machine("load: {time: 10s, by: fitters}, capacity: 2 parts"),
+            "components[1].capacity",
+            "write as many stations",
+        ),
+        (
+            machine("cycle_by: a-out"),
+            "components[1].cycle_by",
+            "the id of an Operator",
+        ),
+        (
+            machine("unload: {time: 0s, by: fitters}"),
+            "components[1].unload.time",
+            "longer than 0s",
         ),
     ] {
         let errors = try_load(&yaml).unwrap_err();
@@ -860,5 +1149,109 @@ proptest! {
             }
         }
         prop_assert!(last <= t("150min"));
+    }
+
+    /// Whatever stops, breaks and people do: a cycle takes its whole time in the state
+    /// `busy`, and a step that people do goes on only while they are there. With enough
+    /// people it is as if the steps were one cycle.
+    #[test]
+    fn a_cycle_takes_its_time_once(
+        machines in prop::collection::vec((0_u64..90, 0_u64..60, any::<bool>(), 60_u64..900), 1..4),
+        (people, walk) in (1_u16..3, 0_u64..40),
+        (pause, station_too, setup_by) in any::<(bool, bool, bool)>(),
+        seed in 0_u64..1000,
+    ) {
+        let handling = |key: &str, time: u64| match time {
+            0 => String::new(),
+            time => format!("{key}: {{time: {{dist: exponential, mean: {time}s}}, by: hands}}, "),
+        };
+        let entries: Vec<(String, String)> = machines
+            .iter()
+            .enumerate()
+            .map(|(i, (load, unload, by_hand, every))| {
+                let keys = format!(
+                    "{}{}{}stops: [{{stop: jam, every: {{running_time: {{dist: exponential, mean: {every}s}}}}, \
+                     duration: 40s{}}}]",
+                    handling("load", *load),
+                    handling("unload", *unload),
+                    if *by_hand { "cycle_by: hands, " } else { "" },
+                    if setup_by { ", by: hands" } else { "" },
+                );
+                (format!("m{i}"), keys)
+            })
+            .collect();
+        let entries: Vec<(&str, &str)> = entries.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        let day = shift("day", "06:00", "08:00", ", breaks: [{from: \"06:30\", to: \"06:45\"}]");
+        let hands = format!("id: hands, type: Operator, people: {people}, walking_time: {walk}s");
+        let work = if pause { "pause" } else { "finish" };
+        let repairs = if walk % 2 == 0 { "pause" } else { "continue" };
+        let (whose, repairs) = if station_too {
+            ("hands, m0", format!(", repairs: {repairs}"))
+        } else {
+            ("hands", String::new())
+        };
+        let shifts = format!("shifts:\n  - {{calendar: day, applies_to: [{whose}], work: {work}{repairs}}}\n");
+        let r = run(&line("150min", &entries, &[&hands, &day], &shifts), seed);
+        check_records(&r);
+        for (i, (load, unload, by_hand, _)) in machines.iter().enumerate() {
+            let station = r.id(&format!("m{i}"));
+            let all_by_hand = *by_hand && *load > 0 && *unload > 0;
+            let mut now = (SimTime::START, MachineState::Starved);
+            let (mut busy, mut takes) = (0, None);
+            let mut there = BTreeSet::new();
+            let mut last = SimTime::START;
+            for record in &r.records {
+                let (Record::Note { time, .. } | Record::Event { time, .. }) = record else {
+                    continue;
+                };
+                if *time != last && all_by_hand {
+                    let people = usize::from(now.1 == MachineState::Busy);
+                    let counts = matches!(now.1, MachineState::Busy | MachineState::Unattended);
+                    prop_assert!(!counts || there.len() == people, "{time}: {:?} at {:?}", there, now.1);
+                }
+                last = *time;
+                let open = if now.1 == MachineState::Busy { time.as_nanos() - now.0.as_nanos() } else { 0 };
+                if let Record::Event { target, message: FlowMessage::CycleDone { .. }, .. } = record
+                    && *target == station
+                {
+                    prop_assert_eq!(Some(busy + open), takes);
+                }
+                let Record::Note { by, message, .. } = record else {
+                    continue;
+                };
+                if let FlowMessage::PersonState(note) = message {
+                    let here = note.at.is_some_and(|(at, _)| at == station);
+                    let person = (by.index(), note.person);
+                    if here && note.state == PersonState::Busy {
+                        there.insert(person);
+                    } else {
+                        there.remove(&person);
+                    }
+                } else if *by == station
+                    && let FlowMessage::MachineState(note) = message
+                {
+                    busy += open;
+                    now = (*time, note.state);
+                } else if *by == station
+                    && let FlowMessage::CycleStarted { work, .. } = message
+                {
+                    // One that goes on from the unit before is `busy` without a new note.
+                    busy = 0;
+                    now.0 = *time;
+                    takes = work.map(SimDuration::as_nanos);
+                }
+            }
+        }
+    }
+
+    /// With people for everybody and no walk, the steps are one cycle.
+    #[test]
+    fn with_enough_people_the_steps_are_one_cycle(load in 1_u64..90, unload in 1_u64..60, by_hand: bool) {
+        let by = if by_hand { ", cycle_by: hands" } else { "" };
+        let keys = format!("load: {{time: {load}s, by: hands}}, unload: {{time: {unload}s, by: hands}}{by}");
+        let yaml = line("1h", &[("a", &keys)], &["id: hands, type: Operator, people: 1"], "");
+        let whole = line("1h", &[("a", "capacity: 1 part")], &[], "")
+            .replace("cycle_time: 1min", &format!("cycle_time: {}s", 60 + load + unload));
+        prop_assert_eq!(run(&yaml, 1).arrivals("a-out"), run(&whole, 1).arrivals("a-out"));
     }
 }

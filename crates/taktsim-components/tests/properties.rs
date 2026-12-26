@@ -902,6 +902,7 @@ impl RoutedBooks {
             | FlowMessage::PeopleLeft { .. }
             | FlowMessage::GroupWorks { .. }
             | FlowMessage::PersonState(_)
+            | FlowMessage::StepDone
             | FlowMessage::StartWork => {}
         }
     }

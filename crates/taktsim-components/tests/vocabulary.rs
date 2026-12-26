@@ -91,6 +91,7 @@ impl Component<FlowMessage> for PassOn {
             | FlowMessage::Repaired
             | FlowMessage::CycleDone { .. }
             | FlowMessage::SetupDone
+            | FlowMessage::StepDone
             | FlowMessage::NextArrival
             | FlowMessage::MachineState(_)
             | FlowMessage::SourceState(_)

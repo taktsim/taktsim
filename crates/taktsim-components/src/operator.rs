@@ -123,7 +123,7 @@ impl ComponentParams for Operator {
             "people",
             "How many people the group has. Each does one task at a time, and any of them can \
              do what the group does. A group is on no edge of `flow`: the tasks name it, in \
-             `by` and `repair_by`.",
+             `by`, `cycle_by`, `inspect_by` and `repair_by`.",
         );
         Some(Self {
             people: people?.0,
@@ -212,6 +212,8 @@ struct Person {
     job: Option<Job>,
     /// What the last note said, and of which station and task.
     noted: Option<(PersonState, Option<(ComponentId, StationTask)>)>,
+    /// The station where they last worked, and when they were done there.
+    was_at: Option<(ComponentId, SimTime)>,
 }
 
 impl Person {
@@ -247,13 +249,20 @@ impl Group {
         self.dispatcher.as_mut().ok_or_else(|| unexpected(message))
     }
 
-    /// One of them goes to `job`: the first who is free.
+    /// One of them goes to `job`: who is done there at this very instant and so need not
+    /// walk, or else the first who is free.
     fn go(
         &mut self,
         (station, call, task): (ComponentId, u32, StationTask),
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
-        let free = self.people.iter().position(|person| person.job.is_none());
+        let here = Some((station, ctx.now()));
+        let is_free = |person: &Person| person.job.is_none();
+        let stays = self
+            .people
+            .iter()
+            .position(|person| is_free(person) && person.was_at == here);
+        let free = stays.or_else(|| self.people.iter().position(is_free));
         let Some(person) = free.filter(|_| self.works) else {
             return Err(unexpected(&FlowMessage::PersonGoes {
                 station,
@@ -262,8 +271,8 @@ impl Group {
             }));
         };
         let after = match &mut self.walk {
-            Some((time, Some(stream))) => clock::draw(time, stream)?,
-            Some((_, None)) | None => Some(SimDuration::ZERO),
+            Some((time, Some(stream))) if stays.is_none() => clock::draw(time, stream)?,
+            Some((_, Some(_) | None)) | None => Some(SimDuration::ZERO),
         };
         let way = if after == Some(SimDuration::ZERO) {
             ctx.send(station, FlowMessage::PersonArrived { call })?;
@@ -319,8 +328,10 @@ impl Group {
             else {
                 continue;
             };
-            if let Way::Walks(Some(event)) = job.way {
-                ctx.cancel(event)?;
+            match job.way {
+                Way::Walks(Some(event)) => ctx.cancel(event)?,
+                Way::Walks(None) => {}
+                Way::There => person.was_at = Some((station, ctx.now())),
             }
             person.job = None;
         }
@@ -413,6 +424,7 @@ impl Component<FlowMessage> for Group {
             | FlowMessage::Repaired
             | FlowMessage::CycleDone { .. }
             | FlowMessage::SetupDone
+            | FlowMessage::StepDone
             | FlowMessage::NextArrival
             | FlowMessage::Accept
             | FlowMessage::MachineState(_)

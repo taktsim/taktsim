@@ -510,6 +510,11 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     ("people-by-unknown.yaml", "the components"),
     ("people-not-enough.yaml", "the components"),
     ("people-shift-without-work.yaml", "the components"),
+    // Work by hand (ADR-0068 §8).
+    ("hands-cycle-by-the-source.yaml", "the components"),
+    ("hands-inspection-many-units.yaml", "the quantity's value"),
+    ("hands-load-zero.yaml", "the quantity's value"),
+    ("hands-many-units.yaml", "the quantity's value"),
     // Several kinds of stop on one station (ADR-0067).
     ("stops-duration-zero.yaml", "the quantity's value"),
     ("stops-every-zero.yaml", "the quantity's value"),
@@ -551,7 +556,7 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     // Inspection's `retest` and `max_reworks` with `rework_rate` and its rates per variant with the general one, `offset_changes` with
     // `start`), the length of a variant name, a shift's name as an id and a non-empty
     // `applies_to`, and a planned stop's keys, name, words and bounded start.
-    assert_eq!((files, rejected), (330, 130));
+    assert_eq!((files, rejected), (338, 134));
 }
 
 #[test]

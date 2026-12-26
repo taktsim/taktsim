@@ -85,7 +85,7 @@ without a calendar keeps its result bytes.
   default: each is required where it acts and refused where it cannot. For a station with
   `stops`, `repairs` acts on every kind, `failures` on those that count `calendar_time`
   (ADR-0067 §2). An `Operator` has `work` alone: whether its people finish the task they are on
-  (ADR-0068 §3).
+  (ADR-0068 §3). Of a cycle whose steps people do, a station finishes the step under way (ADR-0068 §8).
 - A clock on `pause` stands still exactly while the calendar holds the state `off` or `stopped`. A Source's
   interval always does. No other component's random draws move; only a random planned stop
   takes streams, its own.

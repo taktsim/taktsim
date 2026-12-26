@@ -2549,6 +2549,9 @@ fn schema_of_a_type_stands_alone() {
                 "mttr",
                 // ADR-0068.
                 "repair_by",
+                "cycle_by",
+                "load",
+                "unload",
                 // ADR-0067.
                 "stops",
                 "setup",

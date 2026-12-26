@@ -1647,6 +1647,7 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::Repaired
             | FlowMessage::CycleDone { .. }
             | FlowMessage::SetupDone
+            | FlowMessage::StepDone
             | FlowMessage::Arrive(_)
             | FlowMessage::Decline
             | FlowMessage::Offer

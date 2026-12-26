@@ -1,0 +1,11 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+components:
+  - {id: source, type: Source}
+  - {id: cut, type: Inspection, inspection_time: 1min, capacity: 2 parts, inspect_by: hands}
+  - {id: sink, type: Sink}
+  - {id: hands, type: Operator, people: 2}
+flow:
+  - [source, cut, sink]
+# expect: components[1].capacity @ 6:66 NotAllowed

@@ -226,6 +226,7 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 FlowMessage::Failure
                 | FlowMessage::Repaired
                 | FlowMessage::SetupDone
+                | FlowMessage::StepDone
                 | FlowMessage::NextArrival
                 | FlowMessage::Accept
                 | FlowMessage::Decline

@@ -514,7 +514,7 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         assert!(e.to_string().contains(text), "{e} for {bytes:?}");
     };
     // The first tag after the last one in use.
-    reject(&[66], "FlowMessage tag");
+    reject(&[67], "FlowMessage tag");
     // A stop that is planned by a flag of 2, and one that takes a step of none.
     reject(&[54, 0, 0, 2, 1, 0, b'a'], "planned flag");
     reject(&[55, 0, 0, 4], "0 to 3");
@@ -949,9 +949,9 @@ fn tags_33_to_39_round_trip() {
     }
 }
 
-/// ADR-0068 §6: what the pools of people, their groups and the stations say.
+/// ADR-0068 §6, §8: what the pools of people, their groups and the stations say.
 #[test]
-fn tags_56_to_65_round_trip() {
+fn tags_56_to_66_round_trip() {
     for (message, bytes) in [
         (
             FlowMessage::PeopleWanted {
@@ -1008,11 +1008,35 @@ fn tags_56_to_65_round_trip() {
             }),
             vec![65, 2, 1, 3],
         ),
+        (
+            FlowMessage::PeopleWanted {
+                call: 1,
+                task: StationTask::Load,
+            },
+            vec![56, 1, 0, 0, 0, 3, 0, 0],
+        ),
+        (
+            FlowMessage::PeopleWanted {
+                call: 1,
+                task: StationTask::Cycle,
+            },
+            vec![56, 1, 0, 0, 0, 4, 0, 0],
+        ),
+        (
+            FlowMessage::PeopleWanted {
+                call: 1,
+                task: StationTask::Unload,
+            },
+            vec![56, 1, 0, 0, 0, 5, 0, 0],
+        ),
+        (FlowMessage::StepDone, vec![66]),
     ] {
         round_trips(&message, &bytes);
     }
-    let e = decode_message::<FlowMessage>(&[66]).unwrap_err();
-    assert!(e.to_string().contains("0 to 65"), "{e}");
+    let e = decode_message::<FlowMessage>(&[67]).unwrap_err();
+    assert!(e.to_string().contains("0 to 66"), "{e}");
+    // A step ends as a cycle does: after a change of shift, before what arrives.
+    assert_eq!(FlowMessage::StepDone.priority(), 3);
 }
 
 /// ADR-0057 §7, ADR-0058 §6: what a Line and its stations say, by bytes and priority. The decision to
@@ -1407,7 +1431,7 @@ fn a_message_about_people_that_cannot_be_is_refused() {
             .to_string();
         assert!(e.contains(what), "{e} does not name {what}");
     };
-    reject(&[56, 0, 0, 0, 0, 3, 0, 0], "task of a station");
+    reject(&[56, 0, 0, 0, 0, 6, 0, 0], "task of a station");
     // Only a stop has a number.
     reject(
         &[56, 0, 0, 0, 0, 2, 1, 0],

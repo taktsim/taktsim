@@ -54,6 +54,7 @@ struct ReworkPage;
 
 mod assembly;
 mod buffer;
+mod by_hand;
 mod calendar;
 mod clock;
 mod conserve;

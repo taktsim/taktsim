@@ -1,0 +1,11 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+components:
+  - {id: source, type: Source}
+  - {id: cut, type: Machine, cycle_time: 1min, load: {time: 0s, by: hands}}
+  - {id: sink, type: Sink}
+  - {id: hands, type: Operator, people: 2}
+flow:
+  - [source, cut, sink]
+# expect: components[1].load.time @ 6:61 NotAllowed

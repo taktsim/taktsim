@@ -79,7 +79,7 @@ A state is computed from what the machine holds; the first line that holds wins.
 | State | When |
 | --- | --- |
 | `off`, `stopped` | its calendar says so (ADR-0037, ADR-0041) |
-| `unattended` | a repair, a stop or a changeover waits for its people (ADR-0068 §4) |
+| `unattended` | a repair, a stop, a changeover or a step of a cycle waits for its people (ADR-0068 §4, §8) |
 | `down` | failed, repair running; or in a breakdown of its `stops` (ADR-0067) |
 | `stopped` | in a planned stop of its own `stops` (ADR-0067 §4) |
 | `setup` | a changeover is running |
@@ -139,7 +139,7 @@ no state.
 
 Streams are keyed by component id and purpose, and the names are a contract: Source
 `interarrival`, `variant`; Machine `cycle_time`, `failures`, `repairs`, `setup`; Line `setup`
-(ADR-0058 §6), two for each kind of stop (ADR-0067 §5), and an Operator's `walking_time` (ADR-0068 §6). Each is taken only when its key is there, and `variant` only with two or more variants, never with
+(ADR-0058 §6), two for each kind of stop (ADR-0067 §5), an Operator's `walking_time` (ADR-0068 §6), and `loading_time` and `unloading_time` (ADR-0068 §8). Each is taken only when its key is there, and `variant` only with two or more variants, never with
 `sequence`.
 
 At one instant, lower goes first: 0 `Failure`, 1 `Repaired`, `StopOver` and a person's arrival, 2 calendar messages,
