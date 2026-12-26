@@ -25,8 +25,8 @@ several values at once by a plan; `sweep` stays the short way for one.
 ### 2. What is run
 
 - **`--vary <PATH>=<VALUE>,<VALUE>,…`,** or `<PATH>=<FIRST>..<LAST>` for whole numbers. The path and
-  the values are those of `--set`; a comma inside brackets or quotes does not end a value. 2 to 20
-  settings, one `--vary`.
+  the values are those of `--set`; a comma inside brackets or quotes does not end a value. A range
+  has no step, so it is refused for anything else, such as `40s..60s`. 2 to 20 settings, one `--vary`.
 - **Each setting is exactly the run or the experiment that `run --set <PATH>=<VALUE>` makes:** the same
   id, stored, and reused if it is there. The other flags are those of `run`, and a budget holds for
   each setting.
@@ -43,11 +43,17 @@ several values at once by a plan; `sweep` stays the short way for one.
 - **All these differences share one error rate of 5 %** (Bonferroni, over every two settings and every
   value). So any two may be read, also the best and the next, chosen after seeing them: that choice is
   what makes comparisons only with the first setting unsafe.
-- In steady state all settings are counted from one time on: the latest of their warm-ups, and no
-  earlier than a tenth of the horizon (ADR-0038 §3, for two). Without traces to do so, the claim is
-  `nominal`.
-- `highest` and `lowest` name a setting and those whose difference to it is not significant. That does
-  not mean that they are equal, and the text says so.
+- In steady state all settings that draw random numbers are counted from one time on: the latest of
+  their warm-ups, and no earlier than a tenth of the horizon (ADR-0038 §3, for two). Without traces to
+  do so, the claim is `nominal`. A setting that draws nothing is compared as `what-if` compares it, and
+  changes nothing for the others.
+- **`highest` and `lowest` follow the verdicts, not the means:** of the settings that no other is
+  significantly beyond, the one with the farthest mean. The two can disagree, because a difference is
+  over the seeds and the time that both settings have. If each has another beyond it, there is none.
+- Beside it stand those whose difference to it is not significant (`level_with`) and those of which
+  nothing is known against it (`not_judged`: no verdict, failed or cut short). Every other setting is
+  significantly lower than the highest, or higher than the lowest. Not significant does not mean equal,
+  and the text says so.
 - With one run for each setting nothing is judged, and the text says how to.
 
 ### 4. The document `taktsim-sweep/1`
