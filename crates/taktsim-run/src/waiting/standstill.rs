@@ -3,8 +3,7 @@
 //! have. Nothing outside can end such a wait, so no result of the run would say anything.
 //!
 //! What it finds is always one. It does not find every one: where it cannot tell, such as
-//! where a condition on an edge reads the state of another place, it takes the wait for one
-//! that ends.
+//! before a Line with a takt, it takes the wait for one that ends.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -98,7 +97,7 @@ impl View<'_> {
             for next in &link.after {
                 let stores = self.link(*next).is_some_and(|link| link.capacity.is_some());
                 let takes = self.takes(*next, at);
-                if takes && (stores || link.by_state || self.moves_with_a_takt(*next))
+                if takes && (stores || self.moves_with_a_takt(*next))
                     || !stores && !stuck.contains(next)
                 {
                     return false;
