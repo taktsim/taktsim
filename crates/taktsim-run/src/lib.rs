@@ -50,6 +50,8 @@ mod diagnostic;
 mod diagram;
 mod ending;
 mod experiment;
+mod explain;
+mod explain_document;
 mod facts;
 mod id;
 mod layout;
@@ -113,6 +115,11 @@ pub use comparison::{
 pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass, FixLine};
 pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, render, render_with};
 pub use experiment::{Budget, Ended, Progress, Spent};
+pub use explain::{DEFAULT_CHANGES, ExplainRequest, ExplainResponse, explain};
+pub use explain_document::{
+    EXPLAIN_FORMAT, ExplainChange, ExplainDocument, ExplainErrorRate, ExplainEvidence, ExplainGain,
+    ExplainNotTried, ExplainValue, explain_schema,
+};
 pub use id::{ExperimentId, ParseIdError, RunId, RunIdInputs, StoredId};
 pub use layout::{LAYOUT_FORMAT, Layout, Position, layout_file};
 pub use metric_kinds::{MetricKind, metric_kinds};

@@ -347,6 +347,7 @@ fn describe_carries_its_format_version_and_schema() {
         BTreeSet::from([
             "compare",
             "describe",
+            "explain",
             "render",
             "run",
             "schema",

@@ -33,6 +33,21 @@ fn listed(items: &[Json]) -> String {
         .join(", ")
 }
 
+/// The line of a command's budget, if it has one.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn budget_line(out: &mut String, budget: &Json) {
+    let Some(flags) = budget["flags"].as_array() else {
+        return;
+    };
+    let required = budget["required"].as_str().unwrap();
+    let _ = write!(out, "- Budget: {} ({required})", listed(flags));
+    let most = &budget["max_seeds"];
+    if *most != Json::Null {
+        let _ = write!(out, "; at most {} seeds", scalar(most));
+    }
+    out.push_str(".\n");
+}
+
 /// One command's section.
 #[allow(clippy::unwrap_used)] // Test helper.
 fn command_section(out: &mut String, command: &Json, meanings: &[(String, String)]) {
@@ -45,16 +60,7 @@ fn command_section(out: &mut String, command: &Json, meanings: &[(String, String
     if command["needs_person"] == true {
         let _ = writeln!(out, "- Needs a person's confirmation.");
     }
-    let budget = &command["budget"];
-    if let Some(flags) = budget["flags"].as_array() {
-        let _ = writeln!(
-            out,
-            "- Budget: {} ({}); at most {} seeds.",
-            listed(flags),
-            budget["required"].as_str().unwrap(),
-            scalar(&budget["max_seeds"]),
-        );
-    }
+    budget_line(out, &command["budget"]);
     for result in command["result_schemas"].as_array().unwrap() {
         let format = result["format"].as_str().unwrap();
         let document = result["document"].as_str().unwrap();

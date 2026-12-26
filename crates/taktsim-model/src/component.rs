@@ -1169,6 +1169,20 @@ impl Component {
         self.params.references()
     }
 
+    /// The parameters in their normalized form, without `id` and `type`.
+    ///
+    /// ```
+    /// use taktsim_model::{Component, Json};
+    ///
+    /// fn has(c: &Component, key: &str) -> bool {
+    ///     c.params_json().as_object().is_some_and(|keys| keys.contains_key(key))
+    /// }
+    /// ```
+    #[must_use]
+    pub fn params_json(&self) -> Json {
+        self.params.encode()
+    }
+
     /// The normalized form: `{id, type, ...parameters}`.
     pub(crate) fn to_json(&self) -> Result<Json, LoadErrorKind> {
         let problem = |problem| LoadErrorKind::Normalize {
