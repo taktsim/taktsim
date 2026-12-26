@@ -642,6 +642,7 @@ fn every_listed_schema_name_gives_a_schema() {
             "what-if-summary",
             "Assembly",
             "Buffer",
+            "Equipment",
             "Inspection",
             "Line",
             "Machine",
