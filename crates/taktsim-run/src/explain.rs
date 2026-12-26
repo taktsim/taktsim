@@ -7,6 +7,7 @@ use std::num::{NonZeroU32, NonZeroU64};
 use std::time::{Duration, Instant};
 
 use taktsim_components::{Domain, Evidence, Improvement, Kpi, Registry};
+use taktsim_core::ENGINE_VERSION;
 use taktsim_model::{Format, Json, Override, parse_overrides};
 
 use crate::comparison::LEVEL;
@@ -97,7 +98,7 @@ pub struct ExplainResponse {
 /// Those of the store for an id it does not hold; `explain.which_metric` without a metric
 /// where the model has no Sink or several; `what_if.unknown_metric`, `what_if.not_numeric`,
 /// `explain.metric_rows` and `explain.no_direction` for a metric that is no single number to
-/// be made better; and those of [`run`](crate::run) but for a run that fails, which is a
+/// be made better; `explain.other_version` for a run of another build; and those of [`run`](crate::run) but for a run that fails, which is a
 /// change that is no use.
 ///
 /// ```
@@ -128,6 +129,7 @@ pub fn explain<D: Domain>(
 ) -> Result<ExplainResponse, Failure> {
     let started = Instant::now();
     let base = Run::read(registry, store, request.base, &READ_EXPLAINED)?;
+    same_version::<D>(&base)?;
     let base_rows = base.rows();
     let row = asked_row(&base, &base_rows, request.metric)?;
     let better = direction(&base, row)?;
@@ -147,6 +149,7 @@ pub fn explain<D: Domain>(
     let seeds: Vec<u64> = base.result().provenance.seeds.clone();
     let run = own_run(&base, &seeds, request.run);
     let mut plan = plan.into_iter();
+    let mut at = 0;
     for change in plan.by_ref() {
         let Some(budget) = left(run.budget, started) else {
             tried.ended = Ended::BudgetExhausted;
@@ -160,11 +163,16 @@ pub fn explain<D: Domain>(
             ..run
         };
         let ran = run_with_early_warnings(registry, source, &run, store, say);
-        tried.add(change, ran)?;
+        let name = change.name();
+        let said = tried.add(change, ran, budget.max_runs)?;
         if tried.ended != Ended::Complete {
             break;
         }
-        say(&tried.progress(of));
+        at += 1;
+        say(&Diagnostic::progress(
+            "explain.change",
+            format!("{name}: {said} ({at} of {of})"),
+        ));
     }
     tried.left_out.budget.extend(plan);
     let judged = judge(registry, store, request.base, row, better, &tried.changes)?;
@@ -184,6 +192,34 @@ pub fn explain<D: Domain>(
         warnings: tried.warnings,
         ended: tried.ended,
     })
+}
+
+/// The changes run with this build. Compared with a base of another one, a gain would also be
+/// what changed between the two.
+fn same_version<D: Domain>(base: &Run<'_>) -> Result<(), Failure> {
+    let ran = &base.result().provenance;
+    let of = [
+        (ran.engine_version.as_str(), ENGINE_VERSION),
+        (ran.package_version.as_str(), D::PACKAGE_VERSION),
+    ];
+    let Some((then, now)) = of.into_iter().find(|(then, now)| then != now) else {
+        return Ok(());
+    };
+    Err(Failure::one(
+        FailureClass::Invalid,
+        Diagnostic::error(
+            "explain.other_version",
+            format!(
+                "it was run with taktsim {then}, and the changes would run with {now}: a gain \
+                 could also come from what changed between the two; run the model again, then \
+                 explain that"
+            ),
+        )
+        .at("<id>")
+        .found(then)
+        .allowed(format!("a run or an experiment of taktsim {now}"))
+        .example("taktsim run line.yaml --seed 1..20"),
+    ))
 }
 
 /// Which way a value is better.
@@ -365,7 +401,7 @@ struct Change {
     values: Vec<ExplainValue>,
     overrides: Vec<Override>,
     evidence: Vec<ExplainEvidence>,
-    /// The largest share of time that the run shows for it.
+    /// The largest share that the run shows for it, of time or of units.
     weight: f64,
 }
 
@@ -385,6 +421,7 @@ impl Change {
 struct NotTried {
     no_time_lost: Vec<Change>,
     not_allowed: Vec<Change>,
+    too_many_runs: Vec<Change>,
     budget: Vec<Change>,
 }
 
@@ -393,6 +430,7 @@ impl NotTried {
         let all = [
             ("no_time_lost", &self.no_time_lost),
             ("not_allowed", &self.not_allowed),
+            ("too_many_runs", &self.too_many_runs),
             ("budget", &self.budget),
         ];
         all.into_iter()
@@ -420,9 +458,12 @@ fn plan<D: Domain>(
     let mut all = Vec::new();
     for entry in document.components() {
         for improvement in D::improvements(document, entry) {
-            let limits = limit(&improvement.evidence, rows);
-            let change = change_of(entry.id(), improvement, rows, limits)?;
-            if limits == Some(0.0) {
+            let is_free = limit(&improvement.evidence, rows, |_| true) == Some(0.0);
+            // A count says whether anything is lost, not how much: one changeover may be short.
+            // What the run says nothing of comes last.
+            let weight = limit(&improvement.evidence, rows, |unit| unit == "share");
+            let change = change_of(entry.id(), improvement, rows, weight.unwrap_or(0.0))?;
+            if is_free {
                 not_tried.no_time_lost.push(change);
             } else {
                 all.push(change);
@@ -444,9 +485,9 @@ fn plan<D: Domain>(
     Ok((plan, not_tried))
 }
 
-/// The largest of the rows that say whether anything is to be gained; `None` if the run does
-/// not say.
-fn limit(evidence: &[Evidence], rows: &[Row<'_>]) -> Option<f64> {
+/// The largest of the rows that say whether anything is to be gained, of those in a unit that
+/// `counts`; `None` if the run does not say.
+fn limit(evidence: &[Evidence], rows: &[Row<'_>], counts: impl Fn(&str) -> bool) -> Option<f64> {
     let mut largest: Option<f64> = None;
     for one in evidence.iter().filter(|one| one.limits) {
         let mut of_metric = rows
@@ -454,7 +495,9 @@ fn limit(evidence: &[Evidence], rows: &[Row<'_>]) -> Option<f64> {
             .filter(|r| r.metric.name == one.metric)
             .peekable();
         // Without the metric nothing is known.
-        of_metric.peek()?;
+        if !counts(&of_metric.peek()?.metric.unit) {
+            continue;
+        }
         // A state that no run can reach has no row.
         let value = of_metric
             .find(|row| row.labels == one.labels)
@@ -468,7 +511,7 @@ fn change_of(
     component: &str,
     improvement: Improvement,
     rows: &[Row<'_>],
-    limits: Option<f64>,
+    weight: f64,
 ) -> Result<Change, Failure> {
     let Improvement {
         what,
@@ -511,8 +554,7 @@ fn change_of(
         values,
         overrides,
         evidence,
-        // Of a count there is no share; what the run says nothing of comes last.
-        weight: limits.map_or(0.0, |limit| limit.min(1.0)),
+        weight,
     })
 }
 
@@ -614,7 +656,13 @@ struct Tried {
 }
 
 impl Tried {
-    fn add(&mut self, change: Change, ran: Result<RunResponse, Failure>) -> Result<(), Failure> {
+    /// Takes what the run of `change` gave, of at most `most` runs, and says it in words.
+    fn add(
+        &mut self,
+        change: Change,
+        ran: Result<RunResponse, Failure>,
+        most: Option<NonZeroU32>,
+    ) -> Result<String, Failure> {
         let response = match ran {
             Ok(response) => response,
             Err(failure) => {
@@ -622,26 +670,37 @@ impl Tried {
                 if failure.class != FailureClass::RunFailed {
                     return Err(failure);
                 }
+                let line = failure.diagnostics.first();
+                let said = line.map_or("failed".to_owned(), |line| {
+                    format!("failed, {}", line.type_name)
+                });
                 self.changes.push(Try {
                     change,
                     id: None,
                     replications: 0,
                     result: None,
-                    failed: failure.diagnostics.first().map(|line| SweepFailure {
+                    failed: line.map(|line| SweepFailure {
                         error: line.type_name.clone(),
                         message: line.message.clone(),
                     }),
                 });
-                return Ok(());
+                return Ok(said);
             }
         };
+        let replications = number(response.result.runs.len());
+        let runs = words::count(response.result.runs.len(), "run", "runs");
         match response.ended {
             Ended::Complete => {}
+            // Its own limit, not that of the answer: the next one may need fewer.
+            Ended::BudgetExhausted if most.is_some_and(|most| replications >= most.get()) => {
+                self.left_out.too_many_runs.push(change);
+                return Ok(format!("left out after {runs}"));
+            }
             ended @ (Ended::BudgetExhausted | Ended::EventLimit | Ended::Cancelled) => {
                 // Cut short, it is compared with nothing.
                 self.ended = ended;
                 self.left_out.budget.push(change);
-                return Ok(());
+                return Ok(runs);
             }
         }
         for warning in response.warnings {
@@ -652,33 +711,11 @@ impl Tried {
         self.changes.push(Try {
             change,
             id: stored_id(&response.result),
-            replications: number(response.result.runs.len()),
+            replications,
             result: Some(response.result),
             failed: None,
         });
-        Ok(())
-    }
-
-    /// The line of the last change, for whoever waits.
-    fn progress(&self, of: usize) -> Diagnostic {
-        let said = self.changes.last().map(|one| {
-            let ran = one.failed.as_ref().map_or_else(
-                || {
-                    let runs = usize::try_from(one.replications).unwrap_or(usize::MAX);
-                    words::count(runs, "run", "runs")
-                },
-                |failed| format!("failed, {}", failed.error),
-            );
-            format!("{}: {ran}", one.change.name())
-        });
-        Diagnostic::progress(
-            "explain.change",
-            format!(
-                "{} ({} of {of})",
-                said.unwrap_or_default(),
-                self.changes.len()
-            ),
-        )
+        Ok(runs)
     }
 }
 
@@ -688,8 +725,8 @@ struct Judged {
     gains: Vec<Option<ExplainGain>>,
     /// Per change those significantly better.
     behind: Vec<Vec<usize>>,
-    /// Whether a change has a verdict against any other, or, if it is the only one, against
-    /// the model as it is.
+    /// Whether a change is judged: it is better than the model as it is, or has a verdict
+    /// against any other; if it is the only one, any verdict against the model as it is.
     known: Vec<bool>,
     /// Over how many differences the error rate is shared.
     differences: u32,
@@ -768,7 +805,8 @@ fn judge<D: Domain>(
         let other = finished[j - 1].0;
         let verdict = in_words(&value.verdict, better);
         if i == 0 {
-            judged.known[other] |= finished.len() == 1 && verdict != NOT_JUDGED;
+            judged.known[other] |=
+                verdict == "better" || (finished.len() == 1 && verdict != NOT_JUDGED);
             judged.gains[other] = Some(gain(value, verdict));
             continue;
         }
@@ -871,7 +909,17 @@ fn document<D: Domain>(
         .enumerate()
         .map(|(at, one)| (standing(at, one), at))
         .collect();
-    order.sort_by(|(a, i), (b, j)| a.cmp(b).then_with(|| size(*j).total_cmp(&size(*i))));
+    let answer = answer(&order, &judged.gains, size);
+    // Where nothing is shown to help, first what may: a gain that nobody could judge.
+    let may_help = |standing: Standing, at: usize| {
+        answer == NOT_JUDGED && standing == Standing::NotJudged && size(at) > 0.0
+    };
+    order.sort_by(|&(a, i), &(b, j)| {
+        may_help(b, j)
+            .cmp(&may_help(a, i))
+            .then(a.cmp(&b))
+            .then_with(|| size(j).total_cmp(&size(i)))
+    });
     // Where each change went.
     let place = |at: usize| order.iter().position(|(_, one)| *one == at).map(number);
     let mut tried: Vec<Option<Try>> = tried.into_iter().map(Some).collect();
@@ -920,7 +968,7 @@ fn document<D: Domain>(
             Ended::Cancelled => "cancelled",
         }
         .to_owned(),
-        answer: answer(&changes).to_owned(),
+        answer: answer.to_owned(),
         changes,
         not_tried: not_tried.entries(),
         error_rate: ExplainErrorRate {
@@ -936,26 +984,37 @@ fn document<D: Domain>(
     }
 }
 
-/// What the changes say together.
-fn answer(changes: &[ExplainChange]) -> &'static str {
-    let verdict = |change: &ExplainChange| {
-        change
-            .gain
-            .as_ref()
-            .map_or(NOT_JUDGED.to_owned(), |gain| gain.verdict.clone())
+/// What the changes say together: each with its standing and its position in `gains`, and how
+/// far that gain is on the good side.
+fn answer(
+    changes: &[(Standing, usize)],
+    gains: &[Option<ExplainGain>],
+    size: impl Fn(usize) -> f64,
+) -> &'static str {
+    let verdict = |at: usize| {
+        let gain = gains.get(at).and_then(Option::as_ref);
+        gain.map_or(NOT_JUDGED, |gain| gain.verdict.as_str())
     };
-    let leading: Vec<&ExplainChange> = changes.iter().filter(|c| c.standing == "leading").collect();
-    if changes.iter().any(|change| verdict(change) == "better") {
-        match leading.as_slice() {
-            // Some change is better, so the one that brings most is no other than this.
-            [_] => "one",
-            _ => "several",
-        }
-    } else if changes.iter().all(|c| c.failed.is_some())
-        || changes
+    let finished = || {
+        changes
             .iter()
-            .any(|c| c.failed.is_none() && verdict(c) != NOT_JUDGED)
-    {
+            .filter(|(standing, _)| *standing != Standing::Failed)
+    };
+    if finished().any(|&(_, at)| verdict(at) == "better") {
+        let leading = finished().filter(|(standing, _)| *standing == Standing::Leading);
+        // Some change is better, so the one that brings most is no other than a single leading
+        // one.
+        return if leading.count() == 1 {
+            "one"
+        } else {
+            "several"
+        };
+    }
+    // Of one that gains the same in every run nobody can say how sure that is, and not that it
+    // does not help.
+    let may_help = finished().any(|&(_, at)| verdict(at) == NOT_JUDGED && size(at) > 0.0);
+    let is_judged = finished().any(|&(_, at)| verdict(at) != NOT_JUDGED);
+    if !may_help && (is_judged || finished().next().is_none()) {
         "none"
     } else {
         NOT_JUDGED
@@ -972,21 +1031,25 @@ fn value_in(result: Option<&ResultDocument>, row: &Row<'_>) -> (Option<f64>, Vec
     })
 }
 
-/// One run of a model that draws random numbers: how much a value varies is not known.
+/// One run of a model that draws random numbers, or a gain that is the same in every run: how
+/// much it varies is not known.
 fn not_judged(result: &ExplainDocument) -> Option<Diagnostic> {
     (result.answer == NOT_JUDGED).then(|| {
-        let line = Diagnostic::warning(
-            "explain.not_judged",
-            "no change is judged better than another: how much a value varies from run to run \
-             is unknown; run the model with several seeds and explain that experiment",
-        );
         if result.replications < 2 {
-            line.at("--seed")
-                .allowed("at least 2 seeds, better 20")
-                .example("--seed 1..20")
-        } else {
-            line
+            return Diagnostic::warning(
+                "explain.not_judged",
+                "no change is judged better than another: how much a value varies from run to run \
+                 is unknown; run the model with several seeds and explain that experiment",
+            )
+            .at("--seed")
+            .allowed("at least 2 seeds, better 20")
+            .example("--seed 1..20");
         }
+        Diagnostic::warning(
+            "explain.not_judged",
+            "no change is shown to gain, and one that gains is not judged: its gain is the same in \
+             every run, or is known from too few, so nothing says how much it varies",
+        )
     })
 }
 

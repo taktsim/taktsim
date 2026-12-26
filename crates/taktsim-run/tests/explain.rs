@@ -13,9 +13,9 @@ use std::sync::atomic::AtomicBool;
 use support::TempDir;
 use taktsim_model::{Format, decode_str, parse_overrides};
 use taktsim_run::{
-    Budget, Ended, ExplainChange, ExplainDocument, ExplainRequest, ExplainResponse, Failure,
-    ModelSource, RunRequest, Store, StoredId, WhatIfRequest, explain, parse_what_if_args, run,
-    what_if,
+    Budget, Ended, ExperimentId, ExplainChange, ExplainDocument, ExplainRequest, ExplainResponse,
+    Failure, ModelSource, RunId, RunIdInputs, RunRequest, Store, StoredId, WhatIfRequest, explain,
+    parse_what_if_args, run, text, what_if,
 };
 
 /// A line without chance: of two stations the second is the slower one.
@@ -52,6 +52,17 @@ const ONE_PALLET: &str = "format: \"1.0\"\nmodel: {name: one-pallet}\n\
     {id: load, type: Machine, cycle_time: 1min, attaches: pallets}, \
     {id: unload, type: Machine, cycle_time: 1min, releases: pallets}, {id: sink, type: Sink}]\n\
     flow: [[source, load, unload, sink]]\n";
+
+/// Short changeovers and stops, often, before the station that holds the line back.
+const ORDERS: &str = "format: \"1.0\"\nmodel: {name: ord}\n\
+    experiment: {type: terminating, horizon: 8h}\n\
+    components: [{id: src, type: Source, sequence: [a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, b]}, \
+    {id: pre, type: Machine, cycle_time: {dist: lognormal, mean: 10s, sigma: 0.3}, \
+    setup: {per_variant: 1s}, stops: [{stop: jam, every: {cycles: 100}, duration: 1s}]}, \
+    {id: buf, type: Buffer, capacity: 5 parts}, \
+    {id: slow, type: Machine, cycle_time: {dist: lognormal, mean: 60s, sigma: 0.3}}, \
+    {id: sink, type: Sink}]\n\
+    flow: [[src, pre, buf, slow, sink]]\n";
 
 fn source(model: &str) -> ModelSource<'_> {
     ModelSource::Text(model, Format::Yaml)
@@ -101,6 +112,10 @@ fn ask(store: &Store, id: &StoredId, ask: &Ask<'_>) -> Result<ExplainResponse, F
         run: ask.run,
     };
     explain(&registry, &request, store, &|_| {})
+}
+
+fn explained(response: &ExplainResponse, details: bool) -> String {
+    text::explain(response, text::Detail::from_flag(details))
 }
 
 fn first_of(model: &str, seeds: &[u64]) -> ExplainDocument {
@@ -420,6 +435,185 @@ fn a_change_that_is_not_allowed_is_left_out() {
     let model = EXACT.replace("cycle_time: 60s", "cycle_time: 60s, capacity: 65535 parts");
     let answer = first_of(&model, &[]);
     assert_eq!(not_tried(&answer, "not_allowed"), ["weld capacity"]);
+}
+
+/// A slow station that takes the same time for every unit, before a quicker one that varies: to
+/// quicken it gains the same in every run. Nothing says how much that varies, and it is never
+/// "nothing helps".
+#[test]
+fn a_gain_that_is_the_same_in_every_run_is_not_judged_and_comes_first() {
+    let model = "format: \"1.0\"\nmodel: {name: two}\n\
+        experiment: {type: terminating, horizon: 1h}\n\
+        components: [{id: src, type: Source}, {id: a, type: Machine, cycle_time: 60s}, \
+        {id: b, type: Machine, cycle_time: {dist: normal, mean: 30s, sd: 3s}, \
+        stops: [{stop: jam, every: {cycles: 40}, duration: 10s}]}, {id: sink, type: Sink}]\n\
+        flow: [[src, a, b, sink]]\n";
+    let dir = TempDir::new();
+    let store = Store::open(dir.path()).unwrap();
+    let id = base(&store, source(model), &[1, 2, 3, 4, 5]);
+    let response = ask(&store, &id, &Ask::default()).unwrap();
+    let answer = &response.result;
+    assert_eq!(answer.answer, "not_judged");
+    let first = &answer.changes[0];
+    assert_eq!(
+        (name(first), verdict(first)),
+        ("a cycle_time".to_owned(), "not_judged")
+    );
+    assert!((gain(first) * 3600.0 - 7.0).abs() < 1e-9, "{}", gain(first));
+    assert!(answer.changes[1..].iter().all(|c| gain(c) == 0.0));
+    let warning = &response.warnings[0];
+    assert_eq!(warning.type_name, "explain.not_judged");
+    // More seeds would not help.
+    assert_eq!((&warning.path, &warning.example), (&None, &None));
+    let text = explained(&response, false);
+    assert!(
+        text.contains("What gains is not judged: a: cycle time 1 min → 54 s."),
+        "{text}"
+    );
+    assert!(!text.contains("exact"), "{text}");
+
+    // Alone it is no other.
+    let asked = Ask {
+        most: 1,
+        ..Ask::default()
+    };
+    let alone = ask(&store, &id, &asked).unwrap().result;
+    assert_eq!(
+        (alone.changes.len(), alone.answer.as_str()),
+        (1, "not_judged")
+    );
+    assert_eq!(name(&alone.changes[0]), "a cycle_time");
+}
+
+/// "Exact" is said of a model without random numbers, and of no other.
+#[test]
+fn only_a_model_without_random_numbers_is_exact() {
+    let text = |model: &str, seeds: &[u64]| {
+        let dir = TempDir::new();
+        let store = Store::open(dir.path()).unwrap();
+        let id = base(&store, source(model), seeds);
+        explained(&ask(&store, &id, &Ask::default()).unwrap(), false)
+    };
+    assert!(text(EXACT, &[]).contains("each gain is exact"));
+    // It varies, but at the end of a line that is held up elsewhere.
+    let idle = ORDERS.replace(
+        "id: slow, type: Machine",
+        "id: slow, type: Machine, capacity: 1 parts",
+    );
+    assert!(!text(&idle, &[1, 2]).contains("exact"));
+}
+
+/// The order of trying is that of the time: a changeover of a second counts little, however
+/// many there are.
+#[test]
+fn what_takes_most_time_is_tried_first() {
+    let dir = TempDir::new();
+    let store = Store::open(dir.path()).unwrap();
+    let id = base(&store, source(ORDERS), &[1, 2, 3, 4, 5]);
+    let asked = Ask {
+        most: 1,
+        ..Ask::default()
+    };
+    let response = ask(&store, &id, &asked).unwrap();
+    let answer = &response.result;
+    assert_eq!(name(&answer.changes[0]), "slow cycle_time");
+    assert_eq!(answer.answer, "one");
+    assert!(not_tried(answer, "budget").contains(&"pre setup".to_owned()));
+}
+
+/// A gain would also be what changed between two versions of the program.
+#[test]
+fn a_run_of_another_version_is_refused() {
+    let dir = TempDir::new();
+    let store = Store::open(dir.path()).unwrap();
+    let registry = taktsim_components::standard().unwrap();
+    let done = run(&registry, source(EXACT), &RunRequest::new(), &store).unwrap();
+    let ran = done.result.provenance;
+    let trace = done.result.runs[0].trace.clone().unwrap();
+    let id = done.result.runs[0].run_id.clone().unwrap();
+    let runs = dir.path().join("runs");
+    let text = std::fs::read_to_string(runs.join(id.as_str()).join("result.json")).unwrap();
+    for (key, engine, package) in [
+        ("engine_version", "0.1.0", ran.package_version.as_str()),
+        ("package_version", ran.engine_version.as_str(), "0.1.0"),
+    ] {
+        // The same run as that version would have stored it: its id holds the versions.
+        let older = RunId::of(&RunIdInputs {
+            engine: &ran.engine,
+            engine_version: engine,
+            record_format: &trace.record_format,
+            package: &ran.package,
+            package_version: package,
+            message_format: &trace.message_format,
+            model_hash: ran.model_hash,
+            seed: None,
+        })
+        .unwrap();
+        let now = format!("\"{key}\": \"{}\"", env!("CARGO_PKG_VERSION"));
+        let changed = text
+            .replace(&now, &format!("\"{key}\": \"0.1.0\""))
+            .replace(id.as_str(), older.as_str())
+            .replace(
+                &ExperimentId::over([id.clone()]).unwrap().to_string(),
+                &ExperimentId::over([older.clone()]).unwrap().to_string(),
+            );
+        let folder = runs.join(older.as_str());
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("result.json"), changed).unwrap();
+        std::fs::copy(
+            runs.join(id.as_str()).join("model.json"),
+            folder.join("model.json"),
+        )
+        .unwrap();
+        let failure = ask(&store, &StoredId::Run(older), &Ask::default()).unwrap_err();
+        assert_eq!(error(&failure), ("explain.other_version", "<id>"), "{key}");
+        assert_eq!(failure.diagnostics[0].found.as_deref(), Some("0.1.0"));
+    }
+    assert!(ask(&store, &StoredId::Run(id), &Ask::default()).is_ok());
+}
+
+/// Under a precision target a change that needs far more runs than the base is left out by
+/// name, and the others go on.
+#[test]
+fn a_change_that_needs_too_many_runs_is_left_out() {
+    let model = "format: \"1.0\"\nmodel: {name: capr}\n\
+        experiment: {type: terminating, horizon: 100h, precision: {\"lead_time(sink)\": 4%}}\n\
+        components: [{id: src, type: Source, interarrival: {dist: exponential, mean: 100s}}, \
+        {id: q, type: Buffer, capacity: 60000 parts}, \
+        {id: a, type: Machine, cycle_time: {dist: normal, mean: 60s, sd: 3s}}, \
+        {id: b, type: Machine, cycle_time: {dist: normal, mean: 88s, sd: 3s}}, \
+        {id: sink, type: Sink}]\n\
+        flow: [[src, q, a, b, sink]]\n";
+    let dir = TempDir::new();
+    let store = Store::open(dir.path()).unwrap();
+    let registry = taktsim_components::standard().unwrap();
+    let budget = Budget {
+        max_runs: NonZeroU32::new(1000),
+        max_seconds: NonZeroU64::new(600),
+    };
+    let request = RunRequest {
+        seeds: &[1],
+        budget,
+        no_traces: true,
+        ..RunRequest::new()
+    };
+    let done = run(&registry, source(model), &request, &store)
+        .unwrap()
+        .result;
+    let id = StoredId::Experiment(done.experiment_id.unwrap());
+    let asked = Ask {
+        metric: Some("lead_time(sink)"),
+        run: request,
+        ..Ask::default()
+    };
+    let response = ask(&store, &id, &asked).unwrap();
+    let answer = &response.result;
+    let left = not_tried(answer, "too_many_runs");
+    assert_eq!(left.len(), 1, "{:?}", answer.not_tried);
+    assert_eq!((response.ended, answer.complete), (Ended::Complete, true));
+    assert_eq!(not_tried(answer, "budget"), [""; 0]);
+    assert_eq!(answer.changes.len(), 2);
+    assert!(explained(&response, false).contains("Left out: "));
 }
 
 /// What was asked for has to be one number of which one way is better.
