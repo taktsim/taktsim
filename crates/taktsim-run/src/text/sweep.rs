@@ -184,6 +184,15 @@ pub(super) fn printed_with(unit: &str, x: f64, half: Option<f64>) -> String {
 /// The `size` of `x` with its minus, if it has one: none before a value that is rounded to
 /// nothing.
 fn signed(x: f64, size: String) -> String {
+    if x < 0.0 {
+        // Of a share without an error: between nothing and one percent less.
+        if let Some(rest) = size.strip_prefix('<') {
+            return format!(">-{rest}");
+        }
+        if let Some(rest) = size.strip_prefix('>') {
+            return format!("<-{rest}");
+        }
+    }
     let value = size.split(" ± ").next().unwrap_or_default();
     if x < 0.0 && value.contains(|c| matches!(c, '1'..='9')) {
         format!("-{size}")
@@ -493,6 +502,13 @@ mod tests {
             ("s", 9000.0, Some(700.0), "2 h 30 min ± 11 min 40 s"),
             ("s", 7384.0, None, "2 h 3 min"),
             ("s", 59.6, None, "1 min"),
+            ("share", -0.004, None, ">-1 %"),
+            ("share", -0.995, None, "<-99 %"),
+            ("share", 0.625, None, "62 %"),
+            ("items", 0.25, Some(0.5), "0.2 ± 0.5"),
+            ("items", -250.0, Some(200.0), "-300 ± 200"),
+            ("items", 1.0, Some(4e-15), "1.000000000000 ± 0.000000000000"),
+            ("s", -1.800_000_000_000_003, Some(4e-15), "-1.8 s"),
             ("s", 1.0, None, "1.0 s"),
             ("s", 1.25, Some(0.04), "1.25 s ± 0.04 s"),
             ("s", 0.0123, None, "0.012 s"),

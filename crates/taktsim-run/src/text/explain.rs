@@ -311,8 +311,13 @@ fn notes(document: &ExplainDocument) -> Vec<String> {
     let rate = &document.error_rate;
     let level = trimmed(100.0 * (1.0 - rate.stated), 4);
     if rate.judged > 0 {
+        let what = if document.answer == "not_judged" {
+            "The gains that are judged hold"
+        } else {
+            "The answer and the gains hold"
+        };
         notes.push(format!(
-            "The answer and the gains hold together {level} % sure. Each ± is {level} % sure on its own."
+            "{what} together {level} % sure. Each ± is {level} % sure on its own."
         ));
     } else if document.replications == 1 && document.answer == "not_judged" {
         notes.push("With one run, how much a value varies is unknown: run the model with --seed 1..20 and explain that experiment.".to_owned());

@@ -22,7 +22,7 @@
       "type": "string"
     },
     "changes": {
-      "description": "The changes tried: the leading ones, then the others, each by what it gains; if `answer` is `not_judged`, those first that gain but are not judged.",
+      "description": "The changes tried: the leading ones, then the others, each by what it gains; if `answer` is `not_judged`, those first that gain but are not judged, unless they are `leading`.",
       "items": {
         "properties": {
           "accuracy": {

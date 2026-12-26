@@ -285,7 +285,7 @@ const DESCRIBED: [(&str, &str); 15] = [
     ),
     (
         "changes",
-        "The changes tried: the leading ones, then the others, each by what it gains; if `answer` is `not_judged`, those first that gain but are not judged.",
+        "The changes tried: the leading ones, then the others, each by what it gains; if `answer` is `not_judged`, those first that gain but are not judged, unless they are `leading`.",
     ),
     ("not_tried", "The changes that were not tried, by reason."),
     ("error_rate", "The claim about a wrong answer."),
