@@ -370,14 +370,17 @@ fn a_stop_to_the_end_of_a_shift_ended_in_it() {
 /// with the reasons that no check names.
 #[test]
 fn a_reason_without_rows_is_said() {
+    const NAMES_CUT: &str = "metric: stops(cut), data: {entity: Cut, signal: jam, kind: events}, \
+                             threshold: {relative: 5%}";
     let data =
         "data: {entity: Cut, signal: [jam, foli jam], kind: events}, threshold: {relative: 5%}";
     let checks = [
         format!("metric: \"stops(cut)[stop=jam]\", {data}"),
         format!("metric: \"stop_length(cut)[stop=jam]\", {data}"),
     ];
-    let checks: Vec<&str> = checks.iter().map(String::as_str).collect();
-    let document = compared(LIST, &checks).unwrap();
+    let list = LIST.replace("foil jam", "foil: jam");
+    let texts = [checks[0].as_str(), checks[1].as_str()];
+    let document = compared(&list, &texts).unwrap();
     let said: Vec<_> = document
         .warnings
         .iter()
@@ -388,15 +391,35 @@ fn a_reason_without_rows_is_said() {
     assert_eq!(said[0].found.as_deref(), Some("foli jam"));
     assert_eq!(
         said[0].allowed.as_deref(),
-        Some("a reason the data have; no check names blade, cleaning, foil jam")
+        Some("a reason the data have; no check names \"blade\", \"cleaning\", \"foil: jam\"")
     );
+    // The closest, in quotes for its colon.
+    let example = said[0].example.as_deref();
+    assert_eq!(example, Some("signal: \"foil: jam\""));
     let text = text::comparison(&document, Detail::Plain);
     assert!(
-        text.contains("no stop of Cut with the reason \"foli jam\""),
+        text.contains(
+            "The data have no stop of Cut with the reason \"foli jam\", so it counts as none: \
+             check its spelling, or leave it if there was no such stop; no check names \
+             \"blade\", \"cleaning\", \"foil: jam\"."
+        ),
         "{text}"
     );
+    // A wrong machine is said once, as the machine. Another check names rows of the right one.
+    let wrong = checks.clone().map(|check| check.replace("Cut", "cut"));
+    let document = compared(LIST, &[&wrong[0], &wrong[1], NAMES_CUT]).unwrap();
+    let said: Vec<_> = document
+        .warnings
+        .iter()
+        .filter(|w| w.type_name == "compare.reason_without_rows")
+        .collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].path.as_deref(), Some("checks[0].data.entity"));
+    assert_eq!(said[0].found.as_deref(), Some("cut"));
+    assert_eq!(said[0].allowed.as_deref(), Some("\"Cut\""));
+    assert_eq!(said[0].example.as_deref(), Some("entity: \"Cut\""));
     // No row at all is said by the periods, not by each reason.
-    let empty = compared("", &checks).unwrap();
+    let empty = compared("", &texts).unwrap();
     let types: Vec<&str> = empty
         .warnings
         .iter()

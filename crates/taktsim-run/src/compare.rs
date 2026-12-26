@@ -11,7 +11,7 @@ use taktsim_adapters::csv::{
 };
 use taktsim_adapters::observation::{Name, SourceOffset, Timestamp, TimestampError, Unit};
 use taktsim_components::{CalendarShifts, Domain, Kpi, Registry};
-use taktsim_model::{Format, Model, Value, parse};
+use taktsim_model::{Format, Json, Model, Value, parse, suggest_part};
 use taktsim_stats::{
     Basis, ConfidenceInterval, ConfidenceLevel, Judgement, LeadTimes, Method, NotJudged,
     Probability, ShiftSpread, Shifts, Side, StatsError, Verdict, basis, basis_over_shifts, judge,
@@ -479,6 +479,7 @@ fn unequal_totals(
 /// which is right for a rare stop and wrong for a mistyped name.
 fn reasons_without_rows(checks: &Checks, rows: &Rows) -> Vec<Diagnostic> {
     let mut said = BTreeSet::new();
+    let mut said_entities = BTreeSet::new();
     let mut out = Vec::new();
     if rows.named_by.iter().all(Vec::is_empty) {
         return out;
@@ -491,33 +492,13 @@ fn reasons_without_rows(checks: &Checks, rows: &Rows) -> Vec<Diagnostic> {
             if rows.all.iter().any(has) || !said.insert((entity, signal.as_str())) {
                 continue;
             }
-            let others: BTreeSet<&str> = rows
-                .all
-                .iter()
-                .zip(&rows.named_by)
-                .filter(|(row, named_by)| row.entity == check.entity && named_by.is_empty())
-                .map(|(row, _)| row.signal.as_str())
-                .collect();
-            let others: Vec<&str> = others.into_iter().take(10).collect();
-            let unnamed = if others.is_empty() {
-                "a reason the data have".to_owned()
+            let mut warning = if rows.all.iter().any(|row| row.entity == check.entity) {
+                unknown_reason(check, signal.as_str(), rows)
+            } else if said_entities.insert(entity) {
+                unknown_entity(check, signal.as_str(), rows)
             } else {
-                format!(
-                    "a reason the data have; no check names {}",
-                    others.join(", ")
-                )
+                continue;
             };
-            let mut warning = Diagnostic::warning(
-                "compare.reason_without_rows",
-                format!(
-                    "the data have no stop of {entity} with the reason \"{}\", so it counts as none: check its spelling, or leave it if there was no such stop",
-                    signal.as_str()
-                ),
-            )
-            .at(format!("checks[{}].data.signal", check.index))
-            .found(signal.as_str().to_owned())
-            .allowed(unnamed)
-            .example(format!("signal: {}", others.first().unwrap_or(&"jam")));
             warning.check = Some(CheckRef {
                 index: check.index as u64,
                 metric: check.metric.clone(),
@@ -535,6 +516,78 @@ fn reasons_without_rows(checks: &Checks, rows: &Rows) -> Vec<Diagnostic> {
         }
     }
     out
+}
+
+/// The most names a warning about a name lists.
+const NAMES_LISTED: usize = 10;
+
+/// The warning about `reason`, which no row of the check's entity has: with the reasons
+/// that no check names, and the closest of them as the example.
+fn unknown_reason(check: &Check, reason: &str, rows: &Rows) -> Diagnostic {
+    let entity = check.entity.as_str();
+    let others: BTreeSet<&str> = rows
+        .all
+        .iter()
+        .zip(&rows.named_by)
+        .filter(|(row, named_by)| row.entity == check.entity && named_by.is_empty())
+        .map(|(row, _)| row.signal.as_str())
+        .collect();
+    let (listed, closest) = names_beside(reason, &others);
+    let unnamed = listed.map(|names| format!("no check names {names}"));
+    let mut message = format!(
+        "the data have no stop of {entity} with the reason {}, so it counts as none: check its spelling, or leave it if there was no such stop",
+        quoted(reason)
+    );
+    let mut allowed = "a reason the data have".to_owned();
+    if let Some(unnamed) = unnamed {
+        message = format!("{message}; {unnamed}");
+        allowed = format!("{allowed}; {unnamed}");
+    }
+    Diagnostic::warning("compare.reason_without_rows", message)
+        .at(format!("checks[{}].data.signal", check.index))
+        .found(reason.to_owned())
+        .allowed(allowed)
+        .example(format!("signal: {}", quoted(closest.unwrap_or("jam"))))
+}
+
+/// The warning where the data have no row at all of the check's entity, so that it is its
+/// name to look at, not the `reason`'s.
+fn unknown_entity(check: &Check, reason: &str, rows: &Rows) -> Diagnostic {
+    let entity = check.entity.as_str();
+    let others: BTreeSet<&str> = rows.all.iter().map(|row| row.entity.as_str()).collect();
+    let (listed, closest) = names_beside(entity, &others);
+    let listed = listed.unwrap_or_default();
+    Diagnostic::warning(
+        "compare.reason_without_rows",
+        format!(
+            "the data have no row of {}, so its stops, such as {}, count as none: check the spelling of `entity`; the data have {listed}",
+            quoted(entity),
+            quoted(reason)
+        ),
+    )
+    .at(format!("checks[{}].data.entity", check.index))
+    .found(entity.to_owned())
+    .allowed(listed)
+    .example(format!("entity: {}", quoted(closest.unwrap_or("Cut"))))
+}
+
+/// The first of `names` as a list, `None` without any, and the one closest to `word`, or
+/// the first; upper and lower case are the same.
+fn names_beside<'a>(word: &str, names: &BTreeSet<&'a str>) -> (Option<String>, Option<&'a str>) {
+    let lower: Vec<String> = names.iter().map(|name| name.to_lowercase()).collect();
+    let close = suggest_part(&word.to_lowercase(), lower.iter().map(String::as_str));
+    let at = close.and_then(|close| lower.iter().position(|name| *name == close));
+    let closest = names.iter().nth(at.unwrap_or(0)).copied();
+    let mut listed: Vec<String> = names.iter().take(NAMES_LISTED).map(|n| quoted(n)).collect();
+    if names.len() > NAMES_LISTED {
+        listed.push(format!("and {} more", names.len() - NAMES_LISTED));
+    }
+    (closest.map(|_| listed.join(", ")), closest)
+}
+
+/// `name` in quotes, as YAML and JSON both read it: a plant's names have colons and more.
+fn quoted(name: &str) -> String {
+    Json::from(name).to_string()
 }
 
 /// The fewest readings that values read from events and held values are judged on

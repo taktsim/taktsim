@@ -161,7 +161,7 @@ const fn meaning(kpi: Kpi) -> Option<&'static str> {
         Kpi::ChangeoverShare | Kpi::HeldUpShare => Some("Of planned time, without `off`."),
         Kpi::Stops => Some("Stops that began, one still under way at the end included."),
         Kpi::StopLengths => Some(
-            "Planned time, without `off`, of each stop that ended; one still under way has none.",
+            "How long each stop that ended took, without `off` and planned stops of the calendar; one still under way has none.",
         ),
         Kpi::GroupLeadTime => Some("From the release date, not the first unit's start."),
         Kpi::Deliveries

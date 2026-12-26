@@ -47,11 +47,11 @@ public logs of stops, both CC BY 4.0, say what matters: five packaging machines 
 - **Every kind counts from the end of its own last stop,** or from time zero. The stops of other
   kinds do not set it back.
 - `calendar_time` passes always; `running_time` only while the station is `busy`, so it stands
-  still in a stop, in a changeover and while it is `off`; `cycles` are the cycles that ended, of
+  still in a stop, a changeover and while it is `off`; `cycles` are the cycles that ended, of
   all its places together.
-- On a calendar, `shifts[].failures` says whether `calendar_time` passes while the station is `off`, and
-  is needed only for that count or `mtbf`. `shifts[].repairs` says whether a stop under way goes
-  on then, and is needed for any stop.
+- On a calendar, `shifts[].failures` says whether `calendar_time` passes while the station is
+  `off` or in a planned stop of the calendar, needed only for that count or `mtbf`;
+  `shifts[].repairs`, needed for any stop, whether one under way goes on then.
 
 ### 3. One stop at a time
 
@@ -82,9 +82,8 @@ loss (ADR-0041): both are inside planned time and lower availability. A station 
 | 55 | `StationStop`, a note at each step | kind u16, step u8: 0 begins, 1 pauses, 2 goes on, 3 ends | |
 
 - A kind's number is its place in the list.
-- A stop pauses when the station goes `off` and goes on when it comes back, whether or not
-  `repairs` let its duration pass meanwhile. One that begins and ends while it is `off` is not
-  noted: nobody lost anything.
+- A stop pauses while the station is `off` or in a planned stop of the calendar (ADR-0041 §4),
+  whether or not `repairs` let its duration pass meanwhile. One that begins and ends then is not noted.
 - The message format stays `taktsim-components/4`: a model without `stops` keeps every byte.
 
 ### 6. Results
@@ -94,7 +93,7 @@ Only for a station with `stops`, each in the order of the list, over the run and
 | Metric | Rows | Counts |
 | --- | --- | --- |
 | `stops(<id>)` | the total; `{resource, stop}` per kind | stops that began in the window |
-| `stop_length(<id>)`, seconds | `{resource, statistic, stop}` per kind, `mean` and `max` | the planned time of each stop that ended in it; no row for a kind of which none did |
+| `stop_length(<id>)`, seconds | `{resource, statistic, stop}` per kind, `mean` and `max` | how long each stop that ended in it took, without its pauses; no row for a kind of which none did |
 | `stop_share(<id>)` | the total; `{resource, stop}` per kind | the share of planned time; the kinds add up to `down` + `stopped` of its own |
 
 A stop under way at the end has a number and a share, and no length. A constant rate
