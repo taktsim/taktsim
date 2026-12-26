@@ -124,6 +124,23 @@ test('the steps show how far the cycle is, and where cycles are too fast to foll
   }
 });
 
+test('a station that waits for people is framed, unlike one that is broken down, stuck or changing over', () => {
+  const kindOf = (state: StationState): unknown => {
+    const { track } = played({ capacity: 1, cycle: 'fixed', mean: 20, gap: 0, seed: 1 });
+    const look = noLook();
+    const station = { at: [0], state: [state], since: [0], stop: [-1], working: [false] };
+    const one: ComponentTrack = { ...track, station };
+    new Looks().at(partOf(1), tracksOf(one), one, { time: 50, speed: 1, calm: true }, look);
+    return look.kind;
+  };
+  assert.deepEqual((['unattended', 'down', 'blocked', 'setup'] as const).map(kindOf), [
+    TOP.framed,
+    TOP.crossed,
+    TOP.hatched,
+    TOP.dotted,
+  ]);
+});
+
 test('a breakdown always shows, however short it is, and one ring goes out from it', () => {
   const { track } = played({ capacity: 1, cycle: 'fixed', mean: 20, gap: 0, seed: 1 });
   // Down for one second, between two choices at each of the speeds.

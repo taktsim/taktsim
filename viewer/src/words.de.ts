@@ -87,7 +87,7 @@ export const german: Words = {
     busy + walking + free === 0
       ? `${name}: niemand ist da.`
       : free > 0
-        ? `${name}: ${String(free)} von ${String(busy + walking + free + off)} frei, noch nicht genug.`
+        ? `${name}: ${String(free)} von ${String(busy + walking + free + off)} frei, aber es braucht mehr, oder eine andere Aufgabe ist vorher dran.`
         : `${name}: ${busy + walking === 1 ? 'die einzige Person, die da ist, ist' : `alle ${String(busy + walking)}, die da sind, sind`} an einer anderen Station.`,
   personDoes: {
     busy: (station, task) => `an ${station}: ${task}`,
@@ -98,9 +98,10 @@ export const german: Words = {
   here: { busy: (task) => `hier: ${task}`, walking: (task) => `unterwegs: ${task}` },
   people: 'Personal',
   peopleHere: 'Personal hier',
-  peopleShares: 'Ihre Zeit bisher',
+  peopleShares: 'Zeit der Personen bisher',
   peopleShare: { busy: 'an einer Station', walking: 'unterwegs', free: 'frei', off: 'nicht da' },
-  by: (who) => `durch ${who}`,
+  by: (who) => `von ${who}`,
+  clearedBy: (who) => `behoben von ${who}`,
   byNumber: (people, who) => `${String(people)} aus ${who}`,
   or: ' oder ',
   nextAdvance: 'Das nächste Teil kommt mit dem nächsten Takt.',

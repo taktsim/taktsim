@@ -193,12 +193,14 @@ export class Overview {
   #turn(component: number, state: number, about: number, time: number): void {
     const look = this.#looks[component]![state] ?? -1;
     const stop = blocks.ownStop(LOOKS[look], about);
+    // The state comes first, and in the same instant the task that the people are missing for. Nothing begins between them.
+    if (LOOKS[look] === 'unattended' && stop === -1) return;
     // One stop can follow another at once: each has a start to jump to.
     if (this.#now[component] === look && this.#stop[component] === stop) return;
     // When a stop ends, or the calendar begins one during it, the state's note comes later:
     // until then the look stays and names no stop, which is no start.
     const same = sameStop(LOOKS[this.#now[component]!], this.#stop[component]!, LOOKS[look], stop);
-    const begins = (this.#now[component] !== look || stop >= 0) && !same;
+    const begins = (this.#now[component] !== look || stop !== -1) && !same;
     this.#now[component] = look;
     this.#stop[component] = stop;
     if (begins && STOPS.includes(look)) this.stops.push({ time, component });
