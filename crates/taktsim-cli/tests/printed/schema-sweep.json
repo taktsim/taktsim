@@ -317,7 +317,7 @@
             "type": "string"
           },
           "values": {
-            "description": "One entry per setting whose result has this row, in the order of `settings`.",
+            "description": "One entry per setting whose result has this row, in the order of `settings`; empty for one asked for that no setting has, such as the lead time where no part was finished.",
             "items": {
               "properties": {
                 "accuracy": {

@@ -12,6 +12,7 @@ use crate::comparison::LEVEL;
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::experiment::Ended;
 use crate::id::StoredId;
+use crate::metrics::{kpi_specs, possible_unit};
 use crate::result::ResultDocument;
 use crate::store::Store;
 use crate::sweep_document::{
@@ -300,7 +301,7 @@ pub fn sweep<D: Domain>(
     store: &Store,
     say: &dyn Fn(&Diagnostic),
 ) -> Result<SweepResponse, Failure> {
-    let settings = load_all(registry, source, request)?;
+    let Loaded { settings, units } = load_all(registry, source, request)?;
     let mut done = Done {
         settings: Vec::new(),
         results: Vec::new(),
@@ -324,7 +325,7 @@ pub fn sweep<D: Domain>(
             && finished
         {
             // A name that is wrong is said after one setting, not after all of them.
-            check_metrics(result, request.metrics)?;
+            check_metrics(result, request.metrics, &units)?;
         }
         if cancelled {
             break;
@@ -337,10 +338,11 @@ pub fn sweep<D: Domain>(
         // None finished: what the first has shows whether a name is wrong.
         let mut results = done.results.iter().flatten();
         if let Some(result) = results.find(|result| !result.metrics.is_empty()) {
-            check_metrics(result, request.metrics)?;
+            check_metrics(result, request.metrics, &units)?;
         }
     }
-    let (rows, error_rate) = compare_all(registry, store, &done, request.metrics)?;
+    let (mut rows, error_rate) = compare_all(registry, store, &done, request.metrics)?;
+    rows.extend(without_a_value(&rows, request.metrics, &units));
     let started = done.settings.len();
     let result = SweepDocument {
         path: request.vary.path().to_owned(),
@@ -393,14 +395,24 @@ fn not_judged(result: &SweepDocument) -> Option<Diagnostic> {
     Some(line)
 }
 
+/// What loading the model with every setting gives.
+struct Loaded {
+    /// The changes of each setting.
+    settings: Vec<Vec<Override>>,
+    /// Per `--metric` its unit, if a run with some setting can have such a row
+    /// ([`possible_unit`]).
+    units: Vec<Option<&'static str>>,
+}
+
 /// The changes of each setting. The model is loaded with each, so that nothing runs when
 /// one is refused.
 fn load_all<D: Domain>(
     registry: &Registry<D>,
     source: ModelSource<'_>,
     request: &SweepRequest<'_>,
-) -> Result<Vec<Vec<Override>>, Failure> {
+) -> Result<Loaded, Failure> {
     let mut all = Vec::new();
+    let mut units = vec![None; request.metrics.len()];
     let mut errors: Vec<Diagnostic> = Vec::new();
     let mut class = FailureClass::Invalid;
     let mut known: BTreeMap<ModelHash, &str> = BTreeMap::new();
@@ -425,13 +437,22 @@ fn load_all<D: Domain>(
                 if let Some(earlier) = known.insert(model.hash(), value) {
                     refuse(same_model(request.vary, earlier, value));
                 }
+                let document = model.document();
+                let specs = kpi_specs(registry, document);
+                for (unit, asked) in units.iter_mut().zip(request.metrics) {
+                    *unit = unit
+                        .or_else(|| possible_unit(document, &specs, asked.name(), asked.labels()));
+                }
                 all.push(overrides);
             }
             Err(failure) => refuse(failure),
         }
     }
     if errors.is_empty() {
-        Ok(all)
+        Ok(Loaded {
+            settings: all,
+            units,
+        })
     } else {
         Err(Failure::new(class, errors))
     }
@@ -610,14 +631,50 @@ fn is_chosen(row: &Row<'_>, metrics: &[MetricSelector]) -> bool {
     }
 }
 
-/// Every `--metric` names rows of numbers.
-fn check_metrics(first: &ResultDocument, metrics: &[MetricSelector]) -> Result<(), Failure> {
+/// The rows asked for that no setting has, although one could, such as the lead time where no
+/// part was finished: each with its name and no value.
+fn without_a_value(
+    rows: &[SweepRow],
+    metrics: &[MetricSelector],
+    units: &[Option<&'static str>],
+) -> Vec<SweepRow> {
+    let is_there = |asked: &MetricSelector| {
+        rows.iter().any(|row| {
+            let has = |(label, value): &(String, String)| row.labels.0.get(label) == Some(value);
+            row.metric == asked.name() && asked.labels().iter().all(has)
+        })
+    };
+    metrics
+        .iter()
+        .zip(units)
+        .filter(|(asked, _)| !is_there(asked))
+        .filter_map(|(asked, unit)| {
+            Some(SweepRow {
+                metric: asked.name().to_owned(),
+                labels: LabelMap(asked.labels().iter().cloned().collect()),
+                unit: (*unit)?.to_owned(),
+                values: Vec::new(),
+                differences: Vec::new(),
+                highest: None,
+                lowest: None,
+            })
+        })
+        .collect()
+}
+
+/// Every `--metric` names rows of numbers: one that `first` has, or that a run can have.
+fn check_metrics(
+    first: &ResultDocument,
+    metrics: &[MetricSelector],
+    units: &[Option<&'static str>],
+) -> Result<(), Failure> {
     let rows = rows_of(&first.metrics);
     let id = stored_id(first).map_or_else(String::new, |id| format!(" {id}"));
     let result = format!("first result{id}");
     let mut errors: Vec<Diagnostic> = metrics
         .iter()
         .enumerate()
+        .filter(|(i, _)| units.get(*i).is_none_or(Option::is_none))
         .filter(|(_, selector)| !rows.iter().any(|row| selector.matches(row)))
         .map(|(i, selector)| unknown_metric(&format!("--metric[{i}]"), selector, &rows, &result))
         .collect();
