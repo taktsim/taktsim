@@ -20,6 +20,8 @@ export interface Part {
   readonly makes: number;
   /** Its kinds of stop, as `StateTrack.stop` numbers them. */
   readonly stops: readonly StationStop[];
+  /** How many people a group has; 0 for everything else. */
+  readonly people: number;
   /** Which unit of a Buffer leaves next: the first or the last that came, or `null` where more than that decides. */
   readonly leaves: 'first' | 'last' | null;
 }
@@ -132,6 +134,7 @@ export function readModel(document: ModelDocument, materials: readonly string[])
       takt: component.type === 'Line' && component.takt !== undefined ? seconds(component.takt) : 0,
       makes: makes === undefined ? -1 : (number.get(makes) ?? -1),
       stops: 'stops' in component ? (component.stops ?? []) : [],
+      people: component.type === 'Operator' ? component.people : 0,
       leaves: leaves(component),
     };
   });

@@ -359,11 +359,16 @@ ul {
 .bar.down::before {
   background: var(--signal);
 }
+.bar.walking::before,
 .bar.held::before {
   background: var(--ink-muted);
 }
 .bar.blocked::before {
   background: repeating-linear-gradient(135deg, var(--ink-muted) 0 3px, transparent 3px 6px);
+}
+.bar.unattended::before {
+  box-shadow: inset 0 0 0 2px var(--ink);
+  background: none;
 }
 .bar.setup::before,
 .bar.stopped::before {
@@ -371,6 +376,7 @@ ul {
 }
 .bar.idle::before,
 .bar.starved::before,
+.bar.free::before,
 .bar.off::before {
   border: 1px solid var(--ink-muted);
   background: none;

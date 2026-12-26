@@ -12,6 +12,13 @@ export type BomLine = {
   };
 };
 
+/** Who does it: an Operator; several, of which the first that can go goes; or `{people: 2, of: fitters}` for a task that needs more than one person. The time of the task begins when they are there, and until then the station is `unattended`. So leave their way and the wait for them out of that time: a plant's records often have both in it, and they would count twice. Absent: the task needs nobody. */
+export type By = ComponentId | [(ComponentId), ...(ComponentId)[]] | {
+  of: ComponentId | [(ComponentId), ...(ComponentId)[]];
+  /** How many people the task needs, all at once: it starts when the last one is there. */
+  people: number;
+};
+
 /** How a part chooses among the targets of an edge, the list being the preference. Default first_free. */
 export type ChoiceRule = "first_free" | "shortest_queue" | "lowest_utilization" | "preferred";
 
@@ -38,8 +45,10 @@ export type Component = {
   mttr?: Distribution;
   /** The product it makes, an id of `products`: its parts list says what one unit takes. */
   produces: ComponentId;
+  repair_by?: By;
   /** Changeover times. The first unit costs none; a unit of another variant takes the `matrix` entry for that change, otherwise `per_variant`, otherwise none. A failure pauses a changeover under way, which resumes with the time it had left once repaired. */
   setup?: {
+    by?: By;
     /** The changeover time of each listed change of variant. `0s` means the change costs nothing: no timer, no `setup` state. */
     matrix?: [({
       /** A variant name, declared by some Source. */
@@ -89,6 +98,7 @@ export type Component = {
   mtbf?: Distribution;
   /** The time a repair takes, drawn at each failure. While down the machine starts nothing, takes nothing in and passes nothing on; each unit in its cycle pauses and, once repaired, resumes with the time it had left, so nothing is lost or restarted. A bare duration is a constant. Comes with `mtbf`. */
   mttr?: Distribution;
+  repair_by?: By;
   /** The rates for a part whose last inspection sent it to rework, at whichever Inspection it reaches next. Both keys; `{scrap_rate: 0%, rework_rate: 0%}`: a repaired part always passes. Absent: the first rates apply to every inspection. */
   retest?: {
     /** The chance that an inspection ends so, from 0% to 100%, written with its unit. */
@@ -116,6 +126,7 @@ export type Component = {
   id: ComponentId;
   /** A changeover all stations make together. Before the first unit of another variant is worked, the line runs empty; then every Machine and Assembly of it changes over from the same instant, for one time drawn for the line: the `matrix` entry for that change, otherwise `per_variant`, otherwise none. The first unit costs none. The stations have no `setup` of their own. A failure pauses that station's changeover, and work starts when the last is done. */
   setup?: {
+    by?: By;
     /** The changeover time of each listed change of variant. `0s` means the change costs nothing: no timer, no `setup` state. */
     matrix?: [({
       /** A variant name, declared by some Source. */
@@ -158,8 +169,10 @@ export type Component = {
   mtbf?: Distribution;
   /** The time a repair takes, drawn at each failure. While down the machine starts nothing, takes nothing in and passes nothing on; each unit in its cycle pauses and, once repaired, resumes with the time it had left, so nothing is lost or restarted. A bare duration is a constant. Comes with `mtbf`. */
   mttr?: Distribution;
+  repair_by?: By;
   /** Changeover times. The first unit costs none; a unit of another variant takes the `matrix` entry for that change, otherwise `per_variant`, otherwise none. A failure pauses a changeover under way, which resumes with the time it had left once repaired. */
   setup?: {
+    by?: By;
     /** The changeover time of each listed change of variant. `0s` means the change costs nothing: no timer, no `setup` state. */
     matrix?: [({
       /** A variant name, declared by some Source. */
@@ -180,6 +193,13 @@ export type Component = {
   /** The kinds of stop of this station, each with its own name, count and length. Instead of `mtbf` and `mttr`, which are one kind without a name, counted in calendar time. One stop at a time: another that falls due meanwhile follows it. */
   stops?: [(StationStop), ...(StationStop)[]];
   type: "Machine";
+} | {
+  id: ComponentId;
+  /** How many people the group has. Each does one task at a time, and any of them can do what the group does. A group is on no edge of `flow`: the tasks name it, in `by` and `repair_by`. */
+  people: number;
+  type: "Operator";
+  /** The time one of them takes to the station of the next task, drawn for each way, also from one task to the next. The task begins as they arrive. A bare duration is a constant. Absent: no time. */
+  walking_time?: Distribution;
 } | {
   /** Local dates on which no shift starts: a shift begun the day before runs in full. */
   holidays?: (string)[];
@@ -257,8 +277,10 @@ export type Component = {
   mtbf?: Distribution;
   /** The time a repair takes, drawn at each failure. While down the machine starts nothing, takes nothing in and passes nothing on; each unit in its cycle pauses and, once repaired, resumes with the time it had left, so nothing is lost or restarted. A bare duration is a constant. Comes with `mtbf`. */
   mttr?: Distribution;
+  repair_by?: By;
   /** Changeover times. The first unit costs none; a unit of another variant takes the `matrix` entry for that change, otherwise `per_variant`, otherwise none. A failure pauses a changeover under way, which resumes with the time it had left once repaired. */
   setup?: {
+    by?: By;
     /** The changeover time of each listed change of variant. `0s` means the change costs nothing: no timer, no `setup` state. */
     matrix?: [({
       /** A variant name, declared by some Source. */
@@ -547,6 +569,7 @@ export type Start = string;
 
 /** A kind of stop of one station: after `every`, counted from the end of its last stop, the station stops for `duration`. The units inside pause and then go on with the time they had left. A stop that falls due during another follows it; of several due at one instant, the one written first goes first. */
 export type StationStop = {
+  by?: By;
   /** How long each stop of this kind lasts, drawn as it begins. A bare duration is a constant; not a constant 0s. */
   duration: Distribution;
   every: StopEvery;
@@ -566,7 +589,7 @@ export type StopEvery = {
   running_time?: Distribution;
 };
 
-/** A taktsim model of the standard production catalog: Assembly, Buffer, Inspection, Line, Machine, ShiftCalendar, Sink, Source, Split. Generated from the Rust types; do not edit. */
+/** A taktsim model of the standard production catalog: Assembly, Buffer, Inspection, Line, Machine, Operator, ShiftCalendar, Sink, Source, Split. Generated from the Rust types; do not edit. */
 export type ModelDocument = {
   components?: (Component)[];
   control?: Control;

@@ -1,6 +1,7 @@
 // Where things stand, computed from the flow alone (ADR-0062 §3): the longest way through the flow is a straight row;
 // what only feeds a station stands behind it; what leaves the row and returns runs in front of it.
 import type { Model, Part } from './model.ts';
+import { roomFor } from './people.ts';
 import { NO_SHAPES } from './shapes.ts';
 import type { Shapes, StationShape } from './shapes.ts';
 
@@ -72,20 +73,25 @@ export interface Layout {
 
 export const isBuffer = (part: Part): boolean => part.type === 'Buffer';
 /** What the panel lists under "Stations". */
-export const isStation = (part: Part): boolean => !['Source', 'Sink', 'Buffer', 'ShiftCalendar'].includes(part.type);
+export const isStation = (part: Part): boolean =>
+  !['Source', 'Sink', 'Buffer', 'ShiftCalendar', 'Operator'].includes(part.type);
+/** What no unit comes to: it stands apart from the line. */
+export const isAside = (part: Part): boolean => part.type === 'ShiftCalendar' || part.type === 'Operator';
 /** How many places of a Buffer are drawn. */
 export const drawnPlaces = (part: Part): number => Math.min(part.capacity, PLACES);
 
 type Edge = readonly [from: number, to: number];
 
 const BENCH = 1.25;
+/** Between two that stand apart from the line. */
+const BETWEEN = 1.6;
 /** What a tray adds to its side of a station, and where its middle is from there. */
 const TRAY = 1.1;
 const GAP = 0.15;
 /** A plate is this long and this deep, and stands so far from its shape. */
 const PLATE = { long: 2.4, deep: 1.1, gap: 0.15 };
 /** How high the symbols are, with what stands on them. */
-const HEIGHTS: Readonly<Partial<Record<Part['type'], number>>> = { Buffer: 0.7, Source: 2, Sink: 3.2 };
+const HEIGHTS: Readonly<Partial<Record<Part['type'], number>>> = { Buffer: 0.7, Source: 2, Sink: 3.2, Operator: 1 };
 const HEIGHT = 2.35;
 
 /** Gives a station with a shape its room: the plate is in front, or at the right where the units flow to the front. */
@@ -127,9 +133,7 @@ export const canMove = (part: Part | undefined): boolean => part !== undefined &
 export function layOut(model: Model, positions: Positions = new Map(), shapes: Shapes = NO_SHAPES): Layout {
   const { parts } = model;
   const key = (from: number, to: number): number => from * parts.length + to;
-  const stands = parts
-    .filter((part) => part.type !== 'Line' && part.type !== 'ShiftCalendar')
-    .map((part) => part.index);
+  const stands = parts.filter((part) => part.type !== 'Line' && !isAside(part)).map((part) => part.index);
   const edges: Edge[] = model.flows.map((flow) => [flow.from, flow.to]);
   const out: number[][] = parts.map(() => []);
   const into: number[][] = parts.map(() => []);
@@ -340,12 +344,15 @@ export function layOut(model: Model, positions: Positions = new Map(), shapes: S
     places[part.index]!.x = position.x;
     places[part.index]!.z = position.y;
   };
-  for (const part of parts) if (part.type !== 'ShiftCalendar') putByHand(part);
+  const apart = parts.filter(isAside);
+  for (const part of apart) sizeApart(part, places[part.index]!);
+  parts.forEach(putByHand);
+  const asideByHand = apart.filter((part) => moved.has(part.index)).map((part) => places[part.index]!);
   for (const k of makeWay(stands, places, tall, moved)) moved.add(k);
   // Only what a hand has changed, or what made way for it, finds a new way; all other paths stay as they were. The usual
   // ways are made for the room that symbols take, so with shapes any of them may be blocked, and the way around them can
   // be a long one.
-  const obstacles = stands.map((k) => places[k]!);
+  const obstacles = [...stands.map((k) => places[k]!), ...asideByHand];
   const byHand = [...moved].map((k) => places[k]!);
   const near = alongX(obstacles);
   const paths = edges.map(([a, b]) => {
@@ -358,11 +365,9 @@ export function layOut(model: Model, positions: Positions = new Map(), shapes: S
   const pathOf = new Map(paths.map((p) => [key(p.from, p.to), p]));
   for (const part of parts) if (part.type === 'Line') frame(part, places);
   assignTrays(model, places, into, forward);
-  placeCalendars(parts, places);
-  const calendars = parts.filter((part) => part.type === 'ShiftCalendar');
-  calendars.forEach(putByHand);
+  placeApart(parts, places, moved);
   makeWay(
-    calendars.map((part) => part.index),
+    apart.map((part) => part.index),
     places,
     tall,
     moved,
@@ -860,7 +865,7 @@ export function settle(model: Model, layout: Layout, index: number, x: number, z
     return Math.round(best * 1000) / 1000;
   };
   const others = model.parts
-    .filter((part) => part.index !== index && canMove(part) && part.type !== 'ShiftCalendar')
+    .filter((part) => part.index !== index && canMove(part) && !isAside(part))
     .map((part) => layout.places[part.index]!);
   const at = {
     x: near(
@@ -999,17 +1004,31 @@ function brings(model: Model, into: readonly number[][], start: number): Set<num
   return materials;
 }
 
-/** Clocks stand at the edge of the floor, behind the first station. */
-function placeCalendars(parts: readonly Part[], places: Place[]): void {
-  const calendars = parts.filter((part) => part.type === 'ShiftCalendar');
-  if (calendars.length === 0) return;
-  const box = bounds(places.filter((_, i) => parts[i]!.type !== 'ShiftCalendar'));
-  calendars.forEach((part, i) => {
+/** Gives a clock or a group of people its room. */
+function sizeApart(part: Part, place: Place): void {
+  const { across, deep } = part.type === 'Operator' ? roomFor(part.people) : { across: 0.9, deep: 0.9 };
+  place.left = place.right = across;
+  place.back = place.front = deep;
+}
+
+/**
+ * Clocks, and beside them the groups of people, stand at the edge of the floor, behind the first station, where no hand
+ * has moved them.
+ */
+function placeApart(parts: readonly Part[], places: Place[], byHand: ReadonlySet<number>): void {
+  const apart = [
+    ...parts.filter((part) => part.type === 'ShiftCalendar'),
+    ...parts.filter((part) => part.type === 'Operator'),
+  ];
+  if (apart.length === 0) return;
+  const box = bounds(places.filter((_, i) => !isAside(parts[i]!)));
+  let left = box.left;
+  for (const part of apart) {
     const place = places[part.index]!;
-    place.left = place.right = place.back = place.front = 0.9;
-    place.x = box.left + 0.9 + i * 3.4;
-    place.z = box.back - 5;
-  });
+    if (!byHand.has(part.index)) [place.x, place.z] = [left + place.left, box.back - 5];
+    // A group's name is wider than its floor.
+    left += place.left + place.right + BETWEEN + (part.type === 'Operator' ? 1 : 0);
+  }
 }
 
 export function bounds(places: readonly Place[]): Bounds {

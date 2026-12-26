@@ -1,5 +1,6 @@
 // Reads the bytes of one block: the full state at its first moment, then the changes (ADR-0061 §3).
 // Whole nanoseconds, counted from the start of the block, in variable-length integers.
+import { CHANGEOVER, REPAIR } from '../run.ts';
 
 /** The tables of changes, in the order of the bytes. */
 export const STATE = 0;
@@ -15,11 +16,24 @@ const SHIFT = 7;
 export const FURTHER_ORDER = 8;
 /** Why a component waits. Its last column holds the lists of all rows; the one before says where each ends. */
 export const WAIT = 9;
+/** What a person of a group does, and where. */
+export const PERSON = 10;
 
 /** Within one event the changes apply in this order. */
-const ORDER = [MOVE, ATTRIBUTES, FURTHER_ORDER, CYCLE_END, CYCLE_START, STATE, ADVANCE, UNIT_END, WAIT] as const;
-/** The columns of each table, the first of which is the event. Before the last three stands what holds at the start. */
-const COLUMNS = [5, 3, 5, 3, 2, 3, 2, 3, 3, 5] as const;
+const ORDER = [
+  MOVE,
+  ATTRIBUTES,
+  FURTHER_ORDER,
+  CYCLE_END,
+  CYCLE_START,
+  STATE,
+  ADVANCE,
+  PERSON,
+  UNIT_END,
+  WAIT,
+] as const;
+/** The columns of each table, the first of which is the event. Before the last four stands what holds at the start. */
+const COLUMNS = [5, 3, 5, 3, 2, 3, 2, 3, 3, 5, 6] as const;
 /** The tables whose second column is a unit, as a difference; the others name a component there. */
 const OF_UNITS: readonly number[] = [MOVE, ATTRIBUTES, CYCLE_START, CYCLE_END, UNIT_END, FURTHER_ORDER];
 const STATE_COLUMNS = 19;
@@ -39,6 +53,8 @@ export interface Block {
   readonly orders: Column;
   /** Per component why it waits at the start: the reason, how many others it waits on, and those. */
   readonly waits: Column;
+  /** Per person of each group at the start: what they do, for how long, the station, and what they do there. */
+  readonly people: Column;
   readonly eventTimes: Column;
   readonly tables: readonly (readonly Column[])[];
 }
@@ -95,12 +111,16 @@ export function peek(bytes: Uint8Array): { index: number; start: number; end: nu
   };
 }
 
+/** What people do at a station, from its number in a block: the place in the model of the stop they clear, or what else. */
+export const taskOf = (number: number): number =>
+  number === 0 ? -1 : number === 1 ? REPAIR : number === 2 ? CHANGEOVER : number - 3;
+
 /**
- * The place in the model of the station's own stop that a state is about, or -1. Of other states the same number says
- * which variant the station changes over to.
+ * The place in the model of the station's own stop that a state is about, or -1; for one that waits for people what they
+ * are to do. Of other states the same number says which variant the station changes over to.
  */
 export const ownStop = (state: string | undefined, about: number): number =>
-  state === 'down' || state === 'stopped' ? about - 1 : -1;
+  state === 'down' || state === 'stopped' ? about - 1 : state === 'unattended' ? taskOf(about) : -1;
 
 /** Unpacks a block; with `only`, just these tables and, of the full state, what says where things are and in which state. */
 export function decode(bytes: Uint8Array, only?: readonly number[]): Block {
@@ -135,7 +155,7 @@ export function decode(bytes: Uint8Array, only?: readonly number[]): Block {
   const numberBytes = u32();
   const eventTimes = addUp(column(timeBytes));
   column(numberBytes, false);
-  const atStart: [shifts: Column, orders: Column, waits: Column] = [NONE, NONE, NONE];
+  const atStart: [shifts: Column, orders: Column, waits: Column, people: Column] = [NONE, NONE, NONE, NONE];
   const tables = COLUMNS.map((columns, table) => {
     if (table >= SHIFT) atStart[table - SHIFT] = column(u32(), only === undefined && table !== SHIFT);
     u32(); // rows
@@ -146,8 +166,8 @@ export function decode(bytes: Uint8Array, only?: readonly number[]): Block {
     if (table === WAIT) addUp(read[3]!);
     return read;
   });
-  const [, orders, waits] = atStart;
-  return { index, origin, start: moments(origin)(0), end, full, orders, waits, eventTimes, tables };
+  const [, orders, waits, people] = atStart;
+  return { index, origin, start: moments(origin)(0), end, full, orders, waits, people, eventTimes, tables };
 }
 
 type Change = (table: number, columns: readonly Column[], row: number, time: number) => void;

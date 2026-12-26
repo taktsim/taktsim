@@ -2,11 +2,23 @@
 // It takes the blocks one by one as they arrive, and keeps a few bytes per stretch however long the run is.
 import { movesWithLine } from '../model.ts';
 import type { Model } from '../model.ts';
+import { CHANGEOVER, REPAIR } from '../run.ts';
 import type { CalendarState, LineState, StationState } from '../run.ts';
 import * as blocks from './blocks.ts';
 
 /** What a state looks like on the strip. */
-export const LOOKS = ['dark', 'lit', 'off', 'break', 'stopped', 'held', 'blocked', 'setup', 'down'] as const;
+export const LOOKS = [
+  'dark',
+  'lit',
+  'off',
+  'break',
+  'stopped',
+  'held',
+  'blocked',
+  'unattended',
+  'setup',
+  'down',
+] as const;
 export type Look = (typeof LOOKS)[number];
 export const LIT = LOOKS.indexOf('lit');
 const DOWN = LOOKS.indexOf('down');
@@ -22,6 +34,7 @@ export const LOOK_OF: Readonly<Record<StationState | LineState | CalendarState, 
   held: 'held',
   overrun: 'held',
   blocked: 'blocked',
+  unattended: 'unattended',
   setup: 'setup',
   down: 'down',
   stopped: 'stopped',
@@ -30,10 +43,14 @@ export const LOOK_OF: Readonly<Record<StationState | LineState | CalendarState, 
   off: 'off',
 };
 /** The looks that begin a stop to jump to. */
-const STOPS: readonly number[] = (['down', 'setup', 'stopped'] as const).map((look) => LOOKS.indexOf(look));
+const STOPS: readonly number[] = (['down', 'setup', 'stopped', 'unattended'] as const).map((look) =>
+  LOOKS.indexOf(look),
+);
 
 /** The looks that count as lost time. */
-const LOST: readonly number[] = (['down', 'setup', 'blocked'] as const).map((look) => LOOKS.indexOf(look));
+const LOST: readonly number[] = (['down', 'setup', 'blocked', 'unattended'] as const).map((look) =>
+  LOOKS.indexOf(look),
+);
 
 /** Stretches of the run: more than a wide screen has points. */
 export const STRETCHES = 2048;
@@ -73,7 +90,19 @@ export function column(course: Course, first: number, end: number): { look: Look
   return { look, level };
 }
 
-/** The start of a breakdown, a changeover or a planned stop. */
+/**
+ * Whether one look goes on with the stop of the other: it waits for people, and then they are there, or they leave and it
+ * waits for others.
+ */
+function sameStop(look: Look | undefined, stop: number, then: Look | undefined, next: number): boolean {
+  if (look === 'unattended' && then === 'unattended') return stop === next;
+  const [waits, works, does] = look === 'unattended' ? [stop, next, then] : [next, stop, look];
+  if (look !== 'unattended' && then !== 'unattended') return false;
+  if (waits === REPAIR) return does === 'down' && works < 0;
+  return waits === CHANGEOVER ? does === 'setup' : waits === works;
+}
+
+/** The start of a breakdown, a changeover or a planned stop, or of the wait for the people it needs. */
 export interface Stop {
   readonly time: number;
   readonly component: number;
@@ -85,7 +114,7 @@ export class Overview {
   readonly courses: readonly Course[];
   /** Oldest first. */
   readonly stops: Stop[] = [];
-  /** Seconds each component was down, changing over or stuck. */
+  /** Seconds each component was down, changing over, stuck or without the people it needs. */
   readonly lost: Float64Array;
   readonly #stretch: number;
   readonly #looks: readonly (readonly number[])[];
@@ -168,7 +197,8 @@ export class Overview {
     if (this.#now[component] === look && this.#stop[component] === stop) return;
     // When a stop ends, or the calendar begins one during it, the state's note comes later:
     // until then the look stays and names no stop, which is no start.
-    const begins = this.#now[component] !== look || stop >= 0;
+    const same = sameStop(LOOKS[this.#now[component]!], this.#stop[component]!, LOOKS[look], stop);
+    const begins = (this.#now[component] !== look || stop >= 0) && !same;
     this.#now[component] = look;
     this.#stop[component] = stop;
     if (begins && STOPS.includes(look)) this.stops.push({ time, component });

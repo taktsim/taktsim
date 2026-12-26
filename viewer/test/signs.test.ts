@@ -19,6 +19,7 @@ const station: Readonly<Record<Exclude<StationState, 'waiting'>, true>> = {
   busy: true,
   blocked: true,
   starved: true,
+  unattended: true,
   down: true,
   setup: true,
   stopped: true,
@@ -38,7 +39,8 @@ const line: Readonly<Record<LineState, true>> = {
 const calendar: Readonly<Record<CalendarState, true>> = { working: true, break: true, off: true, planned_stop: true };
 
 /** The only state of each that goes without a sign: the one in which it simply works. */
-const KINDS: readonly (readonly [string, object, Sign, Readonly<Record<string, string>>])[] = [
+type State = Exclude<Sign, 'crew'>;
+const KINDS: readonly (readonly [string, object, State, Readonly<Record<string, string>>])[] = [
   ['Source', source, 'waiting', english.station],
   ['station', station, 'busy', english.station],
   ['Line', line, 'running', english.line],
@@ -46,7 +48,7 @@ const KINDS: readonly (readonly [string, object, Sign, Readonly<Record<string, s
 ];
 
 for (const [name, states, works, words] of KINDS) {
-  const all = Object.keys(states) as Sign[];
+  const all = Object.keys(states) as State[];
 
   test(`${name}: every state has a sign of its own, and only work has none`, () => {
     assert.deepEqual(

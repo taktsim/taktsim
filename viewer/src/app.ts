@@ -10,7 +10,7 @@ import { canStop, findEvent, stopBeside } from './events.ts';
 import { clock } from './format.ts';
 import { hand } from './icons.ts';
 import { Labels } from './labels.ts';
-import { canMove, isBuffer, layOut, nudged, settle, shapeUnder } from './layout.ts';
+import { canMove, isAside, isBuffer, layOut, nudged, settle, shapeUnder } from './layout.ts';
 import type { Layout, Place } from './layout.ts';
 import { Measure } from './measure.ts';
 import type { Part } from './model.ts';
@@ -823,9 +823,7 @@ export class App implements Listener {
   #someStations(): { station: number; x: number; y: number }[] {
     if (this.#shown === null) return [];
     const { recording, layout } = this.#shown;
-    const stations = recording.model.parts.filter(
-      (part) => canStop(part) && part.type !== 'Line' && part.type !== 'ShiftCalendar',
-    );
+    const stations = recording.model.parts.filter((part) => canStop(part) && part.type !== 'Line' && !isAside(part));
     const movable = stations.filter(canMove);
     const seen = (movable.length > 0 ? movable : stations)
       .map(({ index }) => {
@@ -892,7 +890,7 @@ export class App implements Listener {
     const [right, up] = project(place.x, place.z, 0.8);
     const [x, z] = unproject(right, up);
     const across =
-      part.type === 'Line' || isBuffer(part) || place.shape !== null
+      part.type === 'Line' || part.type === 'Operator' || isBuffer(part) || place.shape !== null
         ? Math.max(8.5, (place.left + place.right + place.back + place.front) * 0.9)
         : 8.5;
     this.#goal = { x, z, zoom: Math.min(this.#size.width / across, 86) };
