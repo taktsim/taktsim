@@ -20,7 +20,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 30] = [
+const STEPS: [(Page, &str); 31] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Watch the line run"),
@@ -54,6 +54,7 @@ const STEPS: [(Page, &str); 30] = [
     (Page::More, "Machines that look like yours"),
     (Page::More, "Several kinds of stop"),
     (Page::More, "Who comes when a machine stops"),
+    (Page::More, "One person for several machines"),
 ];
 
 #[test]
@@ -265,7 +266,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 25);
+    assert_eq!(models, 26);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -952,19 +953,39 @@ fn more_19_several_kinds_of_stop() {
 #[test]
 fn more_20_who_comes_when_a_machine_stops() {
     let walk = walk(&Page::More.step(20));
-    let share = |run: usize, id: &str, state: &str| {
-        let shown = walk.ok(&["store", "show", &walk.experiments[run], "--format", "json"]);
-        let metrics = shown.json()["metrics"].as_array().unwrap().to_vec();
-        let name = format!("state_shares({id})");
-        let shares = metrics.iter().find(|m| m["name"] == name.as_str()).unwrap();
-        let values = shares["values"].as_array().unwrap();
-        let row = values.iter().find(|v| v["labels"]["state"] == state);
-        row.unwrap()["value"].as_f64().unwrap()
-    };
+    let share = |run: usize, id: &str, state: &str| state_share(&walk, run, id, state).unwrap();
     for press in ["press-a", "press-b"] {
         let one = share(0, press, "unattended");
         let two = share(1, press, "unattended");
         assert!(two > 0.4 * one && two < 0.6 * one, "{press}: {one}, {two}");
     }
     assert!(share(0, "fitters", "free") > 0.5);
+}
+
+/// Explore more, step 21: one person is never free while the lathes wait for them a fifth of
+/// the shift; a second one brings a fifth more parts and is free with the first for a good
+/// part of it.
+#[test]
+fn more_21_one_person_for_several_machines() {
+    let walk = walk(&Page::More.step(21));
+    let share = |run: usize, id: &str, state: &str| state_share(&walk, run, id, state).unwrap();
+    assert!(share(0, "workers", "free") < 0.01);
+    for lathe in ["lathe-a", "lathe-b", "lathe-c"] {
+        assert!((share(0, lathe, "unattended") - 0.2).abs() < 0.02);
+        assert!(share(1, lathe, "unattended") < 0.05);
+        let more = share(1, lathe, "busy") / share(0, lathe, "busy");
+        assert!(more > 1.17 && more < 1.24, "{more}");
+    }
+    assert!(share(1, "workers", "free") > 0.4);
+}
+
+/// A share of `state_shares(<id>)` in the experiment of the walk's run `run`.
+fn state_share(walk: &pages::Walk, run: usize, id: &str, state: &str) -> Option<f64> {
+    let shown = walk.ok(&["store", "show", &walk.experiments[run], "--format", "json"]);
+    let result = shown.json();
+    let name = format!("state_shares({id})");
+    let mut metrics = result["metrics"].as_array()?.iter();
+    let shares = metrics.find(|m| m["name"] == name.as_str())?;
+    let mut values = shares["values"].as_array()?.iter();
+    values.find(|v| v["labels"]["state"] == state)?["value"].as_f64()
 }

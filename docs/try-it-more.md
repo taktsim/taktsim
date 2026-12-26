@@ -14,8 +14,9 @@ id that the run just before it printed on its last line. Take the steps in any o
 
 **To describe a line of your own,** start with the step that looks most like it: a repair
 bench (6), parts joined (13) or cut (14), a week of orders (15), stations that all move on
-together (16), a line that changes over as one (17), a machine that stops for several reasons (19), or one that waits for people (20). In step 18
-its machines get their own look.
+together (16), a line that changes over as one (17), a machine that stops for several
+reasons (19), one that waits for people (20), or people who load machines or work by hand
+(21). In step 18 its machines get their own look.
 
 ## 1. Run until the answer is precise enough
 
@@ -1561,3 +1562,76 @@ is doing.
 
 **Look for:** Who comes when one of your machines stops, and what else are they doing at that
 moment? Could you say it for each kind of stop with `people`, `walking_time` and `by`?
+
+## 21. One person for several machines
+
+You'll see how many machines one person can keep running, and what a second person would bring.
+
+Three lathes cut on their own, but somebody has to put each part in and take it out. The same
+person deburrs the parts by hand. In a new, empty folder, save this as `line.yaml` (or copy
+`benchmarks/try-it/hands/line.yaml`):
+
+```yaml
+format: "1.0"
+model: {name: turning-shop, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00Z", horizon: 8h}
+components:
+  - {id: workers, type: Operator, people: 1, walking_time: 10s}
+  - {id: blanks, type: Source}
+  - {id: lathe-a, type: Machine, cycle_time: 4min, load: {time: 40s, by: workers}, unload: {time: 20s, by: workers}}
+  - {id: lathe-b, type: Machine, cycle_time: 4min, load: {time: 40s, by: workers}, unload: {time: 20s, by: workers}}
+  - {id: lathe-c, type: Machine, cycle_time: 4min, load: {time: 40s, by: workers}, unload: {time: 20s, by: workers}}
+  - {id: tray, type: Buffer, capacity: 12 parts}
+  - {id: deburr, type: Machine, cycle_time: {dist: triangular, min: 30s, mode: 40s, max: 65s}, cycle_by: workers}
+  - {id: boxes, type: Sink}
+flow:
+  - {from: blanks, to: [lathe-a, lathe-b, lathe-c]}
+  - [lathe-a, tray]
+  - [lathe-b, tray]
+  - [lathe-c, tray]
+  - [tray, deburr, boxes]
+```
+
+`load` and `unload` come on top of `cycle_time`: 40 s with somebody there, 4 min in which the
+lathe runs alone, 20 s with somebody there again. `cycle_by` says who does a whole cycle by
+hand. At an Inspection it is `inspect_by`. If loading takes two people, write
+`by: {people: 2, of: workers}`.
+
+```sh
+taktsim run line.yaml --seed 1..100
+```
+
+```text
+In 8 h, turning-shop made 227.33 ± 0.18 parts, 28.42 ± 0.02 parts per hour. That is the average of 100 runs, 95 % sure to within the ±.
+
+Where the time went
+  workers  working 83 % · walking 16 % · free <1 %
+  lathe-a  working 80 % · waiting for people 20 %
+  lathe-b  working 80 % · waiting for people 20 %
+  lathe-c  working 79 % · waiting for people 21 %
+  deburr   working 36 % · waiting for parts 25 % · waiting for people 40 %
+```
+
+The person never rests, and still each lathe stands with a part in it a fifth of the shift.
+Here the person is the bottleneck, not a machine. Now with two:
+
+```sh
+taktsim run line.yaml --seed 1..100 --set components.workers.people=2
+taktsim what-if <first-id> <second-id>
+```
+
+```text
+The change: workers people, 1 → 2.
+
+Higher with the change: boxes parts per hour, 28.4 → 34.5, by 6.08 ± 0.02.
+Lower with the change: lathe-a waiting for people, 19.86 % → 3.23 %, by 16.63 ± 0.06 percentage points.
+```
+
+A fifth more parts, from the same three lathes. But now both are free 43 % of the time: a
+fourth lathe would find somebody to load it. In real life you'd try that next.
+
+Then watch the shift: `taktsim view line.yaml`. Click a lathe: the panel says who is there and
+whether they load or unload it.
+
+**Look for:** Which of your machines run alone, and for how long? Who loads them, and what
+else do they do in the meantime?

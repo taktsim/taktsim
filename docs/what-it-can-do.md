@@ -161,6 +161,9 @@ each with a small line of its own:
 - **"Do we need a second fitter?"** A model can say who clears a stop, repairs a machine or
   changes it over, and how far they walk. In the example the one fitter is free half of the
   time, and still each press waits for them 9 % of the shift (step 20).
+- **"How many machines can one person run?"** A model can say who loads and unloads a machine
+  that runs alone in between, and what is done by hand. In the example one person keeps three
+  lathes and a bench going, and a second one brings a fifth more parts (step 21).
 - **"Bigger lots, or a faster changeover?"** The whole line runs empty and changes over
   as one (step 17).
 
