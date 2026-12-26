@@ -601,7 +601,7 @@ fn explain(args: &ExplainArgs, format: Format) -> u8 {
         Ok(store) => store,
         Err(failure) => return fail(&failure, format),
     };
-    // Before anything is tried: whether the run can be shown afterwards.
+    // Before anything is tried: whether the run can be shown afterwards, and where.
     let shown = match args
         .page
         .view
@@ -658,9 +658,9 @@ fn explain(args: &ExplainArgs, format: Format) -> u8 {
     }
     // A signal has ended it already.
     if response.ended != Ended::Cancelled
-        && let Some((run, shown)) = shown
+        && let Some((run, shown, place)) = shown
     {
-        let code = shown.show(Some(&response.text), &view_of(args, run), format);
+        let code = shown.show(place, Some(&response.text), &view_of(args, run), format);
         if code != 0 {
             return code;
         }
@@ -668,13 +668,18 @@ fn explain(args: &ExplainArgs, format: Format) -> u8 {
     exit_for_result(response.ended)
 }
 
-/// The run that `explain --view` shows: the one explained, or the first of the experiment.
-fn to_view(args: &ExplainArgs, store: &Store, format: Format) -> Result<(RunId, view::Stored), u8> {
+/// The run that `explain --view` shows, the one explained or the first of the experiment, and
+/// where its page will be.
+fn to_view(
+    args: &ExplainArgs,
+    store: &Store,
+    format: Format,
+) -> Result<(RunId, view::Stored, view::Place), u8> {
     let registry = registry(format)?;
     taktsim_run::first_run(store, &args.id)
         .and_then(|run| {
             let shown = view::Stored::open(registry, store, &run)?;
-            Ok((run, shown))
+            Ok((run, shown, view::Place::find(args.page.port)?))
         })
         .map_err(|mut failure| {
             for line in &mut failure.diagnostics {

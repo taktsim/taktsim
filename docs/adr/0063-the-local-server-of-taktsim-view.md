@@ -45,7 +45,8 @@ The payloads of 0 to 2 are ADR-0061's; the messages in 3 are the loader's, in En
 heading in the viewer's language (owner, 2026-12-23). A page that connects late gets the current
 recording from its start. Right after each header it hears of the errors of the last edit, or that
 there are none, so a page that comes back to a long recording does not wait for that; why a run
-failed comes only after its end. A recording begins with its first block. So an edit that does not
+failed comes only after its end. Kind 8 comes before the first block; a recording that gets there
+without one has no answer, whatever the page showed before. A recording begins with its first block. So an edit that does not
 load, or cannot be run (no seed, say), leaves the last one in place; one that changes nothing in the
 model, such as a comment, starts no new one. Like the recording, this is internal: page and program
 ship together, and it may change in any release.

@@ -81,11 +81,15 @@ New: `explain.which_metric`, `explain.metric_rows`, `explain.no_direction`, `exp
 ### 7. In the viewer
 
 `--view` prints the answer and then shows the first run of the base, as `view --run` does, with the
-answer on it: a number, at every distance, on the components of the first changes that are shown to gain, at most
-three; the list of them beside the drawing; and a click away the station with the gain and the evidence. It is the
+answer on it: a number, at every distance, on the components of the first changes; the list of them
+beside the drawing; and a click away the station with the gain and the evidence. It is the
 run that was explained, so nothing on the page can be out of date with the answer. The base must
 have kept its trace, which is checked before anything is tried. `--port` and `--no-open` are those of
 `view`. The answer reaches the page as a frame of its own (ADR-0063 §2).
+
+The first changes are all that are leading, at most ten, and others that are shown to gain until
+there are three; none if no change is shown to gain. Each has its number and its values as in the
+printed answer.
 
 ## Rejected
 

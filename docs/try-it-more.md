@@ -1731,6 +1731,9 @@ This brings most of what was tried: pallets: pieces 4 → 5.
 What the run shows of pallets:
   Pallets in use              73.62 ± 0.08 %
   Load waiting for equipment  44.9 ± 0.3 %
+
+Each change is one small step: a tenth less time or scrap, or a tenth more people, pieces or places, by one at least. What it costs is not counted.
+The answer and the gains hold together 95 % sure. Each ± is 95 % sure on its own.
 ```
 
 Each line is an experiment of its own, kept like any other: the model with that one change, in the
