@@ -244,7 +244,7 @@
             },
             "cycle_by": {
               "$ref": "#/$defs/By",
-              "description": "Who does the work of `cycle_time` by hand: it goes on only while they are there. Needs a `capacity` of 1. Absent: the station works alone."
+              "description": "Who does the work of `cycle_time` by hand: it goes on only while they are there. With a `load` or `unload`, each step is a task of its own, and in between its people may go to a station that has waited longer; for one visit without a break, put the times of both into `cycle_time`. Needs a `capacity` of 1. Absent: the station works alone."
             },
             "cycle_time": {
               "$ref": "#/$defs/Distribution",
@@ -593,7 +593,7 @@
             },
             "inspect_by": {
               "$ref": "#/$defs/By",
-              "description": "Who does the work of `inspection_time` by hand: it goes on only while they are there. Needs a `capacity` of 1. Absent: the station works alone."
+              "description": "Who does the work of `inspection_time` by hand: it goes on only while they are there. With a `load` or `unload`, each step is a task of its own, and in between its people may go to a station that has waited longer; for one visit without a break, put the times of both into `inspection_time`. Needs a `capacity` of 1. Absent: the station works alone."
             },
             "inspection_time": {
               "$ref": "#/$defs/Distribution",
@@ -937,7 +937,7 @@
             },
             "cycle_by": {
               "$ref": "#/$defs/By",
-              "description": "Who does the work of `cycle_time` by hand: it goes on only while they are there. Needs a `capacity` of 1. Absent: the station works alone."
+              "description": "Who does the work of `cycle_time` by hand: it goes on only while they are there. With a `load` or `unload`, each step is a task of its own, and in between its people may go to a station that has waited longer; for one visit without a break, put the times of both into `cycle_time`. Needs a `capacity` of 1. Absent: the station works alone."
             },
             "cycle_time": {
               "$ref": "#/$defs/Distribution",
@@ -1410,7 +1410,7 @@
             },
             "cycle_by": {
               "$ref": "#/$defs/By",
-              "description": "Who does the work of `cycle_time` by hand: it goes on only while they are there. Needs a `capacity` of 1. Absent: the station works alone."
+              "description": "Who does the work of `cycle_time` by hand: it goes on only while they are there. With a `load` or `unload`, each step is a task of its own, and in between its people may go to a station that has waited longer; for one visit without a break, put the times of both into `cycle_time`. Needs a `capacity` of 1. Absent: the station works alone."
             },
             "cycle_time": {
               "$ref": "#/$defs/Distribution",

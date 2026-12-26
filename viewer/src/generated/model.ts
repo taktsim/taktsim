@@ -26,7 +26,7 @@ export type ChoiceRule = "first_free" | "shortest_queue" | "lowest_utilization" 
 export type Component = {
   /** From 1 to 65535 parts. */
   capacity?: Count;
-  /** Who does the work of `cycle_time` by hand: it goes on only while they are there. Needs a `capacity` of 1. Absent: the station works alone. */
+  /** Who does the work of `cycle_time` by hand: it goes on only while they are there. With a `load` or `unload`, each step is a task of its own, and in between its people may go to a station that has waited longer; for one visit without a break, put the times of both into `cycle_time`. Needs a `capacity` of 1. Absent: the station works alone. */
   cycle_by?: By;
   /** The time one unit takes, drawn when its cycle starts. A bare duration is a constant. */
   cycle_time: Distribution;
@@ -100,7 +100,7 @@ export type Component = {
   ideal_inspection_time_by_variant?: {
     [name: string]: Duration;
   };
-  /** Who does the work of `inspection_time` by hand: it goes on only while they are there. Needs a `capacity` of 1. Absent: the station works alone. */
+  /** Who does the work of `inspection_time` by hand: it goes on only while they are there. With a `load` or `unload`, each step is a task of its own, and in between its people may go to a station that has waited longer; for one visit without a break, put the times of both into `inspection_time`. Needs a `capacity` of 1. Absent: the station works alone. */
   inspect_by?: By;
   /** The time one inspection takes, per part, drawn when it starts. A bare duration is a constant; not a constant 0s. */
   inspection_time: Distribution;
@@ -180,7 +180,7 @@ export type Component = {
 } | {
   /** From 1 to 65535 parts. */
   capacity?: Count;
-  /** Who does the work of `cycle_time` by hand: it goes on only while they are there. Needs a `capacity` of 1. Absent: the station works alone. */
+  /** Who does the work of `cycle_time` by hand: it goes on only while they are there. With a `load` or `unload`, each step is a task of its own, and in between its people may go to a station that has waited longer; for one visit without a break, put the times of both into `cycle_time`. Needs a `capacity` of 1. Absent: the station works alone. */
   cycle_by?: By;
   /** The time one unit takes, drawn when its cycle starts. A bare duration is a constant. */
   cycle_time?: Distribution;
@@ -300,7 +300,7 @@ export type Component = {
 } | {
   /** From 1 to 65535 parts. */
   capacity?: Count;
-  /** Who does the work of `cycle_time` by hand: it goes on only while they are there. Needs a `capacity` of 1. Absent: the station works alone. */
+  /** Who does the work of `cycle_time` by hand: it goes on only while they are there. With a `load` or `unload`, each step is a task of its own, and in between its people may go to a station that has waited longer; for one visit without a break, put the times of both into `cycle_time`. Needs a `capacity` of 1. Absent: the station works alone. */
   cycle_by?: By;
   /** The time one unit takes, drawn when its cycle starts. A bare duration is a constant. */
   cycle_time: Distribution;

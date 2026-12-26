@@ -45,24 +45,25 @@ components:
 - **A task gets all its people at once, or none,** so no two tasks can wait for each other. While a task
   that needs several waits, and enough of its groups' people are at work for it, younger tasks do not get
   those who are free.
-- People are given out after everything else of an instant. Each then walks, and the task starts when
-  the last of them arrives.
-- **Nobody walks to where they are.** Who has worked at the station until this very instant is there, also
-  if their task was interrupted, such as a changeover by a breakdown that the same group repairs. Of a
-  group they go first, and no walk is drawn for them.
+- People are given out after everything else of an instant. They walk, and the task starts when
+  the last arrives.
+- **Nobody walks to where they are.** Who has worked at the station until this very instant stays, also
+  if their task was interrupted, such as a changeover by a breakdown that the same group repairs. No walk
+  is drawn for them. To the others walks the lowest number who is free. The order of a list
+  goes first: a free setter walks in though a fitter stands there.
 
 ### 3. When working time ends
 
 - An `Operator` follows a calendar in `shifts`, as a station does; its planned stops are time off. With
   `work: finish`, whoever is on a task, or on the way to one, finishes it. With `work: pause` they leave at
-  once: **the task keeps the time it has left and its place in the queue,** and whoever comes next walks
-  there and goes on with it.
+  once: **the task keeps the time it has left and its place in the queue,** and whoever comes next goes
+  on with it.
 - **People stay only with a task that goes on.** When the station's shift or a stop interrupts it, they
   are free, and it asks anew once it goes on.
 - **A changeover with `by` is under way only while its people are there.** With `finish`, a station whose
   setter still walks, or whose changeover a breakdown interrupts, goes off at once; one without `by` ends it.
-- Nobody checks that groups are ever at work together: a task for one of the early and one of the late
-  shift waits for ever.
+- Nobody checks that groups are ever at work together: a task that needs early and late shift waits for
+  ever.
 - A task that ends at the instant its people leave has ended. Who arrives as a shift ends is there in time.
 
 ### 4. The state `unattended`
@@ -93,7 +94,7 @@ them, because only one place can give a task a person *and* a gripper at once. M
 | 66 | `StepDone`: a station to itself, for a step of a cycle that is not the last (§8) | 3 |
 
 - A task's kind is 0 the repair of `mttr`, 1 a stop, 2 the changeover, 3 loading, 4 a cycle by hand, 5
-  unloading. `person` counts from 0, and the lowest one free goes, but for §2. `unattended` is code 8.
+  unloading. `person` counts from 0. `unattended` is code 8.
 - The message format stays `taktsim-components/4`. In `trace query`, a `person_state` has `person`, from 1,
   and `station`.
 

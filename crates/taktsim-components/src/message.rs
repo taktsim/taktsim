@@ -1002,6 +1002,9 @@ pub enum FlowMessage {
         call: u32,
         /// What for.
         task: StationTask,
+        /// Whether another such message to this group follows at this instant. It sends its
+        /// people once it knows all of them.
+        more: bool,
     },
     /// First group → a group: all its people of this call are free.
     PeopleReturn {
@@ -2065,12 +2068,14 @@ fn encode_people_wanted(call: u32, task: StationTask, out: &mut Encoder<'_>) {
 fn encode_person_goes(
     (station, call): (ComponentId, u32),
     task: StationTask,
+    more: bool,
     out: &mut Encoder<'_>,
 ) {
     out.u8(PERSON_GOES);
     out.component(station);
     out.u32(call);
     encode_task(task, out);
+    out.bool(more);
 }
 
 fn encode_people_return(station: ComponentId, call: u32, out: &mut Encoder<'_>) {
@@ -2122,6 +2127,7 @@ fn decode_people_message(tag: u8, input: &mut Decoder<'_>) -> Result<FlowMessage
             station: input.component()?,
             call: input.u32()?,
             task: decode_task(input)?,
+            more: input.bool()?,
         },
         PEOPLE_RETURN => FlowMessage::PeopleReturn {
             station: input.component()?,
@@ -2240,7 +2246,8 @@ impl TraceMessage for FlowMessage {
                 station,
                 call,
                 task,
-            } => encode_person_goes((*station, *call), *task, out),
+                more,
+            } => encode_person_goes((*station, *call), *task, *more, out),
             Self::PeopleReturn { station, call } => encode_people_return(*station, *call, out),
             Self::WalkOver { person } => encode_walk_over(*person, out),
             Self::PersonArrived { call } => encode_call(PERSON_ARRIVED, *call, out),
