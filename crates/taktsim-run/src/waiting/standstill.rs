@@ -10,7 +10,7 @@ use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
 
-use taktsim_components::{Domain, Registry};
+use taktsim_components::{Domain, Equipment, Registry};
 use taktsim_core::TraceRecord;
 use taktsim_model::Document;
 use taktsim_trace::TraceReader;
@@ -308,15 +308,16 @@ impl<D: Domain> Watch<D> {
         let seed = self
             .seed
             .map_or_else(String::new, |seed| format!(", with seed {seed}"));
-        // Of each kind a `--set`: as many pieces as there are, and twice as many.
-        let counts = |times: usize| {
-            let count = |kind: &usize| {
-                let pieces = view.components.get(*kind).map_or(0, |c| c.people().len());
-                let id = self.ids.get(*kind).map_or("", String::as_str);
-                format!("components.{id}.count={}", times * pieces)
-            };
-            wanted.keys().map(count).collect::<Vec<_>>()
-        };
+        // Of each kind how many pieces there are, and a `--set` of more.
+        let (mut found, mut example) = (Vec::new(), Vec::new());
+        for kind in wanted.keys() {
+            let pieces = view.components.get(*kind).map_or(0, |c| c.people().len());
+            let id = self.ids.get(*kind).map_or("", String::as_str);
+            found.push(format!("components.{id}.count={pieces}"));
+            if let Some(more) = to_try(pieces) {
+                example.push(format!("--set components.{id}.count={more}"));
+            }
+        }
         let from = SimDuration::from_nanos(since.as_nanos());
         let mut line = Diagnostic::error(
             "run.standstill",
@@ -326,8 +327,8 @@ impl<D: Domain> Watch<D> {
                 parts.join("; ")
             ),
         )
-        .found(counts(1).join(", "))
-        .example(format!("--set {}", counts(2).join(" --set ")))
+        .found(found.join(", "))
+        .example_if((!example.is_empty()).then(|| example.join(" ")))
         .allowed(
             "more pieces, or units that give them back before they wait for one another: a \
              `count` above the places from where they get one to where they `releases` it is \
@@ -340,6 +341,13 @@ impl<D: Domain> Watch<D> {
         line.items_alive = u64::try_from(view.units.len()).ok();
         Failure::one(FailureClass::RunFailed, line)
     }
+}
+
+/// A `count` to try in place of `pieces`: twice as many, or as many as there can be; `None`
+/// if these are already so many.
+fn to_try(pieces: usize) -> Option<usize> {
+    let more = (2 * pieces).min(Equipment::MAX_COUNT.into());
+    (more > pieces).then_some(more)
 }
 
 /// `a`, `a and b`, or `a, b and c`.
@@ -385,4 +393,15 @@ pub(crate) fn check<D: Domain>(
         }
     }
     watch.finish(nothing_happens, document).map_or(Ok(()), Err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::to_try;
+
+    #[test]
+    fn a_count_to_try_is_one_that_a_model_can_have() {
+        let counts = [1, 5_000, 5_120, 10_000].map(to_try);
+        assert_eq!(counts, [Some(2), Some(10_000), Some(10_000), None]);
+    }
 }
