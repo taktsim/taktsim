@@ -4,6 +4,7 @@
 //! computed by hand.
 
 #![allow(clippy::unwrap_used)] // Helpers of tests.
+#![allow(clippy::cast_precision_loss)] // How many people a group has.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -57,6 +58,8 @@ struct Notes {
     states: BTreeMap<usize, (&'static str, SimTime, u32, Option<u16>)>,
     /// The time in each state that is over.
     times: BTreeMap<(usize, &'static str), u64>,
+    /// What each person of a group does, since when, and where.
+    people: BTreeMap<(usize, u16), (&'static str, SimTime, Option<ComponentId>)>,
     shifts: BTreeMap<usize, Option<u32>>,
     /// What each component last changed over to.
     changes: BTreeMap<usize, u16>,
@@ -84,6 +87,13 @@ impl Notes {
                 if let FlowMessage::MachineState(note) = message {
                     let to = note.setup_variant.map(taktsim_components::VariantId::get);
                     self.note(by, *time, note.state.as_str(), note.units_in_cycle, to);
+                } else if let FlowMessage::PersonState(note) = message {
+                    let at = note.at.map(|(station, _)| station);
+                    let now = (note.state.as_str(), *time, at);
+                    if let Some((before, since, _)) = self.people.insert((by, note.person), now) {
+                        *self.times.entry((by, before)).or_default() +=
+                            time.as_nanos() - since.as_nanos();
+                    }
                 } else if let FlowMessage::SourceState(note) = message {
                     self.note(by, *time, note.state.as_str(), 0, None);
                 } else if let FlowMessage::LineState(state) = message {
@@ -113,10 +123,15 @@ impl Notes {
 
     fn time(&self, by: usize, state: &'static str, now: SimTime) -> u64 {
         let over = self.times.get(&(by, state)).copied().unwrap_or_default();
-        match self.states.get(&by) {
-            Some((open, since, ..)) if *open == state => over + now.as_nanos() - since.as_nanos(),
-            _ => over,
-        }
+        let people = self.people.iter().filter(|((of, _), _)| *of == by);
+        let own = self.states.get(&by).map(|(open, since, ..)| (open, since));
+        people
+            .map(|(_, (open, since, _))| (open, since))
+            .chain(own)
+            .filter(|(open, _)| **open == state)
+            .fold(over, |all, (_, since)| {
+                all + now.as_nanos() - since.as_nanos()
+            })
     }
 }
 
@@ -212,6 +227,18 @@ fn states_agree(name: &str, both: &Both, components: usize, now: SimTime) {
                 time.as_nanos(),
                 notes.time(index, state, now),
                 "{name}, {index} in {state} at {now}"
+            );
+        }
+        for (person, now) in component.people().iter().enumerate() {
+            let person = u16::try_from(person).unwrap();
+            let read = now.state.map(|state| {
+                let at = now.at.map(|(station, _)| station);
+                (state, now.since, at)
+            });
+            assert_eq!(
+                read.as_ref(),
+                notes.people.get(&(index, person)),
+                "{name}, {person} of {index}"
             );
         }
         assert_eq!(
@@ -359,7 +386,9 @@ fn the_end_agrees_with_the_kpis_and_the_engine() {
                             Some(other) => panic!("{name}: {other:?}"),
                             None => continue,
                         };
-                        let share = time.as_secs_f64() / end.as_secs_f64();
+                        // Of a group, the time of all its people.
+                        let people = now.people().len().max(1) as f64;
+                        let share = time.as_secs_f64() / end.as_secs_f64() / people;
                         assert!((share - stated).abs() < 1e-9, "{name}: {share}, {stated}");
                         shares += 1;
                     }

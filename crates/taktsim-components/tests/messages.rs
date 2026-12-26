@@ -4,9 +4,9 @@
 use taktsim_components::{
     CalendarState, CalendarStateNote, DispatchCandidate, DispatchDecision, FlowMessage,
     InspectionDecision, ItemAttrs, JointSetup, LineState, MachineState, MachineStateNote,
-    MaterialId, OfferedUnit, Outcome, OutcomeBounds, Quality, QualityState, Rest, RouteCandidate,
-    RouteDecision, RouteRule, ShiftRef, SourceState, SourceStateNote, StationReport, StationUnit,
-    TargetStatus, VariantId,
+    MaterialId, OfferedUnit, Outcome, OutcomeBounds, PersonState, PersonStateNote, Quality,
+    QualityState, Rest, RouteCandidate, RouteDecision, RouteRule, ShiftRef, SourceState,
+    SourceStateNote, StationReport, StationTask, StationUnit, TargetStatus, VariantId,
 };
 use taktsim_core::{ComponentId, ItemId, Message};
 use taktsim_model::DispatchRule;
@@ -514,7 +514,7 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         assert!(e.to_string().contains(text), "{e} for {bytes:?}");
     };
     // The first tag after the last one in use.
-    reject(&[56], "FlowMessage tag");
+    reject(&[66], "FlowMessage tag");
     // A stop that is planned by a flag of 2, and one that takes a step of none.
     reject(&[54, 0, 0, 2, 1, 0, b'a'], "planned flag");
     reject(&[55, 0, 0, 4], "0 to 3");
@@ -532,7 +532,7 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         &[5, 0, 0, 0, 1, 255, 255, 255, 255, 255, 255, 255, 255],
         "due date at the end of the clock",
     );
-    reject(&[9, 8, 0, 0, 0, 0, 0, 0, 0], "machine state");
+    reject(&[9, 9, 0, 0, 0, 0, 0, 0, 0], "machine state");
     reject(&[10, 4, 0, 0, 0, 0], "source state");
     // A machine off with units in a cycle or a setup variant (ADR-0037 §6).
     reject(
@@ -618,45 +618,72 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
 
 #[test]
 fn state_codes_are_pinned_and_the_table_is_ads_table() {
-    use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved, Stopped};
-    let all = [Idle, Busy, Blocked, Starved, Down, Setup, Off, Stopped];
+    use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved, Stopped, Unattended};
+    let all = [
+        Idle, Busy, Blocked, Starved, Down, Setup, Off, Stopped, Unattended,
+    ];
     for (code, state) in all.iter().enumerate() {
         assert_eq!(usize::from(state.code()), code);
         assert_eq!(MachineState::from_code(state.code()), Some(*state));
     }
-    assert_eq!(MachineState::from_code(8), None);
+    assert_eq!(MachineState::from_code(9), None);
     // `stopped` came after `off` with ADR-0041, so it is code 7, but comes before
     // `off` in the list of states, which ends with `off` (ADR-0041 §5).
     assert_eq!(
         MachineState::ALL,
-        [Idle, Busy, Blocked, Starved, Down, Setup, Stopped, Off]
+        [
+            Idle, Busy, Blocked, Starved, Down, Setup, Unattended, Stopped, Off
+        ]
     );
     // ADR-0022 §5's table, with `off` reachable from every state and reaching every
     // other (ADR-0037 §4).
-    assert_eq!(Idle.successors(), [Busy, Setup, Down, Off, Stopped]);
-    assert_eq!(Starved.successors(), [Busy, Setup, Down, Off, Stopped]);
-    assert_eq!(Setup.successors(), [Busy, Down, Off, Stopped]);
-    assert_eq!(Busy.successors(), [Blocked, Setup, Down, Off, Stopped]);
+    assert_eq!(
+        Idle.successors(),
+        [Busy, Setup, Down, Off, Stopped, Unattended]
+    );
+    assert_eq!(
+        Starved.successors(),
+        [Busy, Setup, Down, Off, Stopped, Unattended]
+    );
+    assert_eq!(Setup.successors(), [Busy, Down, Off, Stopped, Unattended]);
+    assert_eq!(
+        Busy.successors(),
+        [Blocked, Setup, Down, Off, Stopped, Unattended]
+    );
     assert_eq!(
         Blocked.successors(),
-        [Busy, Setup, Idle, Starved, Down, Off, Stopped]
+        [Busy, Setup, Idle, Starved, Down, Off, Stopped, Unattended]
     );
     assert_eq!(
         Down.successors(),
-        [Idle, Starved, Busy, Blocked, Setup, Off, Stopped]
+        [
+            Idle, Starved, Busy, Blocked, Setup, Off, Stopped, Unattended
+        ]
     );
     assert_eq!(
         Off.successors(),
-        [Idle, Busy, Blocked, Starved, Down, Setup, Stopped]
+        [
+            Idle, Busy, Blocked, Starved, Down, Setup, Stopped, Unattended
+        ]
     );
     assert_eq!(
         Stopped.successors(),
-        [Idle, Busy, Blocked, Starved, Down, Setup, Off]
+        [Idle, Busy, Blocked, Starved, Down, Setup, Off, Unattended]
     );
+    // A wait for people ends in what they came for, or as the task stands still.
+    assert_eq!(Unattended.successors(), [Busy, Down, Setup, Off, Stopped]);
     assert_eq!(
         all.map(MachineState::as_str),
         [
-            "idle", "busy", "blocked", "starved", "down", "setup", "off", "stopped"
+            "idle",
+            "busy",
+            "blocked",
+            "starved",
+            "down",
+            "setup",
+            "off",
+            "stopped",
+            "unattended"
         ]
     );
     assert_eq!(SourceState::Waiting.as_str(), "waiting");
@@ -745,6 +772,16 @@ fn priorities_keep_their_order() {
                         | FlowMessage::StopOver
                         | FlowMessage::StationStopName { .. }
                         | FlowMessage::StationStop { .. }
+                        | FlowMessage::PeopleWanted { .. }
+                        | FlowMessage::PeopleReleased { .. }
+                        | FlowMessage::PeopleDue
+                        | FlowMessage::PersonGoes { .. }
+                        | FlowMessage::PeopleReturn { .. }
+                        | FlowMessage::WalkOver { .. }
+                        | FlowMessage::PersonArrived { .. }
+                        | FlowMessage::PeopleLeft { .. }
+                        | FlowMessage::GroupWorks { .. }
+                        | FlowMessage::PersonState(_)
                         | FlowMessage::StartWork
                 )
         })
@@ -844,6 +881,16 @@ fn tags_29_to_32_round_trip() {
     assert_eq!(encode_message(&begins).unwrap(), [31, 0, 0, 0, 0, 1]);
 }
 
+/// The message is these bytes, and any prefix of them is refused.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn round_trips(message: &FlowMessage, bytes: &[u8]) {
+    assert_eq!(encode_message(message).unwrap(), bytes, "{message:?}");
+    assert_eq!(&decode_message::<FlowMessage>(bytes).unwrap(), message);
+    for cut in 1..bytes.len() {
+        assert!(decode_message::<FlowMessage>(&bytes[..cut]).is_err());
+    }
+}
+
 /// Tags 33 to 37 (ADR-0054 §6, ADR-0055 §5): an arrival and a return as tags 20 and 21, then
 /// material u16; a material's name id u16 and text; and a new unit's item u64, main
 /// part u64 and material u16.
@@ -898,15 +945,74 @@ fn tags_33_to_39_round_trip() {
             vec![39, 3, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 0],
         ),
     ] {
-        assert_eq!(encode_message(&message).unwrap(), bytes, "{message:?}");
-        assert_eq!(decode_message::<FlowMessage>(&bytes).unwrap(), message);
-        // Any prefix is refused.
-        for cut in 1..bytes.len() {
-            assert!(decode_message::<FlowMessage>(&bytes[..cut]).is_err());
-        }
+        round_trips(&message, &bytes);
     }
-    let e = decode_message::<FlowMessage>(&[56]).unwrap_err();
-    assert!(e.to_string().contains("0 to 55"), "{e}");
+}
+
+/// ADR-0068 §6: what the pools of people, their groups and the stations say.
+#[test]
+fn tags_56_to_65_round_trip() {
+    for (message, bytes) in [
+        (
+            FlowMessage::PeopleWanted {
+                call: 258,
+                task: StationTask::Stop(3),
+            },
+            vec![56, 2, 1, 0, 0, 1, 3, 0],
+        ),
+        (
+            FlowMessage::PeopleReleased { call: 258 },
+            vec![57, 2, 1, 0, 0],
+        ),
+        (
+            FlowMessage::PersonGoes {
+                station: ComponentId::from_index(5),
+                call: 258,
+                task: StationTask::Setup,
+            },
+            vec![59, 5, 0, 0, 0, 2, 1, 0, 0, 2, 0, 0],
+        ),
+        (
+            FlowMessage::PeopleReturn {
+                station: ComponentId::from_index(5),
+                call: 258,
+            },
+            vec![60, 5, 0, 0, 0, 2, 1, 0, 0],
+        ),
+        (FlowMessage::WalkOver { person: 258 }, vec![61, 2, 1]),
+        (
+            FlowMessage::PersonArrived { call: 258 },
+            vec![62, 2, 1, 0, 0],
+        ),
+        (FlowMessage::PeopleLeft { call: 258 }, vec![63, 2, 1, 0, 0]),
+        (
+            FlowMessage::GroupWorks {
+                works: false,
+                leave: true,
+            },
+            vec![64, 0, 1],
+        ),
+        (
+            FlowMessage::PersonState(PersonStateNote {
+                person: 258,
+                state: PersonState::Walking,
+                at: Some((ComponentId::from_index(5), StationTask::Repair)),
+            }),
+            vec![65, 2, 1, 1, 5, 0, 0, 0, 0, 0, 0],
+        ),
+        (
+            FlowMessage::PersonState(PersonStateNote {
+                person: 258,
+                state: PersonState::Off,
+                at: None,
+            }),
+            vec![65, 2, 1, 3],
+        ),
+    ] {
+        round_trips(&message, &bytes);
+    }
+    let e = decode_message::<FlowMessage>(&[66]).unwrap_err();
+    assert!(e.to_string().contains("0 to 65"), "{e}");
 }
 
 /// ADR-0057 §7, ADR-0058 §6: what a Line and its stations say, by bytes and priority. The decision to
@@ -1290,6 +1396,26 @@ fn tag_22_has_one_encoding_per_meaning() {
     assert!(decode_message::<FlowMessage>(&bytes).is_ok());
     bytes[limited] = 0;
     reject(&bytes, "inspection outcome its fields do not give");
+}
+
+/// What no group and no station says is refused, by name (ADR-0068 §6).
+#[test]
+fn a_message_about_people_that_cannot_be_is_refused() {
+    let reject = |bytes: &[u8], what: &str| {
+        let e = decode_message::<FlowMessage>(bytes)
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains(what), "{e} does not name {what}");
+    };
+    reject(&[56, 0, 0, 0, 0, 3, 0, 0], "task of a station");
+    // Only a stop has a number.
+    reject(
+        &[56, 0, 0, 0, 0, 2, 1, 0],
+        "number of a task that is no stop",
+    );
+    reject(&[64, 2, 0], "works flag");
+    reject(&[64, 1, 1], "leave flag of a group that begins to work");
+    reject(&[65, 0, 0, 4], "state of a person");
 }
 
 /// Messages under the format v0.1.0 released, for a trace of it.

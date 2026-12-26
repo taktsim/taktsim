@@ -1,0 +1,516 @@
+---
+source: crates/taktsim-run/tests/reference_models.rs
+expression: golden.snapshot()
+---
+case: reference_shared_people
+records: taktsim-core/3
+messages: taktsim-components/4
+model hash: b16879291b9afbd22e6afc2df829c751f6fb7733d07798f7160c4d207850c318
+system hash: 7db9dcfed2973fd51e5570c75ca4f042aef9feddccb221804049adc0c2bc41eb
+seed: 36
+components: shifts, days, operators, fitter, source, cut, rack, press, check, sink
+records: 27395 (14938 events) in 15 chunks
+stream sha256: ff07d51afa5eb22df197ca3bb573aac52a4f5ef6ea23613b557c160ab6093708
+end: 26h (horizon)
+---
+0s note by shifts ShiftName { entry: 0, name: "early" }
+0s note by shifts ShiftName { entry: 1, name: "late" }
+0s note by shifts CalendarState(CalendarStateNote { state: Working, shift: Some(ShiftRef { entry: 0, number: 0 }) })
+0s note by days ShiftName { entry: 0, name: "day" }
+0s note by days CalendarState(CalendarStateNote { state: Off, shift: None })
+0s note by operators PersonState(PersonStateNote { person: 0, state: Free, at: None })
+0s note by operators PersonState(PersonStateNote { person: 1, state: Free, at: None })
+0s note by fitter PersonState(PersonStateNote { person: 0, state: Off, at: None })
+0s note by source VariantName { id: VariantId(0), name: "a" }
+0s note by source VariantName { id: VariantId(1), name: "b" }
+0s note by source SourceState(SourceStateNote { state: Waiting, held: 0 })
+0s note by cut StationStopName { stop: 0, planned: false, name: "jam" }
+0s note by cut StationStopName { stop: 1, planned: true, name: "roll" }
+0s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+0s note by press MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s note by check StationStopName { stop: 0, planned: false, name: "camera" }
+0s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+0s event #2 source -> cut Offer
+0s event #4 cut -> source Accept
+0s item 0 created by source
+0s event #5 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+0s note by cut CycleStarted { item: ItemId(0), work: Some(SimDuration(50000000000)) }
+0s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+0s event #6 source -> cut Offer
+50s event #7 cut -> cut CycleDone { item: ItemId(0) }
+50s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+50s event #9 cut -> rack Offer
+50s event #10 rack -> cut Accept
+50s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+50s event #11 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+50s event #12 cut -> source Accept
+50s item 1 created by source
+50s event #14 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+50s note by cut CycleStarted { item: ItemId(1), work: Some(SimDuration(50000000000)) }
+50s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+50s event #13 rack -> press Offer
+50s event #18 press -> rack Accept
+50s event #19 rack -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+50s note by press CycleStarted { item: ItemId(0), work: Some(SimDuration(48000000000)) }
+50s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+50s event #15 source -> cut Offer
+98s event #20 press -> press CycleDone { item: ItemId(0) }
+98s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+98s event #21 press -> check Offer
+98s event #22 check -> press Accept
+98s note by press MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+98s event #23 press -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 0
+98s note by check CycleStarted { item: ItemId(0), work: Some(SimDuration(45000000000)) }
+98s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+100s event #16 cut -> cut CycleDone { item: ItemId(1) }
+100s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+100s event #26 cut -> rack Offer
+100s event #27 rack -> cut Accept
+100s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+100s event #28 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+100s event #29 cut -> source Accept
+100s item 2 created by source
+100s event #31 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+100s note by cut CycleStarted { item: ItemId(2), work: Some(SimDuration(50000000000)) }
+100s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+100s event #30 rack -> press Offer
+100s event #35 press -> rack Accept
+100s event #36 rack -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+100s note by press CycleStarted { item: ItemId(1), work: Some(SimDuration(48000000000)) }
+100s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+100s event #32 source -> cut Offer
+143s event #24 check -> check CycleDone { item: ItemId(0) }
+143s decision by check InspectionDecision(InspectionDecision { item: ItemId(0), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.02 }, draw: Some(0.7793128835058761) })
+143s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+143s event #38 check -> sink Offer
+143s event #39 sink -> check Accept
+143s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+143s event #40 check -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 0
+143s item 0 delivered by sink
+148s event #37 press -> press CycleDone { item: ItemId(1) }
+148s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+148s event #41 press -> check Offer
+148s event #42 check -> press Accept
+148s note by press MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+148s event #43 press -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 1
+148s note by check CycleStarted { item: ItemId(1), work: Some(SimDuration(45000000000)) }
+148s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+150s event #33 cut -> cut CycleDone { item: ItemId(2) }
+150s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+150s event #46 cut -> rack Offer
+150s event #47 rack -> cut Accept
+150s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+150s event #48 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+150s event #49 cut -> source Accept
+150s item 3 created by source
+150s event #51 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+150s note by cut CycleStarted { item: ItemId(3), work: Some(SimDuration(50000000000)) }
+150s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+150s event #50 rack -> press Offer
+150s event #55 press -> rack Accept
+150s event #56 rack -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+150s note by press CycleStarted { item: ItemId(2), work: Some(SimDuration(48000000000)) }
+150s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+150s event #52 source -> cut Offer
+193s event #44 check -> check CycleDone { item: ItemId(1) }
+193s decision by check InspectionDecision(InspectionDecision { item: ItemId(1), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.02 }, draw: Some(0.6360059149436331) })
+193s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+193s event #58 check -> sink Offer
+193s event #59 sink -> check Accept
+193s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+193s event #60 check -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 1
+193s item 1 delivered by sink
+198s event #57 press -> press CycleDone { item: ItemId(2) }
+198s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+198s event #61 press -> check Offer
+198s event #62 check -> press Accept
+198s note by press MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+198s event #63 press -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 2
+198s note by check CycleStarted { item: ItemId(2), work: Some(SimDuration(45000000000)) }
+198s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+200s event #53 cut -> cut CycleDone { item: ItemId(3) }
+200s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+200s event #66 cut -> rack Offer
+200s event #67 rack -> cut Accept
+200s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+200s event #68 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+200s event #69 cut -> source Accept
+200s item 4 created by source
+200s event #71 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+200s note by cut CycleStarted { item: ItemId(4), work: Some(SimDuration(50000000000)) }
+200s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+200s event #70 rack -> press Offer
+200s event #75 press -> rack Accept
+200s event #76 rack -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+200s note by press CycleStarted { item: ItemId(3), work: Some(SimDuration(48000000000)) }
+200s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+200s event #72 source -> cut Offer
+243s event #64 check -> check CycleDone { item: ItemId(2) }
+243s decision by check InspectionDecision(InspectionDecision { item: ItemId(2), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.02 }, draw: Some(0.42950665946258526) })
+243s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+243s event #78 check -> sink Offer
+243s event #79 sink -> check Accept
+243s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+243s event #80 check -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 2
+243s item 2 delivered by sink
+248s event #77 press -> press CycleDone { item: ItemId(3) }
+248s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+248s event #81 press -> check Offer
+248s event #82 check -> press Accept
+248s note by press MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+248s event #83 press -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 3
+248s note by check CycleStarted { item: ItemId(3), work: Some(SimDuration(45000000000)) }
+248s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+250s event #73 cut -> cut CycleDone { item: ItemId(4) }
+250s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+250s event #86 cut -> rack Offer
+250s event #87 rack -> cut Accept
+250s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+250s event #88 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+250s event #89 cut -> source Accept
+250s item 5 created by source
+250s event #91 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+250s note by cut CycleStarted { item: ItemId(5), work: Some(SimDuration(50000000000)) }
+250s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+250s event #90 rack -> press Offer
+250s event #95 press -> rack Accept
+250s event #96 rack -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+250s note by press CycleStarted { item: ItemId(4), work: Some(SimDuration(48000000000)) }
+250s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+250s event #92 source -> cut Offer
+293s event #84 check -> check CycleDone { item: ItemId(3) }
+293s decision by check InspectionDecision(InspectionDecision { item: ItemId(3), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.02 }, draw: Some(0.7733868823823055) })
+293s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+293s event #98 check -> sink Offer
+293s event #99 sink -> check Accept
+293s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+293s event #100 check -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 3
+293s item 3 delivered by sink
+298s event #97 press -> press CycleDone { item: ItemId(4) }
+298s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+298s event #101 press -> check Offer
+298s event #102 check -> press Accept
+298s note by press MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+298s event #103 press -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 4
+298s note by check CycleStarted { item: ItemId(4), work: Some(SimDuration(45000000000)) }
+298s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+5min event #93 cut -> cut CycleDone { item: ItemId(5) }
+5min note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+5min event #106 cut -> rack Offer
+5min event #107 rack -> cut Accept
+5min note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+5min event #108 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+5min event #109 cut -> source Accept
+5min item 6 created by source
+5min event #111 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+5min note by cut CycleStarted { item: ItemId(6), work: Some(SimDuration(50000000000)) }
+5min note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+5min event #110 rack -> press Offer
+5min event #115 press -> rack Accept
+5min event #116 rack -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+5min note by press CycleStarted { item: ItemId(5), work: Some(SimDuration(48000000000)) }
+5min note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+5min event #112 source -> cut Offer
+343s event #104 check -> check CycleDone { item: ItemId(4) }
+343s decision by check InspectionDecision(InspectionDecision { item: ItemId(4), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.02 }, draw: Some(0.5133207475562643) })
+343s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+343s event #118 check -> sink Offer
+343s event #119 sink -> check Accept
+343s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+343s event #120 check -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 4
+343s item 4 delivered by sink
+348s event #117 press -> press CycleDone { item: ItemId(5) }
+348s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+348s event #121 press -> check Offer
+348s event #122 check -> press Accept
+348s note by press MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+348s event #123 press -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 5
+348s note by check CycleStarted { item: ItemId(5), work: Some(SimDuration(45000000000)) }
+348s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+350s event #113 cut -> cut CycleDone { item: ItemId(6) }
+350s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+350s event #126 cut -> rack Offer
+350s event #127 rack -> cut Accept
+350s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+350s event #128 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+350s event #129 cut -> source Accept
+350s item 7 created by source
+350s event #131 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+350s note by cut CycleStarted { item: ItemId(7), work: Some(SimDuration(50000000000)) }
+350s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+350s event #130 rack -> press Offer
+350s event #135 press -> rack Accept
+350s event #136 rack -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+350s note by press CycleStarted { item: ItemId(6), work: Some(SimDuration(48000000000)) }
+350s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+350s event #132 source -> cut Offer
+393s event #124 check -> check CycleDone { item: ItemId(5) }
+393s decision by check InspectionDecision(InspectionDecision { item: ItemId(5), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.02 }, draw: Some(0.6656967248893687) })
+393s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+393s event #138 check -> sink Offer
+393s event #139 sink -> check Accept
+393s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+393s event #140 check -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 5
+393s item 5 delivered by sink
+393.595669145s event #3 press -> press Failure
+393.595669145s note by press MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
+393.595669145s event #141 press -> operators PeopleWanted { call: 0, task: Repair }
+393.595669145s event #142 operators -> operators PeopleDue
+393.595669145s event #143 operators -> operators PersonGoes { station: ComponentId(7), call: 0, task: Repair }
+393.595669145s note by operators PersonState(PersonStateNote { person: 0, state: Walking, at: Some((ComponentId(7), Repair)) })
+400s event #133 cut -> cut CycleDone { item: ItemId(7) }
+400s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+400s event #145 cut -> rack Offer
+400s event #146 rack -> cut Accept
+400s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+400s event #147 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+400s event #148 cut -> source Accept
+400s item 8 created by source
+400s event #150 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+400s note by cut CycleStarted { item: ItemId(8), work: Some(SimDuration(50000000000)) }
+400s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+400s event #149 rack -> press Offer
+400s event #151 source -> cut Offer
+448.001467632s event #144 operators -> operators WalkOver { person: 0 }
+448.001467632s note by operators PersonState(PersonStateNote { person: 0, state: Busy, at: Some((ComponentId(7), Repair)) })
+448.001467632s event #154 operators -> press PersonArrived { call: 0 }
+448.001467632s note by press MachineState(MachineStateNote { state: Down, units_in_cycle: 0, setup_variant: None })
+450s event #152 cut -> cut CycleDone { item: ItemId(8) }
+450s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+450s event #156 cut -> rack Offer
+450s event #157 rack -> cut Accept
+450s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+450s event #158 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+450s event #159 cut -> source Accept
+450s item 9 created by source
+450s event #160 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+450s note by cut CycleStarted { item: ItemId(9), work: Some(SimDuration(50000000000)) }
+450s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+450s event #161 source -> cut Offer
+500s event #162 cut -> cut CycleDone { item: ItemId(9) }
+500s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+500s event #164 cut -> rack Offer
+500s event #165 rack -> cut Accept
+500s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+500s event #166 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 9
+500s event #167 cut -> source Accept
+500s item 10 created by source
+500s event #168 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+500s note by cut CycleStarted { item: ItemId(10), work: Some(SimDuration(50000000000)) }
+500s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+500s event #169 source -> cut Offer
+550s event #170 cut -> cut CycleDone { item: ItemId(10) }
+550s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+550s event #172 cut -> rack Offer
+550s event #173 rack -> cut Accept
+550s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+550s event #174 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 10
+550s event #175 cut -> source Accept
+550s item 11 created by source
+550s event #176 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+550s note by cut CycleStarted { item: ItemId(11), work: Some(SimDuration(50000000000)) }
+550s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+550s event #177 source -> cut Offer
+10min event #178 cut -> cut CycleDone { item: ItemId(11) }
+10min note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+10min event #180 cut -> rack Offer
+10min event #181 rack -> cut Accept
+10min note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+10min event #182 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 11
+10min event #183 cut -> source Accept
+10min item 12 created by source
+10min event #184 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+10min note by cut CycleStarted { item: ItemId(12), work: Some(SimDuration(50000000000)) }
+10min note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+10min event #185 source -> cut Offer
+650s event #186 cut -> cut CycleDone { item: ItemId(12) }
+650s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+650s event #188 cut -> rack Offer
+650s event #189 rack -> cut Accept
+650s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+650s event #190 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 12
+650s event #191 cut -> source Accept
+650s item 13 created by source
+650s event #192 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+650s note by cut CycleStarted { item: ItemId(13), work: Some(SimDuration(50000000000)) }
+650s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+650s event #193 source -> cut Offer
+700s event #194 cut -> cut CycleDone { item: ItemId(13) }
+700s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+700s event #196 cut -> rack Offer
+700s event #197 rack -> cut Accept
+700s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+700s event #198 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 13
+700s event #199 cut -> source Accept
+700s item 14 created by source
+700s event #200 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+700s note by cut CycleStarted { item: ItemId(14), work: Some(SimDuration(50000000000)) }
+700s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+700s event #201 source -> cut Offer
+750s event #202 cut -> cut CycleDone { item: ItemId(14) }
+750s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+750s event #204 cut -> rack Offer
+750s event #205 rack -> cut Accept
+750s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+750s event #206 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 14
+750s event #207 cut -> source Accept
+750s item 15 created by source
+750s event #208 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 15
+750s note by cut CycleStarted { item: ItemId(15), work: Some(SimDuration(50000000000)) }
+750s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+750s event #209 source -> cut Offer
+800s event #210 cut -> cut CycleDone { item: ItemId(15) }
+800s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+800s event #212 cut -> rack Offer
+982.635567847s event #155 press -> press Repaired
+982.635567847s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+982.635567847s event #213 press -> operators PeopleReleased { call: 0 }
+982.635567847s event #216 operators -> operators PeopleReturn { station: ComponentId(7), call: 0 }
+982.635567847s note by operators PersonState(PersonStateNote { person: 0, state: Free, at: None })
+982.635567847s event #217 operators -> operators PeopleDue
+987.039898702s event #214 press -> press CycleDone { item: ItemId(6) }
+987.039898702s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+987.039898702s event #218 press -> check Offer
+987.039898702s event #219 check -> press Accept
+987.039898702s note by press MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+987.039898702s event #220 press -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 6
+987.039898702s note by check CycleStarted { item: ItemId(6), work: Some(SimDuration(45000000000)) }
+987.039898702s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+987.039898702s event #221 press -> rack Accept
+987.039898702s event #224 rack -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+987.039898702s note by press CycleStarted { item: ItemId(7), work: Some(SimDuration(48000000000)) }
+987.039898702s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+987.039898702s event #225 rack -> cut Accept
+987.039898702s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+987.039898702s event #228 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 15
+987.039898702s event #229 cut -> source Accept
+987.039898702s item 16 created by source
+987.039898702s event #230 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 16
+987.039898702s note by cut CycleStarted { item: ItemId(16), work: Some(SimDuration(50000000000)) }
+987.039898702s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+987.039898702s event #226 rack -> press Offer
+987.039898702s event #231 source -> cut Offer
+1032.039898702s event #222 check -> check CycleDone { item: ItemId(6) }
+1032.039898702s decision by check InspectionDecision(InspectionDecision { item: ItemId(6), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.02 }, draw: Some(0.4613272992855707) })
+1032.039898702s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1032.039898702s event #234 check -> sink Offer
+1032.039898702s event #235 sink -> check Accept
+1032.039898702s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1032.039898702s event #236 check -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 6
+1032.039898702s item 6 delivered by sink
+1035.039898702s event #227 press -> press CycleDone { item: ItemId(7) }
+1035.039898702s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+1035.039898702s event #237 press -> check Offer
+1035.039898702s event #238 check -> press Accept
+1035.039898702s note by press MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+1035.039898702s event #239 press -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 7
+1035.039898702s note by check CycleStarted { item: ItemId(7), work: Some(SimDuration(45000000000)) }
+1035.039898702s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1035.039898702s event #240 press -> rack Accept
+1035.039898702s event #243 rack -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 8
+1035.039898702s note by press CycleStarted { item: ItemId(8), work: Some(SimDuration(48000000000)) }
+1035.039898702s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+1035.039898702s event #244 rack -> press Offer
+1037.039898702s event #232 cut -> cut CycleDone { item: ItemId(16) }
+1037.039898702s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+... 26895 records not shown ...
+93420.125646273s event #16529 source -> cut Offer
+93463.125646273s event #16521 check -> check CycleDone { item: ItemId(782) }
+93463.125646273s decision by check InspectionDecision(InspectionDecision { item: ItemId(782), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.02 }, draw: Some(0.43113986335884935) })
+93463.125646273s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+93463.125646273s event #16535 check -> sink Offer
+93463.125646273s event #16536 sink -> check Accept
+93463.125646273s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+93463.125646273s event #16537 check -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 782
+93463.125646273s item 782 delivered by sink
+93468.125646273s event #16534 press -> press CycleDone { item: ItemId(783) }
+93468.125646273s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+93468.125646273s event #16538 press -> check Offer
+93468.125646273s event #16539 check -> press Accept
+93468.125646273s note by press MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+93468.125646273s event #16540 press -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 783
+93468.125646273s note by check CycleStarted { item: ItemId(783), work: Some(SimDuration(45000000000)) }
+93468.125646273s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+93470.125646273s event #16530 cut -> cut CycleDone { item: ItemId(784) }
+93470.125646273s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+93470.125646273s event #16543 cut -> rack Offer
+93470.125646273s event #16544 rack -> cut Accept
+93470.125646273s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+93470.125646273s event #16545 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 784
+93470.125646273s event #16546 cut -> source Accept
+93470.125646273s item 785 created by source
+93470.125646273s event #16548 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 785
+93470.125646273s note by cut CycleStarted { item: ItemId(785), work: Some(SimDuration(50000000000)) }
+93470.125646273s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+93470.125646273s event #16547 rack -> press Offer
+93470.125646273s event #16552 press -> rack Accept
+93470.125646273s event #16553 rack -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 784
+93470.125646273s note by press CycleStarted { item: ItemId(784), work: Some(SimDuration(48000000000)) }
+93470.125646273s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+93470.125646273s event #16549 source -> cut Offer
+93513.125646273s event #16541 check -> check CycleDone { item: ItemId(783) }
+93513.125646273s decision by check InspectionDecision(InspectionDecision { item: ItemId(783), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.02 }, draw: Some(0.5206257899579189) })
+93513.125646273s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+93513.125646273s event #16555 check -> sink Offer
+93513.125646273s event #16556 sink -> check Accept
+93513.125646273s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+93513.125646273s event #16557 check -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 783
+93513.125646273s item 783 delivered by sink
+93518.125646273s event #16554 press -> press CycleDone { item: ItemId(784) }
+93518.125646273s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+93518.125646273s event #16558 press -> check Offer
+93518.125646273s event #16559 check -> press Accept
+93518.125646273s note by press MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+93518.125646273s event #16560 press -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 784
+93518.125646273s note by check CycleStarted { item: ItemId(784), work: Some(SimDuration(45000000000)) }
+93518.125646273s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+93520.125646273s event #16550 cut -> cut CycleDone { item: ItemId(785) }
+93520.125646273s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+93520.125646273s event #16563 cut -> rack Offer
+93520.125646273s event #16564 rack -> cut Accept
+93520.125646273s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+93520.125646273s event #16565 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 785
+93520.125646273s event #16566 cut -> source Accept
+93520.125646273s item 786 created by source
+93520.125646273s event #16568 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 786
+93520.125646273s note by cut CycleStarted { item: ItemId(786), work: Some(SimDuration(50000000000)) }
+93520.125646273s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+93520.125646273s event #16567 rack -> press Offer
+93520.125646273s event #16572 press -> rack Accept
+93520.125646273s event #16573 rack -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 785
+93520.125646273s note by press CycleStarted { item: ItemId(785), work: Some(SimDuration(48000000000)) }
+93520.125646273s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+93520.125646273s event #16569 source -> cut Offer
+93563.125646273s event #16561 check -> check CycleDone { item: ItemId(784) }
+93563.125646273s decision by check InspectionDecision(InspectionDecision { item: ItemId(784), outcome: Pass, retest: false, limited: false, reworks: 0, bounds: OutcomeBounds { scrap: 0.02, rework: 0.02 }, draw: Some(0.0656343440964543) })
+93563.125646273s note by check MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+93563.125646273s event #16575 check -> sink Offer
+93563.125646273s event #16576 sink -> check Accept
+93563.125646273s note by check MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+93563.125646273s event #16577 check -> sink Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None, quality: Quality { state: Passed, reworks: 0 } }), item 784
+93563.125646273s item 784 delivered by sink
+93568.125646273s event #16574 press -> press CycleDone { item: ItemId(785) }
+93568.125646273s note by press MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+93568.125646273s event #16578 press -> check Offer
+93568.125646273s event #16579 check -> press Accept
+93568.125646273s note by press MachineState(MachineStateNote { state: Starved, units_in_cycle: 0, setup_variant: None })
+93568.125646273s event #16580 press -> check Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 785
+93568.125646273s note by check CycleStarted { item: ItemId(785), work: Some(SimDuration(45000000000)) }
+93568.125646273s note by check MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+93570.125646273s event #16570 cut -> cut CycleDone { item: ItemId(786) }
+93570.125646273s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })
+93570.125646273s event #16583 cut -> rack Offer
+93570.125646273s event #16584 rack -> cut Accept
+93570.125646273s note by cut MachineState(MachineStateNote { state: Idle, units_in_cycle: 0, setup_variant: None })
+93570.125646273s event #16585 cut -> rack Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 786
+93570.125646273s event #16586 cut -> source Accept
+93570.125646273s item 787 created by source
+93570.125646273s event #16588 source -> cut Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 787
+93570.125646273s note by cut CycleStarted { item: ItemId(787), work: Some(SimDuration(50000000000)) }
+93570.125646273s note by cut MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+93570.125646273s event #16587 rack -> press Offer
+93570.125646273s event #16592 press -> rack Accept
+93570.125646273s event #16593 rack -> press Arrive(ItemAttrs { variant: VariantId(0), priority: 0, due: None }), item 786
+93570.125646273s note by press CycleStarted { item: ItemId(786), work: Some(SimDuration(48000000000)) }
+93570.125646273s note by press MachineState(MachineStateNote { state: Busy, units_in_cycle: 1, setup_variant: None })
+93570.125646273s event #16589 source -> cut Offer

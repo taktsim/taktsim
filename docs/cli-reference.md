@@ -45,7 +45,7 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 | `outcome_shares` | `outcome_shares(<id>)` | `Inspection` | share | no |  |
 | `setup_share` | `setup_share(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | share | yes | Of planned time, without `off`. |
 | `setups` | `setups(<id>)` | `Assembly`, `Line`, `Machine`, `Split` | setups | no |  |
-| `state_shares` | `state_shares(<id>)` | `Assembly`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Source`, `Split` | share | yes | Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between. |
+| `state_shares` | `state_shares(<id>)` | `Assembly`, `Inspection`, `Line`, `Machine`, `Operator`, `ShiftCalendar`, `Source`, `Split` | share | yes | Nights count, as `off`. `starved` waits for another station, `idle` for a Source with no station between. |
 | `stop_length` | `stop_length(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | s | yes | How long each stop that ended took, without `off` and planned stops of the calendar; one still under way has none. |
 | `stop_share` | `stop_share(<id>)` | `Assembly`, `Inspection`, `Line`, `Machine`, `Split` | share | no | Of planned time, without `off`. |
 | `stops` | `stops(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | stops | yes | Stops that began, one still under way at the end included. |
@@ -106,7 +106,7 @@ Print a JSON Schema: `all` or `model`, a section of a model file such as `orders
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Inspection`, `Line`, `Machine`, `ShiftCalendar`, `Sink`, `Source`, `Split`, `components`, `control`, `experiment`, `flow`, `include`, `materials`, `observe`, `orders`, `products`, `shifts` | What to print the schema of |
+| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Inspection`, `Line`, `Machine`, `Operator`, `ShiftCalendar`, `Sink`, `Source`, `Split`, `components`, `control`, `experiment`, `flow`, `include`, `materials`, `observe`, `orders`, `products`, `shifts` | What to print the schema of |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:

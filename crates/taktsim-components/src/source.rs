@@ -916,6 +916,7 @@ impl ComponentType<Flow> for Source {
         items: &[],
         room: Some(SourceState::Blocked.as_str()),
         members: None,
+        people: None,
     };
     const FOLLOWS_CALENDAR: bool = true;
     /// A part is released when it leaves: ADR-0022 §7.
@@ -1470,6 +1471,34 @@ impl SourceBehaviour {
 }
 
 impl SourceBehaviour {
+    /// Answers an `Accept`: with a part, or with `Decline` if there is none for it.
+    fn accepted(
+        &mut self,
+        from: ComponentId,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let position = self.outlet.accepted(from, ctx)?;
+        if self.interarrival.is_none() {
+            return if self.outside || !self.gives() {
+                // Off, or its last order was given out while this was on its way: on
+                // demand it creates nothing.
+                Ok(ctx.send(from, FlowMessage::Decline)?)
+            } else {
+                self.give_on_demand(position, from, ctx)
+            };
+        }
+        let Some(part) = self.give(position, ctx.now()) else {
+            return Ok(ctx.send(from, FlowMessage::Decline)?);
+        };
+        self.emitted += 1;
+        self.outlet.leaving(part.route, position, part.item, ctx);
+        ctx.transfer(part.item, from, FlowMessage::Arrive(part.attrs))?;
+        if self.held.is_empty() {
+            self.next_interval(ctx)?;
+        }
+        Ok(())
+    }
+
     /// What an `Accept` from the target at `position` gets at a timed Source: the
     /// first part, or the first meant for that target when routed; nothing if the unit
     /// it was told of has gone (ADR-0023 §6).
@@ -1613,29 +1642,7 @@ impl Component<FlowMessage> for SourceBehaviour {
                 self.interval
                     .resume(FlowMessage::NextArrival, &self.clock_end, ctx)?;
             }
-            FlowMessage::Accept => {
-                let position = self.outlet.accepted(d.from, ctx)?;
-                if self.interarrival.is_none() && (self.outside || !self.gives()) {
-                    // Off, or its last order was given out while this was on its way: on
-                    // demand it creates nothing.
-                    ctx.send(d.from, FlowMessage::Decline)?;
-                } else if self.interarrival.is_none() {
-                    self.give_on_demand(position, d.from, ctx)?;
-                } else {
-                    let now = ctx.now();
-                    match self.give(position, now) {
-                        Some(part) => {
-                            self.emitted += 1;
-                            self.outlet.leaving(part.route, position, part.item, ctx);
-                            ctx.transfer(part.item, d.from, FlowMessage::Arrive(part.attrs))?;
-                            if self.held.is_empty() {
-                                self.next_interval(ctx)?;
-                            }
-                        }
-                        None => ctx.send(d.from, FlowMessage::Decline)?,
-                    }
-                }
-            }
+            FlowMessage::Accept => self.accepted(d.from, ctx)?,
             message @ (FlowMessage::Failure
             | FlowMessage::Repaired
             | FlowMessage::CycleDone { .. }
@@ -1677,6 +1684,16 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::StopOver
             | FlowMessage::StationStopName { .. }
             | FlowMessage::StationStop { .. }
+            | FlowMessage::PeopleWanted { .. }
+            | FlowMessage::PeopleReleased { .. }
+            | FlowMessage::PeopleDue
+            | FlowMessage::PersonGoes { .. }
+            | FlowMessage::PeopleReturn { .. }
+            | FlowMessage::WalkOver { .. }
+            | FlowMessage::PersonArrived { .. }
+            | FlowMessage::PeopleLeft { .. }
+            | FlowMessage::GroupWorks { .. }
+            | FlowMessage::PersonState(_)
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)
             | FlowMessage::SetupOver

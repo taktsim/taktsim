@@ -2103,6 +2103,16 @@ impl Component<FlowMessage> for CalendarBehaviour {
             | FlowMessage::StopOver
             | FlowMessage::StationStopName { .. }
             | FlowMessage::StationStop { .. }
+            | FlowMessage::PeopleWanted { .. }
+            | FlowMessage::PeopleReleased { .. }
+            | FlowMessage::PeopleDue
+            | FlowMessage::PersonGoes { .. }
+            | FlowMessage::PeopleReturn { .. }
+            | FlowMessage::WalkOver { .. }
+            | FlowMessage::PersonArrived { .. }
+            | FlowMessage::PeopleLeft { .. }
+            | FlowMessage::GroupWorks { .. }
+            | FlowMessage::PersonState(_)
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)
             | FlowMessage::SetupOver

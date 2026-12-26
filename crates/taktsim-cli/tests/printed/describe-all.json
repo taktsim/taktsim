@@ -116,6 +116,7 @@
             "Inspection",
             "Line",
             "Machine",
+            "Operator",
             "ShiftCalendar",
             "Sink",
             "Source",
@@ -2388,6 +2389,7 @@
         "Inspection",
         "Line",
         "Machine",
+        "Operator",
         "ShiftCalendar",
         "Source",
         "Split"

@@ -1,0 +1,14 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h, start: "2026-03-02T06:00:00+01:00"}
+components:
+  - {id: source, type: Source}
+  - {id: cut, type: Machine, cycle_time: 1min, mtbf: 8h, mttr: 5min, repair_by: fitters}
+  - {id: sink, type: Sink}
+  - {id: fitters, type: Operator, people: 2}
+  - {id: day, type: ShiftCalendar, pattern: [{shift: early, days: [mon], from: "06:00", to: "14:00"}]}
+flow:
+  - [source, cut, sink]
+shifts:
+  - {calendar: day, applies_to: [fitters]}
+# expect: shifts[0].work @ 13:5 MissingField

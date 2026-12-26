@@ -16,17 +16,23 @@
 //! After them comes why components wait ([`Moment::waiting`]): a column with three kinds of
 //! numbers per component and a table with the same after event and component. They are what
 //! it waits for (0 if it does not wait, 1 a unit, 2 room, 3 the advance of its Line, 4 a
-//! late station, 5 that its Line runs empty, 6 the changeover of its Line), how many
+//! late station, 5 that its Line runs empty, 6 the changeover of its Line, 7 people), how many
 //! components it waits on, and in the last column of the table, or here right after, each
 //! of these. A row belongs to the last event of its instant: in the middle of one, units
 //! are on their way.
 //!
+//! The very last is where the people of each group are (ADR-0068 §6): a column with four
+//! numbers for each person of each group, in the model's order: what they do by its
+//! position in the group's states plus 1, for how long, the station they walk to or are at
+//! plus 1, and its task ([`task_number`]); then a table with event, group, person, and the
+//! same without the time.
+//!
 //! What the rows of each table say is at [`Tables`]. A reader applies the changes of one
 //! event in this order: places, classes, further orders, cycles that finished, cycles that
-//! started, states, takts, shifts, and last the units that left.
+//! started, states, takts, shifts, people, and last the units that left.
 //!
 //! A block ends between two events, once it has as many changes as its first state has
-//! entries (one per unit, four per component), and at least [`CHANGES`]; or, where little
+//! entries (one per unit and person, four per component), and at least [`CHANGES`]; or, where little
 //! changes, after [`EVENTS_PER_CHANGE`] times as many events.
 //!
 //! The number of the recording is in the header alone. What carries it to the page keeps
@@ -38,13 +44,13 @@
 
 use std::fmt;
 
-use taktsim_components::{Domain, Registry};
+use taktsim_components::{Domain, Registry, StationTask};
 use taktsim_core::{ComponentId, Disposal, ENGINE_VERSION, ItemId, TraceRecord, TraceSink};
 use taktsim_model::{Encode, Json, Model};
 use taktsim_units::{SimDuration, SimTime};
 
 use crate::diagnostic::Failure;
-use crate::moment::{Changed, ComponentNow, Moment, UnitNow};
+use crate::moment::{Changed, ComponentNow, Moment, PersonNow, UnitNow};
 use crate::result::ResultDocument;
 use crate::waiting::WaitReason;
 use crate::way::Ways;
@@ -129,6 +135,8 @@ pub struct Recorder<'a, D> {
     orders: Column,
     /// Why each component waits at its first moment.
     waiting: Column,
+    /// Where each person is at its first moment.
+    people: Column,
     /// The events of the run so far.
     events: u64,
     /// The events of this block so far, whether or not they changed anything.
@@ -188,6 +196,8 @@ struct Tables {
     orders: Table<3>,
     /// Component, reason, how many it waits on, and that many components.
     waits: Table<5>,
+    /// Group, person, what they do, where, and for which task.
+    people: Table<6>,
 }
 
 /// What a component waits for and on which others.
@@ -244,6 +254,7 @@ impl Tables {
             shifts: Table::new(),
             orders: Table::new(),
             waits: Table::new(),
+            people: Table::new(),
         }
     }
 }
@@ -385,6 +396,7 @@ impl<'a, D: Domain> Recorder<'a, D> {
             shifts: Column::default(),
             orders: Column::default(),
             waiting: Column::default(),
+            people: Column::default(),
             events: 0,
             events_here: 0,
             listed: Listed::default(),
@@ -482,7 +494,7 @@ impl<'a, D: Domain> Recorder<'a, D> {
             lasts,
             unit @ ..,
         ] = &mut columns;
-        let mut units = 0;
+        let (mut units, mut people) = (0, 0);
         let mut last = 0;
         for (index, component) in self.moment.components().iter().enumerate() {
             let id = ComponentId::from_index(index);
@@ -519,6 +531,13 @@ impl<'a, D: Domain> Recorder<'a, D> {
                     .for_each(|number| self.waiting.push(number));
             }
             self.shifts.push(shift_of(Some(component)));
+            for person in component.people() {
+                people += 1;
+                let [state, station, task] = person_numbers(component, person);
+                for number in [state, since(person.since), station, task] {
+                    self.people.push(number);
+                }
+            }
             units += here;
         }
         let units = usize::try_from(units).unwrap_or(usize::MAX);
@@ -548,7 +567,7 @@ impl<'a, D: Domain> Recorder<'a, D> {
         self.changes = 0;
         // Never fewer changes than its state has entries: so all states together are never
         // more than all changes.
-        self.enough = CHANGES.max(units + 4 * self.moment.components().len());
+        self.enough = CHANGES.max(units + people + 4 * self.moment.components().len());
     }
 
     /// The columns of one unit in the state at the start.
@@ -606,8 +625,13 @@ impl<'a, D: Domain> Recorder<'a, D> {
 
     /// What the state of a component is about, from 1; 0 for nothing: the stop of its own
     /// that holds it up, by its position in the model, or else the variant it changes over
-    /// to. The state says which: a stop holds up a station that is `down` or `stopped`.
+    /// to; the task ([`task_number`]) while it waits for people. The state says which: a stop
+    /// holds up a station that is `down` or `stopped`.
     fn about(&self, id: ComponentId) -> u64 {
+        let component = self.moment.component(id);
+        if let Some(station) = component.filter(|component| component.waits_for_people()) {
+            return station.wants().map_or(0, task_number);
+        }
         let stop = self.moment.stop_position(id);
         let to = || self.moment.changing_to(id).map(|(_, class)| class);
         stop.or_else(to).map_or(0, |number| u64::from(number) + 1)
@@ -636,6 +660,7 @@ impl<'a, D: Domain> Recorder<'a, D> {
             shifts,
             orders,
             waits,
+            people,
         } = &mut self.tables;
         states.put(&mut out);
         places.put(&mut out);
@@ -653,6 +678,9 @@ impl<'a, D: Domain> Recorder<'a, D> {
         self.waiting.put_length(&mut out);
         out.append(&mut self.waiting.0);
         waits.put(&mut out);
+        self.people.put_length(&mut out);
+        out.append(&mut self.people.0);
+        people.put(&mut out);
         (self.block)(out);
         self.index += 1;
     }
@@ -707,9 +735,10 @@ impl<'a, D: Domain> Recorder<'a, D> {
     fn touch(&mut self, change: Changed) {
         let of_component = |place: u32| usize::try_from(place).ok();
         let (first, second) = match change {
-            Changed::State(place) | Changed::Entry(place) | Changed::Left(_, _, place) => {
-                (of_component(place), None)
-            }
+            Changed::State(place)
+            | Changed::Entry(place)
+            | Changed::Wants(place)
+            | Changed::Left(_, _, place) => (of_component(place), None),
             Changed::Place(item)
             | Changed::Classes(item)
             | Changed::Started(item)
@@ -721,7 +750,9 @@ impl<'a, D: Domain> Recorder<'a, D> {
                     before.map(ComponentId::index),
                 )
             }
-            Changed::Shift(_) | Changed::Takt(_) | Changed::Order(..) => (None, None),
+            Changed::Shift(_) | Changed::Takt(_) | Changed::Order(..) | Changed::Person(..) => {
+                (None, None)
+            }
         };
         for index in first.into_iter().chain(second) {
             self.waits.touch(index);
@@ -755,6 +786,8 @@ impl<'a, D: Domain> Recorder<'a, D> {
             | Changed::Shift(_)
             | Changed::Takt(_)
             | Changed::Entry(_)
+            | Changed::Wants(_)
+            | Changed::Person(..)
             | Changed::Classes(_)
             | Changed::Order(..) => {}
         }
@@ -780,7 +813,17 @@ impl<'a, D: Domain> Recorder<'a, D> {
                 let shift = shift_of(now);
                 self.tables.shifts.row(event, &[place.into(), shift]);
             }
-            Changed::Entry(_) => {}
+            Changed::Entry(_) | Changed::Wants(_) => {}
+            Changed::Person(place, number) => {
+                let Some(group) = self.moment.component(component(place)) else {
+                    return;
+                };
+                if let Some(person) = group.people().get(usize::from(number)) {
+                    let [state, station, task] = person_numbers(group, person);
+                    let row = [place.into(), number.into(), state, station, task];
+                    self.tables.people.row(event, &row);
+                }
+            }
             Changed::Takt(place) => self.tables.takts.row(event, &[place.into()]),
             Changed::Place(item) => {
                 if let Some(unit) = self.moment.unit(ItemId::from_raw(item)) {
@@ -856,7 +899,7 @@ impl<D: Domain> TraceSink<D::Message> for Recorder<'_, D> {
                     self.touch(*change);
                     self.follow(*change);
                     // Recorded only through what the station then waits for.
-                    if !matches!(change, Changed::Entry(_)) {
+                    if !matches!(change, Changed::Entry(_) | Changed::Wants(_)) {
                         self.change(*change);
                     }
                 }
@@ -867,6 +910,33 @@ impl<D: Domain> TraceSink<D::Message> for Recorder<'_, D> {
         changed.clear();
         self.changed = changed;
     }
+}
+
+/// A task that people do, as a page counts them: 1 the repair, 2 the changeover, and from 3
+/// on the station's kinds of stop, in the model's order.
+fn task_number(task: StationTask) -> u64 {
+    match task {
+        StationTask::Repair => 1,
+        StationTask::Setup => 2,
+        StationTask::Stop(stop) => u64::from(stop) + 3,
+    }
+}
+
+/// What a person of `group` does, the station they are for, and the task there: from 1, and
+/// 0 for none.
+fn person_numbers(group: &ComponentNow, person: &PersonNow) -> [u64; 3] {
+    let state = person.state.map_or(0, |name| {
+        let state = group
+            .times(person.since)
+            .position(|(known, _)| known == name);
+        state.map_or(0, |state| position(state) + 1)
+    });
+    let at = person.at;
+    [
+        state,
+        at.map_or(0, |(station, _)| position(station.index()) + 1),
+        at.map_or(0, |(_, task)| task_number(task)),
+    ]
 }
 
 /// A component's shift, from 1; 0 for none.
