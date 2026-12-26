@@ -750,6 +750,14 @@ fn a_value_that_did_not_come_about_is_no_wrong_metric() {
         assert_eq!(with_value, [setting]);
     }
 
+    // No setting finishes a part.
+    let vary = "components.a.cycle_time.mean=500min,600min";
+    let response = ask(&store, &model, vary, &metric[..1], seeded(&seeds)).unwrap();
+    assert_eq!(response.ended, Ended::Complete);
+    let warning = &response.warnings[0];
+    assert_eq!(warning.type_name, "sweep.no_value");
+    assert_eq!(warning.allowed, None);
+
     // What no run can have is still said after one setting.
     let vary = "components.pallets.count=3,4";
     for wrong in [
@@ -761,6 +769,42 @@ fn a_value_that_did_not_come_about_is_no_wrong_metric() {
         assert_eq!(
             failure.diagnostics[0].type_name, "what_if.unknown_metric",
             "{wrong}"
+        );
+    }
+}
+
+/// A typo in a label looks like a product that never came, so it is said.
+#[test]
+fn a_label_that_no_setting_has_is_said() {
+    let dir = TempDir::new();
+    let vary = "components.pallets.count=3,4";
+    for (i, wrong) in [
+        "throughput(sink)[product=typo]",
+        "throughput(sink)[prodct=x]",
+        "scrapped(source)",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut metrics = vec!["throughput(sink)"; i];
+        metrics.push(wrong);
+        let request = seeded(&[1, 2]);
+        let response = ask(&dir.store(), ROUND, vary, &metrics, request).unwrap();
+        assert_eq!(response.ended, Ended::Complete);
+        let said: Vec<_> = response
+            .warnings
+            .iter()
+            .filter(|w| w.type_name == "sweep.no_value")
+            .collect();
+        assert_eq!(said.len(), 1, "{wrong}");
+        assert_eq!(said[0].path, Some(format!("--metric[{i}]")));
+        assert_eq!(said[0].found.as_deref(), Some(wrong));
+        let allowed = wrong.contains('[').then_some("no label");
+        assert_eq!(said[0].allowed.as_deref(), allowed, "{wrong}");
+        let text = view(&response);
+        assert!(
+            text.contains(&format!("No setting has a value of `{wrong}`")),
+            "{text}"
         );
     }
 }
