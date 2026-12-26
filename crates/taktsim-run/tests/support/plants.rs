@@ -155,3 +155,14 @@ pub fn entrance(seed: u64) -> String {
          - {{id: sink, type: Sink}}\n- {parts}\nflow:\n- {ways}\n"
     )
 }
+
+/// A plant of [`drawn`] or [`entrance`] whose breakdowns `people` people repair, who walk a
+/// minute.
+pub fn with_people(plant: &str, people: u64) -> String {
+    let group = format!(
+        "components:\n- {{id: fitters, type: Operator, people: {people}, walking_time: 1min}}\n"
+    );
+    plant
+        .replace("mttr: 4min", "mttr: 4min, repair_by: fitters")
+        .replacen("components:\n", &group, 1)
+}

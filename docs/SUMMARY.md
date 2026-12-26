@@ -114,3 +114,4 @@
   - [0065 Stations moved by hand](adr/0065-the-layout-file.md)
   - [0066 Shapes of one's own](adr/0066-shapes-of-ones-own.md)
   - [0067 Several kinds of stop on one station](adr/0067-several-kinds-of-stop.md)
+  - [0068 The people a line needs](adr/0068-people-a-line-needs.md)

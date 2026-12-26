@@ -1,0 +1,25 @@
+---
+source: crates/taktsim-run/tests/render.rs
+expression: diagram.text
+---
+flowchart LR
+    c0{{"shifts<br/>ShiftCalendar<br/>pattern: {breaks: [{from: #quot;09:00#quot;, to: #quot;09:30#quot;}], days: [mon, tue], from: #quot;06:00#quot;, shift: early, to: #quot;14:00#quot;}<br/>pattern: {breaks: [{from: #quot;18:00#quot;, to: #quot;18:30#quot;}], days: [mon], from: #quot;14:00#quot;, shift: late, to: #quot;22:00#quot;}"}}
+    c1{{"days<br/>ShiftCalendar<br/>pattern: [{days: [mon, tue], from: #quot;07:00#quot;, shift: day, to: #quot;15:00#quot;}]"}}
+    c2{{"operators<br/>Operator<br/>people: 2<br/>walking_time: {dist: uniform, max: 90s, min: 20s}<br/>calendar: shifts"}}
+    c3{{"fitter<br/>Operator<br/>people: 1<br/>calendar: days"}}
+    c4(["source<br/>Source<br/>sequence: {count: 40 parts, variant: a}<br/>sequence: {count: 25 parts, variant: b}"])
+    c5["cut<br/>Machine<br/>cycle_time: 50s<br/>stops: {by: [operators, fitter], duration: {dist: lognormal, mean: 2min, sigma: 0.8}, every: {running_time: {dist: exponential, mean: 20min}}, stop: jam}<br/>stops: {by: {of: [operators, fitter], people: 2}, duration: 6min, every: {cycles: 90}, planned: true, stop: roll}<br/>setup: {by: operators, per_variant: 8min}<br/>calendar: shifts"]
+    c6["rack<br/>Buffer<br/>capacity: 8 parts"]
+    c7["press<br/>Machine<br/>cycle_time: 48s<br/>mtbf: {dist: exponential, mean: 90min}<br/>mttr: {dist: exponential, mean: 12min}<br/>calendar: shifts"]
+    c8["check<br/>Inspection<br/>inspection_time: 45s<br/>scrap_rate: 2%<br/>stops: [{by: operators, duration: 90s, every: {running_time: {dist: exponential, mean: 40min}}, stop: camera}]<br/>calendar: shifts"]
+    c9(["sink<br/>Sink"])
+    c4 --> c5
+    c5 --> c6
+    c6 --> c7
+    c7 --> c8
+    c8 --> c9
+    c5 -.->|"by"| c2
+    c5 -.->|"by"| c3
+    c7 -.->|"repair_by"| c3
+    c7 -.->|"repair_by"| c2
+    c8 -.->|"by"| c2

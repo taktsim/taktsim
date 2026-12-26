@@ -15,8 +15,8 @@ mod support;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use support::plants::{drawn, entrance};
-use taktsim_components::{Flow, FlowMessage, MaterialId, standard};
+use support::plants::{drawn, entrance, with_people};
+use taktsim_components::{Flow, FlowMessage, MaterialId, StationTask, standard};
 use taktsim_core::{ComponentId, Disposal, ItemId, NoTrace, TraceRecord, TraceSink};
 use taktsim_model::{Format, Json, Loader, Model};
 use taktsim_run::{
@@ -41,6 +41,12 @@ impl Bytes<'_> {
 
     fn u64(&mut self) -> u64 {
         u64::from_le_bytes(self.take())
+    }
+
+    /// A column with its length before it.
+    fn sized_column(&mut self) -> Vec<u64> {
+        let length = self.u32();
+        self.column(length)
     }
 
     /// A column of `length` bytes.
@@ -193,6 +199,9 @@ struct Component {
     wait: Vec<u64>,
     /// In the order they came.
     units: Vec<(u64, Unit)>,
+    /// Of a group of people: what each does from 1, since when, the station from 1 and the
+    /// task.
+    people: Vec<[u64; 4]>,
 }
 
 impl Component {
@@ -235,8 +244,17 @@ struct Block {
     size: usize,
 }
 
+/// What each of so many people does, since when, and at which station for which task.
+fn persons(count: usize, first: u64, numbers: &mut impl Iterator<Item = u64>) -> Vec<[u64; 4]> {
+    let mut person = |_| {
+        let [does, ago, station, task] = [(); 4].map(|()| numbers.next().unwrap());
+        [does, first - ago, station, task]
+    };
+    (0..count).map(&mut person).collect()
+}
+
 impl Block {
-    fn read(bytes: &[u8], states: &[usize]) -> Self {
+    fn read(bytes: &[u8], sizes: &[(usize, usize)]) -> Self {
         let size = bytes.len();
         let mut bytes = Bytes(bytes);
         let index = bytes.u32();
@@ -264,28 +282,27 @@ impl Block {
             .map(|(time, number)| (first + time, before + number))
             .collect();
         let mut tables = bytes.tables();
-        let length = bytes.u32();
-        let shifts = bytes.column(length);
+        let shifts = bytes.sized_column();
         tables.push(bytes.table(3, false));
-        let length = bytes.u32();
-        let orders = bytes.column(length);
+        let orders = bytes.sized_column();
         tables.push(bytes.table(3, true));
-        let length = bytes.u32();
-        let mut waits = bytes.column(length).into_iter();
+        let mut waits = bytes.sized_column().into_iter();
         tables.push(bytes.waits());
+        let mut people = bytes.sized_column().into_iter();
+        tables.push(bytes.table(6, false));
         assert!(bytes.0.is_empty(), "{} bytes left", bytes.0.len());
 
         let mut changes = vec![Vec::new(); count];
         // Within an event: where units are, what they are, their orders, cycles, states, takts, shifts,
-        // and last the units that leave.
-        for table in [1, 2, 8, 4, 3, 0, 6, 7, 5, 9] {
+        // people, and last the units that leave.
+        for table in [1, 2, 8, 4, 3, 0, 6, 7, 10, 5, 9] {
             for row in &tables[table] {
                 changes[usize::try_from(row[0]).unwrap()].push((table, row[1..].to_vec()));
             }
         }
         let mut times = s[7].iter().copied();
         let (mut unit, mut cycles) = (0, s[18].iter().copied());
-        let components = (0..states.len())
+        let components = (0..sizes.len())
             .map(|i| Component {
                 state: usize::try_from(s[0][i]).unwrap(),
                 since: first - s[1][i],
@@ -294,7 +311,7 @@ impl Block {
                 delivered: s[4][i],
                 scrapped: s[5][i],
                 takt: s[6][i].checked_sub(1).map(|ago| first - ago),
-                times: times.by_ref().take(states[i]).collect(),
+                times: times.by_ref().take(sizes[i].0).collect(),
                 way: Way {
                     far: s[9][i] as f64 / 1e9,
                     lasts: s[10][i],
@@ -318,9 +335,10 @@ impl Block {
                         (s[11][unit - 1], read)
                     })
                     .collect(),
+                people: persons(sizes[i].1, first, &mut people),
             })
             .collect();
-        assert_eq!(waits.next(), None);
+        assert_eq!((waits.next(), people.next()), (None, None));
         assert_eq!((times.next(), cycles.next(), unit), (None, None, units));
         let mut block = Self {
             index,
@@ -331,7 +349,8 @@ impl Block {
             components,
             events,
             changes,
-            enough: 16_384.max(units + 4 * states.len()),
+            enough: 16_384
+                .max(units + 4 * sizes.len() + sizes.iter().map(|(_, n)| n).sum::<usize>()),
             played: 0,
             size,
         };
@@ -369,8 +388,15 @@ impl Block {
     fn go_on(&mut self, time: u64) {
         let passed = time - self.at;
         for component in &mut self.components {
-            if let Some(total) = component.times.get_mut(component.state) {
+            if component.people.is_empty()
+                && let Some(total) = component.times.get_mut(component.state)
+            {
                 *total += passed;
+            }
+            for [does, ..] in &component.people {
+                if let Some(at) = does.checked_sub(1) {
+                    component.times[usize::try_from(at).unwrap()] += passed;
+                }
             }
             if component.work > 0 {
                 if let Some(left) = component.left().filter(|left| *left > 0) {
@@ -472,6 +498,10 @@ impl Block {
             }
             (6, &[place]) => self.components[index(place)].takt = Some(now),
             (7, &[place, shift]) => self.components[index(place)].shift = shift,
+            (10, &[place, person, does, station, task]) => {
+                let people = &mut self.components[index(place)].people;
+                people[index(person)] = [does, now, station, task];
+            }
             (9, [place, wait @ ..]) => wait.clone_into(&mut self.components[index(*place)].wait),
             other => panic!("{other:?}"),
         }
@@ -520,10 +550,27 @@ fn record(model: &Model, seed: u64, max_events: Option<u64>) -> Recorded {
     }
 }
 
-/// How many states each component has.
-fn states_of(recorded: &Recorded) -> Vec<usize> {
+/// How many states and how many people each component has.
+fn sizes_of(recorded: &Recorded) -> Vec<(usize, usize)> {
     let states = recorded.header["states"].as_array().unwrap().iter();
-    states.map(|of| of.as_array().unwrap().len()).collect()
+    let components = recorded.header["doc"]["components"].as_array().unwrap();
+    states
+        .zip(components)
+        .map(|(states, component)| {
+            let people = component["people"].as_f64().unwrap_or(0.0);
+            let states = states.as_array().unwrap().len();
+            (states, people as usize)
+        })
+        .collect()
+}
+
+/// A task as the blocks count them.
+fn task_of(task: StationTask) -> u64 {
+    match task {
+        StationTask::Repair => 1,
+        StationTask::Setup => 2,
+        StationTask::Stop(stop) => 3 + u64::from(stop),
+    }
 }
 
 /// The names in the header under `key`.
@@ -585,7 +632,7 @@ impl<'a> Follow<'a> {
                 .collect(),
             moment: Moment::new(&standard().unwrap(), model.document()),
             event: 0,
-            block: Block::read(&recorded.blocks[0], &states_of(recorded)),
+            block: Block::read(&recorded.blocks[0], &sizes_of(recorded)),
         }
     }
 
@@ -599,7 +646,7 @@ impl<'a> Follow<'a> {
             let before = u64::from_le_bytes(next[20..28].try_into().unwrap());
             if before == self.event {
                 assert_eq!(self.block.played, self.block.events.len(), "{}", self.name);
-                let next = Block::read(next, &states_of(self.recorded));
+                let next = Block::read(next, &sizes_of(self.recorded));
                 let ways = |block: &Block| -> Vec<Way> {
                     block.components.iter().map(|c| c.way.clone()).collect()
                 };
@@ -622,6 +669,7 @@ impl<'a> Follow<'a> {
                     WaitReason::LateStation => 4,
                     WaitReason::LineEmpty => 5,
                     WaitReason::LineChangeover => 6,
+                    WaitReason::People => 7,
                 };
                 let on = waiting
                     .on
@@ -645,7 +693,9 @@ impl<'a> Follow<'a> {
                 assert_eq!(read.since, held.held_since().as_nanos(), "{}", at());
                 assert_eq!(read.work, u64::from(state.in_progress), "{}", at());
             }
-            if let Some(stop) = self.moment.stopped_by(id) {
+            if held.state().is_some_and(|state| state.name == "unattended") {
+                assert_eq!(read.to, held.wants().map_or(0, task_of), "{}", at());
+            } else if let Some(stop) = self.moment.stopped_by(id) {
                 // The place of its own stop, where the state is about one (ADR-0067).
                 let kinds = &self.stops[index];
                 assert_eq!(
@@ -674,6 +724,17 @@ impl<'a> Follow<'a> {
                 "{}",
                 at()
             );
+            let people = held.people().iter().map(|person| {
+                let of_group = |name: &str| self.states[index].iter().position(|n| n == name);
+                let does = person
+                    .state
+                    .map_or(0, |name| of_group(name).unwrap() as u64 + 1);
+                let (station, task) = person.at.map_or((0, 0), |(station, task)| {
+                    (station.index() as u64 + 1, task_of(task))
+                });
+                [does, person.since.as_nanos(), station, task]
+            });
+            assert!(people.eq(read.people.iter().copied()), "{}", at());
             let times = held.times(now).map(|(_, time)| time.as_nanos());
             assert!(times.eq(read.times.iter().copied()), "{}", at());
             let mut units = self.moment.units_at(id);
@@ -747,10 +808,10 @@ impl TraceSink<FlowMessage> for Follow<'_> {
 
 /// Reads and plays every block; each must end in the state in which the next begins.
 fn joined(name: &str, recorded: &Recorded) -> Vec<Block> {
-    let states = states_of(recorded);
+    let sizes = sizes_of(recorded);
     let mut played: Vec<Block> = Vec::new();
     for (index, bytes) in recorded.blocks.iter().enumerate() {
-        let mut block = Block::read(bytes, &states);
+        let mut block = Block::read(bytes, &sizes);
         assert_eq!(block.index, index, "{name}");
         if let Some(before) = played.last() {
             assert_eq!(block.first, before.last, "{name}, block {index}");
@@ -770,7 +831,7 @@ fn joined(name: &str, recorded: &Recorded) -> Vec<Block> {
 }
 
 /// For every reference model, to the end of its run: after each event the blocks say what a
-/// moment of the run says. 17 of the models give more than one block, and theirs join.
+/// moment of the run says. 19 of the models give more than one block, and theirs join.
 #[test]
 fn the_blocks_of_every_reference_model_say_what_happens() {
     let models = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../benchmarks/models");
@@ -825,7 +886,7 @@ fn the_blocks_of_every_reference_model_say_what_happens() {
             })
             .collect();
         let joins: Vec<usize> = threads.into_iter().map(|t| t.join().unwrap()).collect();
-        assert_eq!(joins.iter().filter(|joins| **joins > 0).count(), 18);
+        assert_eq!(joins.iter().filter(|joins| **joins > 0).count(), 19);
         joins.iter().sum()
     });
     assert!(joins > 20, "only {joins} joins");
@@ -835,12 +896,12 @@ fn the_blocks_of_every_reference_model_say_what_happens() {
 /// the reasons of the others.
 #[test]
 fn the_blocks_of_drawn_plants_say_what_happens() {
-    for seed in 0..120 {
+    for seed in 0..180 {
         let name = format!("plant {seed}");
-        let model = load(&if seed < 60 {
-            drawn(seed)
-        } else {
-            entrance(seed)
+        let model = load(&match seed {
+            0..60 => drawn(seed),
+            60..120 => entrance(seed),
+            _ => with_people(&drawn(seed), 1 + seed % 2),
         });
         let recorded = record(&model, seed, Some(4_000));
         let mut follow = Follow::new(&name, &model, &recorded);
@@ -919,10 +980,10 @@ fn a_unit_of_two_orders_has_both() {
     let text = std::fs::read_to_string(models.join("order_week.yaml")).unwrap();
     let recorded = record(&load(&text), 1, None);
     joined("order_week", &recorded);
-    let states = states_of(&recorded);
+    let sizes = sizes_of(&recorded);
     let mut further = Vec::new();
     for bytes in &recorded.blocks {
-        let block = Block::read(bytes, &states);
+        let block = Block::read(bytes, &sizes);
         for (table, row) in block.changes.iter().flatten() {
             if *table == 8 {
                 further.push((row[0], row[1]));
@@ -1003,10 +1064,10 @@ fn the_page_reads_the_same_blocks() {
     assert_eq!(played.len(), 2);
     assert_eq!(recorded.end["complete"], Json::from(true));
 
-    let states = states_of(&recorded);
+    let sizes = sizes_of(&recorded);
     let mut seen = BTreeMap::new();
     for bytes in &recorded.blocks {
-        let mut block = Block::read(bytes, &states);
+        let mut block = Block::read(bytes, &sizes);
         let way = &block.components[1].way;
         if block.index == 1 {
             assert_eq!(block.components[1].units.len(), 2);
@@ -1092,7 +1153,7 @@ fn a_block_of_many_units_has_as_many_changes() {
     let blocks: Vec<_> = recorded
         .blocks
         .iter()
-        .map(|bytes| Block::read(bytes, &states_of(&recorded)))
+        .map(|bytes| Block::read(bytes, &sizes_of(&recorded)))
         .collect();
     let (_, whole) = blocks.split_last().unwrap();
     assert!(whole.iter().any(|block| block.enough > 40_000));
@@ -1183,13 +1244,13 @@ fn a_block_without_changes_ends_too() {
     };
     let end = json(&recorder.finish(Err(&stalled)));
     assert_eq!(end["blocks"], Json::from(2_u32));
-    let states: Vec<usize> = header["states"]
+    let sizes: Vec<(usize, usize)> = header["states"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|of| of.as_array().unwrap().len())
+        .map(|of| (of.as_array().unwrap().len(), 0))
         .collect();
-    let next = Block::read(&blocks[1], &states);
+    let next = Block::read(&blocks[1], &sizes);
     assert_eq!(next.before, most);
     let (number, unit) = &next.components[1].units[0];
     assert_eq!((*number, &unit.classes[1..]), (2, &[2, 2, 1][..]));

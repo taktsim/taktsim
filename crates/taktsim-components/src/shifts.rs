@@ -11,6 +11,7 @@ use taktsim_model::{
 use crate::calendar::{self, Plan, ShiftCalendar};
 use crate::flow::{StationFacts, stop_kinds};
 use crate::line::Line;
+use crate::operator::Operator;
 use crate::run::{CalendarShifts, Roles, ShiftWindow};
 use crate::stops::StopKinds;
 
@@ -207,7 +208,8 @@ fn loss_refusal(
     type_name: &str,
 ) -> Option<LoadErrorKind> {
     let loss = calendar_of(cx.document, id).is_some_and(ShiftCalendar::has_loss_stops);
-    if !loss || cx.roles.states(type_name).contains(&"stopped") {
+    // For people a planned stop is time off, whichever way it counts (ADR-0068 §3).
+    if !loss || type_name == Operator::TYPE || cx.roles.states(type_name).contains(&"stopped") {
         return None;
     }
     Some(LoadErrorKind::NotAllowed {
@@ -281,7 +283,7 @@ fn check_rule<'a>(
             at(findings, reference, kind);
             continue;
         }
-        station |= roles.is_station(type_name);
+        station |= roles.is_station(type_name) || type_name == &Operator::TYPE;
         if let Some((_, stated)) = facts.get(reference.id()) {
             stops |= stated.stops;
             counts |= stated.counts_calendar_time;
@@ -293,7 +295,7 @@ fn check_rule<'a>(
 }
 
 /// The keys of an entry of `shifts` that what it applies to needs, or has no use for: whether
-/// one is a station, has stops, and has a clock that counts calendar time.
+/// one is a station or an Operator, has stops, and has a clock that counts calendar time.
 fn key_errors(
     rule: &taktsim_model::ShiftRule,
     (station, stops, counts): (bool, bool, bool),
@@ -330,11 +332,11 @@ fn key_errors(
     match (station, rule.work()) {
         (true, None) => errors.push(missing(
             "work",
-            "pause or finish: `applies_to` names a station, whose work under way stops or \
-             runs on when working time ends",
+            "pause or finish: `applies_to` names a station or an Operator, whose work under \
+             way stops or runs on when working time ends",
             "work: pause",
         )),
-        (false, Some(_)) => errors.push(refused("work", "station")),
+        (false, Some(_)) => errors.push(refused("work", "station and no Operator")),
         (true, Some(_)) | (false, None) => {}
     }
     match (stops, rule.repairs()) {
@@ -411,7 +413,8 @@ fn has_planned_stop(component: &taktsim_model::Component) -> bool {
 
 /// The states of `component` no run of `document` reaches (ADR-0041 §5, §8): a calendar's
 /// `planned_stop` when it declares no planned stop; anyone else's `stopped` unless the
-/// calendar it follows has a stop that counts as a loss, or it has a planned stop itself.
+/// calendar it follows has a stop that counts as a loss, or it has a planned stop itself;
+/// and a station's `unattended` when people do none of its tasks (ADR-0068 §4).
 pub(crate) fn unreachable_states(
     document: &Document,
     component: &taktsim_model::Component,
@@ -456,13 +459,23 @@ pub(crate) fn unreachable_states(
         }
         return never;
     }
-    if has_planned_stop(component)
-        || calendar_of(document, component.id()).is_some_and(ShiftCalendar::has_loss_stops)
-    {
-        Vec::new()
-    } else {
-        vec!["stopped"]
+    if let Some(operator) = component.params::<Operator>() {
+        return if operator.walks() {
+            Vec::new()
+        } else {
+            vec!["walking"]
+        };
     }
+    let mut never = Vec::new();
+    if crate::people::tasks(document, component).is_empty() {
+        never.push("unattended");
+    }
+    if !has_planned_stop(component)
+        && !calendar_of(document, component.id()).is_some_and(ShiftCalendar::has_loss_stops)
+    {
+        never.push("stopped");
+    }
+    never
 }
 
 /// The names of the planned stops that count as a loss on the calendar `component`

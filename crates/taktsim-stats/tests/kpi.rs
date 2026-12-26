@@ -235,6 +235,7 @@ fn fact_time(fact: &Fact) -> SimTime {
         | Fact::Assembled { time, .. }
         | Fact::HeldUp { time, .. }
         | Fact::Stop { time, .. }
+        | Fact::Person { time, .. }
         | Fact::Change { time, .. } => *time,
         Fact::Class { .. } => SimTime::START,
     }
@@ -259,6 +260,75 @@ fn created_by_a_never_type_is_conservation() {
     let message = refused.unwrap_err().to_string();
     assert!(message.contains("conservation"), "{message}");
     assert!(message.contains("example:"), "{message}");
+}
+
+/// Two people in three states: 0 busy, 1 free, 2 off.
+fn two_people() -> PlaceSpec {
+    PlaceSpec {
+        people: Some(2),
+        ..PlaceSpec::new(3, Creation::Never, 0)
+    }
+}
+
+fn person(seconds: u64, person: u16, state: u16) -> Fact {
+    Fact::Person {
+        time: t(seconds),
+        resource: 0,
+        person,
+        state,
+    }
+}
+
+/// The first is busy from 2 s to 6 s, the second from 4 s on, and the first goes at 8 s.
+fn their_day() -> [Fact; 6] {
+    [
+        person(0, 0, 1),
+        person(0, 1, 1),
+        person(2, 0, 0),
+        person(4, 1, 0),
+        person(6, 0, 1),
+        person(8, 0, 2),
+    ]
+}
+
+#[test]
+fn a_group_shares_the_time_of_all_its_people() {
+    let shares = |from: u64| {
+        let mut fold = KpiFold::new(&[two_people()], t(from));
+        for fact in their_day() {
+            fold.push(fact).unwrap();
+        }
+        let report = fold.finish(t(10)).unwrap();
+        let group = report.place(0).unwrap();
+        [0, 1, 2].map(|state| group.state_share(&report, state).unwrap())
+    };
+    // Of 20 s of two people: busy 4 + 6, free 2 + 2 and 4, off 2.
+    assert_eq!(shares(0), [10.0 / 20.0, 8.0 / 20.0, 2.0 / 20.0]);
+    // From 5 s on, 10 s of two people: busy 1 + 5, free 2, off 2.
+    assert_eq!(shares(5), [6.0 / 10.0, 2.0 / 10.0, 2.0 / 10.0]);
+}
+
+#[test]
+fn a_person_or_a_state_that_the_group_does_not_have_is_refused() {
+    let mut fold = KpiFold::new(&[two_people()], SimTime::START);
+    let refused = fold.push(person(1, 2, 0)).unwrap_err();
+    assert_eq!(
+        refused,
+        StatsError::UnknownPerson {
+            place: 0,
+            person: 2,
+            people: 2
+        }
+    );
+    assert!(refused.to_string().contains('2'), "{refused}");
+    assert_eq!(
+        fold.push(person(1, 0, 3)),
+        Err(StatsError::UnknownState {
+            place: 0,
+            state: 3,
+            states: 3
+        })
+    );
 }
 
 /// An Assembly at place 1 (material is dimension 0, variant dimension 1): a frame,
@@ -695,7 +765,11 @@ fn item_of(fact: &Fact) -> u64 {
         | Fact::Finished { item, .. }
         | Fact::Assembled { item, .. }
         | Fact::Class { item, .. } => *item,
-        Fact::State { .. } | Fact::Change { .. } | Fact::HeldUp { .. } | Fact::Stop { .. } => 0,
+        Fact::State { .. }
+        | Fact::Change { .. }
+        | Fact::HeldUp { .. }
+        | Fact::Stop { .. }
+        | Fact::Person { .. } => 0,
     }
 }
 
@@ -731,6 +805,7 @@ proptest! {
                 | Fact::Change { .. }
                 | Fact::HeldUp { .. }
                 | Fact::Stop { .. }
+                | Fact::Person { .. }
                 | Fact::Class { .. } => {}
             }
             fold.push(*fact).unwrap();

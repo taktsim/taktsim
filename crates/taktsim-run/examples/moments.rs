@@ -21,7 +21,7 @@ use std::io::{BufWriter, Stdout, Write};
 use std::path::Path;
 use std::sync::mpsc::Receiver;
 
-use taktsim_components::{Flow, FlowMessage, standard};
+use taktsim_components::{Flow, FlowMessage, StationTask, standard};
 use taktsim_core::{ComponentId, Disposal, TraceRecord, TraceSink};
 use taktsim_model::{Format, Loader};
 use taktsim_run::{
@@ -72,6 +72,7 @@ const fn name_of(reason: WaitReason) -> &'static str {
         WaitReason::LateStation => "lateStation",
         WaitReason::LineEmpty => "lineEmpty",
         WaitReason::LineChangeover => "lineChangeover",
+        WaitReason::People => "people",
     }
 }
 
@@ -81,6 +82,15 @@ const fn end_of(how: Disposal) -> &'static str {
         Disposal::Delivered => "delivered",
         Disposal::Scrapped => "scrapped",
         Disposal::Consumed => "consumed",
+    }
+}
+
+/// A task as the recording counts them: 1 the repair, 2 the changeover, then the stops.
+fn number_of(task: StationTask) -> u32 {
+    match task {
+        StationTask::Repair => 1,
+        StationTask::Setup => 2,
+        StationTask::Stop(stop) => u32::from(stop) + 3,
     }
 }
 
@@ -204,7 +214,23 @@ impl Both<'_> {
         list(text, self.moment.units_at(id), |text, (_, unit)| {
             self.unit(unit, at, text)
         })?;
-        text.push('}');
+        text.push_str(",\"people\":");
+        list(text, now.people(), |text, person| {
+            let state = person.state.unwrap_or("");
+            let since = person.since.as_secs_f64();
+            let (station, task) = person.at.map_or((-1, 0), |(station, task)| {
+                (
+                    i64::try_from(station.index()).unwrap_or(-1),
+                    number_of(task),
+                )
+            });
+            write!(
+                text,
+                "{{\"state\":\"{state}\",\"since\":{since},\"station\":{station},\"task\":{task}}}"
+            )
+        })?;
+        let wants = now.wants().map_or(0, number_of);
+        write!(text, ",\"wants\":{wants}}}")?;
         Ok(())
     }
 

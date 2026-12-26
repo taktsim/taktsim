@@ -64,8 +64,10 @@ mod kept;
 mod line;
 mod machine;
 mod message;
+mod operator;
 mod ordered;
 mod params;
+mod people;
 mod port;
 mod quality;
 mod route;
@@ -90,19 +92,20 @@ pub use line::Line;
 pub use machine::{Machine, Setup};
 pub use message::{
     CalendarStateNote, DispatchCandidate, DispatchDecision, FlowMessage, InspectionDecision,
-    ItemAttrs, JointSetup, MachineStateNote, MaterialId, OfferedUnit, Rest, RouteCandidate,
-    RouteDecision, RouteRule, ShiftRef, SourceStateNote, StationReport, StationUnit, StopStep,
-    TargetStatus, VariantId,
+    ItemAttrs, JointSetup, MachineStateNote, MaterialId, OfferedUnit, PersonStateNote, Rest,
+    RouteCandidate, RouteDecision, RouteRule, ShiftRef, SourceStateNote, StationReport,
+    StationTask, StationUnit, StopStep, TargetStatus, VariantId,
 };
+pub use operator::Operator;
 pub use quality::{Outcome, OutcomeBounds, Quality, QualityState};
 pub use run::{
     Audit, BuildError, CalendarShifts, ClassesAt, ClockEnd, ComponentType, Creation, Domain,
     ItemGroup, Kpi, MAX_ITEMS_ALIVE, MakesAt, MessageFact, Need, OwnStop, PlaceClasses, Ports,
     Prepared, Registry, Roles, RunFailure, RunOptions, RunReport, ShiftWindow, TIMERS_PER_INSTANT,
-    TimeRoles, WaitRoles, Wiring,
+    TaskOfPeople, TimeRoles, WaitRoles, Wiring,
 };
 pub use shifts::unused_calendars;
 pub use sink::Sink;
 pub use source::Source;
 pub use split::Split;
-pub use state::{CalendarState, LineState, MachineState, SourceState};
+pub use state::{CalendarState, LineState, MachineState, PersonState, SourceState};

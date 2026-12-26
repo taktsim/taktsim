@@ -658,7 +658,9 @@ fn say<'a, D: Domain>(fields: &mut RecordFields<'a>, message: &D::Message, names
         item = Some(named);
     };
     D::read_message(message, &mut |fact| match fact {
-        MessageFact::State { name, .. } => fields.state = Some(name),
+        MessageFact::State { name, .. } | MessageFact::Person { state: name, .. } => {
+            fields.state = Some(name);
+        }
         MessageFact::Class {
             dimension: VARIANT,
             value,
@@ -690,7 +692,8 @@ fn say<'a, D: Domain>(fields: &mut RecordFields<'a>, message: &D::Message, names
         | MessageFact::Shift { .. }
         | MessageFact::Entry { .. }
         | MessageFact::HeldUp { .. }
-        | MessageFact::Stop { .. } => {}
+        | MessageFact::Stop { .. }
+        | MessageFact::Wants { .. } => {}
     });
     fields.item = fields.item.or(item.filter(|_| !others));
 }

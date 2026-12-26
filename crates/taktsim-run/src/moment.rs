@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
-use taktsim_components::{Domain, OwnStop, Registry};
+use taktsim_components::{Domain, OwnStop, Registry, StationTask};
 use taktsim_core::{ComponentId, Disposal, ItemId, TraceRecord};
 use taktsim_model::Document;
 use taktsim_stats::{Fact, GroupChange, ItemGroups, StopStep};
@@ -116,6 +116,32 @@ pub struct ComponentNow {
     entry: bool,
     /// The stop of its own that holds it up now: its kind, and since when.
     stop: Option<(u16, SimTime)>,
+    /// Its people, for a group of them.
+    people: Vec<PersonNow>,
+    /// The task for which it needs people now.
+    wants: Option<StationTask>,
+    /// The state in which it waits for them, if its type has one.
+    unattended: Option<&'static str>,
+}
+
+/// One person of a group at a moment (ADR-0068 §6).
+///
+/// ```
+/// use taktsim_run::PersonNow;
+///
+/// fn is_at_a_station(person: &PersonNow) -> bool {
+///     person.state == Some("busy")
+/// }
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PersonNow {
+    /// What they do: `busy`, `walking`, `free` or `off`. `None` before the run says it, in
+    /// the first events.
+    pub state: Option<&'static str>,
+    /// Since when they do it, there.
+    pub since: SimTime,
+    /// The station they walk to or are at, and its task.
+    pub at: Option<(ComponentId, StationTask)>,
 }
 
 /// The state a component is in.
@@ -204,6 +230,10 @@ pub(crate) enum Changed {
     Takt(u32),
     /// Whether a unit waits to come into a Line at this station: only why it waits.
     Entry(u32),
+    /// The task for which a station needs people, while it does not wait for them.
+    Wants(u32),
+    /// What a person of a group does, or where.
+    Person(u32, u16),
     /// A unit was made, or came to another component.
     Place(u64),
     /// The variant, the material or the first order of a unit.
@@ -234,7 +264,8 @@ impl ComponentNow {
     }
 
     /// The time spent in each of its states from the start of the run to `at`, which is
-    /// not before the last record: in the order its type declares them, none left out.
+    /// not before the last record: in the order its type declares them, none left out. For a
+    /// group of people it is the time of all of them together.
     ///
     /// ```
     /// use taktsim_run::ComponentNow;
@@ -246,12 +277,15 @@ impl ComponentNow {
     /// ```
     pub fn times(&self, at: SimTime) -> impl Iterator<Item = (&'static str, SimDuration)> + '_ {
         self.names.iter().zip(&self.times).map(move |(name, time)| {
-            let open = self
-                .state
-                .filter(|state| state.name == *name)
-                .map_or(0, |state| {
-                    at.as_nanos().saturating_sub(state.since.as_nanos())
-                });
+            let state = self.state.map(|state| (state.name, state.since));
+            let people = self.people.iter();
+            let people = people.filter_map(|person| Some((person.state?, person.since)));
+            let open = state
+                .into_iter()
+                .chain(people)
+                .filter(|(state, _)| state == name)
+                .map(|(_, since)| at.as_nanos().saturating_sub(since.as_nanos()))
+                .fold(0, u64::saturating_add);
             let time = SimDuration::from_nanos(time.as_nanos().saturating_add(open));
             (*name, time)
         })
@@ -300,6 +334,36 @@ impl ComponentNow {
         self.shift
     }
 
+    /// Its people, by their place in the group; none for every other component.
+    ///
+    /// ```
+    /// use taktsim_run::ComponentNow;
+    ///
+    /// fn free(group: &ComponentNow) -> usize {
+    ///     group.people().iter().filter(|person| person.state == Some("free")).count()
+    /// }
+    /// ```
+    #[must_use]
+    pub fn people(&self) -> &[PersonNow] {
+        &self.people
+    }
+
+    /// The task for which it needs people now, whether they are there, on the way or missing;
+    /// `None` while it needs none.
+    ///
+    /// ```
+    /// use taktsim_components::StationTask;
+    /// use taktsim_run::ComponentNow;
+    ///
+    /// fn needs_a_fitter(station: &ComponentNow) -> bool {
+    ///     station.wants() == Some(StationTask::Repair)
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn wants(&self) -> Option<StationTask> {
+        self.wants
+    }
+
     /// When its last takt began: for a Line with a takt, when its units last moved on
     /// together or, if later, when a unit entered it empty or its changeover ended. `None`
     /// before the first, and for every other component.
@@ -334,6 +398,11 @@ impl ComponentNow {
         self.stop.map_or(state, |(_, since)| since.max(state))
     }
 
+    /// Whether it stands still because its people are not there.
+    pub(crate) fn waits_for_people(&self) -> bool {
+        self.unattended.is_some() && self.unattended == self.state.map(|state| state.name)
+    }
+
     /// Whether a unit waits to come into its Line here, a station whose Line moves its
     /// units on together.
     pub(crate) const fn has_entry_waiting(&self) -> bool {
@@ -347,6 +416,22 @@ impl ComponentNow {
             .works_since
             .map_or(0, |since| at.as_nanos().saturating_sub(since.as_nanos()));
         SimDuration::from_nanos(self.worked.as_nanos().saturating_add(open))
+    }
+
+    /// The person at `person` does what is at `position` in the names from now on.
+    fn person_does(&mut self, person: u16, position: usize, time: SimTime) -> bool {
+        let name = self.names.get(position).copied();
+        let Some(person) = self.people.get_mut(usize::from(person)) else {
+            return false;
+        };
+        let spent = time.as_nanos().saturating_sub(person.since.as_nanos());
+        let left = self.names.iter().position(|n| Some(*n) == person.state);
+        if let Some(total) = left.and_then(|left| self.times.get_mut(left)) {
+            *total = SimDuration::from_nanos(total.as_nanos().saturating_add(spent));
+        }
+        person.state = name;
+        person.since = time;
+        true
     }
 
     /// Moves on to `state`, the one at `position`.
@@ -507,6 +592,16 @@ impl<D: Domain> Moment<D> {
                 takt_started: None,
                 entry: false,
                 stop: None,
+                people: vec![
+                    PersonNow {
+                        state: None,
+                        since: SimTime::START,
+                        at: None,
+                    };
+                    places.people(index)
+                ],
+                wants: None,
+                unattended: places.unattended(index),
             })
             .collect();
         Self {
@@ -610,6 +705,8 @@ impl<D: Domain> Moment<D> {
                         now.component(resource)?.takt_started = Some(started);
                     }
                     Stated::Entry { station, waits } => now.component(station)?.entry = waits,
+                    Stated::Person { group, person, at } => now.place_person(group, person, at)?,
+                    Stated::Wants { station, task } => now.component(station)?.wants = task,
                     Stated::Shift { calendar, number } => now.component(calendar)?.shift = number,
                 }
                 if let Some(change) = change {
@@ -940,10 +1037,15 @@ impl Now {
                     self.known(resource)?.state?;
                     Changed::State(resource)
                 }
+                Fact::Person {
+                    resource, person, ..
+                } => Changed::Person(resource, person),
                 Fact::Outcome { .. } | Fact::HeldUp { .. } => return None,
             },
-            // Where units join groups says what changes.
-            Stated::ClassName { .. } | Stated::Grouped { .. } => return None,
+            // Where units join groups says what changes, and what a person does follows.
+            Stated::ClassName { .. } | Stated::Grouped { .. } | Stated::Person { .. } => {
+                return None;
+            }
             Stated::Started { item, .. } => Changed::Started(item),
             Stated::TaktStarted { resource } => Changed::Takt(resource),
             Stated::Entry { station, waits } => {
@@ -951,6 +1053,18 @@ impl Now {
                     return None;
                 }
                 Changed::Entry(station)
+            }
+            Stated::Wants { station, task } => {
+                let known = self.known(station)?;
+                if known.wants == task {
+                    return None;
+                }
+                // A station that waits for people says for which task.
+                if known.waits_for_people() {
+                    Changed::State(station)
+                } else {
+                    Changed::Wants(station)
+                }
             }
             Stated::Shift { calendar, .. } => Changed::Shift(calendar),
         })
@@ -1045,39 +1159,13 @@ impl Now {
     /// All that a fact changes but the groups.
     fn apply(&mut self, fact: Fact) -> Result<(), BridgeError> {
         match fact {
-            Fact::Created { time, item, by } => {
-                if self.units.contains_key(&item) {
-                    return Err(self.unknown("unit", item));
-                }
-                let (component, arrival) = self.arrive(item, by)?;
-                let unit = UnitNow {
-                    component,
-                    before: None,
-                    arrived: time,
-                    arrival,
-                    groups: Vec::new(),
-                    classes: Vec::new(),
-                    cycle: None,
-                    done: false,
-                };
-                self.units.insert(item, unit);
-            }
+            Fact::Created { time, item, by } => self.created(time, item, by)?,
             Fact::Moved {
                 time,
                 item,
                 from,
                 to,
-            } => {
-                self.leave(item, from)?;
-                let (component, arrival) = self.arrive(item, to)?;
-                let unit = self.unit(item)?;
-                unit.before = Some(unit.component);
-                unit.component = component;
-                unit.arrived = time;
-                unit.arrival = arrival;
-                unit.cycle = None;
-                unit.done = false;
-            }
+            } => self.moved(time, item, (from, to))?,
             Fact::Delivered { item, by, .. } => {
                 self.end(item, by)?;
                 self.component(by)?.delivered += 1;
@@ -1134,9 +1222,75 @@ impl Now {
                     StopStep::Pauses | StopStep::Ends => None,
                 };
             }
+            Fact::Person {
+                time,
+                resource,
+                person,
+                state,
+            } => {
+                let unknown = self.unknown("person", person.into());
+                let group = self.component(resource)?;
+                if !group.person_does(person, usize::from(state), time) {
+                    return Err(unknown);
+                }
+            }
             // What they decide shows in the states and the units.
             Fact::Outcome { .. } | Fact::HeldUp { .. } => {}
         }
+        Ok(())
+    }
+
+    fn created(&mut self, time: SimTime, item: u64, by: u32) -> Result<(), BridgeError> {
+        if self.units.contains_key(&item) {
+            return Err(self.unknown("unit", item));
+        }
+        let (component, arrival) = self.arrive(item, by)?;
+        let unit = UnitNow {
+            component,
+            before: None,
+            arrived: time,
+            arrival,
+            groups: Vec::new(),
+            classes: Vec::new(),
+            cycle: None,
+            done: false,
+        };
+        self.units.insert(item, unit);
+        Ok(())
+    }
+
+    fn moved(
+        &mut self,
+        time: SimTime,
+        item: u64,
+        (from, to): (u32, u32),
+    ) -> Result<(), BridgeError> {
+        self.leave(item, from)?;
+        let (component, arrival) = self.arrive(item, to)?;
+        let unit = self.unit(item)?;
+        unit.before = Some(unit.component);
+        unit.component = component;
+        unit.arrived = time;
+        unit.arrival = arrival;
+        unit.cycle = None;
+        unit.done = false;
+        Ok(())
+    }
+
+    /// The person of `group` is at this task from now on, or at none.
+    fn place_person(
+        &mut self,
+        group: u32,
+        person: u16,
+        at: Option<(u32, StationTask)>,
+    ) -> Result<(), BridgeError> {
+        let unknown = self.unknown("person", person.into());
+        let people = &mut self.component(group)?.people;
+        let person = people.get_mut(usize::from(person)).ok_or(unknown)?;
+        person.at = at.map(|(station, task)| {
+            let station = usize::try_from(station).unwrap_or(usize::MAX);
+            (ComponentId::from_index(station), task)
+        });
         Ok(())
     }
 

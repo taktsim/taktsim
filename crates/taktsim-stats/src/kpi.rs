@@ -172,6 +172,18 @@ pub enum Fact {
         /// What it does.
         step: StopStep,
     },
+    /// One person of `resource`, a group of people, is in `state` from now on (ADR-0068
+    /// §7).
+    Person {
+        /// When.
+        time: SimTime,
+        /// The group.
+        resource: u32,
+        /// Which one, from 0.
+        person: u16,
+        /// A position in what the group's type declares.
+        state: u16,
+    },
 }
 
 /// What a stop does (ADR-0067 §6): it holds its resource up from `Begins` or `GoesOn` to the
@@ -209,7 +221,8 @@ impl Fact {
             | Self::Assembled { time, .. }
             | Self::Change { time, .. }
             | Self::HeldUp { time, .. }
-            | Self::Stop { time, .. } => Some(time),
+            | Self::Stop { time, .. }
+            | Self::Person { time, .. } => Some(time),
             Self::Class { .. } => None,
         }
     }
@@ -313,6 +326,9 @@ impl Ideal {
 pub struct PlaceSpec {
     /// How many states it declares. With none it writes no [`Fact::State`].
     pub states: u16,
+    /// How many people it has, for a group of people: each of them is in one of its states
+    /// ([`Fact::Person`]), and it has none itself.
+    pub people: Option<u16>,
     /// What creating an item here means.
     pub creation: Creation,
     /// How many outcomes it declares. With none it writes no [`Fact::Outcome`].
@@ -347,6 +363,7 @@ impl PlaceSpec {
     pub const fn new(states: u16, creation: Creation, outcomes: u16) -> Self {
         Self {
             states,
+            people: None,
             creation,
             outcomes,
             roles: StateRoles::NONE,
@@ -421,8 +438,13 @@ struct PlaceFold {
     /// The current state, and the time from which it is counted.
     state: Option<(u16, SimTime)>,
     state_nanos: Vec<u64>,
-    /// When the state known at the start of the window first applied.
+    /// When the state known at the start of the window first applied; of a group, those of
+    /// all its people.
     first_state: Option<SimTime>,
+    /// The state of each of its people, once stated.
+    people: Vec<Option<u16>>,
+    /// How many of them are in each state.
+    people_in: Vec<Level>,
     delivered: u64,
     removed: u64,
     created: u64,
@@ -466,6 +488,11 @@ impl PlaceFold {
             state: None,
             state_nanos: vec![0; usize::from(spec.states)],
             first_state: None,
+            people: vec![None; usize::from(spec.people.unwrap_or(0))],
+            people_in: match spec.people {
+                Some(_) => vec![Level::new(start); usize::from(spec.states)],
+                None => Vec::new(),
+            },
             delivered: 0,
             removed: 0,
             created: 0,
@@ -499,6 +526,7 @@ impl PlaceFold {
             .into_iter()
             .chain(self.level_by_class.values_mut())
             .chain(self.held_up_by.values_mut())
+            .chain(&mut self.people_in)
             .chain(self.stops.values_mut().map(|stop| &mut stop.time))
         {
             level.advance(end);
@@ -839,7 +867,9 @@ impl KpiFold {
                 held: rebase(&place.held),
                 in_progress: rebase(&place.in_progress),
                 state: place.state.map(|(state, _)| (state, from)),
-                first_state: place.state.map(|_| from),
+                first_state: place.first_state.map(|_| from),
+                people: place.people.clone(),
+                people_in: place.people_in.iter().map(rebase).collect(),
                 level_by_class: place
                     .level_by_class
                     .iter()
@@ -1104,6 +1134,12 @@ impl KpiFold {
                 stop,
                 step,
             } => self.stop(time, resource, stop, step),
+            Fact::Person {
+                time,
+                resource,
+                person,
+                state,
+            } => self.person(time, resource, (person, state)),
         }
     }
 
@@ -1201,6 +1237,8 @@ impl KpiFold {
                     held_end: place.held.value,
                     in_progress_integral: place.in_progress.integral,
                     state_nanos: place.state_nanos,
+                    people: place.spec.people,
+                    people_nanos: place.people_in.iter().map(|level| level.integral).collect(),
                     delivered: place.delivered,
                     removed: place.removed,
                     created: place.created,
@@ -1674,6 +1712,43 @@ impl KpiFold {
         Ok(())
     }
 
+    /// One of a group's people changes state.
+    fn person(
+        &mut self,
+        time: SimTime,
+        resource: u32,
+        (person, state): (u16, u16),
+    ) -> Result<(), StatsError> {
+        self.clock(time)?;
+        let start = self.start;
+        let place = self.place_mut(resource)?;
+        if state >= place.spec.states {
+            return Err(StatsError::UnknownState {
+                place: resource,
+                state,
+                states: place.spec.states,
+            });
+        }
+        let Some(known) = place.people.get_mut(usize::from(person)) else {
+            return Err(StatsError::UnknownPerson {
+                place: resource,
+                person,
+                people: place.spec.people.unwrap_or(0),
+            });
+        };
+        let before = known.replace(state);
+        if let Some(level) = before.and_then(|state| place.people_in.get_mut(usize::from(state))) {
+            level.down(time);
+        }
+        if let Some(level) = place.people_in.get_mut(usize::from(state)) {
+            level.up(time);
+        }
+        if place.people.iter().all(Option::is_some) {
+            place.first_state.get_or_insert(time.max(start));
+        }
+        Ok(())
+    }
+
     fn outcome(
         &mut self,
         time: SimTime,
@@ -2126,6 +2201,10 @@ pub struct PlaceKpis {
     held_end: u64,
     in_progress_integral: u128,
     state_nanos: Vec<u64>,
+    /// How many people a group has.
+    people: Option<u16>,
+    /// The time of all of them in each state, added up.
+    people_nanos: Vec<u128>,
     delivered: u64,
     removed: u64,
     created: u64,
@@ -2601,7 +2680,8 @@ impl PlaceKpis {
     }
 
     /// The nanoseconds of the window in each state, by position. They sum to the
-    /// window for a place that declares states.
+    /// window for a place that declares states, and are all zero for a group of people, who
+    /// have a state each.
     ///
     /// ```
     /// # use taktsim_stats::{Creation, KpiFold, PlaceSpec};
@@ -2617,8 +2697,9 @@ impl PlaceKpis {
         &self.state_nanos
     }
 
-    /// The share of the window in state `state`. `None` for a window with no time, or
-    /// a state that is not declared.
+    /// The share of the window in state `state`; for a group of people, of the time of all
+    /// of them (ADR-0068 §7). `None` for a window with no time, or a state that is not
+    /// declared.
     ///
     /// ```
     /// # use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec};
@@ -2634,6 +2715,10 @@ impl PlaceKpis {
     /// ```
     #[must_use]
     pub fn state_share(&self, report: &KpiReport, state: u16) -> Option<f64> {
+        if let Some(people) = self.people {
+            let nanos = *self.people_nanos.get(usize::from(state))?;
+            return Some(report.mean(nanos)? / f64::from(people));
+        }
         let nanos = *self.state_nanos.get(usize::from(state))?;
         report.mean(u128::from(nanos))
     }
