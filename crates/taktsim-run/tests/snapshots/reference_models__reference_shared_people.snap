@@ -10,7 +10,7 @@ system hash: 7db9dcfed2973fd51e5570c75ca4f042aef9feddccb221804049adc0c2bc41eb
 seed: 36
 components: shifts, days, operators, fitter, source, cut, rack, press, check, sink
 records: 27395 (14938 events) in 15 chunks
-stream sha256: ff07d51afa5eb22df197ca3bb573aac52a4f5ef6ea23613b557c160ab6093708
+stream sha256: 0e82b34da1728ac689845bd307dece7c8390ef4ef9f55b0e70ed718086b10bf7
 end: 26h (horizon)
 ---
 0s note by shifts ShiftName { entry: 0, name: "early" }
@@ -256,7 +256,7 @@ end: 26h (horizon)
 393.595669145s note by press MachineState(MachineStateNote { state: Unattended, units_in_cycle: 0, setup_variant: None })
 393.595669145s event #141 press -> operators PeopleWanted { call: 0, task: Repair }
 393.595669145s event #142 operators -> operators PeopleDue
-393.595669145s event #143 operators -> operators PersonGoes { station: ComponentId(7), call: 0, task: Repair }
+393.595669145s event #143 operators -> operators PersonGoes { station: ComponentId(7), call: 0, task: Repair, more: false }
 393.595669145s note by operators PersonState(PersonStateNote { person: 0, state: Walking, at: Some((ComponentId(7), Repair)) })
 400s event #133 cut -> cut CycleDone { item: ItemId(7) }
 400s note by cut MachineState(MachineStateNote { state: Blocked, units_in_cycle: 0, setup_variant: None })

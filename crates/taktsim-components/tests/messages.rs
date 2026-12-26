@@ -969,8 +969,9 @@ fn tags_56_to_66_round_trip() {
                 station: ComponentId::from_index(5),
                 call: 258,
                 task: StationTask::Setup,
+                more: true,
             },
-            vec![59, 5, 0, 0, 0, 2, 1, 0, 0, 2, 0, 0],
+            vec![59, 5, 0, 0, 0, 2, 1, 0, 0, 2, 0, 0, 1],
         ),
         (
             FlowMessage::PeopleReturn {
