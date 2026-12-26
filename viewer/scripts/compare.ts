@@ -12,10 +12,10 @@ import { basename, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import type { Flow, Part } from '../src/model.ts';
-import { peek } from '../src/recording/blocks.ts';
+import { peek, taskOf } from '../src/recording/blocks.ts';
 import { BlockRecording, LOOK_BACK } from '../src/recording/recording.ts';
 import type { Header } from '../src/recording/recording.ts';
-import { CHANGEOVER, pathKey, REPAIR } from '../src/run.ts';
+import { pathKey } from '../src/run.ts';
 import type { ComponentTrack, PersonState, Tracks } from '../src/run.ts';
 import {
   cycleProgress,
@@ -135,7 +135,9 @@ function compareState(
 }
 
 /** The number of a task in the recording. */
-const numberOf = (task: number): number => (task === REPAIR ? 1 : task === CHANGEOVER ? 2 : task < 0 ? 0 : task + 3);
+function numberOf(task: number): number {
+  for (let number = 0; ; number++) if (taskOf(number) === task) return number;
+}
 
 /** What each person of a group does, where and since when, and how they all spent their time. */
 function comparePeople(
