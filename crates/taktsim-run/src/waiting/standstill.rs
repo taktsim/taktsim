@@ -97,7 +97,10 @@ impl View<'_> {
             }
             for next in &link.after {
                 let stores = self.link(*next).is_some_and(|link| link.capacity.is_some());
-                if self.takes(*next, at) || !stores && !stuck.contains(next) {
+                let takes = self.takes(*next, at);
+                if takes && (stores || link.by_state || self.moves_with_a_takt(*next))
+                    || !stores && !stuck.contains(next)
+                {
                     return false;
                 }
                 if stores && seen.insert(*next) {
@@ -106,6 +109,13 @@ impl View<'_> {
             }
         }
         true
+    }
+
+    /// Whether `index` is a station of a Line with a takt: it takes a unit only as that moves
+    /// on.
+    fn moves_with_a_takt(self, index: usize) -> bool {
+        let line = self.link(index).and_then(|link| self.link(link.line?));
+        line.is_some_and(|line| line.together)
     }
 
     /// Whether nothing brings the station at `start` what it needs next.
