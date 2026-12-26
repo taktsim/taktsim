@@ -207,6 +207,7 @@ fn once<D: Domain>(
     let prepared = registry
         .prepare(model, options)
         .map_err(|e| from_run_failure(e, model.document()))?;
+    let seed = prepared.header().seed;
     let writer = if hashed {
         let writer = TraceWriter::new(sink(), prepared.header()).map_err(|e| unwritten(&e))?;
         Some(writer)
@@ -215,7 +216,7 @@ fn once<D: Domain>(
     };
     let mut listening = Listening::<D> {
         folding,
-        watch: Watch::of(registry, model.document()),
+        watch: Watch::of(registry, model.document(), seed),
         document: model.document(),
         trace,
         writer,
