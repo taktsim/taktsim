@@ -115,3 +115,4 @@
   - [0066 Shapes of one's own](adr/0066-shapes-of-ones-own.md)
   - [0067 Several kinds of stop on one station](adr/0067-several-kinds-of-stop.md)
   - [0068 The people a line needs](adr/0068-people-a-line-needs.md)
+  - [0069 Equipment that stations share](adr/0069-equipment-that-stations-share.md)

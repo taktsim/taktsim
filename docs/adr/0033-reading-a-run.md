@@ -5,7 +5,7 @@
   (message and state names), ADR-0047 (exit codes), ADR-0053 (§5, the dotted arrow) and
   issues #137 (§7, disk space) and #181 (§6, the id over one run; from v0.3 also §5, §6 and §7: calendars and times per
   variant in the diagram, the store's place, selection, dry run, what is missing), and in
-  v0.4 §2 (what a record says), and ADR-0068 (§2, `person` and `station`); the text below is what holds now
+  v0.4 §2 (what a record says), ADR-0068 (§2, `person` and `station`) and ADR-0069 (§2, `piece` and `unit`); the text below is what holds now
 - Full text, with the measurements and tests: `git show c6c70f4:docs/adr/0033-reading-a-run.md`
 
 Code and other records cite the section numbers and labels, so they stay as they were.
@@ -27,7 +27,7 @@ Every command is a function of `taktsim-run`. A domain names its messages
 
 - A filter is a condition in the expression language over one record's fields: `index`,
   `kind`, `time`, `component`, `from`, `seq`, `item`, `age`, `how`, `message`, `state`,
-  `variant`, `order`, `person`, `station`.
+  `variant`, `order`, `person`, `station`, `piece`, `unit`.
 - It is checked against the run's stored model before the trace is opened.
 - **Only what the record itself says.** `item` is the unit it moves or its message names, if
   it names one: `dispatch_decision` and the `pieces` of a Split name several. `variant`
@@ -35,7 +35,8 @@ Every command is a function of `taktsim-run`. A domain names its messages
   Repeating them later would read every page from the start of the trace. Both also stand
   in the notes at the start that list the names. The variants in `offer_of`,
   `setup_wanted`, `setup_together` and `machine_state` are not given. `person` and `station` stand where a
-  person of a group begins to walk, work or rest (ADR-0068 §6). A model without variants, orders or people has
+  person of a group begins to walk, work or rest (ADR-0068 §6), and `piece` and `unit` where a piece of an
+  Equipment is held, on its way back or free (ADR-0069 §6). A model without variants, orders, people or equipment has
   no such field, and a refusal lists only the fields the model has.
 - `age` counts from the item's creation, so it is not `lead_time`.
 - **U2.** A field a record lacks is unknown, in three-valued logic, so
