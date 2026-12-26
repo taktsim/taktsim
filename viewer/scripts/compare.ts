@@ -15,9 +15,19 @@ import type { Flow, Part } from '../src/model.ts';
 import { peek } from '../src/recording/blocks.ts';
 import { BlockRecording, LOOK_BACK } from '../src/recording/recording.ts';
 import type { Header } from '../src/recording/recording.ts';
-import { pathKey } from '../src/run.ts';
-import type { ComponentTrack, Tracks } from '../src/run.ts';
-import { cycleProgress, delivered, eachInside, lastAt, scrapped, sharesSoFar, stateIndex } from '../src/tracks.ts';
+import { CHANGEOVER, pathKey, REPAIR } from '../src/run.ts';
+import type { ComponentTrack, PersonState, Tracks } from '../src/run.ts';
+import {
+  cycleProgress,
+  delivered,
+  eachInside,
+  lastAt,
+  peopleAt,
+  peopleSoFar,
+  scrapped,
+  sharesSoFar,
+  stateIndex,
+} from '../src/tracks.ts';
 import { waitAt } from '../src/waits.ts';
 
 /** What the program writes per moment (crates/taktsim-run/examples/moments.rs). */
@@ -39,6 +49,10 @@ interface Component {
   scrapped: number;
   takt: number | null;
   units: Unit[];
+  /** Of a group of people, what each of them does; the state is empty for whom nothing is said yet. */
+  people: { state: string; since: number; station: number; task: number }[];
+  /** The task for which a station needs people, there or not, as the recording counts them; 0 for none. */
+  wants: number;
 }
 interface Unit {
   arrived: number;
@@ -107,6 +121,9 @@ function compareState(
   if (name !== engine.state.name) say('state', name, engine.state.name);
   if (!near(states.since[i]!, engine.state.since)) say('state since', states.since[i], engine.state.since);
   if (states.working[i] !== engine.state.working) say('work goes on', states.working[i], engine.state.working);
+  // While it waits for people, the page's `stop` is the task that they are to do.
+  if (name === 'unattended' && numberOf(states.stop[i]!) !== engine.wants)
+    say('waits for', numberOf(states.stop[i]!), engine.wants);
   const stop = stops[states.stop[i]!]?.stop ?? null;
   if (stop !== engine.state.stop) say('stop', stop, engine.state.stop);
   if (track.station === null) return;
@@ -114,6 +131,40 @@ function compareState(
   for (const [state, spent] of times) {
     const page = (shares[state]! + (state === 'blocked' ? shares['held']! : 0)) * time;
     if (!near(page, spent, NEAR_SUM)) say(`time ${state}`, page, spent);
+  }
+}
+
+/** The number of a task in the recording. */
+const numberOf = (task: number): number => (task === REPAIR ? 1 : task === CHANGEOVER ? 2 : task < 0 ? 0 : task + 3);
+
+/** What each person of a group does, where and since when, and how they all spent their time. */
+function comparePeople(
+  tracks: Tracks,
+  { crew }: ComponentTrack,
+  engine: Component,
+  times: Map<string, number>,
+  time: number,
+  say: Say,
+): void {
+  if ((crew === null) !== (engine.people.length === 0)) say('has people', crew !== null, engine.people.length);
+  if (crew === null) return;
+  const page = peopleAt(crew, time);
+  const says = engine.people.filter(({ state }) => state !== '');
+  if (page.length !== says.length) {
+    say('people', page.length, says.length);
+    return;
+  }
+  page.forEach(({ state, since, station, task }, i) => {
+    const person = says[i]!;
+    if (state !== person.state) say('person', state, person.state);
+    if (!near(since, person.since)) say('person since', since, person.since);
+    if (station !== person.station) say('person at', station, person.station);
+    if (numberOf(task) !== person.task) say('person does', numberOf(task), person.task);
+  });
+  const shares = peopleSoFar(tracks, crew, time);
+  for (const [state, spent] of times) {
+    const sum = shares[state as PersonState] * time * crew.people.length;
+    if (!near(sum, spent, NEAR_SUM)) say(`people's time ${state}`, sum, spent);
   }
 }
 
@@ -193,6 +244,7 @@ function compareAll(
     };
     const times = new Map(states[i]!.map((name) => [name, now.times[state++]!]));
     compareState(tracks, track, engine, movesOn.has(id), stops, times, time, say);
+    comparePeople(tracks, track, engine, times, time, say);
     compareUnits(tracks, track, engine, type === 'Source', done, time, say);
     compareCounts(track, type === 'Sink', engine, time, say);
   });
