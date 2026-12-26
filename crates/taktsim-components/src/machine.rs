@@ -310,9 +310,9 @@ impl Record for Setup {
         let by = fields.optional::<By>("by");
         let (per_variant, matrix) = (per_variant?.map(|p| p.0), matrix?);
         if per_variant.is_none() && matrix.is_none() {
-            // With other keys in it, they are reported as unknown instead.
+            // With unknown keys in it, they are reported instead.
             if let Some(node) = fields.node()
-                && matches!(node.value(), Value::Map(entries) if entries.is_empty())
+                && matches!(node.value(), Value::Map(entries) if entries.iter().all(|entry| entry.key() == "by"))
             {
                 fields.decoder().not_allowed(
                     node,

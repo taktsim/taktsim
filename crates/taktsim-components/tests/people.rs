@@ -128,6 +128,30 @@ fn two_machines_share_one_person() {
     );
 }
 
+/// `c` jams at 10 min, `b` at 11 and `a` at 12. The fitter, back from `c` at 14 min, goes to
+/// `b`, which has waited longer than `a`, though `a` is written first.
+#[test]
+fn the_longest_wait_goes_before_the_order_of_the_stations() {
+    let machines = [
+        ("a", &*jam("12min", "fitters")),
+        ("b", &jam("11min", "fitters")),
+        ("c", &jam("10min", "fitters")),
+    ];
+    let r = run(&line("23min", &machines, &[FITTER], ""), 1);
+    assert_eq!(
+        people(&r, "fitters")[1..],
+        [
+            "10min 0 walking c",
+            "11min 0 busy c",
+            "14min 0 walking b",
+            "15min 0 busy b",
+            "18min 0 walking a",
+            "19min 0 busy a",
+            "22min 0 free",
+        ]
+    );
+}
+
 /// Both jam at one instant: the machine written first is served first, wherever the group
 /// is written.
 #[test]
@@ -585,6 +609,87 @@ fn a_station_finishes_a_changeover_only_with_its_people() {
     assert_eq!(
         of("06:05")[1..],
         ["1min unattended", "2min setup", "5min off"]
+    );
+}
+
+/// The setter walks 1 min and arrives at the instant the station's shift ends. They are there
+/// before it ends, so the changeover has begun, and with `finish` it goes on.
+#[test]
+fn who_arrives_as_the_stations_shift_ends_is_there_in_time() {
+    let day = shift("day", "06:00", "06:02", "");
+    let yaml = line(
+        "12min",
+        &[("a", "setup: {per_variant: 5min, by: setter}")],
+        &[
+            "id: setter, type: Operator, people: 1, walking_time: 1min",
+            &day,
+        ],
+        "shifts:\n  - {calendar: day, applies_to: [a], work: finish}\n",
+    )
+    .replace(
+        "id: a-in, type: Source",
+        "id: a-in, type: Source, sequence: [light, heavy]",
+    );
+    let r = run(&yaml, 1);
+    assert_eq!(
+        states(&r, "a"),
+        ["0s busy", "1min unattended", "2min setup", "7min off"]
+    );
+    assert_eq!(
+        people(&r, "setter")[1..],
+        ["1min 0 walking a", "2min 0 busy a", "7min 0 free"]
+    );
+}
+
+/// At 5 min `a` ends its fifth cycle: the next unit asks for a changeover, and in the same
+/// instant the cleaning after five cycles falls due, which needs nobody.
+/// People are given out last, when it is known that `a` does not change over yet: the
+/// fitter goes there at 7 min only.
+#[test]
+fn people_go_when_an_instant_is_over() {
+    let r = run(
+        &line(
+            "810s",
+            &[
+                (
+                    "a",
+                    "setup: {per_variant: 5min, by: fitters}, stops: [{stop: clean, every: {cycles: 5}, duration: 2min}]",
+                ),
+            ],
+            &[FITTER],
+            "",
+        )
+        .replace(
+            "id: a-in, type: Source",
+            "id: a-in, type: Source, sequence: [light, light, light, light, light, heavy]",
+        ),
+        1,
+    );
+    let sent: Vec<String> = r
+        .records
+        .iter()
+        .filter_map(|record| {
+            let Record::Event {
+                time,
+                message: FlowMessage::PersonGoes { station, .. },
+                ..
+            } = record
+            else {
+                return None;
+            };
+            Some(format!("{time} {}", r.name(*station)))
+        })
+        .collect();
+    assert_eq!(sent, ["7min a"]);
+    assert_eq!(
+        states(&r, "a"),
+        [
+            "0s busy",
+            "5min down",
+            "7min unattended",
+            "8min setup",
+            "13min busy"
+        ]
     );
 }
 
