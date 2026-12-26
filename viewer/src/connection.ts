@@ -24,8 +24,8 @@ export interface Listener {
   layout(file: LayoutFile): void;
   /** The shapes of the file beside the model, before the first drawing and whenever that file changes. */
   shapes(file: ShapesFile): void;
-  /** What `taktsim explain` found of this run, before the first drawing. */
-  explained(answer: Explained): void;
+  /** What `taktsim explain` found of this run, before its first block; null if nothing was explained. */
+  explained(answer: Explained | null): void;
   link(state: Link): void;
 }
 
@@ -84,7 +84,12 @@ export class Frames {
 /** Hands frames to a listener. Kinds it does not know are skipped. */
 export function deliver(listener: Listener): (kind: number, payload: Uint8Array) => void {
   const json = (payload: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(payload));
+  // The answer comes between a header and what follows of the run. A run without one may take the place of one with it.
+  let awaited = false;
   return (kind, payload) => {
+    if (awaited && (kind === BLOCK || kind === END)) listener.explained(null);
+    if (kind === HEADER) awaited = true;
+    else if (kind === EXPLAINED || kind === BLOCK || kind === END) awaited = false;
     if (kind === HEADER) listener.start(json(payload));
     else if (kind === BLOCK) listener.block(payload);
     else if (kind === END) listener.end((json(payload) as { errors?: LoadError[] }).errors ?? []);

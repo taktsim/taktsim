@@ -187,13 +187,16 @@ export const german: Words = {
     several: (changes) =>
       `Eine von ${String(changes)} bringt am meisten, aber sie sind nicht zu unterscheiden. Mehr Läufe würden es zeigen.`,
     none: 'Keine Änderung hilft nachweislich.',
-    notJudged: 'Aus einem Lauf lässt sich nichts sagen. Nimm ein Experiment mit --seed 1..20.',
-    step: (runs) => `Jede ist ein kleiner Schritt, versucht in ${runs} Läufen. Die Kosten sind nicht berücksichtigt.`,
+    oneRun: 'Aus einem Lauf lässt sich nichts sagen. Nimm ein Experiment mit --seed 1..20.',
+    notJudged: 'Keine Änderung ist als besser beurteilt: Wie stark die Werte schwanken, ist unbekannt.',
+    step: (runs) =>
+      `Jede ist ein kleiner Schritt, versucht in ${runs === 1 ? 'einem Lauf' : `${String(runs)} Läufen`}. Die Kosten sind nicht berücksichtigt.`,
+    fromTo: (from, to) => `von ${from} auf ${to}`,
     tenthLess: '10 % weniger',
     stops: 'Halte',
     places: 'Plätze',
     triedHere: 'Hier versucht, und was es bringt',
-    shows: (runs) => `Was ${runs} Läufe davon zeigen`,
+    shows: (runs) => (runs === 1 ? 'Was der Lauf davon zeigt' : `Was ${String(runs)} Läufe davon zeigen`),
     evidence: {
       stop_share: 'angehalten',
       stops: 'Anzahl der Halte',
@@ -203,6 +206,7 @@ export const german: Words = {
       rework: 'Nacharbeit',
     },
     worse: (gain) => `${gain}, schlechter`,
+    noDifference: 'kein Unterschied',
     mayBeChance: (gain) => `${gain}, kann Zufall sein`,
     unjudged: (gain) => `${gain}, nicht beurteilt`,
     failed: 'der Lauf ist gescheitert',

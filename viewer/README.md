@@ -35,6 +35,7 @@ The built page is committed, so that `cargo build` needs no Node. Run `npm run b
 | `src/measure.ts`                   | the numbers of a page opened with `?measure`                                                  |
 | `src/check.ts`                     | every target of spec §14 on this machine, for a page opened with `?measure=all`               |
 | `src/labels.ts`, `src/panel.ts`    | the names and the panel                                                                       |
+| `src/amount.ts`                    | a value with its `±`, rounded as the program prints it                                        |
 | `src/first.ts`                     | what to change first, as `taktsim explain` tells it: which components get a number, in words  |
 | `src/names.ts`                     | where a name goes that would cover a plate                                                    |
 | `src/words.ts`, `src/words.de.ts`  | every text of the page, in English and in German                                              |

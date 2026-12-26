@@ -40,7 +40,7 @@ const explained = (changes: readonly Change[], more: Partial<Explained> = {}): E
   ...more,
 });
 
-test('the first three that gain are marked, each component once, and lit where nothing is better', () => {
+test('a change keeps the number it has in the printed answer; each component is marked once, lit if it may be the best', () => {
   const none = { value: 0, accuracy: [], verdict: 'no_significant_difference' };
   const answer = explained([
     change('crew', 'people', { standing: 'leading' }),
@@ -50,31 +50,52 @@ test('the first three that gain are marked, each component once, and lit where n
     change('in', 'interarrival'),
   ]);
   assert.deepEqual(
-    firstChanges(answer).map(({ what }) => what),
-    ['people', 'cycle_time', 'mttr'],
+    firstChanges(answer).map(({ place, change: { what } }) => [place, what]),
+    [
+      [1, 'people'],
+      [3, 'cycle_time'],
+      [4, 'mttr'],
+    ],
   );
   assert.deepEqual(
     [...marksOf(answer)],
     [
       ['crew', { place: 1, leads: true }],
-      ['cut', { place: 2, leads: true }],
+      ['cut', { place: 3, leads: true }],
     ],
   );
   assert.equal(marksOf(null).size, 0);
-  assert.equal(marksOf(explained([change('crew', 'people', { gain: none })])).size, 0);
+  assert.equal(marksOf(explained([change('crew', 'people', { gain: none })], { answer: 'none' })).size, 0);
+});
+
+test('all that may be the best are shown, also one that may be chance, and three if they are fewer', () => {
+  const chance = { value: 0.002, accuracy: [], verdict: 'no_significant_difference' };
+  const leading = (id: string, more: Partial<Change> = {}): Change =>
+    change(id, 'mttr', { standing: 'leading', ...more });
+  const places = (changes: readonly Change[]): number[] =>
+    firstChanges(explained(changes, { answer: 'several' })).map(({ place }) => place);
+  assert.deepEqual(
+    places([leading('a', { gain: chance }), leading('b'), change('c', 'mttr', { gain: chance })]),
+    [1, 2],
+  );
+  assert.deepEqual(places(['a', 'b', 'c', 'd', 'e'].map((id) => leading(id))), [1, 2, 3, 4, 5]);
+  assert.equal(places(Array.from({ length: 12 }, (_, i) => leading(String(i)))).length, 10);
 });
 
 test('a change says what is changed and by how much', () => {
   const say = (one: Change): string => changeOf(english, model, one);
-  assert.equal(say(change('cut', 'cycle_time')), 'Cycle time: 50s → 45s');
-  assert.equal(say(change('rack', 'capacity', { values: [{ from: '5 parts', to: '6 parts' }] })), 'Places: 5 → 6');
+  assert.equal(say(change('cut', 'cycle_time')), 'Cycle time: from 50s to 45s');
+  assert.equal(
+    say(change('rack', 'capacity', { values: [{ from: '5 parts', to: '6 parts' }] })),
+    'Places: from 5 to 6',
+  );
   assert.equal(
     say(change('cut', 'capacity', { values: [{ from: '2 parts', to: '3 parts' }] })),
-    'Units at once: 2 → 3',
+    'Units at once: from 2 to 3',
   );
   const spread = [{ from: '{dist: normal, mean: 1min, sd: 5s}', to: '{dist: normal, mean: 54s, sd: 4.5s}' }];
   assert.equal(say(change('cut', 'stops', { of: 'jam', values: spread })), 'Stops (jam): 10 % less');
-  assert.equal(say(change('cut', 'new_word')), 'new_word: 50s → 45s');
+  assert.equal(say(change('cut', 'new_word')), 'new_word: from 50s to 45s');
 });
 
 test('a gain has its unit, the digits its error allows, and what is to be known of it', () => {
@@ -84,9 +105,9 @@ test('a gain has its unit, the digits its error allows, and what is to be known 
     change('cut', 'cycle_time', { gain: { value, accuracy: [{ interval: { half_width: half } }], verdict } });
   assert.equal(gainOf(english, rate, gain(0.00114, 0.00003, 'better')), '+4.10 ± 0.11');
   assert.equal(gainOf(german, rate, gain(0.00114, 0.00008, 'better')), '+4,1 ± 0,3');
-  assert.equal(gainOf(english, time, gain(-210, 12, 'better')), '-3.5 ± 0.2\u00a0min');
-  assert.equal(gainOf(english, time, gain(30, 4, 'worse')), '+30 ± 4\u00a0s, worse');
-  assert.equal(gainOf(english, time, gain(1, 4, 'no_significant_difference')), '+1 ± 4\u00a0s, may be chance');
+  assert.equal(gainOf(english, time, gain(-210, 12, 'better')), '-3\u00a0min 30\u00a0s ± 12\u00a0s');
+  assert.equal(gainOf(english, time, gain(30, 4, 'worse')), '+30\u00a0s ± 4\u00a0s, worse');
+  assert.equal(gainOf(english, time, gain(1, 4, 'no_significant_difference')), '+1\u00a0s ± 4\u00a0s, may be chance');
   assert.equal(gainOf(english, time, gain(1, 0, 'not_judged')), '+1.0\u00a0s, not judged');
   assert.equal(
     gainOf(english, rate, { component: 'cut', what: 'count', values: [], standing: 'failed', evidence: [] }),
@@ -100,7 +121,11 @@ test('the answer and what is to get better are said in both languages', () => {
   assert.match(sentenceOf(german, explained(two, { answer: 'several' })), /^Eine von 2 bringt am meisten, aber/);
   assert.equal(sentenceOf(english, explained(two)), english.first.one);
   assert.equal(sentenceOf(english, explained([], { answer: 'none' })), english.first.none);
-  assert.equal(sentenceOf(english, explained([], { answer: 'not_judged' })), english.first.notJudged);
+  const unknown = { answer: 'not_judged' };
+  assert.equal(sentenceOf(english, explained([], unknown)), english.first.notJudged);
+  assert.equal(sentenceOf(german, explained([], { ...unknown, replications: 1 })), german.first.oneRun);
+  assert.match(english.first.step(1), /in one run\./);
+  assert.equal(german.first.shows(1), 'Was der Lauf davon zeigt');
   assert.equal(goalOf(english, explained([])), 'For more parts per hour (out)');
   const other = { metric: 'state(x)', labels: { resource: 'x', order: 'A' }, better: 'lower' };
   assert.equal(goalOf(german, explained([], other)), 'Für weniger state(x) (A)');
@@ -134,7 +159,7 @@ test('the evidence is said once, in the words of the panel', () => {
     accuracy: [],
   };
   assert.deepEqual(evidenceOf(german, model, [change('cut', 'stops', { evidence: [stops, scrap] })]), [
-    ['Anzahl der Halte (jam)', '4,0'],
-    ['Ausschussanteil', '2,0\u00a0%'],
+    ['Anzahl der Halte (jam)', '4'],
+    ['Ausschussanteil', '2\u00a0%'],
   ]);
 });

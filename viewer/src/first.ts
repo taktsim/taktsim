@@ -1,9 +1,11 @@
 // What to change first: the answer of `taktsim explain`, about the run on the page (ADR-0071 §7).
+import { amount } from './amount.ts';
 import type { Model, Part } from './model.ts';
 import type { Words } from './words.ts';
 
-/** How many of the changes are marked in the line and listed beside it. */
+/** How many of the changes are marked in the line and listed beside it: more only if more are leading. */
 const MARKED = 3;
+const MOST = 10;
 
 type Labels = Readonly<Record<string, string>>;
 
@@ -42,9 +44,20 @@ export interface Explained {
   readonly changes: readonly Change[];
 }
 
-/** The changes to show: the best that are shown to gain. */
-export const firstChanges = ({ changes }: Explained): readonly Change[] =>
-  changes.filter(({ gain }) => gain?.verdict === 'better').slice(0, MARKED);
+/** A change with its place among all that were tried, which is its number in the printed answer. */
+export interface Placed {
+  readonly place: number;
+  readonly change: Change;
+}
+
+/** The changes to show, if any is shown to gain: those that may be the best, then others that are shown to gain. */
+export function firstChanges({ answer, changes }: Explained): readonly Placed[] {
+  if (answer !== 'one' && answer !== 'several') return [];
+  const placed = changes.map((change, i) => ({ place: i + 1, change }));
+  const leading = placed.filter(({ change }) => change.standing === 'leading');
+  const others = placed.filter(({ change }) => change.standing !== 'leading' && change.gain?.verdict === 'better');
+  return [...leading.slice(0, MOST), ...others.slice(0, Math.max(0, MARKED - leading.length))];
+}
 
 /** A number at a component: the place of its first change; `leads` if no change is better than that. */
 export interface Mark {
@@ -55,9 +68,8 @@ export interface Mark {
 export function marksOf(explained: Explained | null): ReadonlyMap<string, Mark> {
   const marks = new Map<string, Mark>();
   if (explained === null) return marks;
-  firstChanges(explained).forEach(({ component, standing }, i) => {
-    if (!marks.has(component)) marks.set(component, { place: i + 1, leads: standing === 'leading' });
-  });
+  for (const { place, change } of firstChanges(explained))
+    if (!marks.has(change.component)) marks.set(change.component, { place, leads: change.standing === 'leading' });
   return marks;
 }
 
@@ -70,44 +82,23 @@ export function badge({ place, leads }: Mark): HTMLElement {
 }
 
 /** What the answer says in one sentence. */
-export function sentenceOf(words: Words, { answer, changes }: Explained): string {
+export function sentenceOf(words: Words, { answer, changes, replications }: Explained): string {
   const say = words.first;
   if (answer === 'one') return say.one;
   if (answer === 'several') return say.several(changes.filter(({ standing }) => standing === 'leading').length);
-  return answer === 'none' ? say.none : say.notJudged;
+  return answer === 'none' ? say.none : replications === 1 ? say.oneRun : say.notJudged;
 }
 
-/** Digits after the point that an error of this size leaves: two where it begins with a 1, otherwise one. */
-function digitsFor(half: number): number {
-  if (!(half > 0)) return 1;
-  const size = Math.floor(Math.log10(half));
-  return Math.max(0, Math.min(3, (half / 10 ** size < 2 ? 1 : 0) - size));
-}
-
-/** The unit people use for a value, by how large it is: what it is multiplied with, and its name. */
-function scaleOf(unit: string, value: number): readonly [factor: number, name: string] {
-  if (unit === 'share') return [100, '%'];
-  if (unit.endsWith('/s')) return [3600, ''];
-  if (unit !== 's') return [1, ''];
-  const seconds = Math.abs(value);
-  return seconds >= 7200 ? [1 / 3600, 'h'] : seconds >= 120 ? [1 / 60, 'min'] : [1, 's'];
-}
-
-/** A value with the half-width of its interval, if it has one. */
-function amount(words: Words, unit: string, value: number, accuracy: readonly Accuracy[]): string {
-  const [factor, name] = scaleOf(unit, value);
-  const half = (accuracy.find(({ interval }) => interval !== undefined)?.interval?.half_width ?? 0) * factor;
-  const digits = digitsFor(half);
-  const number = words.number(value * factor, digits);
-  const within = half > 0 ? ` ± ${words.number(half, digits)}` : '';
-  return `${number}${within}${name === '' ? '' : `\u00a0${name}`}`;
-}
+/** The half-width of an interval that was found, if any. */
+const halfOf = (accuracy: readonly Accuracy[]): number | null =>
+  accuracy.map(({ interval }) => interval?.half_width ?? 0).find((half) => half > 0) ?? null;
 
 /** What a change gains, with its sign and what is to be known of it. */
 export function gainOf(words: Words, { unit }: Explained, { gain, standing }: Change): string {
   if (standing === 'failed') return words.first.failed;
   if (gain?.value === undefined) return words.first.noValue;
-  const text = `${gain.value > 0 ? '+' : ''}${amount(words, unit, gain.value, gain.accuracy)}`;
+  if (gain.verdict === 'no_significant_difference' && gain.value === 0) return words.first.noDifference;
+  const text = `${gain.value > 0 ? '+' : ''}${amount(words, unit, gain.value, halfOf(gain.accuracy))}`;
   if (gain.verdict === 'better') return text;
   if (gain.verdict === 'worse') return words.first.worse(text);
   return gain.verdict === 'not_judged' ? words.first.unjudged(text) : words.first.mayBeChance(text);
@@ -116,7 +107,7 @@ export function gainOf(words: Words, { unit }: Explained, { gain, standing }: Ch
 /** A value that is one number, without the unit of parts. */
 const plain = (value: string): string | null => (/^[[{]/.test(value) ? null : value.replace(/ parts$/, ''));
 
-/** What is changed, such as `Cycle time 55s → 49.5s`, or a tenth less of times that vary. */
+/** What is changed, such as `Cycle time: from 55s to 49.5s`, or a tenth less of times that vary. */
 export function changeOf(words: Words, model: Model, { component, what, of, values }: Change): string {
   const say = words.first;
   // Of a station `capacity` is how many units it works on at once.
@@ -125,7 +116,7 @@ export function changeOf(words: Words, model: Model, { component, what, of, valu
   const name = isPlaces ? say.places : (own[what] ?? words.parameters[what] ?? what);
   const [value] = values;
   const [from, to] = [plain(value?.from ?? '{'), plain(value?.to ?? '{')];
-  const step = values.length === 1 && from !== null && to !== null ? `${from} → ${to}` : say.tenthLess;
+  const step = values.length === 1 && from !== null && to !== null ? say.fromTo(from, to) : say.tenthLess;
   return `${name}${of === undefined ? '' : ` (${of})`}: ${step}`;
 }
 
@@ -171,7 +162,7 @@ export function evidenceOf(words: Words, model: Model, changes: readonly Change[
         kind === 'state_shares' ? stateOf(words, model.byId.get(place), label) : (said[kind] ?? said[label] ?? metric);
       const stop = labels['stop'] ?? '';
       const name = `${place === component ? '' : `${place}: `}${what}${stop === '' ? '' : ` (${stop})`}`;
-      rows.set(JSON.stringify([metric, labels]), [name, amount(words, unit, value, accuracy)]);
+      rows.set(JSON.stringify([metric, labels]), [name, amount(words, unit, value, halfOf(accuracy))]);
     }
   return [...rows.values()];
 }
