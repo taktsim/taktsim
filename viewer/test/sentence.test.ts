@@ -387,4 +387,18 @@ test('equipment names the stations that wait for a piece of it, and no other', (
     whoWants(english, parts, parts[gear]!, tracks, 90).map((row) => row.join(' ').replaceAll('\u00a0', ' '));
   assert.deepEqual(waits(0), ['load 1 min 0 s']);
   assert.deepEqual(waits(4), ['load 1 min 0 s', 'drill 1 min 0 s']);
+  // `load` has waited for the pallet all the time, and for the gripper only from 70 s, when that went to another.
+  const load = tracks.components[1]!;
+  const both: Wait = { reason: 'equipment', on: [0, 4] };
+  const pallet: Wait = { reason: 'equipment', on: [0] };
+  const then = (at: number[], wait: Wait[]): void => {
+    Object.assign(load.waits, { at, wait });
+  };
+  then([30, 50, 70], [both, pallet, both]);
+  assert.deepEqual(waits(0), ['load 1 min 0 s']);
+  assert.deepEqual(waits(4), ['load 20 s', 'drill 1 min 0 s']);
+  // Read from 40 s on, nobody knows since when it has been so.
+  then([40], [both]);
+  Object.assign(tracks, { from: 40 });
+  assert.match(waits(4)[0]!, /^load over 50/);
 });
