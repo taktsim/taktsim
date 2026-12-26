@@ -12,7 +12,8 @@
 /// assert_eq!(MachineState::from_code(4), Some(MachineState::Down));
 /// assert_eq!(MachineState::from_code(6), Some(MachineState::Off));
 /// assert_eq!(MachineState::from_code(7), Some(MachineState::Stopped));
-/// assert_eq!(MachineState::from_code(8), None);
+/// assert_eq!(MachineState::from_code(8), Some(MachineState::Unattended));
+/// assert_eq!(MachineState::from_code(9), None);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum MachineState {
@@ -39,6 +40,9 @@ pub enum MachineState {
     /// time. First in the rule, with `off`; only a machine whose calendar has such a
     /// stop enters it.
     Stopped,
+    /// Its stop, repair or changeover waits for people, or for them to arrive (ADR-0068
+    /// §4). Only a machine with a task that needs people enters it.
+    Unattended,
 }
 
 impl MachineState {
@@ -48,31 +52,33 @@ impl MachineState {
     /// ```
     /// use taktsim_components::MachineState;
     ///
-    /// assert_eq!(MachineState::ALL.len(), 8);
+    /// assert_eq!(MachineState::ALL.len(), 9);
     /// assert_eq!(MachineState::ALL[0], MachineState::Idle);
-    /// assert_eq!(MachineState::ALL[6], MachineState::Stopped);
-    /// assert_eq!(MachineState::ALL[7], MachineState::Off);
+    /// assert_eq!(MachineState::ALL[7], MachineState::Stopped);
+    /// assert_eq!(MachineState::ALL[8], MachineState::Off);
     /// ```
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Idle,
         Self::Busy,
         Self::Blocked,
         Self::Starved,
         Self::Down,
         Self::Setup,
+        Self::Unattended,
         Self::Stopped,
         Self::Off,
     ];
 
     /// The name of each state, in that order: `off` last, `stopped` before it; a
     /// machine lists only those it can enter (ADR-0037 §4, ADR-0041 §5).
-    pub(crate) const NAMES: [&'static str; 8] = [
+    pub(crate) const NAMES: [&'static str; 9] = [
         Self::Idle.as_str(),
         Self::Busy.as_str(),
         Self::Blocked.as_str(),
         Self::Starved.as_str(),
         Self::Down.as_str(),
         Self::Setup.as_str(),
+        Self::Unattended.as_str(),
         Self::Stopped.as_str(),
         Self::Off.as_str(),
     ];
@@ -84,9 +90,9 @@ impl MachineState {
     ///
     /// let codes = [MachineState::Idle, MachineState::Busy, MachineState::Blocked,
     ///     MachineState::Starved, MachineState::Down, MachineState::Setup, MachineState::Off,
-    ///     MachineState::Stopped]
+    ///     MachineState::Stopped, MachineState::Unattended]
     ///     .map(MachineState::code);
-    /// assert_eq!(codes, [0, 1, 2, 3, 4, 5, 6, 7]);
+    /// assert_eq!(codes, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
     /// ```
     #[must_use]
     pub const fn code(self) -> u8 {
@@ -99,6 +105,7 @@ impl MachineState {
             Self::Setup => 5,
             Self::Off => 6,
             Self::Stopped => 7,
+            Self::Unattended => 8,
         }
     }
 
@@ -121,6 +128,7 @@ impl MachineState {
             5 => Self::Setup,
             6 => Self::Off,
             7 => Self::Stopped,
+            8 => Self::Unattended,
             _ => return None,
         })
     }
@@ -131,11 +139,12 @@ impl MachineState {
     /// turn into each other. Every state may go to `off`, and `off` to every other,
     /// since what the machine holds when working time begins decides which (ADR-0037
     /// §4); so with `stopped`, and `off` and `stopped` go to each other (ADR-0041 §5).
+    /// `unattended` ends as its people arrive or its task stands still (ADR-0068 §4).
     ///
     /// ```
-    /// use taktsim_components::MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Stopped};
+    /// use taktsim_components::MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Stopped, Unattended};
     ///
-    /// assert_eq!(Busy.successors(), [Blocked, Setup, Down, Off, Stopped]);
+    /// assert_eq!(Busy.successors(), [Blocked, Setup, Down, Off, Stopped, Unattended]);
     /// assert!(!Busy.successors().contains(&Idle));
     /// assert!(Off.successors().contains(&Busy) && !Off.successors().contains(&Off));
     /// assert!(Stopped.successors().contains(&Off) && !Stopped.successors().contains(&Stopped));
@@ -149,14 +158,29 @@ impl MachineState {
                 Self::Down,
                 Self::Off,
                 Self::Stopped,
+                Self::Unattended,
             ],
-            Self::Setup => &[Self::Busy, Self::Down, Self::Off, Self::Stopped],
+            Self::Setup => &[
+                Self::Busy,
+                Self::Down,
+                Self::Off,
+                Self::Stopped,
+                Self::Unattended,
+            ],
+            Self::Unattended => &[
+                Self::Busy,
+                Self::Down,
+                Self::Setup,
+                Self::Off,
+                Self::Stopped,
+            ],
             Self::Busy => &[
                 Self::Blocked,
                 Self::Setup,
                 Self::Down,
                 Self::Off,
                 Self::Stopped,
+                Self::Unattended,
             ],
             Self::Blocked => &[
                 Self::Busy,
@@ -166,6 +190,7 @@ impl MachineState {
                 Self::Down,
                 Self::Off,
                 Self::Stopped,
+                Self::Unattended,
             ],
             Self::Down => &[
                 Self::Idle,
@@ -175,6 +200,7 @@ impl MachineState {
                 Self::Setup,
                 Self::Off,
                 Self::Stopped,
+                Self::Unattended,
             ],
             Self::Off => &[
                 Self::Idle,
@@ -184,6 +210,7 @@ impl MachineState {
                 Self::Down,
                 Self::Setup,
                 Self::Stopped,
+                Self::Unattended,
             ],
             Self::Stopped => &[
                 Self::Idle,
@@ -193,6 +220,7 @@ impl MachineState {
                 Self::Down,
                 Self::Setup,
                 Self::Off,
+                Self::Unattended,
             ],
         }
     }
@@ -213,6 +241,99 @@ impl MachineState {
             Self::Setup => "setup",
             Self::Off => "off",
             Self::Stopped => "stopped",
+            Self::Unattended => "unattended",
+        }
+    }
+}
+
+/// What one person of a group does (ADR-0068 §7).
+///
+/// ```
+/// use taktsim_components::PersonState;
+///
+/// assert_eq!(PersonState::from_code(1), Some(PersonState::Walking));
+/// assert!(PersonState::Walking.is_on_a_task() && !PersonState::Free.is_on_a_task());
+/// assert_eq!(PersonState::from_code(4), None);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PersonState {
+    /// At a station: works, or waits there for a second person the task needs.
+    Busy,
+    /// On the way to a station.
+    Walking,
+    /// At work, with nothing to do.
+    Free,
+    /// Out of working time.
+    Off,
+}
+
+impl PersonState {
+    /// The name of each state, in the order of a group's `state_shares` rows.
+    pub(crate) const NAMES: [&'static str; 4] = [
+        Self::Busy.as_str(),
+        Self::Walking.as_str(),
+        Self::Free.as_str(),
+        Self::Off.as_str(),
+    ];
+
+    /// The state's code in the trace.
+    ///
+    /// ```
+    /// assert_eq!(taktsim_components::PersonState::Off.code(), 3);
+    /// ```
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::Busy => 0,
+            Self::Walking => 1,
+            Self::Free => 2,
+            Self::Off => 3,
+        }
+    }
+
+    /// The state with `code`, if there is one.
+    ///
+    /// ```
+    /// use taktsim_components::PersonState;
+    ///
+    /// assert_eq!(PersonState::from_code(0), Some(PersonState::Busy));
+    /// ```
+    #[must_use]
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::Busy),
+            1 => Some(Self::Walking),
+            2 => Some(Self::Free),
+            3 => Some(Self::Off),
+            _ => None,
+        }
+    }
+
+    /// The state's name.
+    ///
+    /// ```
+    /// assert_eq!(taktsim_components::PersonState::Walking.as_str(), "walking");
+    /// ```
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Busy => "busy",
+            Self::Walking => "walking",
+            Self::Free => "free",
+            Self::Off => "off",
+        }
+    }
+
+    /// Whether they walk to a station or are there.
+    ///
+    /// ```
+    /// assert!(taktsim_components::PersonState::Busy.is_on_a_task());
+    /// ```
+    #[must_use]
+    pub const fn is_on_a_task(self) -> bool {
+        match self {
+            Self::Busy | Self::Walking => true,
+            Self::Free | Self::Off => false,
         }
     }
 }

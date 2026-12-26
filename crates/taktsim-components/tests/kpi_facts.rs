@@ -3,9 +3,10 @@
 use taktsim_components::{
     CalendarState, CalendarStateNote, ComponentType, Creation, DispatchDecision, Domain, Flow,
     FlowMessage, InspectionDecision, ItemAttrs, JointSetup, Kpi, LineState, MachineState,
-    MachineStateNote, MaterialId, MessageFact, OfferedUnit, Outcome, OutcomeBounds, Registry, Rest,
-    RouteDecision, RouteRule, ShiftRef, Sink, Source, SourceState, SourceStateNote, StationReport,
-    StationUnit, StopStep, TargetStatus, VariantId, standard,
+    MachineStateNote, MaterialId, MessageFact, OfferedUnit, Outcome, OutcomeBounds, PersonState,
+    PersonStateNote, Registry, Rest, RouteDecision, RouteRule, ShiftRef, Sink, Source, SourceState,
+    SourceStateNote, StationReport, StationTask, StationUnit, StopStep, TargetStatus, VariantId,
+    standard,
 };
 use taktsim_core::{ComponentId, ItemId};
 use taktsim_model::DispatchRule;
@@ -190,6 +191,33 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             stop: 1,
             step: StopStep::Begins,
         },
+        FlowMessage::PeopleWanted {
+            call: 1,
+            task: StationTask::Setup,
+        },
+        FlowMessage::PeopleReleased { call: 1 },
+        FlowMessage::PeopleDue,
+        FlowMessage::PersonGoes {
+            station: ComponentId::from_index(2),
+            call: 1,
+            task: StationTask::Setup,
+        },
+        FlowMessage::PeopleReturn {
+            station: ComponentId::from_index(2),
+            call: 1,
+        },
+        FlowMessage::WalkOver { person: 1 },
+        FlowMessage::PersonArrived { call: 1 },
+        FlowMessage::PeopleLeft { call: 1 },
+        FlowMessage::GroupWorks {
+            works: true,
+            leave: false,
+        },
+        FlowMessage::PersonState(PersonStateNote {
+            person: 1,
+            state: PersonState::Busy,
+            at: Some((ComponentId::from_index(2), StationTask::Setup)),
+        }),
     ];
     messages
         .into_iter()
@@ -232,7 +260,22 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 // A stop of a station states something when it takes a step (ADR-0067 §5).
                 | FlowMessage::StopDue
                 | FlowMessage::StopOver
-                | FlowMessage::StationStopName { .. } => vec![],
+                | FlowMessage::StationStopName { .. }
+                // Who goes where is said by what each person does (ADR-0068 §6).
+                | FlowMessage::PeopleDue
+                | FlowMessage::PersonGoes { .. }
+                | FlowMessage::PeopleReturn { .. }
+                | FlowMessage::WalkOver { .. }
+                | FlowMessage::PersonArrived { .. }
+                | FlowMessage::PeopleLeft { .. }
+                | FlowMessage::GroupWorks { .. } => vec![],
+                FlowMessage::PeopleWanted { .. } => {
+                    vec!["Wants { task: Some(Setup) }".to_owned()]
+                }
+                FlowMessage::PeopleReleased { .. } => vec!["Wants { task: None }".to_owned()],
+                FlowMessage::PersonState(_) => vec![
+                    "Person { person: 1, state: \"busy\", at: Some((2, Setup)) }".to_owned(),
+                ],
                 FlowMessage::StationStop { .. } => {
                     vec!["Stop { stop: 1, step: Begins }".to_owned()]
                 }
@@ -327,14 +370,15 @@ fn states_match_the_enums() {
     assert_eq!(roles.states("Machine"), machine);
     let source: Vec<&str> = SourceState::ALL.map(SourceState::as_str).to_vec();
     assert_eq!(roles.states("Source"), source);
+    assert_eq!(roles.states("Operator"), ["busy", "walking", "free", "off"]);
     assert_eq!(roles.states("Buffer"), [] as [&str; 0]);
     assert_eq!(roles.states("Sink"), [] as [&str; 0]);
     // `ALL` holds each state once, `off` last (ADR-0041 §5), so a new state must join
     // it: every code up to the last is in it.
     let mut codes: Vec<u8> = MachineState::ALL.iter().map(|s| s.code()).collect();
     codes.sort_unstable();
-    assert_eq!(codes, (0..8).collect::<Vec<u8>>());
-    assert_eq!(MachineState::from_code(8), None);
+    assert_eq!(codes, (0..9).collect::<Vec<u8>>());
+    assert_eq!(MachineState::from_code(9), None);
     let mut codes: Vec<u8> = SourceState::ALL.iter().map(|s| s.code()).collect();
     codes.sort_unstable();
     assert_eq!(codes, (0..4).collect::<Vec<u8>>());
@@ -462,6 +506,7 @@ fn the_standard_kpis_of_adr_0025() {
                     "Inspection",
                     "Line",
                     "Machine",
+                    "Operator",
                     "ShiftCalendar",
                     "Source",
                     "Split"

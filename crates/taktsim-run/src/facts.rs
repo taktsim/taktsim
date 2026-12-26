@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use taktsim_components::{
     CalendarShifts, ClassesAt, Creation as ComponentCreation, Domain, IdealTime, ItemGroup,
-    MakesAt, MessageFact, OwnStop, PlaceClasses, Registry, StopStep, TimeRoles,
+    MakesAt, MessageFact, OwnStop, PlaceClasses, Registry, StationTask, StopStep, TaskOfPeople,
+    TimeRoles,
 };
 use taktsim_core::{ComponentId, Disposal, TraceRecord};
 use taktsim_model::Document;
@@ -35,6 +36,12 @@ pub(crate) struct Place {
     members: Vec<(String, u32)>,
     /// The kinds of stop it has of its own, by position (ADR-0067 §6).
     stops: Vec<OwnStop>,
+    /// The state in which it waits for people, if it can.
+    unattended: Option<&'static str>,
+    /// How many people it has, for a group of people (ADR-0068 §1).
+    people: Option<u32>,
+    /// Its tasks that need people.
+    tasks: Vec<TaskOfPeople>,
     /// The calendar it follows, by its id, if it is a station that follows one.
     calendar: Option<String>,
     /// Whether it makes and consumes items as its cycle ends (ADR-0037 §8).
@@ -82,6 +89,9 @@ impl Places {
                     judged_later: judged.contains(entry.id()),
                     members: members::<D>(document, entry),
                     stops: D::own_stops(entry),
+                    unattended: roles.wait_roles(entry.type_name()).people,
+                    people: D::people(entry),
+                    tasks: D::tasks(document, entry),
                     calendar: roles
                         .is_station(entry.type_name())
                         .then(|| calendar_of(document, entry.id()))
@@ -119,6 +129,22 @@ impl Places {
     /// The kinds of stop that the component at `index` has of its own.
     pub(crate) fn stops(&self, index: usize) -> &[OwnStop] {
         self.0.get(index).map_or(&[], |place| &place.stops)
+    }
+
+    /// The state in which the component at `index` waits for people.
+    pub(crate) fn unattended(&self, index: usize) -> Option<&'static str> {
+        self.0.get(index).and_then(|place| place.unattended)
+    }
+
+    /// How many people the component at `index` has: 0 for one that is no group of people.
+    pub(crate) fn people(&self, index: usize) -> usize {
+        let people = self.0.get(index).and_then(|place| place.people);
+        people.map_or(0, |people| usize::try_from(people).unwrap_or(usize::MAX))
+    }
+
+    /// The tasks of the component at `index` that need people.
+    pub(crate) fn tasks(&self, index: usize) -> &[TaskOfPeople] {
+        self.0.get(index).map_or(&[], |place| &place.tasks)
     }
 
     /// The orders by name, in the order of their list.
@@ -176,6 +202,9 @@ impl Places {
                 };
                 PlaceSpec {
                     states: u16::try_from(place.states.len()).unwrap_or(u16::MAX),
+                    people: place
+                        .people
+                        .map(|people| u16::try_from(people).unwrap_or(u16::MAX)),
                     creation: place.creation,
                     outcomes: u16::try_from(place.outcomes.len()).unwrap_or(u16::MAX),
                     roles: StateRoles {
@@ -289,7 +318,7 @@ pub(crate) enum BridgeError {
     /// have.
     #[error("the record at {time} names {what} {number}, which the run does not have there")]
     Unknown {
-        /// `unit` or `component`.
+        /// `unit`, `component` or `person`.
         what: &'static str,
         /// Its number.
         number: u64,
@@ -365,6 +394,22 @@ pub(crate) enum Stated<'m> {
         station: u32,
         /// Whether one waits.
         waits: bool,
+    },
+    /// Where a person is from now on, before the fact of what they do.
+    Person {
+        /// The group.
+        group: u32,
+        /// Which one of it.
+        person: u16,
+        /// The station they walk to or are at, and its task.
+        at: Option<(u32, StationTask)>,
+    },
+    /// The task for which a station needs people from now on, or none.
+    Wants {
+        /// The station.
+        station: u32,
+        /// The task.
+        task: Option<StationTask>,
     },
     /// A calendar is in this shift from now on, or in none.
     Shift {
@@ -567,20 +612,9 @@ impl Reading {
             // Nothing follows from what a message is only about.
             MessageFact::GroupName { .. } | MessageFact::About { .. } => return Ok(()),
             MessageFact::Grouped { item, group } => return out(Stated::Grouped { item, group }),
-            MessageFact::Started { item, work } => {
-                return out(Stated::Started {
-                    resource: place(resource),
-                    item,
-                    work,
-                });
-            }
+            MessageFact::Started { item, work } => return out(started(resource, item, work)),
             MessageFact::TaktStarted => return out(takt_started(resource)),
-            MessageFact::Shift { number } => {
-                return out(Stated::Shift {
-                    calendar: place(resource),
-                    number,
-                });
-            }
+            MessageFact::Shift { number } => return out(shift(resource, number)),
             MessageFact::Entry { waits } => return out(entry(sender, waits)),
             MessageFact::Finished { item } => Fact::Finished {
                 time,
@@ -610,8 +644,42 @@ impl Reading {
                 stop,
                 step: step_of(step),
             },
+            MessageFact::Person { person, state, at } => {
+                let state = places.declared(Declared::State, state, source)?;
+                out(person_at(resource, person, at))?;
+                Fact::Person {
+                    time,
+                    resource: place(resource),
+                    person,
+                    state,
+                }
+            }
+            MessageFact::Wants { task } => return out(wants(sender, task)),
         };
         out(Stated::Fact(stated))
+    }
+}
+
+fn person_at(group: ComponentId, person: u16, at: Option<(u32, StationTask)>) -> Stated<'static> {
+    let group = place(group);
+    Stated::Person { group, person, at }
+}
+
+fn wants(station: ComponentId, task: Option<StationTask>) -> Stated<'static> {
+    let station = place(station);
+    Stated::Wants { station, task }
+}
+
+fn shift(calendar: ComponentId, number: Option<u32>) -> Stated<'static> {
+    let calendar = place(calendar);
+    Stated::Shift { calendar, number }
+}
+
+fn started(resource: ComponentId, item: u64, work: Option<SimDuration>) -> Stated<'static> {
+    Stated::Started {
+        resource: place(resource),
+        item,
+        work,
     }
 }
 
@@ -799,6 +867,8 @@ impl<'a> Bridge<'a> {
                 Stated::Started { .. }
                 | Stated::TaktStarted { .. }
                 | Stated::Entry { .. }
+                | Stated::Person { .. }
+                | Stated::Wants { .. }
                 | Stated::Shift { .. } => {}
             }
             Ok(())

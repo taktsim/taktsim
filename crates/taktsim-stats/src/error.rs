@@ -310,6 +310,19 @@ pub enum StatsError {
         /// How many it declares.
         states: u16,
     },
+    /// A person beyond how many the group has (ADR-0068 §7).
+    #[error(
+        "person {person} of place {place}, which has {people}; allowed: a number below {people}; \
+         example: 0"
+    )]
+    UnknownPerson {
+        /// The place.
+        place: u32,
+        /// The person found.
+        person: u16,
+        /// How many it has.
+        people: u16,
+    },
     /// An outcome beyond what the place declares (ADR-0035 §8).
     #[error(
         "place {place} decided outcome {outcome} and declares {outcomes} outcomes; allowed: a \

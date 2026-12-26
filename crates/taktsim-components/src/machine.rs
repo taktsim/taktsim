@@ -22,12 +22,13 @@ use crate::inspection::Inspector;
 use crate::kept::{Carries, Entry, KeptMap, KeptQueue};
 use crate::line::{InLine, Pace};
 use crate::message::{
-    FlowMessage, ItemAttrs, JointSetup, MachineStateNote, Rest, StationUnit, VariantId,
+    FlowMessage, ItemAttrs, JointSetup, MachineStateNote, Rest, StationTask, StationUnit, VariantId,
 };
 use crate::params::{
     ByVariant, CycleTime, IdealCycleTimes, IdealDuration, Ideals, Mtbf, Mttr, PerVariant, Units,
     VariantKey, VariantRef, draws,
 };
+use crate::people::{By, Caller};
 use crate::port::{Inlet, Outlet, TargetView};
 use crate::quality::Outcome;
 use crate::route::{Part, Route};
@@ -186,6 +187,8 @@ impl Decode for Matrix {
 pub struct Setup {
     per_variant: Option<Distribution>,
     matrix: Option<Matrix>,
+    /// Who changes over; nobody has to if absent (ADR-0068 §1).
+    by: Option<By>,
 }
 
 impl Setup {
@@ -194,6 +197,7 @@ impl Setup {
         let Self {
             per_variant,
             matrix,
+            by: _,
         } = self;
         per_variant.as_ref().is_some_and(draws)
             || matrix.as_ref().is_some_and(|Matrix(changes)| {
@@ -211,6 +215,16 @@ impl Setup {
     /// The listed changes, sorted by `(from, to)`.
     pub(crate) fn changes(&self) -> &[Change] {
         self.matrix.as_ref().map_or(&[], |m| m.0.as_slice())
+    }
+
+    /// Who changes over, if somebody has to.
+    pub(crate) const fn by(&self) -> Option<&By> {
+        self.by.as_ref()
+    }
+
+    /// The groups of people it names.
+    pub(crate) fn groups_named(&self) -> impl Iterator<Item = &ComponentRef> {
+        self.by.iter().flat_map(By::groups)
     }
 
     /// The variants its matrix names.
@@ -293,6 +307,7 @@ impl Record for Setup {
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let per_variant = fields.optional::<PerVariant>("per_variant");
         let matrix = fields.optional("matrix");
+        let by = fields.optional::<By>("by");
         let (per_variant, matrix) = (per_variant?.map(|p| p.0), matrix?);
         if per_variant.is_none() && matrix.is_none() {
             // With other keys in it, they are reported as unknown instead.
@@ -312,6 +327,7 @@ impl Record for Setup {
         Some(Self {
             per_variant,
             matrix,
+            by: by?,
         })
     }
 }
@@ -349,10 +365,11 @@ impl Decode for SetupEntry {
 impl Encode for Setup {
     fn encode(&self) -> Json {
         let value = Json::object([]).with_optional("per_variant", self.per_variant.as_ref());
-        match &self.matrix {
+        let value = match &self.matrix {
             Some(matrix) => value.with("matrix", &matrix.0),
             None => value,
-        }
+        };
+        value.with_optional("by", self.by.as_ref())
     }
 }
 
@@ -368,7 +385,8 @@ enum General {
 /// `type: Machine`: `cycle_time`, which may be left out if `cycle_time_by_variant`
 /// gives a time to every variant that can arrive; `mtbf` and `mttr`, both or neither;
 /// or `stops`, several kinds of stop with a name each; `setup`; and `capacity`, default
-/// `1 parts`.
+/// `1 parts`. `repair_by` beside `mttr`, and `by` in a kind of stop and in `setup`, say who
+/// does it.
 ///
 /// ```
 /// use taktsim_components::Machine;
@@ -397,6 +415,7 @@ pub struct Machine {
     cycle_time_by_variant: Option<ByVariant<CycleTimes>>,
     mtbf: Option<Distribution>,
     mttr: Option<Distribution>,
+    repair_by: Option<By>,
     stops: Option<StopKinds>,
     setup: Option<Setup>,
     capacity: Option<Count>,
@@ -427,6 +446,7 @@ impl Machine {
             fields.optional::<ByVariant<CycleTimes>>("cycle_time_by_variant");
         let mtbf = fields.optional::<Mtbf>("mtbf");
         let mttr = fields.optional::<Mttr>("mttr");
+        let repair_by = fields.optional::<By>("repair_by");
         let stops = fields.optional::<StopKinds>("stops");
         let setup = fields.optional::<SetupEntry>("setup");
         let capacity = fields.optional::<Units>("capacity");
@@ -456,6 +476,9 @@ impl Machine {
             );
             return None;
         }
+        if !stops::repair_by_has_a_repair(fields, both) {
+            return None;
+        }
         let stated = match cycle_time? {
             General::Stated(time) => Some(time),
             General::LeftOut => None,
@@ -472,6 +495,7 @@ impl Machine {
             cycle_time_by_variant,
             mtbf: mtbf?.map(|m| m.0),
             mttr: mttr?.map(|m| m.0),
+            repair_by: repair_by?,
             stops: stops?,
             setup: setup?.map(|s| s.0),
             capacity: capacity?.map(|c| c.0),
@@ -513,6 +537,19 @@ impl Machine {
     /// Its `stops`, if written.
     pub(crate) const fn stops(&self) -> Option<&StopKinds> {
         self.stops.as_ref()
+    }
+
+    /// Who repairs it, if somebody has to.
+    pub(crate) const fn repair_by(&self) -> Option<&By> {
+        self.repair_by.as_ref()
+    }
+
+    /// The groups of people its keys name.
+    pub(crate) fn groups_named(&self) -> impl Iterator<Item = &ComponentRef> {
+        let repair = self.repair_by.iter().flat_map(By::groups);
+        let stops = self.stops.iter().flat_map(StopKinds::groups_named);
+        let setup = self.setup.iter().flat_map(Setup::groups_named);
+        repair.chain(stops).chain(setup)
     }
 
     /// Its `setup`, if written.
@@ -627,6 +664,7 @@ impl Encode for Machine {
             .with_optional("cycle_time_by_variant", self.cycle_time_by_variant.as_ref())
             .with_optional("mtbf", self.mtbf.as_ref())
             .with_optional("mttr", self.mttr.as_ref())
+            .with_optional("repair_by", self.repair_by.as_ref())
             .with_optional("stops", self.stops.as_ref())
             .with_optional("setup", self.setup.as_ref())
             .with_optional("capacity", self.capacity.as_ref())
@@ -668,6 +706,10 @@ impl ComponentParams for Machine {
             ),
         )
     }
+
+    fn references(&self) -> Vec<&ComponentRef> {
+        self.groups_named().collect()
+    }
 }
 
 impl ComponentType<Flow> for Machine {
@@ -692,6 +734,7 @@ impl ComponentType<Flow> for Machine {
         items: &[MachineState::Idle.as_str(), MachineState::Starved.as_str()],
         room: Some(MachineState::Blocked.as_str()),
         members: None,
+        people: Some(MachineState::Unattended.as_str()),
     };
     const CREATION: Creation = Creation::Never;
 
@@ -708,6 +751,7 @@ impl ComponentType<Flow> for Machine {
             cycle_time_by_variant,
             mtbf,
             mttr,
+            repair_by: _,
             stops,
             setup,
             capacity: _,
@@ -828,22 +872,31 @@ impl FailureProcess {
         Ok(())
     }
 
-    /// Draws the repair time and schedules its end. Past the end of the clock, it
-    /// stays down.
-    fn repair(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+    /// Draws the repair time and schedules its end, or lets it stand until its people are
+    /// there. Past the end of the clock, it stays down.
+    fn repair(
+        &mut self,
+        attended: bool,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
         if let Some((_, repairs)) = &mut self.streams {
             let time = clock::draw(&self.repair, repairs)?;
-            self.clock = Timer::start(time, FlowMessage::Repaired, &self.clock_end, ctx)?;
+            self.clock = if attended {
+                Timer::start(time, FlowMessage::Repaired, &self.clock_end, ctx)?
+            } else {
+                Timer::standing(time, &self.clock_end)
+            };
             self.repairing = true;
         }
         Ok(())
     }
 
     /// Stands its clock still while the machine is off, if its key says `pause`, and
-    /// lets it run otherwise (ADR-0037 §5).
+    /// lets it run otherwise (ADR-0037 §5). A repair also stands while its people are not
+    /// there (ADR-0068 §1).
     fn sync(
         &mut self,
-        off: bool,
+        (off, attended): (bool, bool),
         follow: Option<Follow>,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
@@ -854,7 +907,7 @@ impl FailureProcess {
                 f.failures
             }
         });
-        let stands = off && rule == Some(ClockRule::Pause);
+        let stands = off && rule == Some(ClockRule::Pause) || self.repairing && !attended;
         if stands {
             self.clock.pause(ctx)
         } else {
@@ -945,6 +998,8 @@ pub(crate) struct MachineBehaviour {
     line: Option<Box<InLine>>,
     /// When it may let go of a unit and take one, as a station of a Line with a takt.
     pace: Option<Box<Pace>>,
+    /// How it asks for the people of its tasks, if any of them needs some.
+    people: Option<Box<Caller>>,
     /// What it does when working time ends, if it follows a calendar (ADR-0037 §5).
     follow: Option<Follow>,
     /// Outside working time, its calendar not working: what it had when working time
@@ -1077,6 +1132,7 @@ impl MachineBehaviour {
             splitter: None,
             line: InLine::of(shared, wiring.id()),
             pace: Pace::of(shared, wiring.id()),
+            people: Caller::of(shared, wiring.id()),
         })
     }
 
@@ -1100,8 +1156,94 @@ impl MachineBehaviour {
     /// is off when the last ends.
     fn is_off(&self) -> bool {
         let finishing = self.follow.and_then(|f| f.work) == Some(WorkRule::Finish)
-            && (!self.cycles.is_empty() || self.changeover.is_some());
+            && (!self.cycles.is_empty() || self.changes_over_now());
         self.outside() && !finishing
+    }
+
+    /// Whether a changeover is under way. One that people do is not while they are not
+    /// there, nor during a stop, which sends them away (ADR-0068 §3).
+    fn changes_over_now(&self) -> bool {
+        self.changeover.is_some()
+            && (!self.needs_people(StationTask::Setup)
+                || !self.down && self.attends(StationTask::Setup))
+    }
+
+    /// Whether people do `task`.
+    fn needs_people(&self, task: StationTask) -> bool {
+        self.people.as_deref().is_some_and(|p| p.does(task))
+    }
+
+    /// Whether `task` can go on: it needs nobody, or its people are there.
+    fn attends(&self, task: StationTask) -> bool {
+        self.people.as_deref().is_none_or(|p| p.attends(task))
+    }
+
+    /// The stop or repair under way.
+    fn stop_now(&self) -> Option<StationTask> {
+        if !self.down {
+            return None;
+        }
+        let stop = self.stops.as_deref().and_then(Stops::current);
+        Some(stop.map_or(StationTask::Repair, StationTask::Stop))
+    }
+
+    /// The task that goes on now, or would if its people were there. One that stands still
+    /// for another reason needs nobody.
+    fn task_now(&self) -> Option<StationTask> {
+        let off = self.is_off();
+        if let Some(stop) = self.stop_now() {
+            let stands = off && self.follow.and_then(|f| f.repairs) == Some(ClockRule::Pause);
+            return (!stands).then_some(stop);
+        }
+        let ends_now = |changeover: &Changeover| matches!(changeover.timer, Timer::Due);
+        let changeover = self.changeover.as_ref().filter(|c| !ends_now(c));
+        changeover.filter(|_| !off).map(|_| StationTask::Setup)
+    }
+
+    /// Whether the task under way waits for people.
+    fn is_unattended(&self) -> bool {
+        self.people.is_some() && self.task_now().is_some_and(|task| !self.attends(task))
+    }
+
+    /// Asks for the people of the task that goes on now, and lets all others go.
+    fn call_people(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        if self.people.is_none() {
+            return Ok(());
+        }
+        let task = self.task_now();
+        match &mut self.people {
+            Some(people) => people.want(task, ctx),
+            None => Ok(()),
+        }
+    }
+
+    /// The task its people did is over.
+    fn let_people_go(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        match &mut self.people {
+            Some(people) => people.let_go(ctx),
+            None => Ok(()),
+        }
+    }
+
+    /// Lets the timer of a changeover that people do run while they are there, and only
+    /// then. One that ends as they leave has ended (ADR-0068 §3).
+    fn sync_changeover(
+        &mut self,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        if !self.needs_people(StationTask::Setup) {
+            return Ok(());
+        }
+        let runs = self.timers_run() && self.attends(StationTask::Setup);
+        match &mut self.changeover {
+            Some(changeover) if runs => {
+                changeover
+                    .timer
+                    .resume(FlowMessage::SetupDone, &self.clock_end, ctx)
+            }
+            Some(changeover) => changeover.timer.pause_unless_due(ctx),
+            None => Ok(()),
+        }
     }
 
     /// Outside working time: its calendar is not working.
@@ -1128,7 +1270,8 @@ impl MachineBehaviour {
 
     /// Pauses every cycle and changeover timer when the machine goes down or off, and
     /// resumes them when it is neither, in the order the cycles started, so units with
-    /// equal remaining times finish in that order (ADR-0022 §6, ADR-0037 §5).
+    /// equal remaining times finish in that order (ADR-0022 §6, ADR-0037 §5). A changeover
+    /// that people do is `sync_changeover`'s.
     fn sync_work_timers(
         &mut self,
         ctx: &mut Context<'_, FlowMessage>,
@@ -1137,13 +1280,14 @@ impl MachineBehaviour {
             return Ok(());
         };
         self.timers = timers;
+        let changes_alone = !self.needs_people(StationTask::Setup);
         if timers == Timers::Running {
             let mut cycles: Vec<_> = self.cycles.iter_mut().collect();
             cycles.sort_by_key(|(_, (_, _, started))| *started);
             for (item, (_, timer, _)) in cycles {
                 timer.resume(FlowMessage::CycleDone { item: *item }, &self.clock_end, ctx)?;
             }
-            if let Some(changeover) = &mut self.changeover {
+            if let Some(changeover) = self.changeover.as_mut().filter(|_| changes_alone) {
                 changeover
                     .timer
                     .resume(FlowMessage::SetupDone, &self.clock_end, ctx)?;
@@ -1168,7 +1312,7 @@ impl MachineBehaviour {
                     timer.pause(ctx)?;
                 }
             }
-            if let Some(changeover) = &mut self.changeover {
+            if let Some(changeover) = self.changeover.as_mut().filter(|_| changes_alone) {
                 // Its Line waits for the end of a joint one, so one that ends now ends
                 // (ADR-0058 §3).
                 if self.line.as_deref().is_some_and(InLine::is_joint) {
@@ -1187,9 +1331,10 @@ impl MachineBehaviour {
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
         let off = self.is_off();
+        let attended = self.attends(StationTask::Repair);
         let follow = self.follow;
         match &mut self.failures {
-            Some(process) => process.sync(off, follow, ctx),
+            Some(process) => process.sync((off, attended), follow, ctx),
             None => Ok(()),
         }
     }
@@ -1202,9 +1347,10 @@ impl MachineBehaviour {
     ) -> Result<(), ComponentError> {
         let off = self.is_off();
         let busy = self.timers_run() && !self.cycles.is_empty();
+        let attended = self.stop_now().is_none_or(|stop| self.attends(stop));
         let follow = self.follow;
         match &mut self.stops {
-            Some(stops) => stops.sync(busy, off, follow, ctx),
+            Some(stops) => stops.sync((busy, off, attended), follow, ctx),
             None => Ok(()),
         }
     }
@@ -1233,6 +1379,8 @@ impl MachineBehaviour {
             } else {
                 MachineState::Off
             }
+        } else if self.is_unattended() {
+            MachineState::Unattended
         } else if self.is_stopped_as_planned() {
             MachineState::Stopped
         } else if self.down {
@@ -1461,10 +1609,12 @@ impl MachineBehaviour {
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
         ctx.note(&FlowMessage::Changeover { from, to });
-        self.changeover = Some(Changeover {
-            to,
-            timer: Timer::start(after, FlowMessage::SetupDone, &self.clock_end, ctx)?,
-        });
+        let timer = if self.needs_people(StationTask::Setup) {
+            Timer::standing(after, &self.clock_end)
+        } else {
+            Timer::start(after, FlowMessage::SetupDone, &self.clock_end, ctx)?
+        };
+        self.changeover = Some(Changeover { to, timer });
         Ok(())
     }
 
@@ -1484,6 +1634,9 @@ impl MachineBehaviour {
             return Err(self.unexpected(message));
         };
         self.ready_for = Some(changeover.to);
+        if !self.down {
+            self.let_people_go(ctx)?;
+        }
         match self.line.as_deref().filter(|line| line.is_joint()) {
             Some(line) => line.send(FlowMessage::SetupOver, ctx),
             None => Ok(()),
@@ -1599,7 +1752,9 @@ impl MachineBehaviour {
         picking: bool,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
+        self.call_people(ctx)?;
         self.sync_work_timers(ctx)?;
+        self.sync_changeover(ctx)?;
         self.sync_failure_clock(ctx)?;
         if let Some(pace) = &mut self.pace {
             pace.at(ctx.now());
@@ -1651,6 +1806,8 @@ impl MachineBehaviour {
                 self.outlet.offer(ctx)?;
             }
         }
+        // For a changeover that has just begun.
+        self.call_people(ctx)?;
         self.sync_stop_clocks(ctx)?;
         let off = self.is_off();
         if let Some(stops) = &mut self.stops {
@@ -1749,8 +1906,10 @@ impl MachineBehaviour {
         let note = MachineStateNote {
             state,
             units_in_cycle: if self.down
-                || matches!(state, MachineState::Off | MachineState::Stopped)
-            {
+                || matches!(
+                    state,
+                    MachineState::Off | MachineState::Stopped | MachineState::Unattended
+                ) {
                 0
             } else {
                 running
@@ -1763,7 +1922,8 @@ impl MachineBehaviour {
                 | MachineState::Starved
                 | MachineState::Down
                 | MachineState::Off
-                | MachineState::Stopped => None,
+                | MachineState::Stopped
+                | MachineState::Unattended => None,
             },
         };
         if self.noted == Some(note) {
@@ -1787,8 +1947,9 @@ impl MachineBehaviour {
     fn fail(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         self.down = true;
         self.sync_work_timers(ctx)?;
+        let attended = !self.needs_people(StationTask::Repair);
         if let Some(process) = &mut self.failures {
-            process.repair(ctx)?;
+            process.repair(attended, ctx)?;
         }
         Ok(())
     }
@@ -1798,6 +1959,7 @@ impl MachineBehaviour {
     /// failure; then the next up time is drawn.
     fn repaired(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         self.down = false;
+        self.let_people_go(ctx)?;
         self.outlet.repaired();
         self.sync_work_timers(ctx)?;
         if let Some(process) = &mut self.failures {
@@ -1826,6 +1988,7 @@ impl MachineBehaviour {
         if !ended {
             return Err(self.unexpected(&FlowMessage::StopOver));
         }
+        self.let_people_go(ctx)?;
         self.down = self.stops.as_deref().is_some_and(Stops::is_under_way);
         if !self.down {
             self.outlet.repaired();
@@ -1844,6 +2007,9 @@ impl Component<FlowMessage> for MachineBehaviour {
         }
         if let Some(pace) = &mut self.pace {
             pace.connect(ctx)?;
+        }
+        if let Some(people) = &mut self.people {
+            people.connect(ctx)?;
         }
         self.cycle_stream = Some(ctx.stream(self.cycle_purpose)?);
         if self.has_setup {
@@ -1916,29 +2082,21 @@ impl Component<FlowMessage> for MachineBehaviour {
                 ctx.receive(item)?;
                 self.lane.push_back((item, *attrs), &mut self.ledger);
             }
-            FlowMessage::Accept => {
-                let position = self.outlet.accepted(d.from, ctx)?;
-                let finished = self.give(position, ctx.now());
-                match finished {
-                    Some(part) => {
-                        if let Some(splitter) = &mut self.splitter {
-                            splitter.left(part.item);
-                        }
-                        if let Some(pace) = &mut self.pace {
-                            pace.exit_taken();
-                        }
-                        self.outlet.leaving(part.route, position, part.item, ctx);
-                        ctx.transfer(part.item, d.from, FlowMessage::Arrive(part.attrs))?;
-                    }
-                    None => ctx.send(d.from, FlowMessage::Decline)?,
-                }
-            }
+            FlowMessage::Accept => self.accepted(d.from, ctx)?,
             FlowMessage::Advance => self.advance(d.message, ctx)?,
             FlowMessage::ExitOpen { open } => self.exit_open(*open, d.message, ctx)?,
             FlowMessage::SetupTogether(change) => self.change_together(*change, d.message)?,
             FlowMessage::StartWork => match self.line.as_deref_mut() {
                 Some(line) if line.waits() && self.changeover.is_none() => line.start_work(),
                 Some(_) | None => return Err(self.unexpected(d.message)),
+            },
+            FlowMessage::PersonArrived { call } => match &mut self.people {
+                Some(people) => people.arrived(*call),
+                None => return Err(self.unexpected(d.message)),
+            },
+            FlowMessage::PeopleLeft { call } => match &mut self.people {
+                Some(people) => people.left(*call),
+                None => return Err(self.unexpected(d.message)),
             },
             message @ (FlowMessage::NextArrival
             | FlowMessage::MachineState(_)
@@ -1967,6 +2125,14 @@ impl Component<FlowMessage> for MachineBehaviour {
             | FlowMessage::LineStop { .. }
             | FlowMessage::StationStopName { .. }
             | FlowMessage::StationStop { .. }
+            | FlowMessage::PeopleWanted { .. }
+            | FlowMessage::PeopleReleased { .. }
+            | FlowMessage::PeopleDue
+            | FlowMessage::PersonGoes { .. }
+            | FlowMessage::PeopleReturn { .. }
+            | FlowMessage::WalkOver { .. }
+            | FlowMessage::GroupWorks { .. }
+            | FlowMessage::PersonState(_)
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupOver) => return Err(self.unexpected(message)),
         }
@@ -2055,6 +2221,7 @@ impl Component<FlowMessage> for MachineBehaviour {
             });
         }
         self.check_stops()?;
+        self.check_people()?;
         self.check_calendar_invariants()?;
         self.check_line_invariants()?;
         if !self.down && !self.outside() {
@@ -2109,6 +2276,39 @@ impl MachineBehaviour {
             }
             Some(_) | None => Ok(()),
         }
+    }
+
+    /// ADR-0068 §1, §3: it asks for people exactly for the task that goes on, and that task
+    /// goes on only while all it needs are there.
+    fn check_people(&self) -> Result<(), Violation> {
+        let Some(people) = &self.people else {
+            return Ok(());
+        };
+        let wanted = self.task_now().filter(|task| people.does(*task));
+        if people.asks_for() != wanted || people.has_too_many() {
+            return Err(Violation {
+                invariant: "a station asks for as many people as its task needs, while it goes on",
+                detail: format!("asks for {:?}, needs {wanted:?}", people.asks_for()),
+            });
+        }
+        let runs = match self.stop_now() {
+            Some(StationTask::Stop(_)) => self.stops.as_deref().is_some_and(Stops::runs_down),
+            Some(StationTask::Repair) => self
+                .failures
+                .as_ref()
+                .is_some_and(|process| process.clock.is_running()),
+            Some(StationTask::Setup) | None => self
+                .changeover
+                .as_ref()
+                .is_some_and(|changeover| changeover.timer.is_running()),
+        };
+        if runs && wanted.is_some_and(|task| !people.attends(task)) {
+            return Err(Violation {
+                invariant: "a task goes on only while all the people it needs are there",
+                detail: format!("{wanted:?}"),
+            });
+        }
+        Ok(())
     }
 
     /// ADR-0037 §7: outside working time nothing starts and nothing is offered, and
@@ -2315,6 +2515,27 @@ impl MachineBehaviour {
         self.finished.pop_back(&mut self.ledger);
     }
 
+    /// Answers an `Accept`: with a finished unit, or with `Decline` if there is none for it.
+    fn accepted(
+        &mut self,
+        from: ComponentId,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let position = self.outlet.accepted(from, ctx)?;
+        let Some(part) = self.give(position, ctx.now()) else {
+            return Ok(ctx.send(from, FlowMessage::Decline)?);
+        };
+        if let Some(splitter) = &mut self.splitter {
+            splitter.left(part.item);
+        }
+        if let Some(pace) = &mut self.pace {
+            pace.exit_taken();
+        }
+        self.outlet.leaving(part.route, position, part.item, ctx);
+        ctx.transfer(part.item, from, FlowMessage::Arrive(part.attrs))?;
+        Ok(())
+    }
+
     /// What an `Accept` from the target at `position` gets: nothing while down; the
     /// first finished unit, or the first meant for that target when routed; at a
     /// station with a rule, the unit it picked, and nothing if that unit has gone
@@ -2433,6 +2654,7 @@ mod tests {
             splitter: None,
             line: None,
             pace: None,
+            people: None,
             follow: None,
             closed: None,
             timers: Timers::Running,

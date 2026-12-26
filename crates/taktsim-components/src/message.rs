@@ -9,7 +9,7 @@ use taktsim_trace::{DecodeError, Decoder, Encoder, TraceMessage};
 use taktsim_units::{SimDuration, SimTime};
 
 use crate::quality::{Outcome, OutcomeBounds, Quality, QualityState};
-use crate::state::{CalendarState, LineState, MachineState, SourceState};
+use crate::state::{CalendarState, LineState, MachineState, PersonState, SourceState};
 
 /// An index into a model's sorted variant names, `default` included if some
 /// Source declares no variants. A `VariantName` note gives each id its name
@@ -979,6 +979,132 @@ pub enum FlowMessage {
         /// What it does.
         step: StopStep,
     },
+    /// Station → the first group of people of the model, which gives out those of all
+    /// groups: this task needs its people now (ADR-0068 §6).
+    PeopleWanted {
+        /// The number of the call at the station.
+        call: u32,
+        /// What for.
+        task: StationTask,
+    },
+    /// The same way: the task of this call is over or stands still, its people are free.
+    PeopleReleased {
+        /// The call.
+        call: u32,
+    },
+    /// Timer: people are given out, after everything else of the instant (ADR-0068 §2).
+    PeopleDue,
+    /// First group → a group: one of its people goes to this station.
+    PersonGoes {
+        /// The station.
+        station: ComponentId,
+        /// Its call.
+        call: u32,
+        /// What for.
+        task: StationTask,
+    },
+    /// First group → a group: all its people of this call are free.
+    PeopleReturn {
+        /// The station.
+        station: ComponentId,
+        /// Its call.
+        call: u32,
+    },
+    /// Timer: one of a group's people has reached the station.
+    WalkOver {
+        /// Which one, by the place in the group.
+        person: u16,
+    },
+    /// Group → station: one more person is there.
+    PersonArrived {
+        /// The call.
+        call: u32,
+    },
+    /// First group → station: the shift of its people is over, and the call waits again.
+    PeopleLeft {
+        /// The call.
+        call: u32,
+    },
+    /// Group → the first group: working time begins or ends for its people (ADR-0068 §3).
+    GroupWorks {
+        /// Whether it begins (`true`) or ends.
+        works: bool,
+        /// As it ends: whether those on a task leave it now. Otherwise they finish it.
+        leave: bool,
+    },
+    /// Note: what one person of a group does, at the start and at each change.
+    PersonState(PersonStateNote),
+}
+
+/// A task of a station that people do (ADR-0068 §1).
+///
+/// ```
+/// use taktsim_components::StationTask;
+///
+/// assert_eq!(StationTask::Stop(2).code(), (1, 2));
+/// assert_eq!(StationTask::from_code(1, 2), Some(StationTask::Stop(2)));
+/// // Only a stop has a number.
+/// assert_eq!(StationTask::from_code(0, 2), None);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StationTask {
+    /// The repair of a breakdown of `mtbf`.
+    Repair,
+    /// A stop, by its place in the station's `stops`.
+    Stop(u16),
+    /// A changeover.
+    Setup,
+}
+
+impl StationTask {
+    /// Its code in the trace: its kind, and the number of its stop.
+    ///
+    /// ```
+    /// assert_eq!(taktsim_components::StationTask::Setup.code(), (2, 0));
+    /// ```
+    #[must_use]
+    pub const fn code(self) -> (u8, u16) {
+        match self {
+            Self::Repair => (0, 0),
+            Self::Stop(stop) => (1, stop),
+            Self::Setup => (2, 0),
+        }
+    }
+
+    /// The task with this code, if there is one.
+    ///
+    /// ```
+    /// use taktsim_components::StationTask;
+    ///
+    /// assert_eq!(StationTask::from_code(0, 0), Some(StationTask::Repair));
+    /// ```
+    #[must_use]
+    pub const fn from_code(kind: u8, number: u16) -> Option<Self> {
+        match (kind, number) {
+            (0, 0) => Some(Self::Repair),
+            (1, stop) => Some(Self::Stop(stop)),
+            (2, 0) => Some(Self::Setup),
+            _ => None,
+        }
+    }
+}
+
+/// What one person of a group does (ADR-0068 §6).
+///
+/// ```
+/// use taktsim_components::{PersonState, PersonStateNote};
+///
+/// let note = PersonStateNote { person: 0, state: PersonState::Free, at: None };
+/// assert_eq!(note.state.as_str(), "free");
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PersonStateNote {
+    /// Which one, by the place in the group, from 0.
+    pub person: u16,
+    /// What they do.
+    pub state: PersonState,
+    /// Where they walk to or work, and at what: exactly while they do.
+    pub at: Option<(ComponentId, StationTask)>,
 }
 
 /// What a stop of a station does, as its note says (ADR-0067 §5). A stop costs working time
@@ -1058,12 +1184,17 @@ impl Message for FlowMessage {
     fn priority(&self) -> u8 {
         match self {
             Self::Failure => 0,
-            Self::Repaired | Self::StopOver => 1,
+            Self::Repaired
+            | Self::StopOver
+            | Self::WalkOver { .. }
+            | Self::PersonArrived { .. } => 1,
             Self::CalendarTick
             | Self::OffBegins
             | Self::OffEnds
             | Self::StopBegins
-            | Self::StopEnds => 2,
+            | Self::StopEnds
+            | Self::PeopleLeft { .. }
+            | Self::GroupWorks { .. } => 2,
             Self::CycleDone { .. } | Self::SetupDone => 3,
             Self::NextArrival => 4,
             Self::Arrive(_)
@@ -1075,7 +1206,11 @@ impl Message for FlowMessage {
             | Self::SetupWanted { .. }
             | Self::SetupTogether(_)
             | Self::SetupOver
-            | Self::StartWork => 5,
+            | Self::StartWork
+            | Self::PeopleWanted { .. }
+            | Self::PeopleReleased { .. }
+            | Self::PersonGoes { .. }
+            | Self::PeopleReturn { .. } => 5,
             Self::Accept => 6,
             Self::Decline => 7,
             Self::Offer | Self::Withdraw | Self::OfferOf(_) | Self::TaktOver => 8,
@@ -1104,8 +1239,10 @@ impl Message for FlowMessage {
             | Self::LineState(_)
             | Self::LineStop { .. }
             | Self::StationStopName { .. }
-            | Self::StationStop { .. } => 9,
+            | Self::StationStop { .. }
+            | Self::PersonState(_) => 9,
             Self::StopDue => 10,
+            Self::PeopleDue => 11,
         }
     }
 }
@@ -1166,6 +1303,16 @@ const STOP_DUE: u8 = 52;
 const STOP_OVER: u8 = 53;
 const STATION_STOP_NAME: u8 = 54;
 const STATION_STOP: u8 = 55;
+const PEOPLE_WANTED: u8 = 56;
+const PEOPLE_RELEASED: u8 = 57;
+const PEOPLE_DUE: u8 = 58;
+const PERSON_GOES: u8 = 59;
+const PEOPLE_RETURN: u8 = 60;
+const WALK_OVER: u8 = 61;
+const PERSON_ARRIVED: u8 = 62;
+const PEOPLE_LEFT: u8 = 63;
+const GROUP_WORKS: u8 = 64;
+const PERSON_STATE: u8 = 65;
 
 /// A tag with one byte: a state's code or a flag.
 fn encode_code(tag: u8, code: u8, out: &mut Encoder<'_>) {
@@ -1265,7 +1412,7 @@ fn decode_change(input: &mut Decoder<'_>) -> Result<(VariantId, VariantId), Deco
 fn decode_machine_state(input: &mut Decoder<'_>) -> Result<MachineStateNote, DecodeError> {
     let code = input.u8()?;
     let Some(state) = MachineState::from_code(code) else {
-        return Err(input.invalid("machine state", code.into(), "0 to 7"));
+        return Err(input.invalid("machine state", code.into(), "0 to 8"));
     };
     let units_in_cycle = input.u32()?;
     let has_variant = input.bool()?;
@@ -1491,6 +1638,7 @@ fn decode_any_quality(input: &mut Decoder<'_>) -> Result<ItemAttrs, DecodeError>
 }
 
 fn encode_inspection(record: &InspectionDecision, out: &mut Encoder<'_>) {
+    out.u8(INSPECTION_DECISION);
     out.item(record.item);
     out.u8(record.outcome.code());
     out.u8(u8::from(record.retest));
@@ -1587,6 +1735,7 @@ fn decode_inspection(input: &mut Decoder<'_>) -> Result<InspectionDecision, Deco
 }
 
 fn encode_status(status: &TargetStatus, out: &mut Encoder<'_>) {
+    out.u8(STATUS);
     out.u8(u8::from(status.room) | u8::from(status.accept_follows) << 1);
     out.u64(status.queue);
     out.u32(status.running);
@@ -1633,6 +1782,7 @@ fn decode_status(input: &mut Decoder<'_>) -> Result<TargetStatus, DecodeError> {
 }
 
 fn encode_offered(unit: &OfferedUnit, out: &mut Encoder<'_>) {
+    out.u8(OFFER_OF);
     out.bool(unit.item.is_some());
     out.u64(unit.item.map_or(0, ItemId::as_u64));
     out.u16(unit.variant.get());
@@ -1677,6 +1827,7 @@ fn optional_item(input: &mut Decoder<'_>) -> Result<Option<ItemId>, DecodeError>
 }
 
 fn encode_route(record: &RouteDecision, out: &mut Encoder<'_>) {
+    out.u8(ROUTE_DECISION);
     out.u8(record.rule.code());
     out.item(record.item);
     out.u32(record.edge);
@@ -1729,6 +1880,7 @@ fn decode_route(input: &mut Decoder<'_>) -> Result<RouteDecision, DecodeError> {
 }
 
 fn encode_dispatch(record: &DispatchDecision, out: &mut Encoder<'_>) {
+    out.u8(DISPATCH_DECISION);
     out.u8(dispatch_code(record.rule));
     out.component(record.taker);
     out.u64(record.total);
@@ -1857,7 +2009,122 @@ fn decode_stop_message(tag: u8, input: &mut Decoder<'_>) -> Result<FlowMessage, 
                 .ok_or_else(|| input.invalid("step of a stop", code.into(), "0 to 3"))?;
             FlowMessage::StationStop { stop: kind, step }
         }
-        other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 55")),
+        _ => return decode_people_message(tag, input),
+    })
+}
+
+fn encode_task(task: StationTask, out: &mut Encoder<'_>) {
+    let (kind, number) = task.code();
+    out.u8(kind);
+    out.u16(number);
+}
+
+fn decode_task(input: &mut Decoder<'_>) -> Result<StationTask, DecodeError> {
+    let kind = input.u8()?;
+    let number = input.u16()?;
+    if kind > 2 {
+        return Err(input.invalid("task of a station", kind.into(), "0 to 2"));
+    }
+    StationTask::from_code(kind, number)
+        .ok_or_else(|| input.invalid("number of a task that is no stop", number.into(), 0))
+}
+
+fn encode_walk_over(person: u16, out: &mut Encoder<'_>) {
+    out.u8(WALK_OVER);
+    out.u16(person);
+}
+
+/// A tag with a call of a station (ADR-0068 §6).
+fn encode_call(tag: u8, call: u32, out: &mut Encoder<'_>) {
+    out.u8(tag);
+    out.u32(call);
+}
+
+fn encode_people_wanted(call: u32, task: StationTask, out: &mut Encoder<'_>) {
+    encode_call(PEOPLE_WANTED, call, out);
+    encode_task(task, out);
+}
+
+fn encode_person_goes(
+    (station, call): (ComponentId, u32),
+    task: StationTask,
+    out: &mut Encoder<'_>,
+) {
+    out.u8(PERSON_GOES);
+    out.component(station);
+    out.u32(call);
+    encode_task(task, out);
+}
+
+fn encode_people_return(station: ComponentId, call: u32, out: &mut Encoder<'_>) {
+    out.u8(PEOPLE_RETURN);
+    out.component(station);
+    out.u32(call);
+}
+
+fn encode_group_works(works: bool, leave: bool, out: &mut Encoder<'_>) {
+    out.u8(GROUP_WORKS);
+    out.u8(u8::from(works));
+    out.u8(u8::from(leave));
+}
+
+fn encode_person_state(note: PersonStateNote, out: &mut Encoder<'_>) {
+    out.u8(PERSON_STATE);
+    out.u16(note.person);
+    out.u8(note.state.code());
+    if let Some((station, task)) = note.at {
+        out.component(station);
+        encode_task(task, out);
+    }
+}
+
+/// Tag 65: a station and a task exactly for one who walks or works.
+fn decode_person_state(input: &mut Decoder<'_>) -> Result<PersonStateNote, DecodeError> {
+    let person = input.u16()?;
+    let code = input.u8()?;
+    let state = PersonState::from_code(code)
+        .ok_or_else(|| input.invalid("state of a person", code.into(), "0 to 3"))?;
+    let at = if state.is_on_a_task() {
+        Some((input.component()?, decode_task(input)?))
+    } else {
+        None
+    };
+    Ok(PersonStateNote { person, state, at })
+}
+
+/// The messages about people, by their tag (ADR-0068 §6).
+fn decode_people_message(tag: u8, input: &mut Decoder<'_>) -> Result<FlowMessage, DecodeError> {
+    Ok(match tag {
+        PEOPLE_WANTED => FlowMessage::PeopleWanted {
+            call: input.u32()?,
+            task: decode_task(input)?,
+        },
+        PEOPLE_RELEASED => FlowMessage::PeopleReleased { call: input.u32()? },
+        PEOPLE_DUE => FlowMessage::PeopleDue,
+        PERSON_GOES => FlowMessage::PersonGoes {
+            station: input.component()?,
+            call: input.u32()?,
+            task: decode_task(input)?,
+        },
+        PEOPLE_RETURN => FlowMessage::PeopleReturn {
+            station: input.component()?,
+            call: input.u32()?,
+        },
+        WALK_OVER => FlowMessage::WalkOver {
+            person: input.u16()?,
+        },
+        PERSON_ARRIVED => FlowMessage::PersonArrived { call: input.u32()? },
+        PEOPLE_LEFT => FlowMessage::PeopleLeft { call: input.u32()? },
+        GROUP_WORKS => {
+            let works = flag(input, "works flag")?;
+            let leave = flag(input, "leave flag")?;
+            if works && leave {
+                return Err(input.invalid("leave flag of a group that begins to work", 1, 0));
+            }
+            FlowMessage::GroupWorks { works, leave }
+        }
+        PERSON_STATE => FlowMessage::PersonState(decode_person_state(input)?),
+        other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 65")),
     })
 }
 
@@ -1888,31 +2155,16 @@ impl TraceMessage for FlowMessage {
                 out.u32(note.held);
             }
             Self::VariantName { id, name } => encode_name(VARIANT_NAME, id.get(), name, out),
-            Self::Status(status) => {
-                out.u8(STATUS);
-                encode_status(status, out);
-            }
-            Self::OfferOf(unit) => {
-                out.u8(OFFER_OF);
-                encode_offered(unit, out);
-            }
+            Self::Status(status) => encode_status(status, out),
+            Self::OfferOf(unit) => encode_offered(unit, out),
             Self::Return(attrs) => {
                 encode_carried((RETURN, RETURN_QUALITY, RETURN_MATERIAL), attrs, out);
             }
-            Self::RouteDecision(record) => {
-                out.u8(ROUTE_DECISION);
-                encode_route(record, out);
-            }
-            Self::DispatchDecision(record) => {
-                out.u8(DISPATCH_DECISION);
-                encode_dispatch(record, out);
-            }
+            Self::RouteDecision(record) => encode_route(record, out),
+            Self::DispatchDecision(record) => encode_dispatch(record, out),
             Self::EdgeCondition { edge, text } => encode_edge_condition(*edge, text, out),
             Self::Pick => out.u8(PICK),
-            Self::InspectionDecision(record) => {
-                out.u8(INSPECTION_DECISION);
-                encode_inspection(record, out);
-            }
+            Self::InspectionDecision(record) => encode_inspection(record, out),
             Self::CalendarTick => out.u8(CALENDAR_TICK),
             Self::OffBegins => out.u8(OFF_BEGINS),
             Self::OffEnds => out.u8(OFF_ENDS),
@@ -1963,6 +2215,20 @@ impl TraceMessage for FlowMessage {
                 name,
             } => encode_station_stop_name((*stop, *planned), name, out),
             Self::StationStop { stop, step } => encode_station_stop(*stop, *step, out),
+            Self::PeopleWanted { call, task } => encode_people_wanted(*call, *task, out),
+            Self::PeopleReleased { call } => encode_call(PEOPLE_RELEASED, *call, out),
+            Self::PeopleDue => out.u8(PEOPLE_DUE),
+            Self::PersonGoes {
+                station,
+                call,
+                task,
+            } => encode_person_goes((*station, *call), *task, out),
+            Self::PeopleReturn { station, call } => encode_people_return(*station, *call, out),
+            Self::WalkOver { person } => encode_walk_over(*person, out),
+            Self::PersonArrived { call } => encode_call(PERSON_ARRIVED, *call, out),
+            Self::PeopleLeft { call } => encode_call(PEOPLE_LEFT, *call, out),
+            Self::GroupWorks { works, leave } => encode_group_works(*works, *leave, out),
+            Self::PersonState(note) => encode_person_state(*note, out),
         }
     }
 

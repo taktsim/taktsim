@@ -2,6 +2,7 @@
 
 - Status: accepted (2026-12-26, PR #324)
 - Blocks: M35, M36
+- Changed since by ADR-0068 (§1, §3, §4, §6: a stop that waits for people)
 - Amends: spec §3 to §5; ADR-0022 §5, §6, §8; ADR-0036 §3, §5; ADR-0037 §5; ADR-0038 §7; ADR-0041 §5;
   ADR-0057 §5, §6
 
@@ -40,7 +41,8 @@ public logs of stops, both CC BY 4.0, say what matters: five packaging machines 
   `stops` or `mtbf`, not both:** what they say is one kind in `calendar_time`, and two places for
   breakdowns would be added up wrongly.
 - `--set` names a kind by its name: `components.cut.stops.jam.duration=2min`.
-- Room is left for what a stop costs or needs (parts lost, a person): one more key of a kind.
+- `by` says who clears it (ADR-0068). Room is left for what a stop costs, such as parts lost: one
+  more key of a kind.
 
 ### 2. What counts
 
@@ -67,7 +69,8 @@ public logs of stops, both CC BY 4.0, say what matters: five packaging machines 
 
 A breakdown is `down`. A planned stop is `stopped`, the state of a planned stop that counts as a
 loss (ADR-0041): both are inside planned time and lower availability. A station can now be
-`stopped` without a calendar. A Line stands still with either and takes its state.
+`stopped` without a calendar. While either waits for its people the station is `unattended`, and the
+stop is under way (ADR-0068 §4). A Line stands still with either and takes its state.
 
 ### 5. Draws and trace
 

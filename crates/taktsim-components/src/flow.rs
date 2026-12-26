@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use taktsim_core::ItemId;
+use taktsim_core::{ComponentId, ItemId};
 use taktsim_model::expr::{Arity, Condition, Dimension, EnvError, Signature, Type, TypeEnv};
 use taktsim_model::{
     CatalogError, ChoiceRule, Component as Entry, ComponentRef, DispatchRule, Document, Edge,
@@ -19,12 +19,18 @@ use crate::calendar::ShiftCalendar;
 use crate::dispatch::TakerPlan;
 use crate::inspection::Inspection;
 use crate::line::{Line, LinePlace};
-use crate::machine::Machine;
-use crate::message::{CalendarStateNote, FlowMessage, ItemAttrs, MaterialId, VariantId};
+use crate::machine::{Machine, Setup};
+use crate::message::{
+    CalendarStateNote, FlowMessage, ItemAttrs, MaterialId, PersonStateNote, StationTask, VariantId,
+};
+use crate::operator::Operator;
 use crate::params::MAX_UNITS;
+use crate::people::{self, By, PeoplePlan};
 use crate::quality::{QualityState, SHARE_TOLERANCE};
 use crate::route::{Pick, RouteEdge, RouteTable, StatusRule, TargetPlan};
-use crate::run::{BuildError, ClassesAt, Domain, Kpi, MessageFact, Need, OwnStop, Ports, Registry};
+use crate::run::{
+    BuildError, ClassesAt, Domain, Kpi, MessageFact, Need, OwnStop, Ports, Registry, TaskOfPeople,
+};
 use crate::sink::Sink;
 use crate::source::Source;
 use crate::split::{Split, SplitPlan};
@@ -324,6 +330,9 @@ pub struct FlowShared {
     releases: BTreeMap<String, Plan>,
     /// Where each station of a Line stands in it (ADR-0057).
     members: BTreeMap<String, LinePlace>,
+    /// The groups of people and what each station needs them for, in a model with some
+    /// (ADR-0068).
+    people: Option<Arc<PeoplePlan>>,
 }
 
 impl FlowShared {
@@ -398,6 +407,11 @@ impl FlowShared {
     /// Where the station `id` stands in its Line, if it is in one.
     pub(crate) fn member(&self, id: &str) -> Option<&LinePlace> {
         self.members.get(id)
+    }
+
+    /// The groups of people and what each station needs them for.
+    pub(crate) const fn people(&self) -> Option<&Arc<PeoplePlan>> {
+        self.people.as_ref()
     }
 
     /// What the Split `id` takes and gives.
@@ -2125,6 +2139,7 @@ impl Domain for Flow {
         orders::check(document, findings);
         check_variants(document, findings);
         crate::shifts::check(document, roles, &facts, findings);
+        people::check(document, findings);
         let named = materials::check_names(document, findings);
         // Only a flow that holds says what reaches an Assembly.
         let holds = named && findings.is_empty();
@@ -2149,14 +2164,7 @@ impl Domain for Flow {
             .map(|c| (c.id(), c.type_name()))
             .collect();
         let is_station = |id: &str| types.get(id).is_some_and(|t| roles.is_station(t));
-        // What a Source reaches with no station on the way, and the Sources.
-        let mut near: BTreeSet<&str> = BTreeSet::new();
-        for c in document.components() {
-            if roles.ports(c.type_name()) == Some(Ports::Outlet) {
-                near.insert(c.id());
-                near.extend(graph.reached(c.id(), |id| !is_station(id)));
-            }
-        }
+        let near = near_sources(document, roles, &graph, is_station);
         let variants: Arc<Vec<String>> = Arc::new(variant_names(document));
         let facts = facts_of(document, roles);
         let takers = taker_plans(document, &facts, &variants);
@@ -2177,13 +2185,8 @@ impl Domain for Flow {
                 );
             }
         }
-        let materials: Arc<Vec<String>> = Arc::new(
-            document
-                .material_ids()
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
-        );
+        let materials: Vec<&str> = document.material_ids().into_iter().collect();
+        let materials = Arc::new(materials.into_iter().map(str::to_owned).collect::<Vec<_>>());
         let assemblies = materials::plans(
             document,
             &facts,
@@ -2226,6 +2229,11 @@ impl Domain for Flow {
         )?;
         let subscribers = status_subscribers(document, &facts, &takers);
         let (calendars, follows) = crate::shifts::prepare(document);
+        let starts_off: BTreeSet<String> = follows
+            .iter()
+            .filter(|(_, follow)| follow.starts_off)
+            .map(|(id, _)| id.clone())
+            .collect();
         Ok(FlowShared {
             variants,
             idle,
@@ -2240,6 +2248,7 @@ impl Domain for Flow {
             splits,
             releases: orders::plans(document),
             members: lines::plans(document),
+            people: PeoplePlan::of(document, |id| starts_off.contains(id)),
         })
     }
 
@@ -2302,6 +2311,25 @@ impl Domain for Flow {
                 })
                 .collect()
         })
+    }
+
+    /// How many people a group has.
+    fn people(component: &Entry) -> Option<u32> {
+        component
+            .params::<Operator>()
+            .map(|operator| u32::from(operator.people()))
+    }
+
+    /// The tasks of a station that people do (ADR-0068 §1).
+    fn tasks(document: &Document, component: &Entry) -> Vec<TaskOfPeople> {
+        people::tasks(document, component)
+            .into_iter()
+            .map(|(task, by)| TaskOfPeople {
+                task,
+                people: by.people(),
+                groups: by.groups().iter().map(|g| g.id().to_owned()).collect(),
+            })
+            .collect()
     }
 
     /// The stations of a Line.
@@ -2403,12 +2431,7 @@ impl Domain for Flow {
                 item,
                 main,
                 material,
-            } => facts(MessageFact::Assembled {
-                item: item.as_u64(),
-                main: main.as_u64(),
-                dimension: MATERIAL,
-                value: material.get(),
-            }),
+            } => read_pieces((*item, 1), (*main, *material), facts),
             FlowMessage::Pieces {
                 first,
                 count,
@@ -2438,7 +2461,7 @@ impl Domain for Flow {
             FlowMessage::CalendarState(note) => read_calendar(*note, facts),
             FlowMessage::LineState(state) => facts(resting(state.as_str())),
             FlowMessage::LineStop { station, begins } => facts(MessageFact::HeldUp {
-                by: u32::try_from(station.index()).unwrap_or(u32::MAX),
+                by: place_of(*station),
                 begins: *begins,
             }),
             FlowMessage::CycleStarted { item, work } => facts(MessageFact::Started {
@@ -2450,17 +2473,16 @@ impl Domain for Flow {
                 stop: *stop,
                 step: *step,
             }),
+            FlowMessage::PersonState(note) => facts(person_fact(note)),
+            FlowMessage::PeopleWanted { task, .. } => facts(wants(Some(*task))),
+            FlowMessage::PeopleReleased { .. } => facts(wants(None)),
             FlowMessage::StationReport(report) => facts(MessageFact::Entry {
                 waits: report.entry,
             }),
             FlowMessage::CycleDone { item } => facts(MessageFact::Finished {
                 item: item.as_u64(),
             }),
-            FlowMessage::Changeover { from, to } => facts(MessageFact::Change {
-                dimension: VARIANT,
-                from: from.get(),
-                to: to.get(),
-            }),
+            FlowMessage::Changeover { from, to } => facts(change_over(*from, *to)),
             FlowMessage::Failure
             | FlowMessage::Repaired
             | FlowMessage::SetupDone
@@ -2490,7 +2512,14 @@ impl Domain for Flow {
             | FlowMessage::StartWork
             | FlowMessage::StopDue
             | FlowMessage::StopOver
-            | FlowMessage::StationStopName { .. } => {}
+            | FlowMessage::StationStopName { .. }
+            | FlowMessage::PeopleDue
+            | FlowMessage::PersonGoes { .. }
+            | FlowMessage::PeopleReturn { .. }
+            | FlowMessage::WalkOver { .. }
+            | FlowMessage::PersonArrived { .. }
+            | FlowMessage::PeopleLeft { .. }
+            | FlowMessage::GroupWorks { .. } => {}
         }
     }
 
@@ -2547,6 +2576,16 @@ impl Domain for Flow {
         "stop_over",
         "station_stop_name",
         "station_stop",
+        "people_wanted",
+        "people_released",
+        "people_due",
+        "person_goes",
+        "people_return",
+        "walk_over",
+        "person_arrived",
+        "people_left",
+        "group_works",
+        "person_state",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -2604,6 +2643,16 @@ impl Domain for Flow {
             FlowMessage::StopOver => "stop_over",
             FlowMessage::StationStopName { .. } => "station_stop_name",
             FlowMessage::StationStop { .. } => "station_stop",
+            FlowMessage::PeopleWanted { .. } => "people_wanted",
+            FlowMessage::PeopleReleased { .. } => "people_released",
+            FlowMessage::PeopleDue => "people_due",
+            FlowMessage::PersonGoes { .. } => "person_goes",
+            FlowMessage::PeopleReturn { .. } => "people_return",
+            FlowMessage::WalkOver { .. } => "walk_over",
+            FlowMessage::PersonArrived { .. } => "person_arrived",
+            FlowMessage::PeopleLeft { .. } => "people_left",
+            FlowMessage::GroupWorks { .. } => "group_works",
+            FlowMessage::PersonState(_) => "person_state",
         }
     }
 }
@@ -2627,6 +2676,36 @@ pub(crate) fn stop_kinds(component: &Entry) -> Option<&StopKinds> {
         Some(inspection) => inspection.stops(),
         None => machine_keys(component)?.stops(),
     }
+}
+
+/// Who does each task of a station but its `stops`: its repair, and its changeover or that
+/// of its Line (ADR-0068 §1).
+pub(crate) fn tasks_beside_stops<'d>(
+    document: &'d Document,
+    component: &'d Entry,
+) -> BTreeMap<StationTask, &'d By> {
+    let machine = machine_keys(component);
+    let repair = match component.params::<Inspection>() {
+        Some(inspection) => inspection.repair_by(),
+        None => machine.and_then(Machine::repair_by),
+    };
+    let of_its_line = || {
+        let mut lines = document
+            .components()
+            .iter()
+            .filter_map(Entry::params::<Line>);
+        lines
+            .find(|line| line.stations().iter().any(|s| s.id() == component.id()))
+            .and_then(Line::setup)
+    };
+    let setup = machine
+        .and_then(|machine| machine.setup().or_else(of_its_line))
+        .and_then(Setup::by);
+    repair
+        .map(|by| (StationTask::Repair, by))
+        .into_iter()
+        .chain(setup.map(|by| (StationTask::Setup, by)))
+        .collect()
 }
 
 /// The position of `name` in the sorted variant names.
@@ -2878,7 +2957,51 @@ const fn about(item: ItemId) -> MessageFact<'static> {
     }
 }
 
-/// The units a Split makes of one: `count` from `first` on, each of the material.
+/// What a Source reaches with no station on the way, and the Sources.
+fn near_sources<'d>(
+    document: &'d Document,
+    roles: &Roles,
+    graph: &Graph<'d>,
+    is_station: impl Fn(&str) -> bool,
+) -> BTreeSet<&'d str> {
+    let mut near = BTreeSet::new();
+    for c in document.components() {
+        if roles.ports(c.type_name()) == Some(Ports::Outlet) {
+            near.insert(c.id());
+            near.extend(graph.reached(c.id(), |id| !is_station(id)));
+        }
+    }
+    near
+}
+
+/// What a person of a group does now, and where.
+fn person_fact(note: &PersonStateNote) -> MessageFact<'static> {
+    MessageFact::Person {
+        person: note.person,
+        state: note.state.as_str(),
+        at: note.at.map(|(station, task)| (place_of(station), task)),
+    }
+}
+
+const fn change_over(from: VariantId, to: VariantId) -> MessageFact<'static> {
+    MessageFact::Change {
+        dimension: VARIANT,
+        from: from.get(),
+        to: to.get(),
+    }
+}
+
+/// The task a station needs people for from now on.
+const fn wants(task: Option<StationTask>) -> MessageFact<'static> {
+    MessageFact::Wants { task }
+}
+
+fn place_of(id: ComponentId) -> u32 {
+    u32::try_from(id.index()).unwrap_or(u32::MAX)
+}
+
+/// The units a Split makes of one: `count` from `first` on, each of the material. Also the
+/// one unit that an Assembly makes of its main part.
 fn read_pieces(
     (first, count): (ItemId, u32),
     (from, material): (ItemId, MaterialId),
@@ -2927,7 +3050,7 @@ pub const RENAMED_KPIS: [(&str, &str); 3] = [
 ];
 
 /// The standard catalog of production components: Source, Machine, Assembly, Buffer, Sink,
-/// Inspection, `ShiftCalendar` and Line, and the KPIs of spec §4 as ADR-0025 §2 and ADR-0035 §8 settle them. The schema generator calls it, so it picks up every
+/// Inspection, `ShiftCalendar`, Line and Operator, and the KPIs of spec §4 as ADR-0025 §2 and ADR-0035 §8 settle them. The schema generator calls it, so it picks up every
 /// registered type with no list of its own.
 ///
 /// # Errors
@@ -2940,8 +3063,8 @@ pub const RENAMED_KPIS: [(&str, &str); 3] = [
 /// assert_eq!(
 ///     registry.catalog().types().collect::<Vec<_>>(),
 ///     [
-///         "Assembly", "Buffer", "Inspection", "Line", "Machine", "ShiftCalendar", "Sink",
-///         "Source", "Split",
+///         "Assembly", "Buffer", "Inspection", "Line", "Machine", "Operator",
+///         "ShiftCalendar", "Sink", "Source", "Split",
 ///     ]
 /// );
 /// assert_eq!(
@@ -2982,6 +3105,7 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         "Inspection",
         "Line",
         "Machine",
+        "Operator",
         "ShiftCalendar",
         "Source",
         "Split",
@@ -3012,6 +3136,7 @@ pub fn standard() -> Result<Registry<Flow>, CatalogError> {
         .with::<Inspection>()?
         .with::<ShiftCalendar>()?
         .with::<Line>()?
+        .with::<Operator>()?
         .with_kpi("throughput", throughput, Kpi::Deliveries)?
         .with_kpi("lead_time", lead_time, Kpi::Transit)?
         .with_kpi("wip", wip, Kpi::Occupancy)?

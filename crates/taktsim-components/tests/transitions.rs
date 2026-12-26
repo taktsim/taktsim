@@ -9,7 +9,7 @@ use support::{Run, document, run};
 use taktsim_components::{FlowMessage, MachineState};
 use taktsim_units::SimTime;
 
-use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved, Stopped};
+use MachineState::{Blocked, Busy, Down, Idle, Off, Setup, Starved, Stopped, Unattended};
 
 /// The state changes of `name`, as (from, to).
 fn changes(r: &Run, name: &str) -> Vec<(MachineState, MachineState)> {
@@ -176,6 +176,16 @@ fn down_after(message: &FlowMessage, down: bool) -> bool {
         | FlowMessage::StopOver
         | FlowMessage::StationStopName { .. }
         | FlowMessage::StationStop { .. }
+        | FlowMessage::PeopleWanted { .. }
+        | FlowMessage::PeopleReleased { .. }
+        | FlowMessage::PeopleDue
+        | FlowMessage::PersonGoes { .. }
+        | FlowMessage::PeopleReturn { .. }
+        | FlowMessage::WalkOver { .. }
+        | FlowMessage::PersonArrived { .. }
+        | FlowMessage::PeopleLeft { .. }
+        | FlowMessage::GroupWorks { .. }
+        | FlowMessage::PersonState(_)
         | FlowMessage::StartWork => down,
     }
 }
@@ -247,6 +257,8 @@ fn state_equals_what_the_machine_holds() {
                         }
                         // These models have no calendar (ADR-0037 §4).
                         Off | Stopped => panic!("{name} {:?} without a calendar", note.state),
+                        // Nor any people (ADR-0068 §4).
+                        Unattended => panic!("{name} waits for people"),
                     }
                 }
                 taktsim_trace::Record::ItemCreated { .. }
