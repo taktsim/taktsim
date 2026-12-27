@@ -59,7 +59,7 @@ fn quoted(markdown: &str) -> Vec<String> {
 /// that its prose writes alone is one of the command `flags_of`.
 #[allow(clippy::unwrap_used)] // Test helper.
 fn assert_commands(name: &str, flags_of: &str, lines: usize, needed: &[&str]) {
-    let dir = Dir::new();
+    let dir = Dir::new().with_line();
     let manual = Manual::read(|args| dir.taktsim(args).stdout);
     let (_, body) = skill(name);
     let blocks = sh_lines(&body);
