@@ -179,7 +179,7 @@ impl Stored {
             registry,
             number: 1,
             name,
-            followed: false,
+            purpose: Purpose::Stored,
             shown: Arc::clone(&serving.shown),
             cancel,
             refused: Arc::new(AtomicBool::new(false)),
@@ -248,17 +248,7 @@ impl Serving {
     ) -> Self {
         let Place { listener, port } = place;
         let voice = Voice::new(std::io::stderr(), format);
-        let stop = match signal::install() {
-            Ok(flag) => Some(flag),
-            Err(error) => {
-                let line = Diagnostic::warning(
-                    "run.no_signal_handler",
-                    format!("a signal will stop the process at once: {error}"),
-                );
-                voice.say(&[line]);
-                None
-            }
-        };
+        let stop = heed_signals(&voice);
         let shown = Arc::new(Shown::new(&errors(name, &[])));
         if let Some(at) = args.at {
             shown.open_at(at.as_secs_f64(), focus::wish(None, Some(at)).as_bytes());
@@ -316,6 +306,21 @@ impl Serving {
             &format!("{where_it_is}\n{follows}Ctrl+C ends it.\n"),
             format,
         )
+    }
+}
+
+/// From now on a signal only sets this flag; `None`, with a warning, if that cannot be done.
+fn heed_signals(voice: &Voice) -> Option<&'static AtomicBool> {
+    match signal::install() {
+        Ok(flag) => Some(flag),
+        Err(error) => {
+            let line = Diagnostic::warning(
+                "run.no_signal_handler",
+                format!("a signal will stop the process at once: {error}"),
+            );
+            voice.say(&[line]);
+            None
+        }
     }
 }
 
@@ -446,7 +451,7 @@ impl Follower {
             registry: Arc::clone(&self.registry),
             number: self.number,
             name: self.file.clone(),
-            followed: true,
+            purpose: Purpose::Follows,
             shown: Arc::clone(&self.shown),
             cancel: Arc::clone(&cancel),
             refused: Arc::clone(&refused),
@@ -484,14 +489,24 @@ impl Encode for Encoded {
     }
 }
 
+/// What a recording is made for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    /// A page that follows the file of the recording's name.
+    Follows,
+    /// A page that shows a stored run.
+    Stored,
+    /// A page that is saved once the run is over.
+    Saved,
+}
+
 /// A run to record.
 struct Recording {
     registry: Arc<Registry<Flow>>,
     number: u32,
     /// What is shown, for a person: the file's name, or the run's id.
     name: String,
-    /// Whether the page follows a file, the one of that name.
-    followed: bool,
+    purpose: Purpose,
     shown: Arc<Shown>,
     cancel: Arc<AtomicBool>,
     refused: Arc<AtomicBool>,
@@ -531,7 +546,7 @@ impl Recording {
         about: (Option<u64>, SimDuration),
         run: impl FnOnce(&mut Recorder<'_, Flow>) -> Result<ResultDocument, Failure>,
     ) -> Result<(), FailureClass> {
-        let file = self.followed.then_some(&*self.name);
+        let file = (self.purpose == Purpose::Follows).then_some(&*self.name);
         let (seed, lasts) = about;
         let too_long = AtomicBool::new(false);
         let header = OnceLock::<Vec<u8>>::new();
@@ -568,7 +583,7 @@ impl Recording {
         let _ = header.set(recorder.header().to_vec());
         let mut outcome = run(&mut recorder);
         if too_long.load(Ordering::Relaxed) {
-            outcome = Err(recording_too_long(self.limit));
+            outcome = Err(recording_too_long(self.purpose, self.limit));
         } else if self.cancel.load(Ordering::Relaxed) {
             // A newer version is shown.
             return Ok(());
@@ -596,11 +611,15 @@ impl Recording {
     }
 }
 
-fn recording_too_long(limit: usize) -> Failure {
+fn recording_too_long(purpose: Purpose, limit: usize) -> Failure {
+    let what = match purpose {
+        Purpose::Follows | Purpose::Stored => "the run is shown up to here",
+        Purpose::Saved => "no page is saved",
+    };
     let line = Diagnostic::error(
         "view.recording_too_long",
         format!(
-            "the run is shown up to here: its recording has reached {} MiB",
+            "{what}: the run's recording has reached {} MiB",
             limit / MIB
         ),
     )
@@ -630,7 +649,7 @@ mod tests {
             registry,
             number: 1,
             name: "line.yaml".to_owned(),
-            followed: true,
+            purpose: Purpose::Follows,
             shown: Arc::clone(&shown),
             cancel: Arc::new(AtomicBool::new(false)),
             refused: Arc::new(AtomicBool::new(false)),

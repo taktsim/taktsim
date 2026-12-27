@@ -2155,7 +2155,7 @@ const COMMAND_TABLE: &[CommandRow] = &[
         long_running: false,
     },
     // M30b (ADR-0063 §6): it goes on until it is ended, so it has no budget.
-    // Stored runs: ADR-0064 §4.
+    // Stored runs: ADR-0064 §4. `--save`: ADR-0072.
     CommandRow {
         name: "view",
         flags: &[
@@ -2166,6 +2166,7 @@ const COMMAND_TABLE: &[CommandRow] = &[
             "--store",
             "--port",
             "--no-open",
+            "--save",
             "--format",
         ],
         codes: &[0, 1, 2, 7, 101],

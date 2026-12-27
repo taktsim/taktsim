@@ -1249,6 +1249,8 @@ fn a_stored_run_is_saved() {
     let line = json(said.stderr.as_bytes());
     assert_eq!(line["type"], Json::from("view.saved"));
     assert_eq!(line["file"], Json::from("run.html"));
+    let message = line["message"].as_str().unwrap();
+    assert!(message.contains("the whole model"), "{message}");
     let kinds: Vec<_> = saved_frames(&dir, "run.html")
         .iter()
         .map(|(kind, _)| *kind)
@@ -1273,7 +1275,18 @@ fn a_page_that_cannot_be_saved_leaves_nothing_behind() {
     };
     let (code, kind) = refused(&["stops.yaml", "--save", "new.html"]);
     assert_eq!((code, kind.starts_with("run.")), (2, true), "{kind}");
-    for model in ["broken.yaml", "drawn.yaml"] {
+    dir.write("placed.yaml", &CLOCK_STOPS.replace("1000000", "0.1"));
+    dir.write("placed.layout.json", "{\"format\": ");
+    dir.write("seedless.yaml", &LINE.replace(", seed: 7", ""));
+    dir.write(
+        "cut.yaml",
+        &CUT.replace("1min", "{dist: exponential, mean: 1min}"),
+    );
+    assert_eq!(
+        refused(&["seedless.yaml", "--save", "new.html"]),
+        (1, "run.no_seed".to_owned())
+    );
+    for model in ["broken.yaml", "drawn.yaml", "placed.yaml"] {
         assert_eq!(refused(&[model, "--save", "new.html"]).0, 1, "{model}");
     }
     let is = |code, kind: &str| (code, kind.to_owned());
@@ -1282,7 +1295,8 @@ fn a_page_that_cannot_be_saved_leaves_nothing_behind() {
         is(1, "view.page_exists")
     );
     assert_eq!(
-        refused(&["line.yaml", "--save", "none/new.html"]),
+        // It is seen before the run, which would fail.
+        refused(&["stops.yaml", "--save", "none/new.html"]),
         is(7, "view.page_not_written")
     );
     assert_eq!(

@@ -1,9 +1,10 @@
 // How soon the page shows an edited model, and that the view and the moment stay (spec §11, v0.4): `npm run follow`.
+// Then whether a page that `taktsim view --save` wrote plays from the disk (ADR-0072).
 // With the real program, each reference model in turn, in a browser without a graphics card.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Browser, Page } from 'playwright';
-import { browse, MODELS, referenceModels, view } from './program.ts';
+import { browse, MODELS, referenceModels, saved, view } from './program.ts';
 
 /** From saving the file to the new drawing, in milliseconds. */
 const LIMIT = 1000;
@@ -97,6 +98,36 @@ async function follow(browser: Browser, name: string): Promise<{ took: number; w
   });
 }
 
+/** What is wrong with a saved page: it plays, asks nobody for anything, and its button changes how it looks. */
+async function alone(browser: Browser, name: string): Promise<string[]> {
+  return saved(name, async (url) => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const wrong: string[] = [];
+    try {
+      page.on('pageerror', (error) => wrong.push(error.message));
+      page.on('request', (request) => {
+        const asked = request.url();
+        if (asked !== url && !/^(data|blob):/.test(asked)) wrong.push(`the saved page asks for ${asked}`);
+      });
+      await page.goto(url);
+      await page.waitForFunction(() => document.getElementById('clock')!.textContent > '00:00:20');
+      await page.waitForFunction(() => document.querySelector('#labels .label:not([hidden])') !== null);
+      const floor = (): Promise<string> => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      const before = await floor();
+      await page.click('#theme');
+      if ((await floor()) === before) wrong.push('the button for the light look changes nothing');
+    } catch (error) {
+      wrong.push(String(error));
+    } finally {
+      await page.close();
+    }
+    return wrong;
+  });
+}
+
+/** Any model will do: what differs is the page, not the line. */
+const SAVED = 'paced_line';
+
 const browser = await browse();
 // All of them, or those named on the command line.
 const queue = process.argv.length > 2 ? process.argv.slice(2) : referenceModels();
@@ -119,5 +150,9 @@ await Promise.all(
     }
   }),
 );
+const wrong = await alone(browser, SAVED);
+console.log(`${SAVED.padEnd(28)} saved as a page: ${wrong.length === 0 ? 'it plays' : 'wrong'}`);
+for (const one of wrong) console.error(`  ${SAVED}, saved: ${one}`);
+failed.push(...wrong);
 await browser.close();
 if (failed.length > 0) process.exitCode = 1;
