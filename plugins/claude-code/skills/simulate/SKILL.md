@@ -102,5 +102,6 @@ with `taktsim shapes line.yaml`. If `describe view` is refused, the program is o
 - Keep the person's model as it is: use `--set`, or write a new file beside it.
 - Runs are kept in a `.taktsim` folder, which can grow large. It doesn't belong in
   version control. `explain` keeps the runs of every change it tries; with `--no-traces`
-  they take little room. `taktsim store list` shows what removing a run would free; ask
-  before you remove one.
+  they take little room, but keep the traces of a run in steady state: `explain` may need
+  them to count all changes from one time on. `taktsim store list` shows what removing a
+  run would free; ask before you remove one.

@@ -551,6 +551,76 @@ fn a_loss_at_several_stations_counts_at_all_of_them() {
     assert_eq!(name(&answer.changes[0]), "people people");
 }
 
+/// The same with equipment: each of three stations works more of its time than it waits for one
+/// of two grippers, but together they wait longest for these.
+#[test]
+fn a_wait_for_equipment_counts_at_all_stations() {
+    let station = |id: &str, time: &str| {
+        format!(
+            "{{id: in_{id}, type: Source}}, \
+             {{id: {id}, type: Machine, cycle_time: {time}, uses: grippers}}, "
+        )
+    };
+    let model = format!(
+        "format: \"1.0\"\nmodel: {{name: grippers}}\n\
+         experiment: {{type: terminating, horizon: 10h}}\n\
+         components: [{}{}{}{{id: sink, type: Sink}}, {{id: grippers, type: Equipment, count: 2}}]\n\
+         flow: [[in_a, a, sink], [in_b, b, sink], [in_c, c, sink]]\n",
+        station("a", "50s"),
+        station("b", "60s"),
+        station("c", "70s")
+    );
+    let dir = TempDir::new();
+    let store = Store::open(dir.path()).unwrap();
+    let id = base(&store, source(&model), &[]);
+    let asked = Ask {
+        most: 1,
+        ..Ask::default()
+    };
+    let answer = ask(&store, &id, &asked).unwrap().result;
+    assert_eq!(name(&answer.changes[0]), "grippers count");
+}
+
+/// Two parallel stations wait at the same time for room in the same buffer. That is one loss,
+/// and does not go before the slow station behind them all.
+#[test]
+fn a_full_buffer_does_not_go_before_the_slow_station() {
+    let time = "cycle_time: {dist: normal, mean: 40s, sd: 4s}";
+    let mut components = Vec::new();
+    let mut flow = Vec::new();
+    let mut before = "src".to_owned();
+    for stage in 1..=5 {
+        components.push(format!(
+            "{{id: a{stage}, type: Machine, {time}}}, {{id: b{stage}, type: Machine, {time}}}, \
+             {{id: buf{stage}, type: Buffer, capacity: 5 parts}}"
+        ));
+        flow.push(format!(
+            "{{from: {before}, to: [a{stage}, b{stage}]}}, \
+             {{from: [a{stage}, b{stage}], to: buf{stage}}}"
+        ));
+        before = format!("buf{stage}");
+    }
+    let (components, flow) = (components.join(", "), flow.join(", "));
+    let model = format!(
+        "format: \"1.0\"\nmodel: {{name: stages}}\n\
+         experiment: {{type: terminating, horizon: 8h}}\n\
+         components: [{{id: src, type: Source}}, {components}, \
+         {{id: slow, type: Machine, cycle_time: {{dist: normal, mean: 60s, sd: 6s}}}}, \
+         {{id: sink, type: Sink}}]\n\
+         flow: [{flow}, [{before}, slow, sink]]\n"
+    );
+    let dir = TempDir::new();
+    let store = Store::open(dir.path()).unwrap();
+    let id = base(&store, source(&model), &[1, 2, 3, 4, 5]);
+    let asked = Ask {
+        most: 1,
+        ..Ask::default()
+    };
+    let answer = ask(&store, &id, &asked).unwrap().result;
+    assert_eq!(name(&answer.changes[0]), "slow cycle_time");
+    assert_eq!(answer.answer, "one");
+}
+
 /// A gain whose own `±` leaves out 0 can still be chance among all that were tried. The text
 /// says why, since a sweep of that one change would call it more than chance.
 #[test]
@@ -576,6 +646,25 @@ fn a_stricter_verdict_than_the_interval_is_explained() {
         said.push(stricter);
     }
     assert!(said.contains(&true) && said.contains(&false), "{said:?}");
+}
+
+/// The sentence on the stricter verdict stands wherever the change it is about is printed: with
+/// `--details` also for one that the short view hides.
+#[test]
+fn details_explain_a_stricter_verdict_that_the_short_view_hides() {
+    let dir = TempDir::new();
+    let store = Store::open(dir.path()).unwrap();
+    let id = base(&store, source(ALIKE), &[1, 2]);
+    let mut response = ask(&store, &id, &Ask::default()).unwrap();
+    let changes = &mut response.result.changes;
+    let plain = changes.iter().find(|c| gain(c) == 0.0).unwrap().clone();
+    changes.splice(0..0, vec![plain; 5]);
+    for change in changes {
+        "behind".clone_into(&mut change.standing);
+    }
+    let sentence = "That is stricter than a sweep";
+    assert!(!explained(&response, false).contains(sentence));
+    assert!(explained(&response, true).contains(sentence));
 }
 
 /// A gain would also be what changed between two versions of the program.

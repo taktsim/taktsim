@@ -19,6 +19,9 @@ use crate::explain_document::{
 /// How many changes the plain view shows, if no more are leading.
 const SHOWN: usize = 5;
 
+/// Why a change may be chance whose own `±` leaves out 0.
+const STRICTER: &str = "\"May be chance\" is judged for all these changes together. That is stricter than a sweep or a what-if of one change, which may call the same difference more than chance.";
+
 /// The view of what to change first, for people: it may change in any release.
 ///
 /// ```
@@ -320,7 +323,7 @@ fn notes(document: &ExplainDocument) -> Vec<String> {
             "{what} together {level} % sure. Each ± is {level} % sure on its own."
         ));
         if shown(document).iter().any(is_stricter) {
-            notes.push("\"May be chance\" is judged for all these changes together. That is stricter than a sweep or a what-if of one change, which may call the same gain more than chance.".to_owned());
+            notes.push(STRICTER.to_owned());
         }
     } else if document.replications == 1 && document.answer == "not_judged" {
         notes.push("With one run, how much a value varies is unknown: run the model with --seed 1..20 and explain that experiment.".to_owned());
@@ -369,7 +372,7 @@ fn notes(document: &ExplainDocument) -> Vec<String> {
     notes
 }
 
-/// Whether a gain may be chance among all that were tried, although its own `±` leaves out 0.
+/// Whether a difference may be chance among all that were tried, although its own `±` leaves out 0.
 fn is_stricter(change: &ExplainChange) -> bool {
     let Some(gain) = &change.gain else {
         return false;
@@ -422,6 +425,10 @@ fn details(document: &ExplainDocument) -> String {
             left.reason,
             left.changes.join(", ")
         );
+    }
+    // Above it is said only of the changes shown there.
+    if document.changes.iter().any(is_stricter) && !shown(document).iter().any(is_stricter) {
+        let _ = writeln!(text, "  {STRICTER}");
     }
     for line in &document.error_rate.assumes {
         let _ = writeln!(text, "  assumes: {line}");
