@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64};
 use std::time::{Duration, Instant};
 
-use taktsim_components::{Domain, Evidence, Improvement, Kpi, Registry};
+use taktsim_components::{Domain, Improvement, Kpi, Registry};
 use taktsim_core::ENGINE_VERSION;
 use taktsim_model::{Format, Json, Override, parse_overrides};
 
@@ -402,7 +402,8 @@ struct Change {
     values: Vec<ExplainValue>,
     overrides: Vec<Override>,
     evidence: Vec<ExplainEvidence>,
-    /// The share that the run shows for it, of time or of units; of several stations together.
+    /// The largest share that the run shows for it, of time or of units; for people and pieces
+    /// that of all stations together.
     weight: f64,
 }
 
@@ -459,10 +460,10 @@ fn plan<D: Domain>(
     let mut all = Vec::new();
     for entry in document.components() {
         for improvement in D::improvements(document, entry) {
-            let is_free = limit(&improvement.evidence, rows, |_| true) == Some(0.0);
+            let is_free = limit(&improvement, rows, |_| true) == Some(0.0);
             // A count says whether anything is lost, not how much: one changeover may be short.
             // What the run says nothing of comes last.
-            let weight = limit(&improvement.evidence, rows, |unit| unit == "share");
+            let weight = limit(&improvement, rows, |unit| unit == "share");
             let change = change_of(entry.id(), improvement, rows, weight.unwrap_or(0.0))?;
             if is_free {
                 not_tried.no_time_lost.push(change);
@@ -487,12 +488,16 @@ fn plan<D: Domain>(
 }
 
 /// How much the rows that say whether anything is to be gained show, of those in a unit that
-/// `counts`: of one station the largest, and of several their sum, since people, pieces and a
-/// buffer cost time at each station that waits for them. `None` if the run does not say.
-fn limit(evidence: &[Evidence], rows: &[Row<'_>], counts: impl Fn(&str) -> bool) -> Option<f64> {
+/// `counts`: the largest, or for what `is_shared` the sum of the largest of each station.
+/// `None` if the run does not say.
+fn limit(
+    improvement: &Improvement,
+    rows: &[Row<'_>],
+    counts: impl Fn(&str) -> bool,
+) -> Option<f64> {
     // A metric is of one component.
     let mut largest: BTreeMap<&str, f64> = BTreeMap::new();
-    for one in evidence.iter().filter(|one| one.limits) {
+    for one in improvement.evidence.iter().filter(|one| one.limits) {
         let mut of_metric = rows
             .iter()
             .filter(|r| r.metric.name == one.metric)
@@ -510,7 +515,21 @@ fn limit(evidence: &[Evidence], rows: &[Row<'_>], counts: impl Fn(&str) -> bool)
             .and_modify(|known| *known = known.max(value))
             .or_insert(value);
     }
-    (!largest.is_empty()).then(|| largest.values().sum())
+    let of_stations = largest.into_values();
+    if is_shared(improvement) {
+        of_stations.reduce(|sum, share| sum + share)
+    } else {
+        of_stations.reduce(f64::max)
+    }
+}
+
+/// Whether stations take turns with it: people, and pieces of an equipment. Each wait for them
+/// is usually a loss of its own, which one more shortens; not where all pieces are held before
+/// a slow station, which then comes one place later. Stations that wait for room in a
+/// buffer, or for a Source, wait at the same time for the same thing: their waits would count
+/// one loss several times, and go before the station that holds the line back.
+fn is_shared(improvement: &Improvement) -> bool {
+    matches!(improvement.what, "people" | "count")
 }
 
 fn change_of(

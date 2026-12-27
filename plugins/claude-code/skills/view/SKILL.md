@@ -61,8 +61,9 @@ example the calls for a fitter with the filter `message == 'people_wanted'`. The
 run:
 
 - **The file is still as it was run:** show the file, and set the seed of that run
-  and what else was set for it, such as `taktsim view line.yaml --set model.seed=3`. It is
-  the same run, and the machines keep the shapes that `line.shapes.yaml` gives them.
+  and what else was set for it, such as `taktsim view line.yaml --set model.seed=3`. The
+  same happens in it, though its run id is another, and the machines keep the shapes that
+  `line.shapes.yaml` gives them.
 - **The file has changed since:** `taktsim view --run <run_id>`. A stored run stays as it was
   and doesn't follow the file, but it has no shapes: its machines are plain blocks.
 

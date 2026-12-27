@@ -34,6 +34,7 @@ Details
     --set 'components.fitters.walking_time=54s'
     exp-2148616368715c76d5460669ade85726d4ad94c63be38e0fdd25042a02b2225f
     Fitters walking: 9.6 ± 0.7 %
+  "May be chance" is judged for all these changes together. That is stricter than a sweep or a what-if of one change, which may call the same difference more than chance.
   assumes: replications are independent across seeds
   assumes: each side's values are what its document counted
   assumes: each value's difference is near normal
