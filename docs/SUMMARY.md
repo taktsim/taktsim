@@ -118,3 +118,4 @@
   - [0069 Equipment that stations share](adr/0069-equipment-that-stations-share.md)
   - [0070 One value at several settings](adr/0070-one-value-at-several-settings.md)
   - [0071 What to change first](adr/0071-what-to-change-first.md)
+  - [0072 A run as one web page](adr/0072-a-run-as-one-web-page.md)
