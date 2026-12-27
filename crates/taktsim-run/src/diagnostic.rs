@@ -279,7 +279,7 @@ pub struct Diagnostic {
     pub message: String,
     /// A model path, or the flag or argument it concerns.
     pub path: Option<String>,
-    /// The file it was found in.
+    /// The file it was found in; for the progress line of `taktsim view --save`, the page.
     pub file: Option<String>,
     /// The line in that file, from 1.
     pub line: Option<u64>,

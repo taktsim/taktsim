@@ -1156,3 +1156,144 @@ fn a_stored_run_is_named_in_its_errors_and_by_focus() {
         assert_eq!(before, ["trace.read"]);
     }
 }
+
+/// The bytes that a text in base64 stands for.
+#[allow(clippy::unwrap_used)] // test helper
+fn from_base64(text: &str) -> Vec<u8> {
+    let letters = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut bytes = Vec::new();
+    let (mut bits, mut have) = (0_u32, 0);
+    for letter in text.trim_end_matches('=').bytes() {
+        let six = letters.iter().position(|one| *one == letter).unwrap();
+        bits = bits << 6 | u32::try_from(six).unwrap();
+        have += 6;
+        if have >= 8 {
+            have -= 8;
+            bytes.push(u8::try_from(bits >> have & 255).unwrap());
+        }
+    }
+    bytes
+}
+
+/// The frames in the page that was saved as `name`: their kinds and payloads.
+#[allow(clippy::unwrap_used)] // test helper
+fn saved_frames(dir: &Dir, name: &str) -> Vec<(u8, Vec<u8>)> {
+    let page = std::fs::read_to_string(dir.path().join(name)).unwrap();
+    let (_, recording) = page.split_once("id=\"recording\">").unwrap();
+    let bytes = from_base64(recording.split_once('<').unwrap().0);
+    let mut rest = &bytes[..];
+    let mut frames = Vec::new();
+    while let Some((length, after)) = rest.split_first_chunk() {
+        let length = usize::try_from(u32::from_le_bytes(*length)).unwrap();
+        let (frame, after) = after.split_at(length);
+        frames.push((frame[0], frame[1..].to_vec()));
+        rest = after;
+    }
+    frames
+}
+
+/// A saved page holds what the server would send, but names no file to follow.
+#[test]
+fn a_saved_page_holds_what_the_server_sends() {
+    let dir = dir();
+    dir.write(
+        "line.shapes.yaml",
+        "format: \"0.1\"\nshapes:\n  saw:\n    size: {width: 2, depth: 2, height: 1}\n    \
+        work: {up: 0.5}\n    parts: {table: {box: {width: 2, depth: 2, height: 0.5}}}\n\
+        stations: {cut: saw}\n",
+    );
+    dir.write(
+        "line.layout.json",
+        "{\"format\": \"1.0\", \"positions\": {\"cut\": {\"x\": 5, \"y\": 2}}}",
+    );
+    let shown = ["line.yaml", "--set", "model.seed=3", "--at", "30min"];
+    let args = [&["view"], &shown[..], &["--save", "line.html"]].concat();
+    let said = dir.taktsim(&args);
+    assert_eq!((said.code, said.stderr.as_str()), (0, ""));
+    assert!(said.stdout.contains("line.html"), "{}", said.stdout);
+
+    let (view, _) = View::showing(&dir, &shown, Duration::ZERO);
+    let mut page = view.page();
+    let saved = saved_frames(&dir, "line.html");
+    let kinds: Vec<_> = saved.iter().map(|(kind, _)| *kind).collect();
+    assert_eq!(kinds, [0, 3, 7, 5, 6, 1, 2]);
+    for (kind, payload) in &saved {
+        let (sent, bytes) = page.next();
+        assert_eq!(*kind, sent);
+        if *kind == 0 {
+            let (here, there) = (json(payload), json(&bytes));
+            assert_eq!(here["file"], Json::Null);
+            assert_eq!(there["file"], Json::from("line.yaml"));
+            assert_eq!(
+                (&here["seed"], &here["doc"]),
+                (&there["seed"], &there["doc"])
+            );
+        } else if *kind == 5 {
+            assert_eq!(json(payload)["positions"], json(&bytes)["positions"]);
+        } else {
+            assert_eq!(*payload, bytes, "kind {kind}");
+        }
+    }
+}
+
+/// A run of the store is saved as it was; a program reads which file it is in.
+#[test]
+fn a_stored_run_is_saved() {
+    let dir = dir();
+    let ran = dir.taktsim(&["run", "line.yaml", "--store", "runs", "--format", "json"]);
+    let id = json(ran.stdout.as_bytes())["runs"][0]["run_id"].clone();
+    let stored = ["view", "--run", id.as_str().unwrap(), "--store", "runs"];
+    let save = ["--save", "run.html", "--format", "json"];
+    let said = dir.taktsim(&[&stored[..], &save].concat());
+    assert_eq!((said.code, said.stdout.as_str()), (0, ""));
+    let line = json(said.stderr.as_bytes());
+    assert_eq!(line["type"], Json::from("view.saved"));
+    assert_eq!(line["file"], Json::from("run.html"));
+    let kinds: Vec<_> = saved_frames(&dir, "run.html")
+        .iter()
+        .map(|(kind, _)| *kind)
+        .collect();
+    assert_eq!(kinds, [0, 3, 1, 2]);
+}
+
+/// Without a run that went well there is no page, and what is there is never replaced.
+#[test]
+fn a_page_that_cannot_be_saved_leaves_nothing_behind() {
+    let dir = dir();
+    dir.write("stops.yaml", CLOCK_STOPS);
+    dir.write("broken.yaml", "format: \"1.0\"\nmodel: {name: m\n");
+    dir.write("drawn.yaml", &CLOCK_STOPS.replace("1000000", "0.1"));
+    dir.write("drawn.shapes.yaml", "format: \"0.1\"\nshapes: 3\n");
+    dir.write("there.html", "mine");
+    let refused = |args: &[&str]| {
+        let said = dir.taktsim(&[&["view", "--format", "json"], args].concat());
+        let line = said.stderr.lines().next().unwrap_or_default();
+        let kind = json(line.as_bytes())["type"].as_str().unwrap().to_owned();
+        (said.code, kind)
+    };
+    let (code, kind) = refused(&["stops.yaml", "--save", "new.html"]);
+    assert_eq!((code, kind.starts_with("run.")), (2, true), "{kind}");
+    for model in ["broken.yaml", "drawn.yaml"] {
+        assert_eq!(refused(&[model, "--save", "new.html"]).0, 1, "{model}");
+    }
+    let is = |code, kind: &str| (code, kind.to_owned());
+    assert_eq!(
+        refused(&["line.yaml", "--save", "there.html"]),
+        is(1, "view.page_exists")
+    );
+    assert_eq!(
+        refused(&["line.yaml", "--save", "none/new.html"]),
+        is(7, "view.page_not_written")
+    );
+    assert_eq!(
+        refused(&["line.yaml", "--save", "new.html", "--at", "2h"]),
+        is(1, "view.past_the_end")
+    );
+    for flag in [&["--no-open"][..], &["--port", "8300"]] {
+        let args = [&["line.yaml", "--save", "new.html"], flag].concat();
+        assert_eq!(refused(&args), is(1, "args.conflict"));
+    }
+    assert!(!dir.path().join("new.html").exists());
+    let mine = std::fs::read_to_string(dir.path().join("there.html")).unwrap();
+    assert_eq!(mine, "mine");
+}

@@ -539,8 +539,8 @@ footer {
   background: var(--acid);
   outline: 1px solid var(--keyline);
 }
-:root[data-theme='dark'] #time .head,
-:root[data-theme='dark'] #time .head::after {
+:root[data-taktsim-theme='dark'] #time .head,
+:root[data-taktsim-theme='dark'] #time .head::after {
   outline: 0;
 }
 .selecting #time .head,
@@ -714,6 +714,12 @@ footer {
   }
   #speeds {
     justify-self: start;
+  }
+}
+/* On an upright phone the drawing gets most of the height: the panel can be scrolled, the line not. */
+@media (max-width: 560px) and (orientation: portrait) {
+  main {
+    grid-template-rows: minmax(min(220px, 100%), 2.2fr) 1fr;
   }
 }
 

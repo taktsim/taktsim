@@ -977,6 +977,11 @@ ADR-0071).
 - Proof: on every reference model it names the change that brings most, among
   them one where that is a person and one where it is a pallet.
 
+**A run as one web page.** `taktsim view --save` writes the viewer with one run
+into a file that opens on a phone, or for somebody without taktsim (owner,
+2026-12-27; designed in ADR-0072). The plugin uses it where the person cannot
+open the page of `taktsim view`.
+
 **M40 Release.** The toaster line, with its people, is the showcase. The order
 of the last steps: the owner says that the content is finished; then the review
 of the architecture; then the viewer is measured once more on the laptop; then

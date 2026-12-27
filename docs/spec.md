@@ -640,6 +640,7 @@ Play, pause, speed, scrub and jump to any event, the same at every zoom level; z
 
 - `simcode view model.yaml` opens the viewer locally and watches the file: when an agent changes the model, the view updates within a second, so a person sees what the agent builds and can step in. `simcode view --run <run-id> --at <time>` opens a stored run at a moment (ADR-0064).
 - `simcode view focus <component> --at <time>` lets the agent point the person to a component at a given time, for example the station it just identified as the bottleneck.
+- `simcode view model.yaml --save line.html` saves one run as one web page that needs neither the program nor a network, for a phone or for somebody without it. It holds the whole model and the run; nothing sends it anywhere (ADR-0072).
 - Parameter edits in the viewer are written back to the model file as a reviewable diff that the person confirms; no other part of the file changes.
 
 **Architecture**

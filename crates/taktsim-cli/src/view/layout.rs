@@ -78,6 +78,14 @@ impl LayoutFile {
         }
     }
 
+    /// Whether the file was fine when it was last looked at; one that is not there is.
+    pub(super) fn loads(&self) -> bool {
+        self.lock()
+            .told
+            .as_ref()
+            .is_none_or(|told| told.said.is_ok())
+    }
+
     /// The state. No code panics while it holds the lock, so a poisoned one is whole.
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)

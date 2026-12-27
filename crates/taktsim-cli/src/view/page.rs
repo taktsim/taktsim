@@ -4,22 +4,18 @@
 /// A file of the page: its address, its type and its bytes.
 type File = (&'static str, &'static str, &'static [u8]);
 
+pub(super) const HTML: &str = include_str!("../../viewer/index.html");
+pub(super) const SCRIPT: &str = include_str!("../../viewer/viewer.js");
+pub(super) const STYLE: &str = include_str!("../../viewer/viewer.css");
+
 const FILES: [File; 5] = [
-    (
-        "/",
-        "text/html; charset=utf-8",
-        include_bytes!("../../viewer/index.html"),
-    ),
+    ("/", "text/html; charset=utf-8", HTML.as_bytes()),
     (
         "/viewer.js",
         "text/javascript; charset=utf-8",
-        include_bytes!("../../viewer/viewer.js"),
+        SCRIPT.as_bytes(),
     ),
-    (
-        "/viewer.css",
-        "text/css; charset=utf-8",
-        include_bytes!("../../viewer/viewer.css"),
-    ),
+    ("/viewer.css", "text/css; charset=utf-8", STYLE.as_bytes()),
     (
         "/inter-latin-wght-normal.woff2",
         "font/woff2",

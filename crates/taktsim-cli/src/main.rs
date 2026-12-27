@@ -702,6 +702,7 @@ fn view_of(args: &ExplainArgs, run: RunId) -> ViewArgs {
         set: Vec::new(),
         port: args.page.port,
         no_open: args.page.no_open,
+        save: None,
     }
 }
 

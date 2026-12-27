@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test, vi } from 'vitest';
-import { deliver, Frames, listen } from '../src/connection.ts';
+import { deliver, Frames, listen, replay } from '../src/connection.ts';
 import type { Listener } from '../src/connection.ts';
 
 const frame = (kind: number, payload: string): number[] => {
@@ -8,20 +8,21 @@ const frame = (kind: number, payload: string): number[] => {
   return [(bytes.length + 1) & 255, (bytes.length + 1) >> 8, 0, 0, kind, ...bytes];
 };
 
+const logging = (log: string[]): Listener => ({
+  start: (header) => log.push(`start ${JSON.stringify(header)}`),
+  block: (bytes) => log.push(`block ${String(bytes.length)}`),
+  end: (errors) => log.push(`end ${String(errors.length)}`),
+  errors: (file, errors) => log.push(`errors ${file} ${String(errors.length)}`),
+  focus: (component, time) => log.push(`focus ${String(component)} ${String(time)}`),
+  layout: ({ file, version }) => log.push(`layout ${file} ${version}`),
+  explained: (told) => log.push(`explained ${String(told?.answer)}`),
+  shapes: ({ file, shapes }) => log.push(`shapes ${file} ${Object.keys(shapes).join()}`),
+  link: (state) => log.push(state),
+});
+
 function heard(chunks: Uint8Array[]): string[] {
   const log: string[] = [];
-  const listener: Listener = {
-    start: (header) => log.push(`start ${JSON.stringify(header)}`),
-    block: (bytes) => log.push(`block ${String(bytes.length)}`),
-    end: (errors) => log.push(`end ${String(errors.length)}`),
-    errors: (file, errors) => log.push(`errors ${file} ${String(errors.length)}`),
-    focus: (component, time) => log.push(`focus ${String(component)} ${String(time)}`),
-    layout: ({ file, version }) => log.push(`layout ${file} ${version}`),
-    explained: (told) => log.push(`explained ${String(told?.answer)}`),
-    shapes: ({ file, shapes }) => log.push(`shapes ${file} ${Object.keys(shapes).join()}`),
-    link: (state) => log.push(state),
-  };
-  const frames = new Frames(deliver(listener));
+  const frames = new Frames(deliver(logging(log)));
   for (const chunk of chunks) frames.push(chunk);
   return log;
 }
@@ -186,4 +187,25 @@ test('an answer the page cannot read is closed, said, and not asked for again', 
     new Page(),
   );
   assert.deepEqual([log, asked, cancelled], [['connected', 'unreadable'], 1, true]);
+});
+
+test('a saved page plays the frames it holds, however long they are', async () => {
+  // Longer than what is read at once.
+  const long = 4_000_000;
+  const block = new Uint8Array(long + 5);
+  block[4] = 1;
+  new DataView(block.buffer).setUint32(0, long + 1, true);
+  const saved = Buffer.concat([Buffer.from(frame(0, '{"run":1}')), block, Buffer.from(frame(2, '{}'))]);
+  const log: string[] = [];
+  await replay(saved.toString('base64'), logging(log));
+  assert.deepEqual(log, ['connected', 'start {"run":1}', 'explained undefined', `block ${String(long)}`, 'end 0']);
+});
+
+test('a saved page that cannot be read says so', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  for (const text of ['no base64!', Buffer.from(frame(0, 'no JSON')).toString('base64')]) {
+    const log: string[] = [];
+    await replay(text, logging(log));
+    assert.deepEqual(log, ['connected', 'unreadable']);
+  }
 });

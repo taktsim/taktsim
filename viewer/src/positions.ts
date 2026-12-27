@@ -35,7 +35,7 @@ export class ByHand {
   file: LayoutFile | null = null;
   /** Why the last move is not kept. */
   failed: Exclude<Saved, { readonly version: string }> | null = null;
-  readonly #save: (wanted: Wanted) => Promise<Saved>;
+  readonly #save: ((wanted: Wanted) => Promise<Saved>) | null;
   readonly #changed: () => void;
   #before: Positions[] = [];
   /** What the server said last, also if it was late news of this page's own writes. */
@@ -49,15 +49,15 @@ export class ByHand {
   /** Somebody else has changed the file since the write began: its answer is older than what the page knows. */
   #overtaken = false;
 
-  /** `changed` is called when the positions or what there is to say about them changed by themselves. */
-  constructor(save: (wanted: Wanted) => Promise<Saved>, changed: () => void) {
+  /** Without `save` nothing can be moved. `changed` is called when the positions or what there is to say about them changed by themselves. */
+  constructor(save: ((wanted: Wanted) => Promise<Saved>) | null, changed: () => void) {
     this.#save = save;
     this.#changed = changed;
   }
 
   /** Whether a hand may move anything. Not while the file does not load: a write would replace all that is in it. */
   get open(): boolean {
-    return this.file?.errors.length === 0;
+    return this.#save !== null && this.file?.errors.length === 0;
   }
 
   /** The server tells the file: at first, and whenever it changed. */
@@ -122,7 +122,7 @@ export class ByHand {
       this.#overtaken = false;
       const positions = Object.fromEntries(this.positions);
       this.#writing = text(positions);
-      const answer = await this.#save({ positions, version: this.file!.version });
+      const answer = await this.#save!({ positions, version: this.file!.version });
       this.#answered(positions, answer);
       this.#changed();
     } while (this.#more());
