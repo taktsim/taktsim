@@ -60,10 +60,12 @@ If `describe run` is refused, the program is older than 0.3.0: offer to update i
 6. **For "what should we improve first?"** run the model over 20 seeds and give that
    experiment's id to `taktsim explain`: it tries a small improvement of each station,
    person, buffer and piece of equipment, and ranks them. The busiest station is often
-   not the answer. If it says that several cannot be told apart, say so too. To show the
-   first ones on the line, run `taktsim explain <id> --view`; it stays open as
-   `taktsim view` does. If `describe explain` is refused, the program is older than
-   0.5.0.
+   not the answer. If it says that several cannot be told apart, say so too, and also what
+   it did not try. It judges all changes together, which is stricter than `sweep` or
+   `what-if`. Where one of these finds a gain that `explain` says may be chance, give both
+   and this reason. To show the first ones on the line, run `taktsim explain <id> --view`;
+   it stays open as `taktsim view` does. If `describe explain` is refused, the program is
+   older than 0.5.0.
 
 ## When the person wants to see the line
 
@@ -76,7 +78,8 @@ with `taktsim shapes line.yaml`. If `describe view` is refused, the program is o
 
 ## Reading what it prints
 
-- `--format json-summary` is short and made for you; `--format json` is everything.
+- The plain text of a run is short and answers most questions. `--format json-summary` has
+  every value to read by name, and is long for a large line; `--format json` is everything.
   Keep stdout and stderr apart: merged with `2>&1` they are not valid JSON.
 - An exit code other than 0 is not always a failure. `taktsim describe` says what
   each means: a model that doesn't match its data has one of its own.
@@ -98,5 +101,6 @@ with `taktsim shapes line.yaml`. If `describe view` is refused, the program is o
 
 - Keep the person's model as it is: use `--set`, or write a new file beside it.
 - Runs are kept in a `.taktsim` folder, which can grow large. It doesn't belong in
-  version control. `taktsim store list` shows what removing a run would free; ask
+  version control. `explain` keeps the runs of every change it tries; with `--no-traces`
+  they take little room. `taktsim store list` shows what removing a run would free; ask
   before you remove one.
