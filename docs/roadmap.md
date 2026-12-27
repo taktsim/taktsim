@@ -985,7 +985,7 @@ approves, tags and publishes. Before it, the release notes become a file in
 that pull request (issue #317).
 
 **Not in v0.5:** distances between single stations (v0.8); a person missing for
-one day (v0.6, with the dated calendar exceptions); the time of an order as a
+one day (v0.6, on a stated date or by chance); the time of an order as a
 check in `compare` (v0.6); special rules (v0.7); a duration that follows the
 size of a crew (a known gap).
 
@@ -1082,7 +1082,14 @@ Calibrate, Optimize and Plant moved up one number each time, and this file, the 
   (a model starts empty today, ADR-0027); dated calendar exceptions for
   part of a day (the reality check's G2), also for a group of people that is
   one person short. Added (owner, 2026-12-25): the time of an order as a check in
-  `compare`, which the v0.3 reality check had to do by hand. Also the
+  `compare`, which the v0.3 reality check had to do by hand. Added (owner,
+  2026-12-27): people who are missing by chance, such as those who call in sick:
+  a group states a share, and the run draws for each shift how many are missing. How
+  long somebody stays away is settled in its design. Until then each person can
+  be a group of one with a calendar of its own, in which a planned stop with a
+  `chance` lasts the whole shift (ADR-0041, ADR-0068); that is clumsy for more
+  than a few people, draws each shift on its own, and spares a shift that begins
+  together with the run. Also the
   viewer's detail level, which shows a fit against the data (proposed
   2026-12-22, PR #233); its criterion comes with Calibrate's plan. And an
   included file that brings its own materials and products, or earlier, when a

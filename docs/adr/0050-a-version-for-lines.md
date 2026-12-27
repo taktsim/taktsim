@@ -6,8 +6,8 @@
   interface first) and on 2026-12-22 (PR #233: v0.4 Viewer, before Calibrate, with
   playback), on 2026-12-23 (ADR-0061: no engine in the browser in v0.4) and on 2026-12-24
   (PR #312: v0.5 People and stops, before Calibrate; sharing without a version) and on 2026-12-25
-  (special rules without Rust, first in v0.7; the content of v0.5, and Conveyor to v0.7); the text
-  below is what holds now
+  (special rules without Rust, first in v0.7; the content of v0.5, and Conveyor to v0.7) and on
+  2026-12-27 (people missing by chance, in v0.6); the text below is what holds now
 - Full text, with every place that was amended:
   `git show 33f4d47:docs/adr/0050-a-version-for-lines.md`
 
@@ -99,7 +99,8 @@ are the least settled design, so last they cannot hold up the rest.
 Each part includes what the viewer shows of it, and so does every later version.
 
 **v0.6 Calibrate** gains a start from a stated fill; dated calendar exceptions for part of a day;
-and the time of an order as a check in `compare`.
+the time of an order as a check in `compare`; and people who are missing by chance, a share stated on
+a group (owner, 2026-12-27).
 
 **v0.7 Optimize** begins with special rules without Rust (owner, 2026-12-25): typed conditions
 in the model that read the line and say when a station starts and stops, which unit is next, where
