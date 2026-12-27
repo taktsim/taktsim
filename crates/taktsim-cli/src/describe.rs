@@ -77,6 +77,11 @@ pub(crate) const fn value_type(value_name: &str) -> Option<ValueType> {
             allowed: "a model file, `.yaml`, `.yml` or `.json`",
             example: "line.yaml",
         }),
+        b"FILE" => Some(ValueType {
+            word: "path",
+            allowed: "the name of a new file",
+            example: "line.html",
+        }),
         b"FORMAT" => Some(ValueType {
             word: "enum",
             allowed: "`text`, `json` or `json-summary`",
@@ -470,7 +475,7 @@ const WHAT_IF_EXITS: &[(u32, &[&str])] = &[
 
 /// The exit codes of `view`, with the error types of each. It ends with 0 when a signal
 /// comes; a model that does not load, or a run that fails, is said on stderr and does not
-/// end it.
+/// end it. With `--save` it ends with 0 once the page is written, and either one ends it.
 const VIEW_EXITS: &[(u32, &[&str])] = &[
     (
         0,
@@ -490,10 +495,11 @@ const VIEW_EXITS: &[(u32, &[&str])] = &[
             "set.*",
             "store.unknown_id",
             "trace.not_kept",
+            "view.page_exists",
             "view.past_the_end",
         ],
     ),
-    (2, &["run.stored_run_differs"]),
+    (2, &["run.*", "view.recording_too_long"]),
     (
         7,
         &[
@@ -502,6 +508,7 @@ const VIEW_EXITS: &[(u32, &[&str])] = &[
             "store.*",
             "trace.format",
             "trace.read",
+            "view.page_not_written",
             "view.port",
         ],
     ),
@@ -707,7 +714,7 @@ fn shapes_facts() -> Facts {
 fn view_facts(args: &ViewArgs) -> Facts {
     match &args.command {
         None => Facts {
-            writes: "the layout file beside the model, when a person moves a component in the viewer (`taktsim schema layout`)",
+            writes: "the layout file beside the model, when a person moves a component in the viewer (`taktsim schema layout`); with `--save`, only the web page it names",
             long_running: true,
             budget: None,
             needs_person: false,
@@ -924,7 +931,7 @@ const fn progress_lines(command: &Command) -> &'static [&'static str] {
         ],
         Command::Sweep(_) => &["sweep.setting"],
         Command::Explain(_) => &["explain.change", "view.ready"],
-        Command::View(ViewArgs { command: None, .. }) => &["view.ready"],
+        Command::View(ViewArgs { command: None, .. }) => &["view.ready", "view.saved"],
         Command::View(ViewArgs {
             command: Some(ViewCommand::Focus(_)),
             ..
@@ -1057,6 +1064,7 @@ pub(crate) fn every_command() -> Vec<Command> {
             set: Vec::new(),
             port: None,
             no_open: false,
+            save: None,
         }));
     }
     if let Ok(id) = <taktsim_run::ExperimentId as Decode>::EXAMPLE.parse() {

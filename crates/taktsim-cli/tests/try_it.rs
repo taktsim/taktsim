@@ -20,7 +20,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 33] = [
+const STEPS: [(Page, &str); 34] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Watch the line run"),
@@ -57,6 +57,7 @@ const STEPS: [(Page, &str); 33] = [
     (Page::More, "One person for several machines"),
     (Page::More, "How many pallets?"),
     (Page::More, "What to change first"),
+    (Page::More, "Take a run with you"),
 ];
 
 #[test]
@@ -1051,4 +1052,10 @@ fn state_share(walk: &pages::Walk, run: usize, id: &str, state: &str) -> Option<
     let shares = metrics.find(|m| m["name"] == name.as_str())?;
     let mut values = shares["values"].as_array()?.iter();
     values.find(|v| v["labels"]["state"] == state)?["value"].as_f64()
+}
+
+/// Explore more, step 24: the page is written, and says what it holds.
+#[test]
+fn more_24_take_a_run_with_you() {
+    walk(&Page::More.step(24));
 }

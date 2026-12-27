@@ -1756,3 +1756,30 @@ taktsim explain <experiment-id> --metric "lead_time(done)"
 
 **Look for:** Was it what you had in mind? Try it with the model of your own line, if you have one: does the answer
 match what the people at the line would say?
+
+## 24. Take a run with you
+
+You'll have the running line in one file that opens on your phone, or for a colleague who doesn't
+have taktsim.
+
+Stay in the folder of step 23 (or go to a copy of `benchmarks/try-it/equipment/`), and run:
+
+```sh
+taktsim view line.yaml --at 2h --save line.html
+```
+
+```text
+The run of line.yaml is saved as a web page: line.html
+It opens in any browser, also without taktsim. It holds the whole model and this run, for everybody who gets the file.
+```
+
+Open `line.html` in your browser: the line stands as it was after two hours, and Space plays on. Then
+send the file to your phone and open it there. If the phone shows only a preview in which nothing
+moves, open the file with the browser. You can zoom with two fingers, tap a station, and tap the
+strip below to go to another moment.
+
+The page doesn't follow the file. After a change, save it again under another name: taktsim
+replaces no file.
+
+**Look for:** Does it open on your phone, and is the line large enough there? Who would you send such a
+page to, and would you mind that the whole model is in it?

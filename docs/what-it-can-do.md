@@ -57,6 +57,10 @@ file: save a change, and the page shows the changed line at the same moment. The
 view without controls for a meeting, a light and a dark look, and German and English.
 The page comes from your own computer and nothing leaves it.
 
+With `taktsim view line.yaml --save line.html` you get one run as one web page. It opens on
+your phone, or for a colleague who doesn't have taktsim. The file holds the whole model, so
+give it only to people who may see that.
+
 Your machines can look like yours: a second file describes them, and your products, as
 simple solids that move as they work: a press waits, strikes and lifts, a robot reaches with
 its arm. You can have an AI agent write it from a few

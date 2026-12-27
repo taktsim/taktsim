@@ -55,6 +55,11 @@ impl ShapesFile {
         shown.says(Aside::Shapes, &self.payload());
     }
 
+    /// Whether the file was fine when it was last looked at; one that is not there is.
+    pub(super) fn loads(&self) -> bool {
+        self.errors.as_ref().is_none_or(Vec::is_empty)
+    }
+
     /// The payload of a frame of shapes.
     fn payload(&self) -> Vec<u8> {
         let errors = self.errors.iter().flatten().map(Encode::encode).collect();

@@ -1,4 +1,5 @@
-// The one open answer of the local server: frames of a length, a kind and a payload. It starts again when it breaks.
+// The one open answer of the local server: frames of a length, a kind and a payload. It starts again when it breaks. A
+// saved page holds the same frames itself.
 import type { LoadError } from './error.ts';
 import type { Explained } from './first.ts';
 import type { LayoutFile } from './positions.ts';
@@ -183,5 +184,24 @@ export async function listen(url: string, listener: Listener, page: Visible = do
     if (stop.signal.reason === HIDDEN) continue;
     listener.link('lost');
     await new Promise((resolve) => setTimeout(resolve, AGAIN));
+  }
+}
+
+/** So many characters of a saved recording are read between two pictures; four of them are three bytes. */
+const AT_ONCE = 4 << 20;
+
+/** Plays the frames that a saved page holds, as text in base64. */
+export async function replay(text: string, listener: Listener): Promise<void> {
+  listener.link('connected');
+  try {
+    const frames = new Frames(deliver(listener));
+    for (let at = 0; at < text.length; at += AT_ONCE) {
+      if (at > 0) await new Promise((resolve) => setTimeout(resolve));
+      const bytes = atob(text.slice(at, at + AT_ONCE));
+      frames.push(Uint8Array.from(bytes, (letter) => letter.charCodeAt(0)));
+    }
+  } catch (error) {
+    console.warn('taktsim view:', error);
+    listener.link('unreadable');
   }
 }

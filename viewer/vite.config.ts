@@ -21,7 +21,7 @@ function variables(): string {
   const colours = (theme: 'dark' | 'light'): string =>
     `  color-scheme: ${theme};\n` +
     lines(Object.fromEntries(Object.entries(tokens.color).map(([name, value]) => [name, value[theme]])));
-  return `:root {\n${colours('dark')}${lines(tokens.font)}}\n:root[data-theme='light'] {\n${colours('light')}}`;
+  return `:root {\n${colours('dark')}${lines(tokens.font)}}\n:root[data-taktsim-theme='light'] {\n${colours('light')}}`;
 }
 
 /** The variables go where the stylesheet has this line. */

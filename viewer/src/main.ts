@@ -1,5 +1,5 @@
 import { App } from './app.ts';
-import { listen } from './connection.ts';
+import { listen, replay } from './connection.ts';
 import { firstLanguage } from './settings.ts';
 import { german } from './words.de.ts';
 import { english } from './words.ts';
@@ -22,4 +22,9 @@ const canvas = document.createElement('canvas');
 if (canvas.getContext('webgl2') === null) {
   document.body.classList.add('bare');
   document.getElementById('waiting')!.textContent = words.noWebGl;
-} else void listen('recording', new App(words));
+} else {
+  // Only a page of `taktsim view --save` has it.
+  const recording = document.getElementById('recording');
+  const app = new App(words, recording !== null);
+  void (recording === null ? listen('recording', app) : replay(recording.textContent, app));
+}

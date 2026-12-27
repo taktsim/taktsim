@@ -169,3 +169,10 @@ for (const late of [false, true])
     assert.equal(asked[1]!.version, 'b');
     await answer({ version: 'c' });
   });
+
+test('without anywhere to write, the positions of the file are shown and nothing is moved', () => {
+  const hand = new ByHand(null, () => undefined);
+  hand.heard(file({ cut: { x: 5, y: 0 } }, 'a'));
+  hand.put(['cut'], { x: 1, y: 1 });
+  assert.deepEqual([hand.open, hand.positions.get('cut')?.x, hand.undo()], [false, 5, false]);
+});

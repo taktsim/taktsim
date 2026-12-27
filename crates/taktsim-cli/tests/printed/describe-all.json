@@ -805,6 +805,16 @@
           "type": "boolean"
         },
         {
+          "allowed": [],
+          "help": "Serve no page, but save the run once as one web page in this new file, such as `line.html`. It opens in any browser, also on a phone and without taktsim, and holds the whole model with this run",
+          "name": "--save",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
           "allowed": [
             "text",
             "json",
@@ -840,13 +850,15 @@
             "set.*",
             "store.unknown_id",
             "trace.not_kept",
+            "view.page_exists",
             "view.past_the_end"
           ]
         },
         {
           "code": 2,
           "error_types": [
-            "run.stored_run_differs"
+            "run.*",
+            "view.recording_too_long"
           ]
         },
         {
@@ -857,6 +869,7 @@
             "store.*",
             "trace.format",
             "trace.read",
+            "view.page_not_written",
             "view.port"
           ]
         },
@@ -877,7 +890,8 @@
       "name": "view",
       "needs_person": false,
       "progress_types": [
-        "view.ready"
+        "view.ready",
+        "view.saved"
       ],
       "purpose": "Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C",
       "result_schemas": [],
@@ -885,7 +899,7 @@
         "run.no_signal_handler",
         "view.lines_left_out"
       ],
-      "writes": "the layout file beside the model, when a person moves a component in the viewer (`taktsim schema layout`)"
+      "writes": "the layout file beside the model, when a person moves a component in the viewer (`taktsim schema layout`); with `--save`, only the web page it names"
     },
     {
       "arguments": [

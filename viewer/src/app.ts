@@ -80,9 +80,7 @@ export class App implements Listener {
   /** The build of the program that sent this page. */
   #build: string | undefined;
   /** Where a person put the stations. */
-  readonly #byHand = new ByHand(save, () => {
-    this.#layOut(true);
-  });
+  readonly #byHand: ByHand;
   /** The shapes that a person or an agent gave to stations and units; none for a run without a file beside it. */
   #shapes = NO_SHAPES;
   /** What the program said last of their file. */
@@ -143,8 +141,12 @@ export class App implements Listener {
     halo: true,
   };
 
-  constructor(words: Words) {
+  /** In a `saved` page nobody can keep where a person puts a station. */
+  constructor(words: Words, saved: boolean) {
     this.#words = words;
+    this.#byHand = new ByHand(saved ? null : save, () => {
+      this.#layOut(true);
+    });
     this.#drawing = new Drawing(byId('drawing') as HTMLCanvasElement);
     this.#controls();
     this.#hands();
@@ -334,7 +336,8 @@ export class App implements Listener {
       },
       canMove: (part: number): boolean => this.#byHand.open && canMove(recording.model.parts[part]),
       moved: (part: number): boolean => {
-        const { positions } = this.#byHand;
+        const { positions, open } = this.#byHand;
+        if (!open) return false;
         return part < 0
           ? recording.model.parts.some(({ id }) => positions.has(id))
           : positions.has(recording.model.parts[part]!.id);
@@ -932,7 +935,8 @@ export class App implements Listener {
 
   #setTheme(name: ThemeName): void {
     this.#theme = name;
-    document.documentElement.dataset['theme'] = name;
+    // A name of its own: a site that shows a saved page may set `data-theme` for itself.
+    document.documentElement.dataset['taktsimTheme'] = name;
     byId('theme').textContent = name === 'dark' ? this.#words.toLight : this.#words.toDark;
     this.#drawing.colours(THEMES[name]);
     this.#resize();

@@ -10,6 +10,7 @@ mod focused;
 mod http;
 mod layout;
 mod page;
+mod saved;
 mod say;
 mod server;
 mod shapes;
@@ -67,7 +68,7 @@ pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
     let began = watch.before_reading();
     let opened = read_model(&registry, model, &overrides);
     if let Err(failure) = &opened.model
-        && !can_load_later(model)
+        && (args.save.is_some() || !can_load_later(model))
     {
         return fail(failure, format);
     }
@@ -75,6 +76,10 @@ pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
         && let Err(failure) = within(args.at, loaded.document().experiment().horizon())
     {
         return fail(&failure, format);
+    }
+    if let (Some(page), Ok(loaded)) = (&args.save, &opened.model) {
+        return saved::of_model(page, model, loaded, registry, args.at, format)
+            .unwrap_or_else(|failure| fail(&failure, format));
     }
     let file = file_name(model);
     let layout = Arc::new(LayoutFile::beside(model));
@@ -119,12 +124,12 @@ pub(crate) fn view_stored(id: &RunId, args: &ViewArgs, format: Format) -> u8 {
     let opened = open_store(args.store.as_deref())
         .and_then(|store| Stored::open(registry, &store, id))
         .map_err(at_run)
-        .and_then(|stored| within(args.at, stored.run.lasted()).map(|()| stored))
-        .and_then(|stored| Ok((stored, Place::find(args.port)?)));
-    match opened {
-        Ok((stored, place)) => stored.show(place, None, args, format),
-        Err(failure) => fail(&failure, format),
-    }
+        .and_then(|stored| within(args.at, stored.run.lasted()).map(|()| stored));
+    let shown = opened.and_then(|stored| match &args.save {
+        Some(page) => saved::of_run(page, stored, args.at, format),
+        None => Ok(stored.show(Place::find(args.port)?, None, args, format)),
+    });
+    shown.unwrap_or_else(|failure| fail(&failure, format))
 }
 
 /// A stored run that can be shown.
@@ -174,13 +179,17 @@ impl Stored {
             registry,
             number: 1,
             name,
+            followed: false,
             shown: Arc::clone(&serving.shown),
             cancel,
             refused: Arc::new(AtomicBool::new(false)),
             voice: serving.voice.clone(),
             limit: MAX_RECORDING,
         };
-        let mut threads = vec![std::thread::spawn(move || recording.play(run))];
+        // Whoever looks at the page hears there why a run failed.
+        let mut threads = vec![std::thread::spawn(move || {
+            let _ = recording.play(run);
+        })];
         serving.go_on(args, format, || !have_panicked(&mut threads))
     }
 }
@@ -437,6 +446,7 @@ impl Follower {
             registry: Arc::clone(&self.registry),
             number: self.number,
             name: self.file.clone(),
+            followed: true,
             shown: Arc::clone(&self.shown),
             cancel: Arc::clone(&cancel),
             refused: Arc::clone(&refused),
@@ -448,8 +458,10 @@ impl Follower {
             model: model.hash(),
             refused,
         });
-        self.threads
-            .push(std::thread::spawn(move || recording.make(&model)));
+        // Whoever looks at the page hears there why a run failed.
+        self.threads.push(std::thread::spawn(move || {
+            let _ = recording.make(&model);
+        }));
     }
 }
 
@@ -478,6 +490,8 @@ struct Recording {
     number: u32,
     /// What is shown, for a person: the file's name, or the run's id.
     name: String,
+    /// Whether the page follows a file, the one of that name.
+    followed: bool,
     shown: Arc<Shown>,
     cancel: Arc<AtomicBool>,
     refused: Arc<AtomicBool>,
@@ -487,37 +501,38 @@ struct Recording {
 
 impl Recording {
     /// Runs `model` and records it.
-    fn make(&self, model: &Model) {
-        let (file, horizon) = (Some(&*self.name), model.document().experiment().horizon());
-        self.record(model, (file, None, horizon), |recorder| {
+    fn make(&self, model: &Model) -> Result<(), FailureClass> {
+        let horizon = model.document().experiment().horizon();
+        self.record(model, (None, horizon), |recorder| {
             let request = UnstoredRequest {
                 cancel: Some(&self.cancel),
                 ..UnstoredRequest::default()
             };
             run_unstored(&self.registry, model, &request, recorder)
-        });
+        })
     }
 
     /// Records a run of the store.
-    fn play(&self, run: StoredRun<Flow>) {
-        let (model, about) = (run.model().clone(), (None, run.seed(), run.lasted()));
+    fn play(&self, run: StoredRun<Flow>) -> Result<(), FailureClass> {
+        let (model, about) = (run.model().clone(), (run.seed(), run.lasted()));
         self.record(&model, about, |recorder| {
             let played = run.play(recorder, Some(&self.cancel));
             played.map_err(at_run)
-        });
+        })
     }
 
     /// Hands each part of the recording of a run to the pages as it is done. It begins with
     /// its first block, so that a model that cannot be run at all leaves the last one in
-    /// place. `about` is the file it follows, the seed if not the model's, and how long the
-    /// run lasts.
+    /// place. `about` is the seed if not the model's, and how long the run lasts. Why a run
+    /// failed is said here; its class is returned.
     fn record(
         &self,
         model: &Model,
-        about: (Option<&str>, Option<u64>, SimDuration),
+        about: (Option<u64>, SimDuration),
         run: impl FnOnce(&mut Recorder<'_, Flow>) -> Result<ResultDocument, Failure>,
-    ) {
-        let (file, seed, lasts) = about;
+    ) -> Result<(), FailureClass> {
+        let file = self.followed.then_some(&*self.name);
+        let (seed, lasts) = about;
         let too_long = AtomicBool::new(false);
         let header = OnceLock::<Vec<u8>>::new();
         let begin = || {
@@ -553,10 +568,10 @@ impl Recording {
         let _ = header.set(recorder.header().to_vec());
         let mut outcome = run(&mut recorder);
         if too_long.load(Ordering::Relaxed) {
-            outcome = Err(recording_too_long());
+            outcome = Err(recording_too_long(self.limit));
         } else if self.cancel.load(Ordering::Relaxed) {
             // A newer version is shown.
-            return;
+            return Ok(());
         }
         if let Err(failure) = &outcome
             && failure.class == FailureClass::Invalid
@@ -565,7 +580,7 @@ impl Recording {
             self.voice.say(&failure.diagnostics);
             self.shown
                 .refused(self.number, &errors(&self.name, &failure.diagnostics));
-            return;
+            return Err(failure.class);
         }
         let end = recorder.finish(outcome.as_ref());
         first.call_once(begin);
@@ -577,13 +592,17 @@ impl Recording {
             self.shown
                 .failed(self.number, &errors(&self.name, &failure.diagnostics));
         }
+        outcome.map(drop).map_err(|failure| failure.class)
     }
 }
 
-fn recording_too_long() -> Failure {
+fn recording_too_long(limit: usize) -> Failure {
     let line = Diagnostic::error(
         "view.recording_too_long",
-        "the run is shown up to here: its recording has reached 512 MiB",
+        format!(
+            "the run is shown up to here: its recording has reached {} MiB",
+            limit / MIB
+        ),
     )
     .at("experiment.horizon")
     .allowed("a run whose recording fits, such as one with a shorter horizon");
@@ -611,6 +630,7 @@ mod tests {
             registry,
             number: 1,
             name: "line.yaml".to_owned(),
+            followed: true,
             shown: Arc::clone(&shown),
             cancel: Arc::new(AtomicBool::new(false)),
             refused: Arc::new(AtomicBool::new(false)),
@@ -618,7 +638,7 @@ mod tests {
             limit: MIB,
         };
         shown.loaded(1, Arc::clone(&recording.cancel));
-        recording.make(&model);
+        assert_eq!(recording.make(&model), Err(FailureClass::RunFailed));
         let mut page = shown.open();
         let frames: Vec<_> = std::iter::from_fn(|| page.next(Duration::ZERO)).collect();
         let size: usize = frames.iter().map(|frame| frame.len()).sum();
