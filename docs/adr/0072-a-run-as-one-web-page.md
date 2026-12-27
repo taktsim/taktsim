@@ -26,7 +26,8 @@ the moment at which it opens. `--port` and `--no-open` are refused with it.
 - The page is written only after a run that went well. A model, a shapes file or a layout file that
   does not load, or a run that fails, is an error with the exit code that `run` has for it.
 - A file that is there is never replaced (`view.page_exists`, exit 1). One that cannot be written is
-  `view.page_not_written`, exit 7, and leaves nothing behind.
+  `view.page_not_written`, exit 7, and leaves nothing behind, also when a signal stops the writing.
+  A folder that is not there is noticed before the run.
 - As text it says where the page is and that it holds the whole model. With `--format json` that is
   the progress line `view.saved` with `file`; stdout stays empty, as for `view`.
 - A recording above 128 MiB is refused with `view.recording_too_long`: as text it is a third larger,
@@ -50,8 +51,17 @@ file, so a page saved today still opens after any release. No program reads it b
 ### 3. What the person has to know
 
 The file holds the whole model, its components with all their values, and every event of the run. The
-command says so each time. Nothing sends the file: taktsim has no address to send it to, and what a
-person does with it is up to them. This is not the sharing of spec §12, which is about parameters,
+command says so each time, to a program in the message of `view.saved`. Also inside:
+
+- the orders of a CSV file, with their ids and dates;
+- the result document, with the platform and the version of taktsim;
+- everything in the shapes and layout files, also what the model no longer uses;
+- the names of these files without their folders, or the id of the stored run.
+
+Not inside are paths, the name of the user and the place of the store.
+
+Nothing sends the file: taktsim has no address to send it to, and what a person does with it is up to
+them. An agent asks before it gives the file to a service on the web, also as a private page. This is not the sharing of spec §12, which is about parameters,
 goes to a library and stays as it is. It is not a hosted viewer either, which stays out of scope: no
 server, no accounts, and nobody sees what another person does.
 

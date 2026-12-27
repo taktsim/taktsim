@@ -85,12 +85,13 @@ older than 0.5.0: offer to update it.
   first, as in step 4, and add it: `taktsim view line.yaml --at 2h --save line.html`, with the
   seed set as there. A stored run goes with
   `taktsim view --run <run_id> --at 2h --save line.html`. Then say which station to tap.
-- **Bring it to the person** the way this client shows a web page: as a private page that only
-  they can open if you have a tool for that, otherwise as a file they can open. If a tool wants
-  files of its own kind, give it this one unchanged. If you have neither, say where the file
-  is.
-- **It holds the whole model and the run,** not only the picture. Before it goes to anybody
-  else or to a public address, say so and ask.
+- **Ask before it leaves this computer.** The file holds the whole model and the run, not only
+  the picture. Before you give it to any service on the web, also as a private page that only
+  the person can open, or to anybody else, say that it holds the whole model, name where it
+  would go, and wait for a yes. To show or hand over the local file needs no question.
+- **Bring it to the person** the way this client shows a web page: as a file they can open, or,
+  after their yes, as a private page if you have a tool for that. If a tool wants files of its
+  own kind, give it this one unchanged. If you have neither, say where the file is.
 - **It doesn't follow the file,** and stations can't be moved in it. After a change, save it
   again under a new name: a file that is there is never replaced.
 

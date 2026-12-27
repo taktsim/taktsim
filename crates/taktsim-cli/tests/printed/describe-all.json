@@ -847,6 +847,8 @@
           "error_types": [
             "args.*",
             "model.*",
+            "run.build",
+            "run.no_seed",
             "set.*",
             "store.unknown_id",
             "trace.not_kept",

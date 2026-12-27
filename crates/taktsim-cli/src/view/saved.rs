@@ -6,7 +6,7 @@ use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use taktsim_components::{Flow, Registry};
@@ -18,13 +18,17 @@ use super::layout::LayoutFile;
 use super::say::Voice;
 use super::shapes::ShapesFile;
 use super::shown::Shown;
-use super::{MIB, Recording, Stored, errors, file_name, focus, page};
+use super::{MIB, Purpose, Recording, Stored, errors, file_name, focus, heed_signals, page};
 use crate::args::Format;
 use crate::{exit_for_failure, print};
 
 /// The largest recording in a saved page. As text it is a third larger, and a browser takes
 /// no text above 512 MiB.
 const MAX_SAVED: usize = 128 * MIB;
+const _: () = assert!(MAX_SAVED / 3 * 4 < 512 * MIB);
+
+/// What the person has to know of the file before they give it to anybody (ADR-0072 §3).
+const HOLDS: &str = "It holds the whole model and this run, for everybody who gets the file.";
 
 /// What the page needs besides its script and its style: the licences of all that is in it.
 const LICENCES: [&str; 4] = [
@@ -102,6 +106,11 @@ impl<'a> Saving<'a> {
         if target.symlink_metadata().is_ok() {
             return Err(exists(target));
         }
+        // Better now than after a long run.
+        let folder = target.parent().filter(|f| !f.as_os_str().is_empty());
+        if folder.is_some_and(|folder| !folder.is_dir()) {
+            return Err(not_written(target, "its folder is not there"));
+        }
         let shown = Shown::new(&errors(&name, &[]));
         if let Some(at) = at {
             shown.open_at(at.as_secs_f64(), focus::wish(None, Some(at)).as_bytes());
@@ -110,7 +119,7 @@ impl<'a> Saving<'a> {
             registry,
             number: 1,
             name,
-            followed: false,
+            purpose: Purpose::Saved,
             shown: Arc::new(shown),
             cancel: Arc::new(AtomicBool::new(false)),
             refused: Arc::new(AtomicBool::new(false)),
@@ -134,37 +143,68 @@ impl<'a> Saving<'a> {
             voice.finish();
             return Ok(exit_for_failure(class));
         }
-        write_new(self.target, shown)?;
+        // Until here a signal ends the program at once, and there is no file yet.
+        write_new(self.target, shown, heed_signals(voice))?;
         let file = self.target.display();
         let saved = format!("The run of {name} is saved as a web page: {file}");
         if self.format.is_json() {
-            let mut line = Diagnostic::progress("view.saved", saved);
+            let mut line = Diagnostic::progress("view.saved", format!("{saved}. {HOLDS}"));
             line.file = Some(file.to_string());
             voice.say_surely(&line);
             voice.finish();
             return Ok(0);
         }
-        let about = "It opens in any browser, also without taktsim. It holds the whole model \
-            and this run, for everybody who gets the file.";
-        Ok(print(&format!("{saved}\n{about}\n"), self.format))
+        voice.finish();
+        let about = "It opens in any browser, also without taktsim.";
+        Ok(print(&format!("{saved}\n{about} {HOLDS}\n"), self.format))
     }
 }
 
-/// Writes the page to a new file. What could not be written whole does not stay.
-fn write_new(target: &Path, shown: &Shown) -> Result<(), Failure> {
+/// Writes the page to a new file. What could not be written whole, or was stopped by a signal,
+/// does not stay.
+fn write_new(target: &Path, shown: &Shown, stop: Option<&AtomicBool>) -> Result<(), Failure> {
     let file = match File::options().write(true).create_new(true).open(target) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Err(exists(target)),
-        Err(error) => return Err(not_written(target, &error)),
+        Err(error) => return Err(not_written(target, &error.to_string())),
     };
-    let mut out = BufWriter::new(file);
+    let out = BufWriter::new(file);
+    let mut out = Stoppable { out, stop };
     let done = write_page(&mut out, shown).and_then(|()| out.flush());
     drop(out);
     done.map_err(|error| {
         // Only the one made here.
         let _ = fs::remove_file(target);
-        not_written(target, &error)
+        not_written(target, &error.to_string())
     })
+}
+
+/// A writer that fails once a signal has come.
+struct Stoppable<'a, W> {
+    out: W,
+    stop: Option<&'a AtomicBool>,
+}
+
+impl<W> Stoppable<'_, W> {
+    fn go_on(&self) -> io::Result<()> {
+        if self.stop.is_some_and(|stop| stop.load(Ordering::Relaxed)) {
+            // Not `Interrupted`: that one is tried again.
+            return Err(io::Error::other("a signal has stopped it"));
+        }
+        Ok(())
+    }
+}
+
+impl<W: Write> Write for Stoppable<'_, W> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.go_on()?;
+        self.out.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.out.flush()?;
+        self.go_on()
+    }
 }
 
 /// The page of the program with everything it would ask the server for inside.
@@ -246,10 +286,10 @@ fn exists(target: &Path) -> Failure {
     Failure::new(FailureClass::Invalid, vec![line])
 }
 
-fn not_written(target: &Path, error: &io::Error) -> Failure {
+fn not_written(target: &Path, why: &str) -> Failure {
     let line = Diagnostic::error(
         "view.page_not_written",
-        format!("cannot write the page: {error}"),
+        format!("cannot write the page: {why}"),
     )
     .at("--save")
     .found(target.display().to_string())
@@ -286,6 +326,21 @@ mod tests {
             assert_eq!(base64(&[a, b]), text, "in two parts");
         }
         assert_eq!(base64(&[&[0x00, 0x10, 0x83, 0xfb, 0xef, 0xff]]), "ABCD++//");
+    }
+
+    /// A signal while the page is written: the next try finds no file in its way.
+    #[test]
+    fn what_a_signal_stops_does_not_stay() {
+        let name = format!("taktsim-saved-{}.html", std::process::id());
+        let target = std::env::temp_dir().join(name);
+        let shown = Shown::new(b"{}");
+        let stop = AtomicBool::new(true);
+        let failure = write_new(&target, &shown, Some(&stop)).unwrap_err();
+        assert_eq!(failure.diagnostics[0].type_name, "view.page_not_written");
+        assert!(!target.exists());
+        stop.store(false, Ordering::Relaxed);
+        write_new(&target, &shown, Some(&stop)).unwrap();
+        fs::remove_file(&target).unwrap();
     }
 
     /// Whatever the viewer is built into, nothing in it ends its element early, and the page

@@ -292,7 +292,7 @@ Input schemas:
 Exit codes:
 
 - **0**: success. Errors: `model.*`, `run.*`, `set.*`, `trace.read`, `view.recording_too_long`.
-- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `set.*`, `store.unknown_id`, `trace.not_kept`, `view.page_exists`, `view.past_the_end`.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `run.build`, `run.no_seed`, `set.*`, `store.unknown_id`, `trace.not_kept`, `view.page_exists`, `view.past_the_end`.
 - **2**: run failed: invariant or conservation violation, engine error. Errors: `run.*`, `view.recording_too_long`.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.*`, `trace.format`, `trace.read`, `view.page_not_written`, `view.port`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.

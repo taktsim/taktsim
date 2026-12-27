@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import type { Browser } from 'playwright';
 import { parse } from 'yaml';
@@ -75,6 +75,18 @@ export function moment(model: Shown, part: number): number {
   const text = typeof model === 'string' ? readFileSync(fileOf(model), 'utf8') : model.text;
   const { experiment } = parse(text) as { experiment: { horizon: string } };
   return Math.round(seconds(experiment.horizon) * part);
+}
+
+/** The page that `taktsim view --save` writes for a reference model, as an address on the disk. */
+export async function saved<T>(name: string, use: (url: string) => Promise<T>): Promise<T> {
+  const folder = mkdtempSync(join(tmpdir(), 'taktsim-saved-'));
+  try {
+    const page = join(folder, 'line.html');
+    execFileSync(PROGRAM, ['view', fileOf(name), '--save', page], { stdio: ['ignore', 'ignore', 'inherit'] });
+    return await use(pathToFileURL(page).href);
+  } finally {
+    rmSync(folder, { recursive: true, maxRetries: 10 });
+  }
 }
 
 /**

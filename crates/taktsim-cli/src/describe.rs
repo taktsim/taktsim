@@ -492,6 +492,8 @@ const VIEW_EXITS: &[(u32, &[&str])] = &[
         &[
             "args.*",
             "model.*",
+            "run.build",
+            "run.no_seed",
             "set.*",
             "store.unknown_id",
             "trace.not_kept",
