@@ -1,6 +1,6 @@
 # ADR-0067: Several kinds of stop on one station
 
-- Status: accepted (2026-12-26, PR #324)
+- Status: accepted (2026-12-27, PR #324)
 - Blocks: M35, M36
 - Changed since by ADR-0068 (§1, §3, §4, §6: a stop that waits for people)
 - Amends: spec §3 to §5; ADR-0022 §5, §6, §8; ADR-0036 §3, §5; ADR-0037 §5; ADR-0038 §7; ADR-0041 §5;
