@@ -319,6 +319,9 @@ fn notes(document: &ExplainDocument) -> Vec<String> {
         notes.push(format!(
             "{what} together {level} % sure. Each ± is {level} % sure on its own."
         ));
+        if shown(document).iter().any(is_stricter) {
+            notes.push("\"May be chance\" is judged for all these changes together. That is stricter than a sweep or a what-if of one change, which may call the same gain more than chance.".to_owned());
+        }
     } else if document.replications == 1 && document.answer == "not_judged" {
         notes.push("With one run, how much a value varies is unknown: run the model with --seed 1..20 and explain that experiment.".to_owned());
     } else if is_exact(document) {
@@ -352,7 +355,7 @@ fn notes(document: &ExplainDocument) -> Vec<String> {
                 format!("Not tried: {changes} where the run shows no time lost.")
             }
             "budget" if document.complete => format!(
-                "Not tried: {changes} where the run shows no larger share of time than in those tried. --max-changes tries more."
+                "Not tried: {changes} where the run shows no larger share of time than in those tried. --details names them, --max-changes tries more."
             ),
             "budget" => format!("Not tried, since it ended early: {changes}."),
             "too_many_runs" => format!(
@@ -364,6 +367,19 @@ fn notes(document: &ExplainDocument) -> Vec<String> {
         });
     }
     notes
+}
+
+/// Whether a gain may be chance among all that were tried, although its own `±` leaves out 0.
+fn is_stricter(change: &ExplainChange) -> bool {
+    let Some(gain) = &change.gain else {
+        return false;
+    };
+    let interval = gain.accuracy.iter().find_map(|a| a.interval.as_ref());
+    gain.verdict == "no_significant_difference"
+        && gain
+            .value
+            .zip(interval)
+            .is_some_and(|(x, interval)| x.abs() > interval.half_width)
 }
 
 /// Whether the model draws no random numbers, neither as it is nor with a change.

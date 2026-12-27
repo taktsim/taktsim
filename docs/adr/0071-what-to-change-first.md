@@ -1,6 +1,7 @@
 # ADR-0071: What to change first
 
-- Status: accepted (2026-12-27, PR #333)
+- Status: accepted (2026-12-27, PR #333); §2 amended: a loss at several stations counts at all of
+  them in the order of trying
 - Blocks: M38
 - Amends: spec §5 and §14; ADR-0019 (one more command)
 
@@ -41,8 +42,10 @@ between the two.
   nobody waited for, a buffer that was never full. The run must show exactly zero, no small number:
   how much a loss matters is what trying is for.
 - **The others are tried in the order of the share that the run shows for them,** of time or of
-  units, up to `--max-changes` (20) and `--max-seconds`. A count, such as of changeovers, only says
-  whether there is anything. What a budget leaves out is named, since the best might be there.
+  units, up to `--max-changes` (20) and `--max-seconds`. What several stations wait for, such as
+  people, counts with the shares of all of them: a group that ten stations wait for a little may cost
+  most. A count, such as of changeovers, only says whether there is anything. What a budget leaves out
+  is named, since the best might be there.
 - **Each try is the run or the experiment that `run --set …` makes,** with the seeds of the base:
   the same id, stored, reused. Under a precision target each has its own sequence from the first
   seed, of at most ten times the runs of the base. One that needs more is left out by name

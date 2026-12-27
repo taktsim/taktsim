@@ -521,6 +521,63 @@ fn what_takes_most_time_is_tried_first() {
     assert!(not_tried(answer, "budget").contains(&"pre setup".to_owned()));
 }
 
+/// Three stations share the person who loads them: each works two thirds of its time and waits
+/// a third for the person. Together that wait is the largest loss, so the person is tried first.
+#[test]
+fn a_loss_at_several_stations_counts_at_all_of_them() {
+    let station = |id: &str| {
+        format!(
+            "{{id: in_{id}, type: Source}}, {{id: {id}, type: Machine, cycle_time: 1min, \
+             load: {{time: 1min, by: people}}}}, "
+        )
+    };
+    let model = format!(
+        "format: \"1.0\"\nmodel: {{name: shared}}\n\
+         experiment: {{type: terminating, horizon: 10h}}\n\
+         components: [{}{}{}{{id: sink, type: Sink}}, {{id: people, type: Operator, people: 1}}]\n\
+         flow: [[in_a, a, sink], [in_b, b, sink], [in_c, c, sink]]\n",
+        station("a"),
+        station("b"),
+        station("c")
+    );
+    let dir = TempDir::new();
+    let store = Store::open(dir.path()).unwrap();
+    let id = base(&store, source(&model), &[]);
+    let asked = Ask {
+        most: 1,
+        ..Ask::default()
+    };
+    let answer = ask(&store, &id, &asked).unwrap().result;
+    assert_eq!(name(&answer.changes[0]), "people people");
+}
+
+/// A gain whose own `±` leaves out 0 can still be chance among all that were tried. The text
+/// says why, since a sweep of that one change would call it more than chance.
+#[test]
+fn a_stricter_verdict_than_the_interval_is_explained() {
+    let dir = TempDir::new();
+    let store = Store::open(dir.path()).unwrap();
+    let mut said = Vec::new();
+    for last in [2, 3, 20] {
+        let id = base(&store, source(ALIKE), &(1..=last).collect::<Vec<_>>());
+        let response = ask(&store, &id, &Ask::default()).unwrap();
+        let stricter = response.result.changes.iter().any(|change| {
+            let accuracy = &change.gain.as_ref().unwrap().accuracy;
+            let interval = accuracy.iter().find_map(|a| a.interval.as_ref());
+            verdict(change) == "no_significant_difference"
+                && interval.is_some_and(|i| gain(change).abs() > i.half_width)
+        });
+        let text = explained(&response, false);
+        assert_eq!(
+            text.contains("That is stricter than a sweep"),
+            stricter,
+            "{text}"
+        );
+        said.push(stricter);
+    }
+    assert!(said.contains(&true) && said.contains(&false), "{said:?}");
+}
+
 /// A gain would also be what changed between two versions of the program.
 #[test]
 fn a_run_of_another_version_is_refused() {
