@@ -1324,9 +1324,10 @@ of taktsim may change it.
 A line makes toasters through two shifts of a day. Housings are pressed, washed, coated in
 black, white or red, and cured; heating elements are wound beside them. People build the
 chassis, wire it and put it into its housing. Every toaster then passes a high-voltage check
-and a run with bread; a few that fail are scrapped, the others go to a repair bench. The
-line is invented: its steps follow how toasters are commonly made, but its times are
-plausible estimates, not measurements.
+and a run with bread; a few that fail are scrapped, the others go to a repair bench. Two
+fitters look after all of it: they repair the machines, clean the booth between two colours and
+mend the toasters at the bench. The line is invented: its steps follow how toasters are commonly
+made, but its times are plausible estimates, not measurements.
 
 Its two files are too long to show here. Download both into a new,
 empty folder, as in step 12, and keep their names:
@@ -1357,6 +1358,27 @@ jumps out of the toaster. The plate in front of the machine shows its state, as 
 light on the usual symbols does. Leave the page open and change a number in the file of
 shapes, such as the `width` of the press's `bed`. The page follows when you save. If the
 file has a mistake, the page names the line, and keeps the last shapes that loaded.
+
+To see a fitter at work, open the page a little over two hours into the day, with
+`taktsim view toaster-line.yaml --at 131min`. Zoom in on the winder, `wind`, choose the speed 10×
+and press play. The winder stops almost at once. It waits for people until a small figure has walked up to
+it, and goes on once it is repaired. Steps 20 and 21 are about such people. Would one fitter do,
+or does the line need three?
+
+```sh
+taktsim sweep toaster-line.yaml --vary components.fitters.people=1..3 --seed 1..20
+```
+
+```text
+Fitters people at 3 settings, 20 runs each.
+
+  fitters people  dock parts per hour  dock time from start to finish
+  1               96 ± 6               1 h 40 min ± 6 min 40 s
+  2               129 ± 6              1 h 14 min ± 2 min 20 s
+  3               131 ± 5              1 h 12 min ± 2 min
+```
+
+The second fitter brings a third more toasters, the third hardly any.
 
 For a line of your own, let an AI agent write the file. Describe each machine as you would
 to a new colleague, and say what happens in a cycle, for example:

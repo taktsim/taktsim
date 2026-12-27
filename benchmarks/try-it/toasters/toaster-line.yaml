@@ -79,14 +79,18 @@ components:
       - {shift: early, days: [mon, tue, wed, thu, fri], from: "06:00", to: "14:00"}
       - {shift: late, days: [mon, tue, wed, thu, fri], from: "14:00", to: "22:00"}
 
+  # Two fitters repair the machines, clean the booth between colours and mend toasters at the repair bench.
+  # Who works at one place all day is not written as a person: their speed is in the times of the station.
+  - {id: fitters, type: Operator, people: 2, walking_time: {dist: triangular, min: 20s, mode: 45s, max: 90s}}
+
   # Housings: press, wash, coat, cure.
   - id: coil
     type: Source
     material: housing
     sequence: [{variant: black, count: 900 parts}, {variant: white, count: 600 parts}, {variant: red, count: 300 parts}]
-  - {id: press, type: Machine, ideal_cycle_time: 12s, cycle_time: 12s, mtbf: {dist: exponential, mean: 3h}, mttr: {dist: lognormal, mean: 12min, sigma: 0.6}}
+  - {id: press, type: Machine, ideal_cycle_time: 12s, cycle_time: 12s, mtbf: {dist: exponential, mean: 3h}, mttr: {dist: lognormal, mean: 12min, sigma: 0.6}, repair_by: fitters}
   - {id: shells, type: Buffer, capacity: 24 parts}
-  - {id: wash, type: Machine, capacity: 15 parts, ideal_cycle_time: 3.5min, cycle_time: {dist: triangular, min: 3.5min, mode: 4min, max: 4.5min}, mtbf: {dist: exponential, mean: 16h}, mttr: {dist: lognormal, mean: 25min, sigma: 0.5}}
+  - {id: wash, type: Machine, capacity: 15 parts, ideal_cycle_time: 3.5min, cycle_time: {dist: triangular, min: 3.5min, mode: 4min, max: 4.5min}, mtbf: {dist: exponential, mean: 16h}, mttr: {dist: lognormal, mean: 25min, sigma: 0.5}, repair_by: fitters}
   - {id: hung, type: Buffer, capacity: 10 parts}
   - id: booth
     type: Machine
@@ -94,6 +98,7 @@ components:
     ideal_cycle_time: 13s
     setup:
       per_variant: 20min
+      by: fitters
       matrix:
         - {from: white, to: red, time: {dist: triangular, min: 12min, mode: 15min, max: 22min}}
         - {from: white, to: black, time: {dist: triangular, min: 10min, mode: 12min, max: 18min}}
@@ -103,13 +108,14 @@ components:
         - {from: black, to: red, time: {dist: triangular, min: 20min, mode: 25min, max: 35min}}
     mtbf: {dist: exponential, mean: 6h}
     mttr: {dist: lognormal, mean: 10min, sigma: 0.7}
+    repair_by: fitters
   - {id: coated, type: Buffer, capacity: 4 parts}
-  - {id: cure, type: Machine, capacity: 70 parts, ideal_cycle_time: 18min, cycle_time: {dist: triangular, min: 18min, mode: 20min, max: 22min}, mtbf: {dist: exponential, mean: 24h}, mttr: {dist: lognormal, mean: 40min, sigma: 0.5}}
+  - {id: cure, type: Machine, capacity: 70 parts, ideal_cycle_time: 18min, cycle_time: {dist: triangular, min: 18min, mode: 20min, max: 22min}, mtbf: {dist: exponential, mean: 24h}, mttr: {dist: lognormal, mean: 40min, sigma: 0.5}, repair_by: fitters}
   - {id: housings, type: Buffer, capacity: 60 parts}
 
   # Heating elements: ribbon on mica, on a winder with five heads; a ribbon breaks often.
   - {id: ribbon, type: Source, material: element}
-  - {id: wind, type: Machine, capacity: 5 parts, ideal_cycle_time: 22s, cycle_time: {dist: triangular, min: 22s, mode: 25s, max: 32s}, mtbf: {dist: exponential, mean: 40min}, mttr: {dist: exponential, mean: 4min}}
+  - {id: wind, type: Machine, capacity: 5 parts, ideal_cycle_time: 22s, cycle_time: {dist: triangular, min: 22s, mode: 25s, max: 32s}, mtbf: {dist: exponential, mean: 40min}, mttr: {dist: exponential, mean: 4min}, repair_by: fitters}
   - {id: elements, type: Buffer, capacity: 40 parts}
 
   # The chassis, its wiring and the toaster.
@@ -119,10 +125,10 @@ components:
   - {id: chassis_rack, type: Buffer, capacity: 6 parts}
   - {id: cords, type: Source, material: cord}
   - {id: boards, type: Source, material: board}
-  - {id: wire, type: Assembly, produces: wired_chassis, ideal_cycle_time: 15s, cycle_time: {dist: triangular, min: 15s, mode: 17s, max: 22s}, mtbf: {dist: exponential, mean: 3h}, mttr: {dist: lognormal, mean: 8min, sigma: 0.5}}
+  - {id: wire, type: Assembly, produces: wired_chassis, ideal_cycle_time: 15s, cycle_time: {dist: triangular, min: 15s, mode: 17s, max: 22s}, mtbf: {dist: exponential, mean: 3h}, mttr: {dist: lognormal, mean: 8min, sigma: 0.5}, repair_by: fitters}
   - {id: wired, type: Buffer, capacity: 8 parts}
   - {id: trims, type: Source, material: trim}
-  - {id: assemble, type: Assembly, produces: toaster, ideal_cycle_time: 16s, cycle_time: {dist: triangular, min: 16s, mode: 18s, max: 24s}, mtbf: {dist: exponential, mean: 2h}, mttr: {dist: exponential, mean: 3min}}
+  - {id: assemble, type: Assembly, produces: toaster, ideal_cycle_time: 16s, cycle_time: {dist: triangular, min: 16s, mode: 18s, max: 24s}, mtbf: {dist: exponential, mean: 2h}, mttr: {dist: exponential, mean: 3min}, repair_by: fitters}
 
   # Tests, and the repair bench that sends toasters back to the start of them.
   - {id: to_test, type: Buffer, capacity: 8 parts}
@@ -148,13 +154,14 @@ components:
     max_reworks: 2
     mtbf: {dist: exponential, mean: 8h}
     mttr: {dist: lognormal, mean: 10min, sigma: 0.5}
-  - {id: repair, type: Machine, ideal_cycle_time: 4min, cycle_time: {dist: lognormal, mean: 7min, sigma: 0.6}}
+    repair_by: fitters
+  - {id: repair, type: Machine, ideal_cycle_time: 4min, cycle_time: {dist: lognormal, mean: 7min, sigma: 0.6}, cycle_by: fitters}
   - {id: passed, type: Buffer, capacity: 10 parts}
 
   # Packing: the toaster between two pulp inserts in a carton; the carton erector jams now and then.
   - {id: cartons, type: Source, material: carton}
   - {id: inserts, type: Source, material: insert}
-  - {id: pack, type: Assembly, produces: boxed_toaster, ideal_cycle_time: 13s, cycle_time: {dist: triangular, min: 13s, mode: 15s, max: 20s}, mtbf: {dist: exponential, mean: 90min}, mttr: {dist: exponential, mean: 4min}}
+  - {id: pack, type: Assembly, produces: boxed_toaster, ideal_cycle_time: 13s, cycle_time: {dist: triangular, min: 13s, mode: 15s, max: 20s}, mtbf: {dist: exponential, mean: 90min}, mttr: {dist: exponential, mean: 4min}, repair_by: fitters}
   - {id: dock, type: Sink}
 
 flow:
@@ -174,4 +181,5 @@ flow:
 
 shifts:
   - {calendar: staffed, applies_to: [build, wire, assemble, hipot, heat_run, repair, pack], work: pause, repairs: continue, failures: pause}
+  - {calendar: staffed, applies_to: [fitters], work: finish}
   - {calendar: machines, applies_to: [press, wash, booth, cure, wind], work: pause, repairs: continue, failures: pause}
