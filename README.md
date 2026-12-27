@@ -15,12 +15,12 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/toaster-line-still.webp">
-    <img alt="A line that makes toasters, played by taktsim view: a press strikes, a booth sprays, a robot drives screws, and toast jumps out of a toaster being checked" src="docs/assets/toaster-line.webp" width="900">
+    <img alt="A line that makes toasters, played by taktsim view: a press strikes, a winder breaks down and waits until a fitter walks up and repairs it, a robot drives screws, and toast jumps out of a toaster being checked" src="docs/assets/toaster-line.webp" width="900">
   </picture>
 </p>
 
 <p align="center">
-  <sub>A line that makes toasters, in <code>taktsim view</code>, new in 0.4. The line is invented and its times are estimates:
+  <sub>A line that makes toasters, in <code>taktsim view</code>, with the two fitters who keep it running, new in 0.5. The line is invented and its times are estimates:
   <a href="docs/try-it-more.md#18-machines-that-look-like-yours">play it yourself</a>.</sub>
 </p>
 
@@ -56,7 +56,9 @@ Use it to:
 - **see where the line loses time:** which station waits, for how long and for
   what;
 - **check a model against your own line:** `compare` holds its results against
-  what you measured on the shop floor, and says where they differ.
+  what you measured on the shop floor, and says where they differ;
+- **find the right number:** `sweep` tries one value at several settings, such as one, two or three fitters (from 0.5);
+- **know where to start:** `explain` tries a small improvement of each thing and says [which brings most](docs/try-it-more.md#23-what-to-change-first), or that none is shown to help (from 0.5).
 
 ## Try it in 30 seconds
 

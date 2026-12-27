@@ -83,7 +83,7 @@ const ALL: readonly Picture[] = [
   {
     name: 'shapes_near',
     model: { ...TOASTERS, shapes: BEFORE },
-    at: 0.243,
+    at: 0.22,
     settings: { theme: 'light' },
     does: async (page, file) => {
       await newShapes(page, file);
