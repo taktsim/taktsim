@@ -105,9 +105,14 @@ async function alone(browser: Browser, name: string): Promise<string[]> {
     const wrong: string[] = [];
     try {
       page.on('pageerror', (error) => wrong.push(error.message));
+      // Such as a recording that cannot be read to its end.
+      page.on('console', (said) => {
+        if (said.text().startsWith('taktsim view:')) wrong.push(said.text());
+      });
       page.on('request', (request) => {
         const asked = request.url();
-        if (asked !== url && !/^(data|blob):/.test(asked)) wrong.push(`the saved page asks for ${asked}`);
+        if (!request.isNavigationRequest() && !/^(data|blob):/.test(asked))
+          wrong.push(`the saved page asks for ${asked}`);
       });
       await page.goto(url);
       await page.waitForFunction(() => document.getElementById('clock')!.textContent > '00:00:20');
