@@ -49,6 +49,21 @@ tells also changes the viewer (owner, 2026-12-25). Its plan says what the
 viewer shows of it, and the milestone is done when the viewer shows it: in
 German and English, in both themes, and readable without colour (spec §14).
 
+**What the commands show** (owner, 2026-12-27). A person can see a line move
+(`view`, also a stored run with `--run`), what to change first
+(`explain --view`) and the flow as a diagram (`render`). Four pictures are missing, and each has its version:
+
+| Command | The picture | Version |
+| --- | --- | --- |
+| `what-if` | two versions of a line side by side; the first of the four to be built | v0.7 |
+| `sweep` | a curve over the settings | v0.8 |
+| `compare` | the model against the plant | v0.8 |
+| `run` with many seeds | the spread over the runs; the viewer plays one of them | v0.8 |
+
+`validate`, `trace query`, `store`, `describe` and `schema` stay text, on
+purpose: an error with its place and its fix, exact events, housekeeping and
+reference gain nothing from a picture.
+
 ---
 
 ## v0.3 Lines
@@ -1091,13 +1106,18 @@ Calibrate, Optimize and Plant moved up one number each time, and this file, the 
   stops.
   Then `optimize`, `experiment` over many designs at once,
   and in the viewer comparison views and parameter
-  write-back (playback moved to v0.4, 2026-12-22). The comparison of two
+  write-back (playback moved to v0.4, 2026-12-22). The comparison views begin
+  with `what-if`: two versions of a line side by side, with the differences and
+  verdicts that the command prints (owner, 2026-12-27). The comparison of two
   runs with common random numbers moved to M15b (owner, 2026-12-05).
 - **v0.8 Plant.** Transport resources, planned maintenance by calendar, energy
   and cost, hierarchical models and scenarios, result charts, semantic zoom,
   GOVERNANCE. Added (owner, 2026-12-24): Store with replenishment, and release
   control (push, Kanban). A process time that follows a buffer's fill or the
-  calendar, and CONWIP, moved to v0.7 (owner, 2026-12-25).
+  calendar, and CONWIP, moved to v0.7 (owner, 2026-12-25). The result charts
+  include three of commands that print only text today (owner, 2026-12-27): a
+  curve over the settings of a `sweep`, the model against the plant for
+  `compare`, and the spread of a `run` over its seeds.
 - **v1.0 Stable.** Format 1.0 frozen, migrations, AutomationML import,
   complete docs, mutation gate on core, two external component
   contributions.

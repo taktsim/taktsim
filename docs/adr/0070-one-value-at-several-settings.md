@@ -1,6 +1,6 @@
 # ADR-0070: One value at several settings
 
-- Status: accepted (2026-12-27, PR #330)
+- Status: accepted (2026-12-27, PR #330); §7 names the chart planned for v0.8 (owner, 2026-12-27)
 - Blocks: M37
 - Amends: spec §5; ADR-0019 (one more command)
 
@@ -80,7 +80,7 @@ short, which is then compared with no other. New: `sweep.syntax`, `sweep.setting
 ### 7. Not in the viewer
 
 The viewer shows one run and moves through it. A sweep is a table, and `view --run <id>` opens any of
-its settings.
+its settings. A curve over the settings is one of the result charts of v0.8 (spec §4).
 
 ## Rejected
 
