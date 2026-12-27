@@ -12,4 +12,4 @@ No change is judged better than another.
 
 Each change is one small step: a tenth less time or scrap, or a tenth more people, pieces or places, by one at least. What it costs is not counted.
 With one run, how much a value varies is unknown: run the model with --seed 1..20 and explain that experiment.
-Not tried: 4 changes where the run shows no larger share of time than in those tried. --max-changes tries more.
+Not tried: 4 changes where the run shows no larger share of time than in those tried. --details names them, --max-changes tries more.

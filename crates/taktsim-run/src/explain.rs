@@ -3,6 +3,7 @@
 //! ordinary run or experiment of the model with that change, kept in the store, and compared
 //! as a what-if compares two (ADR-0038).
 
+use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64};
 use std::time::{Duration, Instant};
 
@@ -401,7 +402,7 @@ struct Change {
     values: Vec<ExplainValue>,
     overrides: Vec<Override>,
     evidence: Vec<ExplainEvidence>,
-    /// The largest share that the run shows for it, of time or of units.
+    /// The share that the run shows for it, of time or of units; of several stations together.
     weight: f64,
 }
 
@@ -485,10 +486,12 @@ fn plan<D: Domain>(
     Ok((plan, not_tried))
 }
 
-/// The largest of the rows that say whether anything is to be gained, of those in a unit that
-/// `counts`; `None` if the run does not say.
+/// How much the rows that say whether anything is to be gained show, of those in a unit that
+/// `counts`: of one station the largest, and of several their sum, since people, pieces and a
+/// buffer cost time at each station that waits for them. `None` if the run does not say.
 fn limit(evidence: &[Evidence], rows: &[Row<'_>], counts: impl Fn(&str) -> bool) -> Option<f64> {
-    let mut largest: Option<f64> = None;
+    // A metric is of one component.
+    let mut largest: BTreeMap<&str, f64> = BTreeMap::new();
     for one in evidence.iter().filter(|one| one.limits) {
         let mut of_metric = rows
             .iter()
@@ -502,9 +505,12 @@ fn limit(evidence: &[Evidence], rows: &[Row<'_>], counts: impl Fn(&str) -> bool)
         let value = of_metric
             .find(|row| row.labels == one.labels)
             .map_or(Some(0.0), Row::stored_value)?;
-        largest = Some(largest.map_or(value, |known| known.max(value)));
+        largest
+            .entry(one.metric.as_str())
+            .and_modify(|known| *known = known.max(value))
+            .or_insert(value);
     }
-    largest
+    (!largest.is_empty()).then(|| largest.values().sum())
 }
 
 fn change_of(
