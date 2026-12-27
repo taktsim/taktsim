@@ -21,7 +21,7 @@ done.
 
 **Next: v0.5 People and stops** (owner, 2026-12-24), before Calibrate. Its
 content was settled on 2026-12-25 ("v0.5 People and stops" below). M35 to M38 are
-done (2026-12-26, PRs #324, #325, #327, #330, #331 and #333); M40, the release, is
+done (2026-12-27, PRs #324, #325, #327, #330, #331 and #333); M40, the release, is
 next.
 
 The container image
@@ -893,7 +893,7 @@ one mechanism carries both; in the model file they are two separate words.
 `explain` comes after both, because from then on a person or a pallet can be
 what holds the line back; Calibrate needs it too (spec §6, "Guard rails").
 
-**M35 Stops.** Status: done (2026-12-26, PR #324; designed in ADR-0067).
+**M35 Stops.** Status: done (2026-12-27, PR #324; designed in ADR-0067).
 
 - A list of stops for every station that can break down (Machine, Assembly,
   Split, Inspection), each with its own name and times. `mtbf` and `mttr`
@@ -910,7 +910,7 @@ what holds the line back; Calibrate needs it too (spec §6, "Guard rails").
   reason; and a packaging machine from a public log of stops,
   which M35's ADR names with its licence.
 
-**M36 People.** Status: done (2026-12-26, PRs #325 and #327; designed in
+**M36 People.** Status: done (2026-12-27, PRs #325 and #327; designed in
 ADR-0068). The largest milestone, so two pull requests: first people for
 interruptions (clearing a stop, a repair, a refill, a changeover), then people
 for the work itself (loading and unloading while the machine runs alone, a
@@ -932,7 +932,7 @@ whole cycle by hand, a task that needs two people).
   for a station that waits for a person.
 - Proof: two machines that share one person, by hand.
 
-**M37 Shared equipment.** Status: done (2026-12-26, PRs #331 and #330;
+**M37 Shared equipment.** Status: done (2026-12-27, PRs #331 and #330;
 designed in ADR-0069 and ADR-0070).
 
 - A fixed number of pallets, fixtures or grippers. One can stay with a unit
@@ -948,7 +948,7 @@ designed in ADR-0069 and ADR-0070).
   [the v0.3 reality check](reality-check-v0.3.md) again, now with the gripper
   that several places share.
 
-**M38 What to change first.** Status: done (2026-12-26, PR #333; designed in
+**M38 What to change first.** Status: done (2026-12-27, PR #333; designed in
 ADR-0071).
 
 - `explain` reads a run for candidates, tries a small improvement of each, and

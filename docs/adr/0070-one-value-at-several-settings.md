@@ -1,6 +1,6 @@
 # ADR-0070: One value at several settings
 
-- Status: accepted (2026-12-26, PR #330)
+- Status: accepted (2026-12-27, PR #330)
 - Blocks: M37
 - Amends: spec §5; ADR-0019 (one more command)
 
