@@ -1,6 +1,6 @@
 ---
 name: view
-description: Shows a production line moving, in the browser pane of Claude Code Desktop or in the person's browser, and takes the person to a station at a moment, with the taktsim command. Use when someone wants to see, watch or play a taktsim model or a stored run, asks to be shown what holds the line up or where parts wait, or wants to follow the drawing while the model is changed.
+description: Shows a production line moving, in the browser pane of Claude Code Desktop or in the person's browser, takes the person to a station at a moment, or saves a run as one web page that opens on a phone, with the taktsim command. Use when someone wants to see, watch or play a taktsim model or a stored run, asks to be shown what holds the line up or where parts wait, or wants to follow the drawing while the model is changed.
 ---
 
 # Show a line with taktsim view
@@ -18,9 +18,11 @@ taktsim describe view focus
 ```
 
 They list the flags and what each result means. If they are refused, the program is
-older than 0.4.0: offer to update it. The program must run on the person's own
-computer. In a cloud or SSH session, or from the container image, they can't open the
-page this way: say so.
+older than 0.4.0: offer to update it.
+
+Then ask yourself where the person is. The page of steps 2 to 4 opens only on the
+computer that the program runs on. If the person is on a phone, or the program runs in a
+cloud or SSH session or from the container image, save the run as a page instead (step 5).
 
 ## 2. Start it
 
@@ -66,6 +68,31 @@ run:
   `line.shapes.yaml` gives them.
 - **The file has changed since:** `taktsim view --run <run_id>`. A stored run stays as it was
   and doesn't follow the file, but it has no shapes: its machines are plain blocks.
+
+## 5. Where that page can't be opened: save the run as a page
+
+```sh
+taktsim view line.yaml --save line.html
+```
+
+This saves one run as one web page, with the viewer and the shapes of the machines in it. It
+opens in any browser, also on a phone and without taktsim, and the person can play it, zoom
+and tap a station. Prefer it to a picture or a film of the viewer. It ends by itself, so no
+background task is needed. If `taktsim describe view` doesn't list the flag, the program is
+older than 0.5.0: offer to update it.
+
+- **Open it at the right moment:** nobody can send this page anywhere later. Find the moment
+  first, as in step 4, and add it: `taktsim view line.yaml --at 2h --save line.html`, with the
+  seed set as there. A stored run goes with
+  `taktsim view --run <run_id> --at 2h --save line.html`. Then say which station to tap.
+- **Bring it to the person** the way this client shows a web page: as a private page that only
+  they can open if you have a tool for that, otherwise as a file they can open. If a tool wants
+  files of its own kind, give it this one unchanged. If you have neither, say where the file
+  is.
+- **It holds the whole model and the run,** not only the picture. Before it goes to anybody
+  else or to a public address, say so and ask.
+- **It doesn't follow the file,** and stations can't be moved in it. After a change, save it
+  again under a new name: a file that is there is never replaced.
 
 ## Care
 
