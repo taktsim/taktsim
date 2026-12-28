@@ -597,10 +597,17 @@ impl Recording {
                 .refused(self.number, &errors(&self.name, &failure.diagnostics));
             return Err(failure.class);
         }
-        let end = recorder.finish(outcome.as_ref());
+        let mut end = recorder.finish(outcome.as_ref());
         first.call_once(begin);
         let said = std::str::from_utf8(&end).ok().and_then(focus::json);
-        let lasted = said.and_then(|end| end["time"].as_f64());
+        let lasted = said.as_ref().and_then(|end| end["time"].as_f64());
+        if self.purpose == Purpose::Saved
+            && let Some(Json::Object(mut said)) = said
+        {
+            // The page doesn't read the result, which can be many times as large as the run.
+            said.remove("result");
+            end = Json::Object(said).to_string().into_bytes();
+        }
         self.shown.end(self.number, &end, lasted.unwrap_or(0.0));
         if let Err(failure) = &outcome {
             self.voice.say(&failure.diagnostics);
