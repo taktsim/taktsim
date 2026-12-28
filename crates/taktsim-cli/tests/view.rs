@@ -1192,7 +1192,8 @@ fn saved_frames(dir: &Dir, name: &str) -> Vec<(u8, Vec<u8>)> {
     frames
 }
 
-/// A saved page holds what the server would send, but names no file to follow.
+/// A saved page holds what the server would send, but names no file to follow and leaves
+/// out the result document, which the page doesn't read.
 #[test]
 fn a_saved_page_holds_what_the_server_sends() {
     let dir = dir();
@@ -1230,6 +1231,11 @@ fn a_saved_page_holds_what_the_server_sends() {
             );
         } else if *kind == 5 {
             assert_eq!(json(payload)["positions"], json(&bytes)["positions"]);
+        } else if *kind == 2 {
+            let mut there = json(&bytes).as_object().unwrap().clone();
+            let result = there.remove("result").unwrap();
+            assert_ne!(result["metrics"], Json::Null);
+            assert_eq!(json(payload), Json::Object(there));
         } else {
             assert_eq!(*payload, bytes, "kind {kind}");
         }

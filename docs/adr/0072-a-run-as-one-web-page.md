@@ -1,7 +1,7 @@
 # ADR-0072: `taktsim view --save` writes a run as one web page
 
-- Status: accepted (2026-12-27, PR #340); that taktsim writes such a
-  page, and in v0.5, is the owner's decision (2026-12-27)
+- Status: accepted (2026-12-27, PR #340); the result document left out of the page
+  (2026-12-28, PR #342); that taktsim writes such a page, and in v0.5, is the owner's decision (2026-12-27)
 - Changes: ADR-0063 §2 and §6 (`view` gains `--save`; its frames also go into a file); ADR-0019 §7;
   spec §14; the roadmap (v0.5)
 
@@ -39,8 +39,9 @@ the moment at which it opens. `--port` and `--no-open` are refused with it.
 One HTML file: the built page of ADR-0063 §5 with its script, style and fonts inside; the licences of
 all of them; and the frames that a page gets from the server, from the header to the end, as base64.
 Shapes and positions are in it as the files beside the model had them. The header names no file, as
-for a stored run, because the page follows none. A stored run has no shapes, as in `view --run`
-(ADR-0066).
+for a stored run, because the page follows none. The end leaves out the result document: the page
+does not read it, and as it says every metric again for each shift, it can be larger than all the
+rest. A stored run has no shapes, as in `view --run` (ADR-0066).
 
 The viewer is the same one. If its page holds a recording, it plays that and asks nobody. Stations
 cannot be moved there, as nothing could keep where they went. It asks no address for anything, so it
@@ -55,7 +56,7 @@ The file holds the whole model, its components with all their values, and every 
 command says so each time, to a program in the message of `view.saved`. Also inside:
 
 - the orders of a CSV file, with their ids and dates;
-- the result document, with the platform, the version of taktsim and the hashes of the model;
+- the version of taktsim;
 - everything in the shapes and layout files, also what the model no longer uses;
 - the names of the model, shapes and layout files without their folders, or the id of the stored run.
 
@@ -75,7 +76,7 @@ sees what another person does.
 | an option of `view` | `share` | the word belongs to the parameter library (spec §12) |
 | one file | a folder with the page's files and the recording | a browser reads no second file from a disk; one file is easy to send |
 | never replacing | replacing what is there, or a `--force` | one mistyped name could cost a model; replacing can be allowed later, not the other way round |
-| base64 | base64 of compressed frames | a new dependency to make a 4.4 MB page about 2.2 MB; servers and mail compress on their own. It can come later, as the file is internal |
+| base64 | base64 of compressed frames | a new dependency to make a 4.0 MB page about 2.1 MB; servers and mail compress on their own. It can come later, as the file is internal |
 | a page with no policy of its own | a Content-Security-Policy inside the file | a site that shows the file puts scripts of its own beside it, and one that forbade them did not work there. The page asks nobody: all its files are inside, which a test checks |
 | the skill alone | an agent that puts the page together itself | it has to know the frames and the viewer's files, which change with any release |
 
