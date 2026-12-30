@@ -190,6 +190,10 @@ jobs:
         run: |
           tag=$REHEARSED_TAG
           if [ "$GITHUB_REF_TYPE" = tag ]; then tag=$GITHUB_REF_NAME; fi
+          if ! grep -qxF "version = \"${tag#v}\"" Cargo.toml; then
+            echo "error: $tag is not the version in Cargo.toml; without a tag it is REHEARSED_TAG (docs/releasing.md)" >&2
+            exit 1
+          fi
           mkdir -p rehearsal
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             git cliff --config cliff.toml --current --output rehearsal/CHANGELOG.md
@@ -197,14 +201,14 @@ jobs:
             git cliff --config cliff.toml --unreleased --tag "$tag" --output rehearsal/CHANGELOG.md
           fi
           git cliff --config cliff.toml --tag "$tag" --output rehearsal/CHANGELOG-all.md
-          entries=$(grep -c '^- ' rehearsal/CHANGELOG.md)
+          entries=$(grep -c '^- ' rehearsal/CHANGELOG.md || true)
           notes=docs/release-notes/${tag#v}.md
           if [ -e "$notes" ] || [[ $tag != *-* ]]; then
-            if [ "$(head -n 1 "$notes")" != "# taktsim ${tag#v}" ]; then
-              echo "error: $notes must exist and start with '# taktsim ${tag#v}' (docs/releasing.md)" >&2
+            if [ "$(head -n 2 "$notes" | tr '\n' '|')" != "# taktsim ${tag#v}||" ]; then
+              echo "error: $notes must exist and start with '# taktsim ${tag#v}' and a blank line (docs/releasing.md)" >&2
               exit 1
             fi
-            { tail -n +3 "$notes"; printf '\n---\n\n'; sed '/^# Changelog$/,/^$/d' rehearsal/CHANGELOG.md; } >notes.md
+            { tail -n +3 "$notes"; printf '\n\n---\n\n'; sed '/^# Changelog$/,/^$/d' rehearsal/CHANGELOG.md; } >notes.md
             mv notes.md rehearsal/CHANGELOG.md
           fi
           {
