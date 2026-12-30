@@ -16,7 +16,7 @@ release and download the archive for your computer, and `SHA256SUMS`:
 | Linux, 64-bit Intel or AMD | `taktsim-<version>-x86_64-unknown-linux-gnu.tar.gz` |
 | Linux, 64-bit ARM | `taktsim-<version>-aarch64-unknown-linux-gnu.tar.gz` |
 
-`<version>` is the release's version, such as `0.4.0`. Each archive holds one
+`<version>` is the release's version, such as `0.5.0`. Each archive holds one
 folder of the same name, with the program (`taktsim`, or `taktsim.exe` on Windows),
 its two licence texts and a short `README.txt`.
 
@@ -124,7 +124,7 @@ itself:
   ends.
 - **It does not look for a `.taktsim/` in the folders above,** as the program does. Call it
   from the same folder each time to find your earlier runs.
-- **`taktsim view` needs the program itself.** It shows a line in the browser. Inside a container, its address can't be reached from your browser. From v0.5 on, you can save a run as a web page there and open the file: `taktsim view line.yaml --save line.html`.
+- **`taktsim view` needs the program itself.** It shows a line in the browser. Inside a container, its address can't be reached from your browser. From 0.5.0 on, you can save a run as a web page there and open the file: `taktsim view line.yaml --save line.html`.
 - **The version is the one you wrote.** For a newer release, change `0.4.0` in the
   function.
 

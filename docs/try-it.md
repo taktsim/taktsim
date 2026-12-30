@@ -29,8 +29,10 @@ When you have done the tour, [Explore more](try-it-more.md) has the rest: a week
 orders and which finish late, parts joined into a product, a panel cut into boards, a
 repair bench, a car line whose stations move on together, and more.
 
-**Did the tour with an earlier version?** New in 0.4 are step 3 here, the line running in
-your browser, and in [Explore more](try-it-more.md) step 18, machines that look like yours.
+**Did the tour with an earlier version?** New in 0.5 are steps 19 to 24 of
+[Explore more](try-it-more.md): kinds of stop, people, pallets, what to change first, and a run
+as one web page. New in 0.4 were step 3 here, the line running in your browser, and step 18 there,
+machines that look like yours.
 
 ## 1. Install
 

@@ -168,6 +168,12 @@ each with a small line of its own:
 - **"How many machines can one person run?"** A model can say who loads and unloads a machine
   that runs alone in between, and what is done by hand. In the example one person keeps three
   lathes and a bench going, and a second one brings a fifth more parts (step 21).
+- **"How many pallets do we need?"** Pallets, fixtures and grippers exist in a limited number.
+  taktsim tries one number after the other. In the example the fifth pallet still brings more
+  parts, and from the seventh on they only wait longer (step 22).
+- **"What should we change first?"** taktsim tries a small improvement of each thing in the line
+  and puts them in order of what they bring. In the example that is one more pallet, and not a
+  faster press, although the presses work most of the time (step 23).
 - **"Bigger lots, or a faster changeover?"** The whole line runs empty and changes over
   as one (step 17).
 
@@ -182,10 +188,9 @@ of 499 machines.
   seeds gives that.
 - **It does not find the right values for you.** When the model doesn't match, you
   (or an agent) change a value and compare again, as in step 5.
-- **It does not search for the best settings,** such as the best buffer size: you try
-  one change at a time.
-- **It does not name the machine that holds the line back.** You read that from where
-  each machine's time went.
+- **It does not search for the best settings of several values together,** such as buffers and
+  people. You try one value at up to 20 settings.
+- **It does not know what a change costs.** It says what each one brings.
 - **It does not connect to machines.** It reads measurements from files, and never
   sends anything to a machine.
 - **Some lines are out of reach:** transport between stations, maintenance plans, energy

@@ -83,11 +83,12 @@ faster than welding on average, but only just.
 
 </div>
 
-> **In taktsim.** For v0.1 the spec counts failures in calendar time: the
+> **In taktsim.** `mtbf` counts failures in calendar time: the
 > clock to the next failure runs whether cutting is working or waiting, and
 > pauses only while it is down. `mtbf` is the up time from the end of a repair
 > to the next failure, and an interrupted cycle resumes with the time it had
-> left. Failures that count only operating time come in v0.5 (§4, §11).
+> left. Failures that count only operating time, or cycles, are kinds of
+> [`stops`](../try-it-more.md#19-several-kinds-of-stop).
 >
 > A bare `mtbf: 6h` is a constant, like every bare duration: the machine fails
 > after exactly 6 h of up time, in every run. So name a distribution, as this

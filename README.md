@@ -25,7 +25,7 @@
 </p>
 
 > [!NOTE]
-> **Version 0.4.0.** taktsim runs factory models from the command line
+> **Version 0.5.0.** taktsim runs factory models from the command line
 > and from Rust, and shows them running in your browser. It is installed with cargo
 > or downloaded ready to run. See [where it stands](#where-it-stands) and the
 > [roadmap](docs/roadmap.md).
@@ -57,8 +57,8 @@ Use it to:
   what;
 - **check a model against your own line:** `compare` holds its results against
   what you measured on the shop floor, and says where they differ;
-- **find the right number:** `sweep` tries one value at several settings, such as one, two or three fitters (from 0.5);
-- **know where to start:** `explain` tries a small improvement of each thing and says [which brings most](docs/try-it-more.md#23-what-to-change-first), or that none is shown to help (from 0.5).
+- **find the right number:** `sweep` tries one value at several settings, such as one, two or three fitters;
+- **know where to start:** `explain` tries a small improvement of each thing and says [which brings most](docs/try-it-more.md#23-what-to-change-first), or that none is shown to help.
 
 ## Try it in 30 seconds
 
@@ -147,8 +147,8 @@ may change in any release before 1.0. Add the two crates:
 
 ```toml
 [dependencies]
-taktsim-components = "0.4.0"
-taktsim-run = "0.4.0"
+taktsim-components = "0.5.0"
+taktsim-run = "0.5.0"
 ```
 
 put this in `src/main.rs`, `line-a.yaml` beside `Cargo.toml`, and
@@ -252,11 +252,17 @@ starts from it.
 
 ## Where it stands
 
-**Works today** (v0.4.0)
+**Works today** (v0.5.0)
 
 - Lines of Sources, Machines, Buffers, Inspections, Assemblies, Splits and Sinks; machines that
   break down, set up between variants, or take several parts at once; a
   Source that releases its variants in a stated, repeating order.
+- Several kinds of stop on one station, such as a jam, a tool change after 400 parts and a power
+  cut, each with its own times; how many there were, how long they took and what they cost.
+- The people a line waits for: groups with their shifts and the time to walk, who repair, clear
+  stops, change over, load, unload or work by hand.
+- Pallets, fixtures and grippers in limited number, which travel with a part or are shared by
+  stations.
 - Inspection that passes, scraps or sends parts back for rework, to an earlier
   station or a repair bench beside the line.
 - Parts joined into a product by a parts list, one part cut into many, and
@@ -271,6 +277,7 @@ starts from it.
   of its own beside its colour. It follows the model's files as you edit them, and
   `view focus` lets an agent point you to a station at a moment. Light and dark, German
   and English, a view for presentations.
+- `view --save`: one run as one web page, for a phone or for somebody without taktsim.
 - As a trial: shapes of your own for machines and products, which move step by step in their
   cycle, in a file `line.shapes.yaml`
   beside `line.yaml` that an agent can write. Any version may change its format. `shapes`
@@ -294,6 +301,8 @@ starts from it.
 - `what-if`: two runs compared, paired by seed, each difference with its
   95 % interval and a verdict; `--set` changes one value of a model without
   a second file.
+- `sweep`: one value at up to 20 settings, with the best and those not shown to be worse.
+- `explain`: a small improvement of each thing in the line, tried and ranked by what it brings.
 - For agents: `describe` and `schema`, so an agent learns the commands and
   formats from the command itself; `validate`, `run`, `render` (the line as
   a diagram), `trace query` and the run store. [The agent
@@ -306,11 +315,11 @@ starts from it.
   and Linux.
 
 The acceptance checklists of [v0.1](docs/v0.1-acceptance.md),
-[v0.2](docs/v0.2-acceptance.md), [v0.3](docs/v0.3-acceptance.md) and
-[v0.4](docs/v0.4-acceptance.md) link each criterion to its test, with the latest result.
+[v0.2](docs/v0.2-acceptance.md), [v0.3](docs/v0.3-acceptance.md),
+[v0.4](docs/v0.4-acceptance.md) and [v0.5](docs/v0.5-acceptance.md) link each criterion to its test, with the latest result.
 
-**Not yet:** shared equipment such as pallets (v0.5),
-fitting a model to data (v0.6).
+**Not yet:** fitting a model to data (v0.6), searching for the best settings (v0.7), transport between
+stations (v0.8).
 
 **Planned releases** ([spec §11](docs/spec.md#11-release-tiers-and-acceptance-criteria))
 
