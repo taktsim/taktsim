@@ -790,14 +790,14 @@ impl Dispatcher {
     }
 
     fn check_invariants(&self) -> Result<(), Violation> {
-        for (place, pool) in self.pools.iter().enumerate() {
-            let on_calls: u32 = self
-                .calls
-                .values()
-                .flat_map(|call| &call.given)
-                .filter(|(of, _)| *of == place)
-                .map(|(_, people)| u32::from(*people))
-                .sum();
+        // Counted in one go: it is done after each message, and there can be many calls.
+        let mut given = vec![0_u32; self.pools.len()];
+        for (of, people) in self.calls.values().flat_map(|call| &call.given) {
+            if let Some(on_calls) = given.get_mut(*of) {
+                *on_calls += u32::from(*people);
+            }
+        }
+        for (place, (pool, on_calls)) in self.pools.iter().zip(given).enumerate() {
             if on_calls != u32::from(pool.busy) || pool.busy > pool.people {
                 return Err(Violation {
                     invariant: "a person does one task at a time, and never more work than the \
