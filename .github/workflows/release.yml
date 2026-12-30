@@ -65,6 +65,7 @@ on:
       - ci/min-machine.sh
       - ci/readme-timing.sh
       - cliff.toml
+      - docs/release-notes/**
 
 permissions:
   contents: read
@@ -182,6 +183,9 @@ jobs:
       # previous tag, so v1.0.0 after v1.0.0-rc.1 gets only the commits since the
       # rc. CHANGELOG-all.md, every version from the first, stays in this job's
       # artifact only.
+      # Above the list stand the notes written for the version (issue #317),
+      # without their title, which is the release's own. A final release without
+      # them fails here; a pre-release may do without.
       - shell: bash
         run: |
           tag=$REHEARSED_TAG
@@ -193,10 +197,20 @@ jobs:
             git cliff --config cliff.toml --unreleased --tag "$tag" --output rehearsal/CHANGELOG.md
           fi
           git cliff --config cliff.toml --tag "$tag" --output rehearsal/CHANGELOG-all.md
+          entries=$(grep -c '^- ' rehearsal/CHANGELOG.md)
+          notes=docs/release-notes/${tag#v}.md
+          if [ -e "$notes" ] || [[ $tag != *-* ]]; then
+            if [ "$(head -n 1 "$notes")" != "# taktsim ${tag#v}" ]; then
+              echo "error: $notes must exist and start with '# taktsim ${tag#v}' (docs/releasing.md)" >&2
+              exit 1
+            fi
+            { tail -n +3 "$notes"; printf '\n---\n\n'; sed '/^# Changelog$/,/^$/d' rehearsal/CHANGELOG.md; } >notes.md
+            mv notes.md rehearsal/CHANGELOG.md
+          fi
           {
-            echo "### Changelog for $tag: $(grep -c '^- ' rehearsal/CHANGELOG.md) entries"
+            echo "### Draft for $tag, with $entries entries in its list"
             echo
-            head -n 40 rehearsal/CHANGELOG.md
+            cat rehearsal/CHANGELOG.md
           } >>"$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

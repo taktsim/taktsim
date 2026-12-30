@@ -90,7 +90,8 @@ With it, a tag `v*` can only come from you.
 ## Each release
 
 1. **The release pull request** sets every crate to the new version (ADR-0031
-   §7) and merges. For 0.1.0 that was PR #97; for 0.2.0, PR #170; for 0.2.1,
+   §7), holds the release notes in `docs/release-notes/<version>.md`, and merges.
+   For 0.1.0 that was PR #97; for 0.2.0, PR #170; for 0.2.1,
    PR #190; for 0.3.0, PR #229, and then
    PR #234, which took the macOS build out before 0.3.0 was published; for 0.3.1,
    PR #242; for 0.4.0, PR #312.
@@ -193,13 +194,25 @@ With it, a tag `v*` can only come from you.
    on the run's page, within 30 days; it does not publish anything twice. Do not
    start a new run once the image is out: it stops at the first job and says so.
 
+### The release notes
+
+`docs/release-notes/<version>.md` says what a user has to know: what to do before
+updating, what is new, what is fixed, and the known limits. The first line is
+`# taktsim <version>`, and a blank line follows. Write each paragraph on one line: GitHub
+shows a line break in a release's notes as one. Links are whole addresses.
+
+The release rehearsal puts the notes above the changelog, and a final release without
+them fails. On the release pull request, the summary of its job `changelog` shows the
+draft's text as it will be.
+
 ### What to check on the draft
 
 Only you and others with write access see a draft. Before you start the
 publishing workflow (step 4), on **Releases →** the draft:
 
-1. **The title and the notes:** `taktsim v0.4.0`, with the changelog of this
-   version as the notes: one heading `## 0.4.0`, and no earlier version below it.
+1. **The title and the notes:** `taktsim v0.4.0`, then the release notes as you
+   read them in the release pull request, a line, and the changelog of this
+   version: one heading `## 0.4.0`, and no earlier version below it.
    (A final release after a pre-release tag, such as `v1.0.0` after
    `v1.0.0-rc.1`, lists only the commits since the pre-release.)
    For a pre-release tag, tick **Set as a pre-release** on the draft.
