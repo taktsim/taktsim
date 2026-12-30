@@ -18,25 +18,34 @@ use taktsim_units::{SimDuration, SimTime};
 
 use super::{View, WaitReason};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass, component_path};
-use crate::moment::{ComponentNow, Moment};
+use crate::moment::{Changed, ComponentNow, Moment};
 use crate::text::numbers::duration_places;
 
 impl View<'_> {
-    /// The components that wait and that nothing can set going again, if one of `unequipped`,
-    /// those that wait for equipment, is among them; else none. `nothing_happens`: no event
-    /// is left, so that is each that waits.
-    fn stuck(self, nothing_happens: bool, unequipped: &[usize]) -> BTreeSet<usize> {
-        let mut stuck: BTreeSet<usize> = (0..self.components.len())
-            .filter(|index| self.reason(*index).is_some())
-            .collect();
+    /// Those of `waiting` that nothing can set going again, if one of `unequipped`, those
+    /// that wait for equipment, is among them; else none. `nothing_happens`: no event is
+    /// left, so that is each that waits.
+    fn stuck(
+        self,
+        nothing_happens: bool,
+        waiting: &BTreeSet<usize>,
+        unequipped: &BTreeSet<usize>,
+    ) -> BTreeSet<usize> {
         if nothing_happens {
-            return stuck;
+            return waiting.clone();
         }
+        // Mostly each waits for a piece of somebody who goes on, and nothing else matters.
+        if !unequipped
+            .iter()
+            .any(|index| self.waits_for_ever(*index, waiting))
+        {
+            return BTreeSet::new();
+        }
+        let mut stuck = waiting.clone();
         // What stands, less what waits for something that goes on, until all of it stays. One
         // that goes on sets going what is before or after it along the flow, so they are
-        // looked at one way and then the other. Those that wait for equipment come first:
-        // mostly a piece of it is on its way, and then nothing else matters.
-        let mut order = unequipped.to_vec();
+        // looked at one way and then the other. Those that wait for equipment come first.
+        let mut order: Vec<usize> = unequipped.iter().copied().collect();
         loop {
             order.retain(|index| self.waits_for_ever(*index, &stuck) || !stuck.remove(index));
             if !unequipped.iter().any(|index| stuck.contains(index)) {
@@ -177,8 +186,14 @@ pub(crate) struct Watch<D: Domain> {
     moment: Moment<D>,
     ids: Vec<String>,
     seed: Option<u64>,
-    /// Whether a component has changed its state in this instant.
+    /// Whether a component has noted anything in this instant.
     changed: bool,
+    /// Those whose state changed since the last look.
+    moved: BTreeSet<usize>,
+    /// Those that waited then, and those of them that waited for equipment. Kept, so that the
+    /// work of an instant grows with what happens in it and not with the size of the model.
+    waiting: BTreeSet<usize>,
+    unequipped: BTreeSet<usize>,
     found: Option<Failure>,
 }
 
@@ -199,6 +214,9 @@ impl<D: Domain> Watch<D> {
             ids: components.iter().map(|c| c.id().to_owned()).collect(),
             seed,
             changed: false,
+            moved: BTreeSet::new(),
+            waiting: BTreeSet::new(),
+            unequipped: BTreeSet::new(),
             found: None,
         })
     }
@@ -212,8 +230,13 @@ impl<D: Domain> Watch<D> {
             self.look(false, document);
         }
         self.changed |= matches!(record, TraceRecord::Note { .. });
+        let moved = &mut self.moved;
         // A record that cannot follow is what the run's own fold says.
-        let _ = self.moment.push(record);
+        let _ = self.moment.step(record, &mut |change| {
+            if let Changed::State(component) = change {
+                moved.extend(usize::try_from(component));
+            }
+        });
     }
 
     /// The failure of the run, if a part of the line stood still for good. `nothing_happens`:
@@ -225,17 +248,30 @@ impl<D: Domain> Watch<D> {
     }
 
     fn look(&mut self, nothing_happens: bool, document: &Document) {
-        let view = self.moment.view();
-        let waits = |index: &usize| view.reason(*index) == Some(WaitReason::Equipment);
         if self.found.is_some() || !std::mem::take(&mut self.changed) {
             return;
         }
-        let unequipped: Vec<usize> = (0..self.ids.len()).filter(waits).collect();
-        if unequipped.is_empty() {
+        let view = self.moment.view();
+        // Whether one waits, and whether for equipment, is in its own state alone.
+        for index in std::mem::take(&mut self.moved) {
+            let reason = view.reason(index);
+            keep(&mut self.waiting, index, reason.is_some());
+            let lacks = reason == Some(WaitReason::Equipment);
+            keep(&mut self.unequipped, index, lacks);
+        }
+        debug_assert!(
+            (0..self.ids.len()).all(|index| {
+                let reason = view.reason(index);
+                self.waiting.contains(&index) == reason.is_some()
+                    && self.unequipped.contains(&index) == (reason == Some(WaitReason::Equipment))
+            }),
+            "what is kept is what a look at every component finds"
+        );
+        if self.unequipped.is_empty() {
             return;
         }
-        let stuck = view.stuck(nothing_happens, &unequipped);
-        let unequipped: Vec<usize> = stuck.iter().copied().filter(waits).collect();
+        let stuck = view.stuck(nothing_happens, &self.waiting, &self.unequipped);
+        let unequipped: Vec<usize> = stuck.intersection(&self.unequipped).copied().collect();
         if !unequipped.is_empty() {
             self.found = Some(self.says(&stuck, &unequipped, document));
         }
@@ -347,6 +383,15 @@ impl<D: Domain> Watch<D> {
             .and_then(|index| component_path(document, self.ids.get(*index)?));
         line.items_alive = u64::try_from(view.units.len()).ok();
         Failure::one(FailureClass::RunFailed, line)
+    }
+}
+
+/// `index` is in `set` if it `belongs` there.
+fn keep(set: &mut BTreeSet<usize>, index: usize, belongs: bool) {
+    if belongs {
+        set.insert(index);
+    } else {
+        set.remove(&index);
     }
 }
 

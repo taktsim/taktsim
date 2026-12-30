@@ -580,6 +580,35 @@ fn an_assembly_needs_a_fixture_for_each_of_its_parts() {
     );
 }
 
+/// Only the body has a fixture. The lids pass two stations and get none at either, so one
+/// fixture is enough for a box.
+#[test]
+fn parts_without_a_fixture_need_none_however_many_stations_they_pass() {
+    let text = model(
+        "6min",
+        &[
+            "id: in-body, type: Source, material: body",
+            "id: in-lid, type: Source, material: lid",
+            "id: fixtures, type: Equipment, count: 1",
+            "id: fix, type: Machine, cycle_time: 1min, attaches: fixtures",
+            "id: cut, type: Machine, cycle_time: 1min",
+            "id: wash, type: Machine, cycle_time: 1min",
+            "id: join, type: Assembly, cycle_time: 1min, produces: box",
+            "id: clear, type: Machine, cycle_time: 1min, releases: fixtures",
+            "id: sink, type: Sink",
+        ],
+        &[
+            "[in-body, fix, join]",
+            "[in-lid, cut, wash, join]",
+            "[join, clear, sink]",
+        ],
+        "materials:\n  - {id: body, unit: parts}\n  - {id: lid, unit: parts}\nproducts:\n  - \
+         {id: box, bom: [{material: body, qty: 1 parts}, {material: lid, qty: 2 parts}]}\n",
+    );
+    // The second lid is washed at 3 min; then 1 min to join and 1 to clear.
+    assert_eq!(delivered(&run(&text, 1)), ["5min"]);
+}
+
 /// `check` stands before the station that gives the pallets, but units come back to it with
 /// one: what it scraps gives it back.
 #[test]
