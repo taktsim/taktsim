@@ -816,3 +816,36 @@ fn unexpected(message: &FlowMessage) -> ComponentError {
         event: format!("{message:?}"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::kit::KindPlan;
+
+    /// Only a bug of the engine can bring it about, so no model does.
+    #[test]
+    fn a_piece_too_many_or_too_few_is_a_violation() {
+        let kind = |id: &str| KindPlan {
+            id: id.to_owned(),
+            count: 3,
+        };
+        let mut gives = Dispatcher::new(Arc::new(EquipmentPlan {
+            kinds: vec![kind("pallets"), kind("grippers")],
+            stations: BTreeMap::new(),
+        }));
+        let gripper = Holds {
+            kind: 1,
+            only_at: None,
+        };
+        gives.held.insert(ItemId::from_raw(7), vec![gripper]);
+        let violation = gives.check_invariants().unwrap_err();
+        assert_eq!(
+            violation.detail,
+            "`grippers`: 1 given out, 3 free, 0 given back, of 3"
+        );
+        gives.kinds[1].free = 2;
+        assert_eq!(gives.check_invariants(), Ok(()));
+        gives.kinds[1].free = 1;
+        gives.check_invariants().unwrap_err();
+    }
+}
