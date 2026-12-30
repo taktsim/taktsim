@@ -16,6 +16,7 @@
 - [v0.2 acceptance checklist](v0.2-acceptance.md)
 - [v0.3 acceptance checklist](v0.3-acceptance.md)
 - [v0.4 acceptance checklist](v0.4-acceptance.md)
+- [v0.5 acceptance checklist](v0.5-acceptance.md)
 - [The v0.2 reality check](reality-check-v0.2.md)
 - [The v0.3 reality check](reality-check-v0.3.md)
 - [The v0.5 reality check](reality-check-v0.5.md)
