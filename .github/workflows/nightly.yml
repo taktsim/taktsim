@@ -64,9 +64,11 @@ jobs:
       # The step's own limit, under the job's: a step that times out fails,
       # so `report` opens the issue; a job that times out is cancelled, and
       # `failure()` would be false.
+      # --test: without it, all 52 test programs of the crate are built to run
+      # one test, which took 13 to 25 min in late December 2026.
       - timeout-minutes: 50
         run: >-
-          cargo nextest run --release -p taktsim-run --locked
+          cargo nextest run --release -p taktsim-run --test analytical --locked
           --run-ignored ignored-only --no-capture
           -E 'test(=a2_every_kpi_on_long_runs)'
 
@@ -85,7 +87,7 @@ jobs:
       # As above: release, counts in the log, a step limit under the job's.
       - timeout-minutes: 80
         run: >-
-          cargo nextest run --release -p taktsim-run --locked
+          cargo nextest run --release -p taktsim-run --test what_if_coverage --locked
           --run-ignored ignored-only --no-capture
           -E 'test(=b11_every_kpi_on_long_runs)'
 
