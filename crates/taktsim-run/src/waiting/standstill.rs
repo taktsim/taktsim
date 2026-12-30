@@ -160,10 +160,17 @@ impl View<'_> {
     /// Whether no piece of the equipment `kind` is free again: each is with a unit that does
     /// not go on.
     fn never_free(self, kind: usize, stuck: &BTreeSet<usize>) -> bool {
-        self.holders(kind).is_some_and(|holders| {
-            holders.keys().all(|at| {
-                let stores = self.link(*at).is_some_and(|link| link.capacity.is_some());
-                stuck.contains(at) || stores && self.never_has_room(*at, stuck)
+        let Some(equipment) = self.components.get(kind) else {
+            return false;
+        };
+        // The first piece that comes free again ends it, and mostly that is one of the first.
+        let mut seen = BTreeSet::new();
+        equipment.people().iter().all(|piece| {
+            let unit = piece.unit.and_then(|unit| self.units.get(&unit));
+            unit.is_some_and(|unit| {
+                let at = unit.component().index();
+                let stores = self.link(at).is_some_and(|link| link.capacity.is_some());
+                !seen.insert(at) || stuck.contains(&at) || stores && self.never_has_room(at, stuck)
             })
         })
     }

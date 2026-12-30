@@ -781,9 +781,14 @@ impl Dispatcher {
     }
 
     fn check_invariants(&self) -> Result<(), Violation> {
-        for (place, (stock, kind)) in self.kinds.iter().zip(&self.plan.kinds).enumerate() {
-            let held = self.held.values().flatten();
-            let held = held.filter(|holds| holds.kind == place).count();
+        // Counted in one go: it is done after each message, and there can be many pieces.
+        let mut given_out = vec![0_usize; self.kinds.len()];
+        for holds in self.held.values().flatten() {
+            if let Some(held) = given_out.get_mut(holds.kind) {
+                *held += 1;
+            }
+        }
+        for ((stock, kind), held) in self.kinds.iter().zip(&self.plan.kinds).zip(given_out) {
             let (free, back) = (stock.free, stock.back);
             if held + usize::from(free) + usize::from(back) != usize::from(kind.count) {
                 return Err(Violation {
