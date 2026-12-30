@@ -3031,7 +3031,7 @@
       "unit": "items"
     }
   ],
-  "package_version": "0.4.0",
+  "package_version": "0.5.0",
   "schema": {
     "$defs": {
       "Argument": {
