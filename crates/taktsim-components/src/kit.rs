@@ -340,33 +340,38 @@ fn check_assemblies(
 
 /// The components whose units all have a piece of `kind` as they leave.
 fn always_with<'a>(document: &'a Document, graph: &Graph<'a>, kind: &str) -> BTreeSet<&'a str> {
-    let mut before: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for component in document.components() {
-        for target in graph.targets(component.id()) {
-            before.entry(target.id()).or_default().push(component.id());
-        }
-    }
-    let mut with: BTreeSet<&str> = document
-        .components()
+    let components = document.components();
+    let entered: BTreeSet<&str> = components
         .iter()
-        .filter(|c| before.contains_key(c.id()) && !gives_back(c, kind))
+        .flat_map(|c| graph.targets(c.id()))
+        .map(ComponentRef::id)
+        .collect();
+    let attach: BTreeSet<&str> = components
+        .iter()
+        .filter(|c| {
+            let attaches = kit_keys(c).and_then(|keys| keys.attaches.as_ref());
+            attaches.is_some_and(|id| id.id() == kind)
+        })
         .map(Entry::id)
         .collect();
-    // What holds of all, less what one of those before it does not bring, until it stays.
-    loop {
-        let without = document.components().iter().find(|c| {
-            let attaches = kit_keys(c).and_then(|keys| keys.attaches.as_ref());
-            with.contains(c.id())
-                && attaches.is_none_or(|id| id.id() != kind)
-                && before
-                    .get(c.id())
-                    .is_some_and(|ids| ids.iter().any(|id| !with.contains(id)))
-        });
-        match without {
-            Some(component) => with.remove(component.id()),
-            None => return with,
-        };
+    let (mut with, mut without): (BTreeSet<&str>, Vec<&str>) = (BTreeSet::new(), Vec::new());
+    for component in components {
+        let id = component.id();
+        if entered.contains(id) && !gives_back(component, kind) {
+            with.insert(id);
+        } else {
+            without.push(id);
+        }
     }
+    // What holds of all, less what one of those before it does not bring.
+    while let Some(id) = without.pop() {
+        for target in graph.targets(id).map(ComponentRef::id) {
+            if !attach.contains(target) && with.remove(target) {
+                without.push(target);
+            }
+        }
+    }
+    with
 }
 
 /// A kind of equipment, as the one that gives it out knows it.
