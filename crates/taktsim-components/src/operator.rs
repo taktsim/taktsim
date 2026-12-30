@@ -825,3 +825,39 @@ fn unexpected(message: &FlowMessage) -> ComponentError {
         event: format!("{message:?}"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::people::GroupPlan;
+
+    /// Only a bug of the engine can bring it about, so no model does.
+    #[test]
+    fn a_person_on_two_tasks_is_a_violation() {
+        let group = |id: &str| GroupPlan {
+            id: id.to_owned(),
+            people: 2,
+            starts_off: false,
+        };
+        let mut gives = Dispatcher::new(Arc::new(PeoplePlan {
+            groups: vec![group("setters"), group("fitters")],
+            crews: BTreeMap::new(),
+        }));
+        for station in 0..2 {
+            let call = Call {
+                number: 0,
+                task: StationTask::Cycle,
+                since: SimTime::START,
+                given: vec![(1, 1)],
+            };
+            gives.calls.insert(ComponentId::from_index(station), call);
+        }
+        gives.pools[1].busy = 1;
+        let violation = gives.check_invariants().unwrap_err();
+        assert_eq!(violation.detail, "group 1: 2 on tasks, 1 counted, of 2");
+        gives.pools[1].busy = 2;
+        assert_eq!(gives.check_invariants(), Ok(()));
+        gives.pools[1].people = 1;
+        gives.check_invariants().unwrap_err();
+    }
+}
