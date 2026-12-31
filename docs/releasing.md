@@ -455,6 +455,20 @@ needs it.
    one approval: the nine crates are on crates.io at 0.4.0, then came the
    release and the image.
 
+**How 0.5.0 went, on 2026-12-31:**
+
+1. The release pull request #348 merged at 19:02 UTC. Its commit on `main`,
+   `0b69a7a`, was green, Windows included, and was tagged.
+2. The tag's `release` run
+   ([53026250770](https://github.com/taktsim/taktsim/actions/runs/53026250770))
+   was green after seven minutes. The draft had the five files, and for the first time the
+   workflow put the written notes above the changelog itself (issue #317).
+3. The `publish` run
+   ([53027386747](https://github.com/taktsim/taktsim/actions/runs/53027386747)),
+   with **auth: trusted**, had the owner's approval and was green at 19:46 UTC,
+   four minutes after its start. The nine crates, the release and the image are
+   out at 0.5.0; `cargo install` and the image were tried, and both print `taktsim 0.5.0`.
+
 The pull request that adds such a record also raises the image's version in
 [Install, with Docker](install.md#with-docker) and the crates' versions in
 `fuzz/Cargo.lock`.
