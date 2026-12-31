@@ -92,6 +92,8 @@ With it, a tag `v*` can only come from you.
 1. **The release pull request** sets every crate to the new version (ADR-0031
    §7) and `REHEARSED_TAG` in `release.yml` to its tag, holds the release notes in
    `docs/release-notes/<version>.md`, and merges.
+   Many snapshots hold the version, or an id that depends on it: regenerate them for the
+   whole workspace, not for one crate, and check that nothing else in them changes.
    For 0.1.0 that was PR #97; for 0.2.0, PR #170; for 0.2.1,
    PR #190; for 0.3.0, PR #229, and then
    PR #234, which took the macOS build out before 0.3.0 was published; for 0.3.1,
