@@ -11,19 +11,17 @@ This page says what is next first, and one line about each finished
 milestone last. The full plans of the finished ones are in Git:
 `git show 33f4d47:docs/roadmap.md`.
 
-## Next steps (2026-12-30)
+## Next steps (2026-12-31)
 
 Released: v0.1.0 (2026-12-06), v0.2.0 (2026-12-20), v0.2.1 (2026-12-21),
 v0.3.0 (2026-12-22, without a macOS build: owner, PR #234), v0.3.1
-(2026-12-23, fixes only) and v0.4.0 (2026-12-25); how each went is in
-[`docs/releasing.md`](releasing.md). v0.5.0 is next: its release pull request
-is PR #348, and publishing it is the owner's step. Every milestone of v0.1 to
-v0.5 is done.
+(2026-12-23, fixes only), v0.4.0 (2026-12-25) and v0.5.0 (2026-12-31); how each
+went is in [`docs/releasing.md`](releasing.md). Every milestone of v0.1 to v0.5 is done.
 
 **Next: v0.6 Calibrate** ("Later tiers" below).
 
 The container image
-is published for 0.3.0, 0.3.1 and 0.4.0 (PR #235, ADR-0059); each publishing is the
+is published for 0.3.0, 0.3.1, 0.4.0 and 0.5.0 (PR #235, ADR-0059); each publishing is the
 owner's step ([`docs/releasing.md`](releasing.md)).
 
 Waiting for the owner (do not do without a go-ahead): making
@@ -884,7 +882,7 @@ comes before Calibrate because a model without them can match today's output and
 still predict a change wrongly. The acceptance criteria are spec §11's row
 "v0.5 People and stops".
 
-Status: done; the release pull request is PR #348, and the acceptance checklist is
+Status: done, released as 0.5.0 on 2026-12-31; the acceptance checklist is
 [`docs/v0.5-acceptance.md`](v0.5-acceptance.md). Each milestone ended with a step on the
 Try it page and included its part of the viewer ("The viewer goes along").
 
@@ -980,7 +978,7 @@ into a file that opens on a phone, or for somebody without taktsim (owner,
 2026-12-27; designed in ADR-0072). The plugin uses it where the person cannot
 open the page of `taktsim view`.
 
-**M40 Release.** Status: done (PR #348). The toaster line, with its people, is the showcase. The order
+**M40 Release.** Status: done (2026-12-31, PR #348); 0.5.0 is published ([`docs/releasing.md`](releasing.md)). The toaster line, with its people, is the showcase. The order
 of the last steps: the owner says that the content is finished; then the review
 of the architecture; then the viewer is measured once more on the laptop; then
 the release's texts and its pull request, which is opened last; then the owner
