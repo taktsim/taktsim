@@ -318,10 +318,14 @@ jobs:
           tool: cargo-llvm-cov@0.9.1,cargo-nextest@0.9.149
       # Without the statistical tests (job statistics, ci/statistics-filter.sh):
       # they cover no line that the other tests leave uncovered.
+      # Each test on one core: threads that share the coverage counters slow each
+      # other down (ci/one-core.sh).
       - run: |
           filter=$(ci/statistics-filter.sh --others)
           cargo +"$NIGHTLY" llvm-cov nextest --workspace --all-features --locked \
             --branch --json --summary-only --output-path coverage.json -E "$filter"
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: ${{ github.workspace }}/ci/one-core.sh
       - run: ci/coverage-gate.sh coverage.json
 
   viewer:
