@@ -197,6 +197,13 @@ With it, a tag `v*` can only come from you.
    on the run's page, within 30 days; it does not publish anything twice. Do not
    start a new run once the image is out: it stops at the first job and says so.
 
+8. **Move the playable page to the new version.** In the pull request that records the
+   release as published, put the line of `taktsim-<version>-x86_64-unknown-linux-gnu.tar.gz`
+   from the release's `SHA256SUMS` into `website/playable-line.sha256`. The site then
+   makes [the line that plays in the browser](https://taktsim.github.io/taktsim/play/toaster-line.html)
+   with that version. Until then it stays at the version before, and nothing breaks.
+   Keep the release it names, and its tag: without them the site cannot be built.
+
 ### The release notes
 
 `docs/release-notes/<version>.md` says what a user has to know: what to do before

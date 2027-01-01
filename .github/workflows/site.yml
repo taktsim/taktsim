@@ -1,6 +1,7 @@
 # The documentation site (spec §10, docs; mdBook). Builds on every pull
 # request that touches the docs and deploys to GitHub Pages from main.
-# Separate from ci.yml: it needs no Rust build.
+# Separate from ci.yml: it needs no Rust build; the page that plays a line
+# comes from a released taktsim (ci/playable-line.sh).
 # The workflow starts for every pull request, so that main can require the
 # build's check: a workflow that does not start reports nothing, and a pull
 # request waits forever for a required check that reports nothing. The
@@ -12,7 +13,7 @@ name: site
 on:
   push:
     branches: [main]
-    paths: [docs/**, website/**, .github/workflows/site.yml]
+    paths: [docs/**, website/**, ci/playable-line.sh, .github/workflows/site.yml]
   pull_request:
   workflow_dispatch:
 
@@ -72,6 +73,11 @@ jobs:
             echo "a formula or page did not render; see the lines above"
             exit 1
           fi
+      # The line that the README's picture links to, as a page that plays.
+      - if: steps.site.outputs.build != 'false'
+        run: ci/playable-line.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
       # A broken link or anchor between pages fails the build. External links
       # are not checked here, so the build does not depend on other sites.
       # 404.html links to the site root on purpose, which exists only online.

@@ -5,7 +5,8 @@
 #
 # So that main can require the site's check, the workflow starts for every
 # pull request; the build itself is skipped only for a pull request that
-# changes nothing the site is built from: docs/, website/ and the workflow.
+# changes nothing the site is built from: docs/, website/, the script of the
+# page that plays a line, and the workflow.
 # These are the paths of site.yml's push trigger; keep the two in step. A
 # push to main and a manual run are built, and so is a change that cannot
 # be read: when in doubt, build.
@@ -32,14 +33,14 @@ fi
 # could not compare.
 status=0
 git diff --quiet --no-renames "$base...$head" -- \
-  :/docs :/website :/.github/workflows/site.yml 2>/dev/null || status=$?
+  :/docs :/website :/ci/playable-line.sh :/.github/workflows/site.yml 2>/dev/null || status=$?
 case "$status" in
   0) ;;
-  1) build "docs/, website/ or the site workflow changed" ;;
+  1) build "docs/, website/, ci/playable-line.sh or the site workflow changed" ;;
   *) build "cannot diff $base...$head" ;;
 esac
 
-reason="nothing under docs/ or website/ changed, nor the site workflow: the site is not built"
+reason="nothing under docs/ or website/ changed, nor ci/playable-line.sh or the site workflow: the site is not built"
 echo "$reason" >&2
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   echo "$reason" >>"$GITHUB_STEP_SUMMARY"

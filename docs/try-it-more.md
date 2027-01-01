@@ -1329,6 +1329,9 @@ fitters look after all of it: they repair the machines, clean the booth between 
 mend the toasters at the bench. The line is invented: its steps follow how toasters are commonly
 made, but its times are plausible estimates, not measurements.
 
+To see it first without installing anything, [play one run of it in your browser](https://taktsim.github.io/taktsim/play/toaster-line.html).
+That page plays a recording; to change the line, you need its files and taktsim.
+
 Its two files are too long to show here. Download both into a new,
 empty folder, as in step 12, and keep their names:
 [`toaster-line.yaml`](https://raw.githubusercontent.com/taktsim/taktsim/main/benchmarks/try-it/toasters/toaster-line.yaml),

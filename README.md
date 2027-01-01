@@ -12,17 +12,17 @@
   <a href="Cargo.toml"><img alt="MSRV: Rust 1.97" src="https://img.shields.io/badge/MSRV-1.97-0A0A0A"></a>
 </p>
 
-<p align="center">
+<p align="center"><a href="https://taktsim.github.io/taktsim/play/toaster-line.html">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/toaster-line-still.webp">
     <source type="image/avif" srcset="docs/assets/toaster-line.avif">
     <img alt="A line that makes toasters, played by taktsim view: a winder breaks down and waits until a fitter walks up and repairs it, a robot drives screws, and toast jumps out of a toaster being checked" src="docs/assets/toaster-line.webp" width="900">
   </picture>
-</p>
+</a></p>
 
 <p align="center">
   <sub>A line that makes toasters, in <code>taktsim view</code>, with the two fitters who keep it running, new in 0.5. The line is invented and its times are estimates:
-  <a href="docs/try-it-more.md#18-machines-that-look-like-yours">play it yourself</a>.</sub>
+  <a href="https://taktsim.github.io/taktsim/play/toaster-line.html">play it in your browser</a>, or <a href="docs/try-it-more.md#18-machines-that-look-like-yours">on your computer</a>.</sub>
 </p>
 
 > [!NOTE]
