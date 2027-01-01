@@ -1164,6 +1164,9 @@ parts, the run also says how many orders were on time and in full.
 To ask about one order, name it: `--metric "order_lateness()[order=W10-02]"`. A run with
 `--details` lists every order.
 
+Then watch the week: `taktsim view line.yaml`. Click `weld`: under "Cycle time" the panel names
+the time of a `large` part as well.
+
 **Look for:** Could you plan with this list of late orders, and what is missing in it that
 you would want to know on a Monday morning?
 
