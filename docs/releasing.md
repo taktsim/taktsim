@@ -202,6 +202,8 @@ With it, a tag `v*` can only come from you.
    from the release's `SHA256SUMS` into `website/playable-line.sha256`. The site then
    makes [the line that plays in the browser](https://taktsim.github.io/taktsim/play/toaster-line.html)
    with that version. Until then it stays at the version before, and nothing breaks.
+   `--at` in `ci/playable-line.sh` is the moment that step 18 of `docs/try-it-more.md` names
+   in that version: 131 minutes in 0.5.0, 135 after it, when the line's early handover came in.
    Keep the release it names, and its tag: without them the site cannot be built.
 
 ### The release notes

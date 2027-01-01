@@ -54,7 +54,8 @@ products:
 
 components:
   # People work 06:00 to 14:00 and 14:00 to 22:00, with a short break and a meal break in each
-  # shift, and hand over at the start of each: the first minutes count as a loss.
+  # shift, and hand over at the start of each: the first minutes count as a loss. The early one
+  # begins a second after the run does, as a run has no stop that begins just when it starts.
   - id: staffed
     type: ShiftCalendar
     pattern:
@@ -64,7 +65,7 @@ components:
         to: "14:00"
         breaks: [{from: "09:00", to: "09:15"}, {from: "11:30", to: "12:00"}]
         planned_stops:
-          - {stop: handover-early, window: {from: "06:00", to: "06:10"}, after: 0s, duration: {dist: triangular, min: 3min, mode: 5min, max: 10min}, counts_as: loss}
+          - {stop: handover-early, window: {from: "06:00", to: "06:10"}, after: 1s, duration: {dist: triangular, min: 3min, mode: 5min, max: 10min}, counts_as: loss}
       - shift: late
         days: [mon, tue, wed, thu, fri]
         from: "14:00"

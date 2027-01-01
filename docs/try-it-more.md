@@ -1363,7 +1363,7 @@ shapes, such as the `width` of the press's `bed`. The page follows when you save
 file has a mistake, the page names the line, and keeps the last shapes that loaded.
 
 To see a fitter at work, open the page a little over two hours into the day, with
-`taktsim view toaster-line.yaml --at 131min`. Zoom in on the winder, `wind`, choose the speed 10×
+`taktsim view toaster-line.yaml --at 135min`. Zoom in on the winder, `wind`, choose the speed 10×
 and press play. The winder stops almost at once. It waits for people until a small figure has walked up to
 it, and goes on once it is repaired. Steps 20 and 21 are about such people. Would one fitter do,
 or does the line need three?
@@ -1376,9 +1376,9 @@ taktsim sweep toaster-line.yaml --vary components.fitters.people=1..3 --seed 1..
 Fitters people at 3 settings, 20 runs each.
 
   fitters people  dock parts per hour  dock time from start to finish
-  1               96 ± 6               1 h 40 min ± 6 min 40 s
-  2               129 ± 6              1 h 14 min ± 2 min 20 s
-  3               131 ± 5              1 h 12 min ± 2 min
+  1               94 ± 8               1 h 42 min ± 6 min 40 s
+  2               127 ± 5              1 h 14 min 20 s ± 2 min 10 s
+  3               131 ± 5              1 h 12 min 10 s ± 2 min
 ```
 
 The second fitter brings a third more toasters, the third hardly any.
