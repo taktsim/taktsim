@@ -456,7 +456,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.*`, `trace.format`, `trace.read`, `view.port`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`, `explain.not_judged`, `run.large_traces`, `run.no_signal_handler`, `view.lines_left_out`.
+Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`, `explain.not_judged`, `run.flag_unused`, `run.large_traces`, `run.seed_unused`, `run.no_signal_handler`, `view.lines_left_out`.
 
 Progress lines: `explain.change`, `view.ready`.
 

@@ -103,14 +103,14 @@ fn a_spent_budget_exits_3() {
     );
 }
 
-/// Every change is run, so what `run` says of the model, `explain` says too: `describe`
-/// lists those warnings with its own.
+/// Every change is run, so what `run` says of the model and of a seed or a flag that changes
+/// nothing, `explain` says too: `describe` lists those warnings with its own.
 #[test]
 fn what_the_model_warns_of_is_said_and_described() {
     let dir = Dir::new();
     dir.write(
         "calendar.yaml",
-        "format: \"1.0\"\nmodel: {name: calendar}\n\
+        "format: \"1.0\"\nmodel: {name: calendar, seed: 7}\n\
          experiment: {type: terminating, horizon: 8h, start: \"2027-01-04T06:00:00+01:00\"}\n\
          components:\n\
          - {id: early, type: ShiftCalendar, \
@@ -122,15 +122,19 @@ fn what_the_model_warns_of_is_said_and_described() {
     );
     let ran = dir.taktsim(&["run", "calendar.yaml", "--format", "json"]);
     let id = ran.json()["runs"][0]["run_id"].as_str().unwrap().to_owned();
-    let said = dir.taktsim(&["explain", &id, "--format", "json"]).stderr;
-    assert!(said.contains("\"model.unused_calendar\""), "{said}");
-
+    let explain = ["explain", &id, "--max-seconds", "60", "--format", "json"];
+    let said = dir.taktsim(&explain).stderr;
     let described = dir.taktsim(&["describe", "explain", "--format", "json"]);
     for warning in [
         "model.unused_calendar",
-        "model.stop_at_start",
-        "model.source_without_orders",
+        "run.seed_unused",
+        "run.flag_unused",
     ] {
+        let quoted = format!("\"{warning}\"");
+        assert!(said.contains(&quoted), "{warning}: {said}");
+        assert!(described.stdout.contains(&quoted), "{warning}");
+    }
+    for warning in ["model.stop_at_start", "model.source_without_orders"] {
         assert!(described.stdout.contains(warning), "{warning}");
     }
 }
