@@ -444,7 +444,7 @@ pub(crate) struct ExplainArgs {
     #[arg(long, value_name = "CHANGES", default_value_t = taktsim_run::DEFAULT_CHANGES, value_parser = clap::value_parser!(u32).range(1..=1000))]
     pub(crate) max_changes: u32,
     /// The most seconds of wall-clock time for all changes together; then the answer is of
-    /// those that were tried.
+    /// those that were tried. A change of one run that has started is finished.
     #[arg(long, value_name = "SECONDS")]
     pub(crate) max_seconds: Option<NonZeroU64>,
     /// The most replications at once; otherwise as many as there are cores.

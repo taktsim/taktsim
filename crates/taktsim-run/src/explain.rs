@@ -64,7 +64,8 @@ pub struct ExplainRequest<'a> {
     /// The most changes to try; `None` for [`DEFAULT_CHANGES`].
     pub max_changes: Option<NonZeroU32>,
     /// How each change is run: its threads, memory, traces and flag to cancel. Of its budget
-    /// `max_seconds` holds for all changes together. Seeds, horizon and overrides are not
+    /// `max_seconds` holds for all changes together: then no other is started, and one with
+    /// several runs is cut short, while a single run is finished. Seeds, horizon and overrides are not
     /// read: they are those of the base.
     pub run: RunRequest<'a>,
 }
@@ -729,7 +730,7 @@ impl Tried {
             }
         }
         for warning in response.warnings {
-            if !self.warnings.contains(&warning) {
+            if !is_time_unused(&warning) && !self.warnings.contains(&warning) {
                 self.warnings.push(warning);
             }
         }
@@ -742,6 +743,12 @@ impl Tried {
         });
         Ok(runs)
     }
+}
+
+/// Whether a run says that it does not use `--max-seconds`. The answer does: no change is
+/// started after it.
+fn is_time_unused(warning: &Diagnostic) -> bool {
+    warning.type_name == "run.flag_unused" && warning.path.as_deref() == Some("--max-seconds")
 }
 
 /// What the comparisons say, by the position of each change in the order tried.

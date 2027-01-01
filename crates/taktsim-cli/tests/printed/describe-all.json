@@ -1477,7 +1477,7 @@
         },
         {
           "allowed": [],
-          "help": "The most seconds of wall-clock time for all changes together; then the answer is of those that were tried",
+          "help": "The most seconds of wall-clock time for all changes together; then the answer is of those that were tried. A change of one run that has started is finished",
           "name": "--max-seconds",
           "positional": false,
           "repeatable": false,
