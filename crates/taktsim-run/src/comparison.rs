@@ -178,7 +178,7 @@ record! {
     /// ```
     pub struct Undefined ("an undefined period", "{period: 3, reason: no_rows}") {
         req period: u32 => "The period's number, from 0.",
-        req reason: String => "`no_rows`, `empty_window`, `no_events`, `gap`, `no_reading_at_bound`, `counter_decreased`, `no_reported_value`, `unknown_at_start`, `all_ignored` or `readings_fall_short`; an open word.",
+        req reason: String => "`no_rows`, `empty_window`, `no_events`, `gap`, `no_reading_at_bound`, `counter_decreased`, `no_reported_value`, `unknown_at_start`, `all_ignored`, `after_end` (an order finished after the run ends) or `readings_fall_short`; an open word.",
     }
 }
 
@@ -195,8 +195,8 @@ record! {
         opt upper: Option<f64> => "The interval's upper end, `value` plus `half_width`: below 0, the model is lower than the data.",
         opt half_width: Option<f64> => "The interval's half-width, at `level`.",
         opt level: Option<f64> => "The interval's level: 1 less `error_rate.per_value`.",
-        opt degrees_of_freedom: Option<u32> => "Its degrees of freedom.",
-        opt method: Option<String> => "`welch`, `prediction_from_simulated`, `prediction_from_measured`, `measured_only`, `simulated_only` or, over calendar shifts, `prediction_both_spreads`.",
+        opt degrees_of_freedom: Option<u32> => "Its degrees of freedom; absent for `prediction_joint`, which has no t quantile.",
+        opt method: Option<String> => "`welch`, `prediction_from_simulated`, `prediction_from_measured`, `measured_only`, `simulated_only`, over calendar shifts `prediction_both_spreads`, or, for the times of orders, which are judged together, `prediction_joint`.",
         opt spread_ratio: Option<f64> => "Over two or more calendar shifts: the plant's shift-to-shift spread over the model's, each around the model's shift levels; absent when the model's shifts do not vary within a run.",
     }
 }
@@ -240,7 +240,7 @@ record! {
     pub struct RowEntry ("the row of a metric", "{code: 2, states: [idle, starved]}") {
         opt statistic: Option<String> => "A lead time's statistic.",
         opt factor: Option<String> => "An OEE check's factor: `availability`, `performance`, `quality` or `oee`.",
-        opt label: Option<String> => "The row of one class, as a checks file writes it in brackets: `material=bolt`.",
+        opt label: Option<String> => "The row of one class, as a checks file writes it in brackets: `material=bolt`, `order=W10-1`.",
         opt code: Option<u64> => "A state code: the lowest, when several stand for the same states.",
         opt codes: Option<Vec<u64>> => "When several codes stand for the same states and are read as one row: all of them, in numeric order; absent for a row of one code.",
         opt states: Option<Vec<String>> => "The states the code stands for.",
@@ -284,7 +284,7 @@ record! {
         req threshold: ThresholdEntry => "The threshold.",
         opt over: Option<Over> => "The window of each compared period, from the period's start; absent with calendar shifts, where it is the shift.",
         req verdict: String => "`agrees`: shown within the threshold. `differs`: the gap is beyond the threshold by more than chance explains. `cannot_tell_yet`: the data are too few to say, for the `reason`. `not_judged`: no interval could be formed, for the `reason`.",
-        opt reason: Option<String> => "For `cannot_tell_yet`: `not_shown_within`, the interval is too wide for the threshold (the comparison can still pass); `readings_fall_short`, the data stop too early, or start too late, in every period with readings; or `too_few_readings`, fewer than 10 in the periods left (with either, the comparison fails). For `not_judged`: `no_spread`, `no_measured_value` or `undefined_in_run`.",
+        opt reason: Option<String> => "For `cannot_tell_yet`: `not_shown_within`, the interval is too wide for the threshold (the comparison can still pass); `readings_fall_short`, the data stop too early, or start too late, in every period with readings; or `too_few_readings`, fewer than 10 in the periods left (with either, the comparison fails). For `not_judged`: `no_spread`, `no_measured_value`, `undefined_in_run` or, for the time of an order, `too_few_runs`.",
         opt gap_beyond_threshold: Option<bool> => "Whether the gap itself is larger than the threshold; absent without a gap. True beside `cannot_tell_yet`, more data could show that the value differs, not that it agrees.",
         opt differs_beyond: Option<f64> => "For `not_shown_within`: how large a gap these data could not show.",
         opt next_step: Option<NextStep> => "For `cannot_tell_yet` and `not_judged`: which data would help, where any would.",
@@ -407,7 +407,7 @@ record! {
     /// ```
     pub struct ErrorRate ("the error rate", "{stated: 0.05}") {
         req stated: f64 => "How often a model that is right within its thresholds gets one `differs` or more, at most, over the whole comparison.",
-        req judged: u32 => "The values judged with an interval, over which `stated` is shared: with more checks each verdict is stricter, so adding a check can change the others.",
+        req judged: u32 => "The values judged with an interval, over which `stated` is shared, the times of all orders together as one: with more checks each verdict is stricter, so adding a check can change the others.",
         opt per_value: Option<f64> => "The share of `stated` each value gets, `stated` / `judged`; absent when no value was judged with an interval.",
         req correction: String => "`bonferroni`.",
         req assumes: Vec<String> => "The assumptions, in words.",
@@ -459,7 +459,7 @@ record! {
     /// assert_eq!(step.needs, ["more_seeds"]);
     /// ```
     pub struct NextStep ("what would help to decide a value", "{needs: [more_seeds], seeds: 18, seeds_are: about, run_arguments: [\"--seed\", \"1..18\"]}") {
-        req needs: Vec<String> => "What would help; one alone is not always enough: `more_seeds`, run the model with more seeds; `more_periods`, compare more periods or shifts; `more_readings`, data over the time in `readings`; `matching_entity`, the data have no row of the check's entity and signal, so name one they have; `matching_start`, all its rows lie outside the time the run covers, so set `experiment.start` to when they were taken. An open word.",
+        req needs: Vec<String> => "What would help; one alone is not always enough: `more_seeds`, run the model with more seeds; `more_periods`, compare more periods or shifts; `more_readings`, data over the time in `readings`; `matching_entity`, the data have no row of the check's entity and signal, so name one they have; `matching_start`, all its rows lie outside the time the run covers, so set `experiment.start` to when they were taken; `longer_run`, the order is finished after the run ends, in the data or in the model; `varying_times`, the model's time for the order is the same in every run, so there is no spread to judge by. An open word.",
         opt seeds: Option<u64> => "How many seeds could show the value within its threshold, if the gap and the spreads stay where they are.",
         opt seeds_are: Option<String> => "How good `seeds` is: `about`, or `at_least` where only a lower bound is known.",
         opt run_arguments: Option<Vec<String>> => "For `more_seeds`: arguments that `taktsim run` accepts for this model, in place of the `--seed` it was run with. More than 1,000 seeds need a budget of runs and of seconds; the seconds are a suggestion, an hour.",
@@ -500,6 +500,20 @@ record! {
         req metric: String => "The metric.",
         req reason: String => "`no_code`.",
         req state: String => "The state named by no code.",
+    }
+}
+
+record! {
+    /// An order of the model that a check of every order left out.
+    ///
+    /// ```
+    /// let n = taktsim_run::OrderNotCompared { metric: "order_completion()".into(), order: "W10-1".into(), reason: "no_row".into() };
+    /// assert_eq!(n.reason, "no_row");
+    /// ```
+    pub struct OrderNotCompared ("an order not compared", "{metric: order_completion(), order: W10-1, reason: no_row}") {
+        req metric: String => "The metric.",
+        req order: String => "The order.",
+        req reason: String => "`no_row`: no row of the data names it; an open word.",
     }
 }
 
@@ -651,6 +665,8 @@ pub struct ComparisonDocument {
     pub gaps_beyond_threshold: Option<u32>,
     /// Model rows not asked about.
     pub not_compared: Vec<NotCompared>,
+    /// The orders that a check of every order left out; written only when there is one.
+    pub orders_not_compared: Vec<OrderNotCompared>,
     /// Every unused row, in groups.
     pub unused: Vec<UnusedGroup>,
     /// The comparing build's package version.
@@ -691,6 +707,10 @@ impl Encode for ComparisonDocument {
             .with("counts", &self.counts)
             .with_optional("gaps_beyond_threshold", self.gaps_beyond_threshold.as_ref())
             .with("not_compared", &self.not_compared)
+            .with_optional(
+                "orders_not_compared",
+                (!self.orders_not_compared.is_empty()).then_some(&self.orders_not_compared),
+            )
             .with("unused", &self.unused)
             .with("taktsim_version", &self.taktsim_version)
             .with_optional(
@@ -750,6 +770,11 @@ impl Record for ComparisonDocument {
             "not_compared",
             "States of a compared component that no code of the checks file names.",
         );
+        let orders_not_compared = fields.optional::<Vec<OrderNotCompared>>("orders_not_compared");
+        fields.describe_key(
+            "orders_not_compared",
+            "The orders of the model that a check of every order left out, because no row of the data names them; absent when there is none.",
+        );
         let unused = fields.required("unused");
         fields.describe_key("unused", "Every data row not used, in groups with one reason; `rows` of the observations is `used` plus these counts.");
         let taktsim_version = fields.required("taktsim_version");
@@ -775,6 +800,7 @@ impl Record for ComparisonDocument {
             counts: counts?,
             gaps_beyond_threshold: gaps_beyond_threshold?,
             not_compared: not_compared?,
+            orders_not_compared: orders_not_compared?.unwrap_or_default(),
             unused: unused?,
             taktsim_version: taktsim_version?,
             warnings: warnings?.unwrap_or_default(),

@@ -1,0 +1,5 @@
+format: taktsim-checks/1
+checks:
+  - metric: order_completion()
+    data: {signal: finished, kind: events}
+    threshold: {absolute: 15min}

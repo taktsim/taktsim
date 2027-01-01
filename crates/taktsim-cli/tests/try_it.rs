@@ -20,7 +20,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 34] = [
+const STEPS: [(Page, &str); 35] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Watch the line run"),
@@ -58,6 +58,7 @@ const STEPS: [(Page, &str); 34] = [
     (Page::More, "How many pallets?"),
     (Page::More, "What to change first"),
     (Page::More, "Take a run with you"),
+    (Page::More, "When was each order finished?"),
 ];
 
 #[test]
@@ -269,7 +270,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 27);
+    assert_eq!(models, 28);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -840,6 +841,47 @@ fn more_15_a_week_of_orders() {
         let order = format!("W10-{number:02}");
         assert!(details.stdout.contains(&order), "{order}");
     }
+}
+
+/// Explore more, step 25: the two orders the plant made in another sequence are the ones
+/// found, and the orders only one side has are named.
+#[test]
+fn more_25_when_was_each_order_finished() {
+    let walk = walk(&Page::More.step(25));
+    let id = walk.experiments[0].as_str();
+    let compared = walk.dir.taktsim(&[
+        "compare",
+        id,
+        "finished.csv",
+        "--checks",
+        "finished.checks.yaml",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(compared.code, 5, "{}", compared.stderr);
+    let document = compared.json();
+    let verdicts: Vec<(&str, &str)> = document["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            let order = c["row"]["label"].as_str().unwrap();
+            (order, c["verdict"].as_str().unwrap())
+        })
+        .collect();
+    let expected = [
+        ("order=J-01", "agrees"),
+        ("order=J-02", "agrees"),
+        ("order=J-03", "agrees"),
+        ("order=J-04", "differs"),
+        ("order=J-05", "differs"),
+    ];
+    assert_eq!(verdicts, expected);
+    // J-04 is late in the plant, J-05 early.
+    let gap = |i: usize| document["checks"][i]["gap"]["value"].as_f64().unwrap();
+    assert!(gap(3) < 0.0 && gap(4) > 0.0, "{} {}", gap(3), gap(4));
+    assert_eq!(document["orders_not_compared"][0]["order"], "J-06");
+    assert_eq!(document["unused"][0]["entity"], "J-07");
 }
 
 /// Explore more, step 16: the station the page says stops the line most does, and

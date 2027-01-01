@@ -109,8 +109,8 @@ pub use compare::{CompareRequest, CompareResponse, ObservationSource, compare};
 pub use comparison::{
     Against, COMPARISON_FORMAT, CheckEntry, CheckRef, ChecksFileHash, Compared, ComparisonDocument,
     Counts, Coverage, CoverageCheck, CoverageWanted, DataEntry, ErrorRate, Gap, NextStep,
-    NotCompared, ObservationsSummary, PeriodEntry, RowEntry, ShiftValue, SideEntry, ThresholdEntry,
-    Undefined, UnusedGroup, comparison_schema, observations_schema,
+    NotCompared, ObservationsSummary, OrderNotCompared, PeriodEntry, RowEntry, ShiftValue,
+    SideEntry, ThresholdEntry, Undefined, UnusedGroup, comparison_schema, observations_schema,
 };
 pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass, FixLine};
 pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, render, render_with};

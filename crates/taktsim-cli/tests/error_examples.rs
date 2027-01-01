@@ -915,7 +915,7 @@ fn judge(before: &[Line], after: &[Line], line: &Line) -> Option<String> {
 }
 
 /// One input that fails: the files it writes, then the arguments, in which `{E}`,
-/// `{E2}`, `{R0}`, `{R1}`, `{R3}` and `{RL}` stand for the ids [`setup`] stores, and
+/// `{E2}`, `{R0}`, `{R1}`, `{R3}`, `{RL}` and `{RO}` stand for the ids [`setup`] stores, and
 /// `{OLD}` for that of a run of an older version in the store `old`.
 struct Case {
     name: &'static str,
@@ -935,6 +935,19 @@ components:\n\
   - {id: sink, type: Sink}\n\
 flow:\n\
   - [source, cut, buffer, weld, sink]\n";
+
+/// A line that makes two orders, for the checks of when each was finished.
+const ORDERS: &str = "format: \"1.0\"\n\
+model: {name: orders, seed: 1}\n\
+experiment: {type: terminating, start: \"2026-03-02T06:00:00+01:00\", horizon: 1d}\n\
+orders:\n\
+  - {id: A-1, quantity: 5 parts, release: \"2026-03-02\", due: \"2026-03-02\"}\n\
+  - {id: A-2, quantity: 5 parts, release: \"2026-03-02\", due: \"2026-03-02\"}\n\
+components:\n\
+  - {id: source, type: Source, releases: orders}\n\
+  - {id: cut, type: Machine, cycle_time: 45s}\n\
+  - {id: sink, type: Sink}\n\
+flow: [[source, cut, sink]]\n";
 
 /// Stores the runs the cases name, and gives each placeholder its id.
 #[allow(clippy::unwrap_used)] // Test helper.
@@ -991,6 +1004,12 @@ fn setup(dir: &Dir) -> BTreeMap<&'static str, String> {
         unstarted["runs"][0]["run_id"].as_str().unwrap().to_owned(),
     );
     ids.insert("{OLD}", older_run(dir));
+    dir.write("orders.yaml", ORDERS);
+    let orders = stored(&["run", "orders.yaml", "--seed", "1", "--format", "json"]);
+    ids.insert(
+        "{RO}",
+        orders["runs"][0]["run_id"].as_str().unwrap().to_owned(),
+    );
     ids
 }
 
@@ -2091,6 +2110,86 @@ const CASES: &[Case] = &[
             "c.yaml",
         ],
     },
+    Case {
+        name: "a list of orders under another signal",
+        files: &[
+            (
+                "c.yaml",
+                checks!(
+                    "  - {metric: order_completion(), data: {signal: finished, kind: events}, threshold: {absolute: 30min}}\n"
+                ),
+            ),
+            (
+                "o.csv",
+                "timestamp,entity,signal,value,unit\n2026-03-02T07:00:00+01:00,A-1,done,5,parts\n",
+            ),
+        ],
+        args: &["compare", "{RO}", "o.csv", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "a list of orders under other names",
+        files: &[
+            (
+                "c.yaml",
+                checks!(
+                    "  - {metric: order_completion(), data: {signal: finished, kind: events}, threshold: {absolute: 30min}}\n"
+                ),
+            ),
+            (
+                "o.csv",
+                "timestamp,entity,signal,value,unit\n2026-03-02T07:00:00+01:00,Order A-1,finished,5,parts\n",
+            ),
+        ],
+        args: &["compare", "{RO}", "o.csv", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "a list of orders without a signal",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: order_completion(), data: {kind: events}, threshold: {absolute: 30min}}\n"
+            ),
+        )],
+        args: &["compare", "{RO}", "week.csv", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "a relative threshold of a time in the run",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: order_completion(), data: {signal: finished, kind: events}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: &["compare", "{RO}", "week.csv", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "a list of orders with an entity",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: order_completion(), data: {entity: Line 1, signal: finished, kind: events}, threshold: {absolute: 30min}}\n"
+            ),
+        )],
+        args: &["compare", "{RO}", "week.csv", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "a list of orders over two periods",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 1d, count: 2}\nchecks:\n  - {metric: order_completion(), data: {signal: finished, kind: events}, threshold: {absolute: 30min}}\n",
+        )],
+        args: &["compare", "{RO}", "week.csv", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "an order the model does not have",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: \"order_completion()[order=A-7]\", data: {signal: finished, kind: events}, threshold: {absolute: 30min}}\n"
+            ),
+        )],
+        args: &["compare", "{RO}", "week.csv", "--checks", "c.yaml"],
+    },
 ];
 
 /// The examples this test does not write in, each with why and how it was checked
@@ -2301,6 +2400,7 @@ const REACHED: &[&str] = &[
     "checks.unknown_field",
     "checks.unknown_state",
     "checks.unsupported_format",
+    "compare.no_order_in_data",
     "compare.unit_mismatch",
     "compare.unmapped_state",
     "explain.metric_rows",

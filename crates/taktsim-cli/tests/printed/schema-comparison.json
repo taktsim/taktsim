@@ -101,7 +101,7 @@
             "description": "The gap and its interval; absent when a side has no value. Without an interval, only `value` is there.",
             "properties": {
               "degrees_of_freedom": {
-                "description": "Its degrees of freedom.",
+                "description": "Its degrees of freedom; absent for `prediction_joint`, which has no t quantile.",
                 "maximum": 4294967295,
                 "minimum": 0,
                 "type": "integer"
@@ -119,7 +119,7 @@
                 "type": "number"
               },
               "method": {
-                "description": "`welch`, `prediction_from_simulated`, `prediction_from_measured`, `measured_only`, `simulated_only` or, over calendar shifts, `prediction_both_spreads`.",
+                "description": "`welch`, `prediction_from_simulated`, `prediction_from_measured`, `measured_only`, `simulated_only`, over calendar shifts `prediction_both_spreads`, or, for the times of orders, which are judged together, `prediction_joint`.",
                 "type": "string"
               },
               "spread_ratio": {
@@ -172,7 +172,7 @@
                       "type": "integer"
                     },
                     "reason": {
-                      "description": "`no_rows`, `empty_window`, `no_events`, `gap`, `no_reading_at_bound`, `counter_decreased`, `no_reported_value`, `unknown_at_start`, `all_ignored` or `readings_fall_short`; an open word.",
+                      "description": "`no_rows`, `empty_window`, `no_events`, `gap`, `no_reading_at_bound`, `counter_decreased`, `no_reported_value`, `unknown_at_start`, `all_ignored`, `after_end` (an order finished after the run ends) or `readings_fall_short`; an open word.",
                       "type": "string"
                     }
                   },
@@ -213,7 +213,7 @@
             "description": "For `cannot_tell_yet` and `not_judged`: which data would help, where any would.",
             "properties": {
               "needs": {
-                "description": "What would help; one alone is not always enough: `more_seeds`, run the model with more seeds; `more_periods`, compare more periods or shifts; `more_readings`, data over the time in `readings`; `matching_entity`, the data have no row of the check's entity and signal, so name one they have; `matching_start`, all its rows lie outside the time the run covers, so set `experiment.start` to when they were taken. An open word.",
+                "description": "What would help; one alone is not always enough: `more_seeds`, run the model with more seeds; `more_periods`, compare more periods or shifts; `more_readings`, data over the time in `readings`; `matching_entity`, the data have no row of the check's entity and signal, so name one they have; `matching_start`, all its rows lie outside the time the run covers, so set `experiment.start` to when they were taken; `longer_run`, the order is finished after the run ends, in the data or in the model; `varying_times`, the model's time for the order is the same in every run, so there is no spread to judge by. An open word.",
                 "items": {
                   "type": "string"
                 },
@@ -315,7 +315,7 @@
             "type": "array"
           },
           "reason": {
-            "description": "For `cannot_tell_yet`: `not_shown_within`, the interval is too wide for the threshold (the comparison can still pass); `readings_fall_short`, the data stop too early, or start too late, in every period with readings; or `too_few_readings`, fewer than 10 in the periods left (with either, the comparison fails). For `not_judged`: `no_spread`, `no_measured_value` or `undefined_in_run`.",
+            "description": "For `cannot_tell_yet`: `not_shown_within`, the interval is too wide for the threshold (the comparison can still pass); `readings_fall_short`, the data stop too early, or start too late, in every period with readings; or `too_few_readings`, fewer than 10 in the periods left (with either, the comparison fails). For `not_judged`: `no_spread`, `no_measured_value`, `undefined_in_run` or, for the time of an order, `too_few_runs`.",
             "type": "string"
           },
           "row": {
@@ -341,7 +341,7 @@
                 "type": "string"
               },
               "label": {
-                "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`.",
+                "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`, `order=W10-1`.",
                 "type": "string"
               },
               "states": {
@@ -386,7 +386,7 @@
                       "type": "integer"
                     },
                     "reason": {
-                      "description": "`no_rows`, `empty_window`, `no_events`, `gap`, `no_reading_at_bound`, `counter_decreased`, `no_reported_value`, `unknown_at_start`, `all_ignored` or `readings_fall_short`; an open word.",
+                      "description": "`no_rows`, `empty_window`, `no_events`, `gap`, `no_reading_at_bound`, `counter_decreased`, `no_reported_value`, `unknown_at_start`, `all_ignored`, `after_end` (an order finished after the run ends) or `readings_fall_short`; an open word.",
                       "type": "string"
                     }
                   },
@@ -569,7 +569,7 @@
           "type": "string"
         },
         "judged": {
-          "description": "The values judged with an interval, over which `stated` is shared: with more checks each verdict is stricter, so adding a check can change the others.",
+          "description": "The values judged with an interval, over which `stated` is shared, the times of all orders together as one: with more checks each verdict is stricter, so adding a check can change the others.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
@@ -628,6 +628,32 @@
           "metric",
           "reason",
           "state"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "orders_not_compared": {
+      "description": "The orders of the model that a check of every order left out, because no row of the data names them; absent when there is none.",
+      "items": {
+        "properties": {
+          "metric": {
+            "description": "The metric.",
+            "type": "string"
+          },
+          "order": {
+            "description": "The order.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "`no_row`: no row of the data names it; an open word.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "order",
+          "reason"
         ],
         "type": "object"
       },
@@ -1066,7 +1092,7 @@
                   "type": "string"
                 },
                 "label": {
-                  "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`.",
+                  "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`, `order=W10-1`.",
                   "type": "string"
                 },
                 "states": {

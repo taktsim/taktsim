@@ -90,7 +90,8 @@ that.
 You give taktsim a file of what was measured on the line (a table, as a spreadsheet
 saves it) and a short file saying what to compare and how close is close enough. For
 each value it answers "matches", "doesn't match", or "can't tell yet" when there is
-too little data to decide.
+too little data to decide. One of the things to compare is when each order was
+finished, against the plant's own list.
 
 **Try it, step 5:** against a week of measurements, one value doesn't match: the
 welder waits for parts 24 % of the time in the model, 9 % on the line. The real welder

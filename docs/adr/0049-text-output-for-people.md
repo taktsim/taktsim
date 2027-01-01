@@ -145,6 +145,9 @@ yet", and the answer says that the check failed for them.)
 - The answer, from `counts`: the values that do not match, then those not checked, then
   "Nothing in the data contradicts the model, but the data are too few to tell for 5 of 7
   values", then "The model matches the data on all 7 values".
+- With the time of an order among the values that cannot be told, more data would not decide
+  them all: the answer then says "… but 3 of 3 values can't be told", the heading gives another cause
+  or none, and a note says what more seeds would do (ADR-0036 §7).
 - One row per value, grouped in the order: doesn't match, couldn't check, can't tell yet,
   matches. A row not checked ends with the reason in plain words.
 - A `compare.beyond_readings` is said once, right after the answer and before the table

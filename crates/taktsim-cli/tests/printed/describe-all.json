@@ -1082,6 +1082,7 @@
             "store.unknown_id",
             "checks.*",
             "observations.*",
+            "compare.no_order_in_data",
             "compare.no_start",
             "compare.provenance",
             "compare.repeated_report",
@@ -1148,6 +1149,8 @@
         "compare.measured_varies_more",
         "compare.unequal_totals",
         "compare.reason_without_rows",
+        "compare.orders_without_rows",
+        "compare.orders_not_in_model",
         "compare.beyond_readings"
       ],
       "writes": "nothing"
@@ -2395,7 +2398,7 @@
                 "type": "string"
               },
               "label": {
-                "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`.",
+                "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`, `order=W10-1`.",
                 "type": "string"
               },
               "states": {
@@ -2813,10 +2816,11 @@
       "unit": "share"
     },
     {
-      "comparable": false,
+      "comparable": true,
       "forms": [
         "order_completion()"
       ],
+      "meaning": "From the start of the run to when the last unit of an order has left. `compare` checks it against the plant's list, order by order.",
       "name": "order_completion",
       "observable": true,
       "takes": [],

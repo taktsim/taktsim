@@ -36,8 +36,10 @@ One of each for the runs `fit-1` and `fit-2`, which the model is fitted on, and
 | `orders-<run>.csv` | the jobs, with their kind and the minute they were asked for |
 | `observed-<run>.csv` | what the log shows, for `compare` |
 | `jobs-<run>.csv` | per job, the seconds from the run's start to its release, to the rack being free again and to the review (when it asked for that station; none had to wait there); empty where the job did not get there |
+| `finished-<run>.csv` | when each job that reached the review did, from `jobs-<run>.csv`, for `compare` |
 
-And for all four, `factory.checks.yaml`, what `compare` checks, and `make_model.py`,
+And for all four, `factory.checks.yaml` and `factory-orders.checks.yaml`, what `compare`
+checks (the stations, and the times of the jobs), and `make_model.py`,
 the converter and the fit, Python's standard library only.
 
 ## Run it
@@ -45,11 +47,11 @@ the converter and the fit, Python's standard library only.
 ```sh
 taktsim run factory-test-1.yaml --seed 1..100
 taktsim compare <experiment id> observed-test-1.csv --checks factory.checks.yaml
+taktsim compare <experiment id> finished-test-1.csv --checks factory-orders.checks.yaml
 ```
 
-The log times each job, and `order_completion()` in the run's `--format json` is the model's
-time for the same order. `compare` does not check order metrics yet, so the report
-compares those by hand.
+The second comparison holds the time of each job against the log. It came with v0.6; before, the
+report compared those times by hand, and a test checks that both ways give the same errors.
 
 To rebuild every file from the authors' log, put `MainProcess.xes` in a folder of its
 own, outside this repository, and run:

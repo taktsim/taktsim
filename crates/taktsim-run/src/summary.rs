@@ -1167,7 +1167,7 @@ record! {
         /// The verdict.
         req verdict: String => "`agrees`, `differs`, `cannot_tell_yet` or `not_judged`.",
         /// Why it cannot be told or was not judged.
-        opt reason: Option<String> => "For `cannot_tell_yet`: `not_shown_within`, `readings_fall_short` or `too_few_readings`; the comparison fails for the last two. For `not_judged`: `no_spread`, `no_measured_value` or `undefined_in_run`.",
+        opt reason: Option<String> => "For `cannot_tell_yet`: `not_shown_within`, `readings_fall_short` or `too_few_readings`; the comparison fails for the last two. For `not_judged`: `no_spread`, `no_measured_value`, `undefined_in_run` or `too_few_runs`.",
         /// Whether the gap itself is larger than the threshold.
         opt gap_beyond_threshold: Option<bool> => "Whether the gap itself is larger than the threshold; absent without a gap.",
         /// What would help.

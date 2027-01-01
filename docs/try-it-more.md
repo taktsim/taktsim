@@ -17,7 +17,8 @@ bench (6), parts joined (13) or cut (14), a week of orders (15), stations that a
 together (16), a line that changes over as one (17), a machine that stops for several
 reasons (19), one that waits for people (20), people who load machines or work by hand
 (21), or pallets that go round (22). In step 18 its machines get their own look. Step 23 asks
-what to change first, and works with any of them.
+what to change first, and works with any of them. Step 25 checks the times of orders against the
+plant's list.
 
 ## 1. Run until the answer is precise enough
 
@@ -1172,7 +1173,7 @@ that has started is finished first, however urgent the next one is. If a station
 parts, the run also says how many orders were on time and in full.
 
 To ask about one order, name it: `--metric "order_lateness()[order=W10-02]"`. A run with
-`--details` lists every order.
+`--details` lists every order. Step 25 checks such times against a plant's own list.
 
 Then watch the week: `taktsim view line.yaml`. Click `weld`: under "Cycle time" the panel names
 the time of a `large` part as well.
@@ -1827,3 +1828,99 @@ replaces no file.
 
 **Look for:** Does it open on your phone, and is the line large enough there? Who would you send such a
 page to, and would you mind that the whole model is in it?
+
+## 25. When was each order finished?
+
+You'll see the times at which the model finishes its orders checked against the plant's own list,
+and the two orders that the plant made in another sequence.
+
+In a new, empty folder, save the line as `line.yaml` (or copy
+`benchmarks/try-it/order-times/line.yaml`):
+
+```yaml
+format: "1.0"
+model: {name: day-line, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 8h}
+orders: {from: jobs.csv}
+components:
+  - {id: source, type: Source, releases: orders}
+  - {id: cut, type: Machine, cycle_time: 40s}
+  - {id: buffer, type: Buffer, capacity: 20 parts}
+  - id: weld
+    type: Machine
+    cycle_time: {dist: normal, mean: 70s, sd: 15s}
+    cycle_time_by_variant: {large: {dist: normal, mean: 100s, sd: 20s}}
+    setup: {per_variant: {dist: uniform, min: 8min, max: 14min}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, buffer, weld, sink]
+```
+
+Save the orders of the day beside it as `jobs.csv` (or copy
+`benchmarks/try-it/order-times/jobs.csv`):
+
+```csv
+id,variant,quantity,release,due
+J-01,small,40,2026-03-02T06:00,2026-03-02
+J-02,large,30,2026-03-02T06:00,2026-03-02
+J-03,small,60,2026-03-02T07:00,2026-03-02
+J-04,large,50,2026-03-02T08:00,2026-03-02
+J-05,small,30,2026-03-02T09:00,2026-03-02
+J-06,small,45,2026-03-02T10:00,2026-03-02
+```
+
+At the end of the day the plant has a list of its own: when each order was finished. Save it as
+`finished.csv` (or copy `benchmarks/try-it/order-times/finished.csv`). The `entity` is the
+number of the order:
+
+```csv
+timestamp,entity,signal,value,unit
+2026-03-02T06:45:00+01:00,J-01,finished,40,parts
+2026-03-02T07:52:00+01:00,J-02,finished,30,parts
+2026-03-02T09:05:00+01:00,J-03,finished,60,parts
+2026-03-02T09:46:00+01:00,J-05,finished,30,parts
+2026-03-02T11:24:00+01:00,J-04,finished,50,parts
+2026-03-02T12:55:00+01:00,J-07,finished,25,parts
+```
+
+And what to check, as `finished.checks.yaml` (or copy
+`benchmarks/try-it/order-times/finished.checks.yaml`). One check covers every order of the model,
+here to within a quarter of an hour:
+
+```yaml
+format: taktsim-checks/1
+checks:
+  - metric: order_completion()
+    data: {signal: finished, kind: events}
+    threshold: {absolute: 15min}
+```
+
+```sh
+taktsim run line.yaml --seed 1..100
+taktsim compare <experiment-id> finished.csv --checks finished.checks.yaml   # fails: exit code 5
+```
+
+```text
+The model does not match the data on 2 of 5 values.
+
+Doesn't match
+  line   order J-04 finished after   model 4 h 43 min        measured 5 h 24 min
+  line   order J-05 finished after   model 5 h 30 min        measured 3 h 46 min
+
+Matches
+…
+1 of the 6 orders has no row in the data and is not compared: J-06; the model finishes it before the run ends, so if the plant did not, the model may be too fast.
+1 name in the data is no order of the model and is not compared: J-07.
+…
+```
+
+`J-05` was finished before `J-04`: the plant made the small order first, and the large one had to
+wait. The model makes them in the order of the list. `J-06` is in the model alone and `J-07` in the
+plant's list alone, a rush job perhaps; they are named, and fail nothing.
+
+An order is finished only once, so it is the runs that say how far one day may be from another. That
+takes at least 19 of them, and 100 are better. To check one order, name it:
+`metric: order_completion()[order=J-04]`.
+
+**Look for:** Does your plant write down when an order is finished, and would you have found the
+swapped orders from this answer?
