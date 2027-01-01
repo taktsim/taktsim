@@ -1,0 +1,294 @@
+# The output of simulate.py with taktsim 0.5.0 (Python 3.13, numpy 2.5.3, scipy 1.18.1, 2027-01-02).
+# 999: not reached in half the cases. Growth: how many times wider a value's interval is because
+# the other values are free too; inf where others can make up for it wholly.
+# free: an interval reaches no limit; at_bound: one does, so `partially_calibrated` at best.
+# `sure` runs its `idle` cases three times over, with other seeds: 0 to 59, 100 to 159 and 200 to 259.
+$ simulate.py verdict 60
+rule                         {'free': 60}
+fitted                       {'calibrated': 55, 'partially': 5}
+later 5                      {'partially': 60}
+later 10                     {'partially': 53, 'calibrated': 7}
+later 20                     {'partially': 26, 'calibrated': 34}
+later 40                     {'calibrated': 54, 'partially': 6}
+later 80                     {'calibrated': 55, 'partially': 5}
+weld 10 % slower later, 20   {'rejected': 37, 'partially': 23}
+not fitted, 20               {'rejected': 53, 'partially': 7}
+evaluations median 41.0 max 77 score max 0.19
+  cut.cycle_time.mean                        error: median 0.0013, 90 % below 0.0026, largest 0.0043
+  weld.cycle_time.mean                       error: median 0.0013, 90 % below 0.0036, largest 0.0052
+  cut.stops.jam.every.running_time.mean      error: median 0.0365, 90 % below 0.0945, largest 0.1671
+  cut.stops.jam.duration.mean                error: median 0.0383, 90 % below 0.0892, largest 0.1388
+  weld.stops.torch.every.running_time.mean   error: median 0.0516, 90 % below 0.1155, largest 0.1436
+  weld.stops.torch.duration.mean             error: median 0.0529, 90 % below 0.1245, largest 0.2193
+
+$ simulate.py versus 12
+steps        score<=2: 12/12, median after 15 score<=1: 12/12, median after 15 score<=0.5: 12/12, median after 15 | final median 0.06
+nelder-mead  score<=2: 12/12, median after 39 score<=1: 11/12, median after 76 score<=0.5: 9/12, median after 138 | final median 0.29
+cma-es       score<=2: 3/12, median after 999 score<=1: 1/12, median after 999 score<=0.5: 0/12, median after 999 | final median 2.39
+bayesian     score<=2: 11/12, median after 84 score<=1: 3/12, median after 999 score<=0.5: 0/12, median after 999 | final median 1.12
+
+$ simulate.py sure 60
+rich 60 cases; evaluations median 36.0 max 68 and for the limits at most 12 ; largest growth of a case: least 1.3, median 1.5, most 1.9
+  by the slopes alone: {'free': 60} | with the limits tried: {'free': 60}
+  cut.cycle_time.mean                        growth median 1.1 | interval holds truth 60/60, with the limits 60, median half-width 0.0046, largest error 0.0043
+  weld.cycle_time.mean                       growth median 1.5 | interval holds truth 59/60, with the limits 59, median half-width 0.0055, largest error 0.0073
+  cut.stops.jam.every.running_time.mean      growth median 1.0 | interval holds truth 58/60, with the limits 58, median half-width 0.1592, largest error 0.1720
+  cut.stops.jam.duration.mean                growth median 1.1 | interval holds truth 56/60, with the limits 56, median half-width 0.1407, largest error 0.1622
+  weld.stops.torch.every.running_time.mean   growth median 1.3 | interval holds truth 57/60, with the limits 57, median half-width 0.2183, largest error 0.3331
+  weld.stops.torch.duration.mean             growth median 1.3 | interval holds truth 55/60, with the limits 55, median half-width 0.1906, largest error 0.2399
+rare 60 cases; evaluations median 41.0 max 65 and for the limits at most 12 ; largest growth of a case: least 1.5, median 1.7, most 2.7
+  by the slopes alone: {'free': 32, 'at_bound': 26, 'no model: interval': 2} | with the limits tried: {'free': 22, 'at_bound': 35, 'no model: interval': 3}
+  cut.cycle_time.mean                        growth median 1.3 | interval holds truth 58/60, with the limits 58, median half-width 0.0037, largest error 0.0038
+  weld.cycle_time.mean                       growth median 1.7 | interval holds truth 59/60, with the limits 59, median half-width 0.0053, largest error 0.0064
+  cut.stops.jam.every.running_time.mean      growth median 1.0 | interval holds truth 59/60, with the limits 59, median half-width 0.3614, largest error 0.3589
+  cut.stops.jam.duration.mean                growth median 1.1 | interval holds truth 60/60, with the limits 60, median half-width 0.3255, largest error 0.3845
+  weld.stops.torch.every.running_time.mean   growth median 1.3 | interval holds truth 57/60, with the limits 57, median half-width 0.3346, largest error 0.3284
+  weld.stops.torch.duration.mean             growth median 1.3 | interval holds truth 56/60, with the limits 56, median half-width 0.2956, largest error 0.3158
+idle 180 cases; evaluations median 18.5 max 42 and for the limits at most 4 ; largest growth of a case: least 1.0, median 1.3, most 2.0
+  by the slopes alone: {'no model: interval': 110, 'at_bound': 24, 'free': 46} | with the limits tried: {'no model: interval': 129, 'at_bound': 51}
+  cut.cycle_time.mean                        growth median 1.3 | interval holds truth 136/180, with the limits 180, median half-width 1.6688, largest error 0.8601
+  weld.cycle_time.mean                       growth median 1.3 | interval holds truth 139/180, with the limits 139, median half-width 0.0047, largest error 0.0272
+  cases 0 to 59: {'no model: interval': 51, 'at_bound': 9}
+  cases 100 to 159: {'no model: interval': 39, 'at_bound': 21}
+  cases 200 to 259: {'at_bound': 21, 'no model: interval': 39}
+  cut at 0.53 times the truth, half-width 7.70: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.59 times the truth, half-width 15.98: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.83 times the truth, half-width 1.60: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.43 times the truth, half-width 10.16: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.50 times the truth, half-width 43.38: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.55 times the truth, half-width 4.44: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.63 times the truth, half-width 1.83: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.61 times the truth, half-width 2.56: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.31 times the truth, half-width 0.42: by the slopes at_bound, with the limits no model: interval
+  cut at 0.66 times the truth, half-width 36.68: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.60 times the truth, half-width 2.21: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.64 times the truth, half-width 1.85: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.50 times the truth, half-width 0.06: by the slopes free, with the limits at_bound
+  cut at 1.16 times the truth, half-width 1.47: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.61 times the truth, half-width 3.01: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.51 times the truth, half-width 0.06: by the slopes free, with the limits at_bound
+  cut at 0.61 times the truth, half-width 5.43: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.53 times the truth, half-width 1.49: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.48 times the truth, half-width 8.87: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.72 times the truth, half-width 4.26: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.20 times the truth, half-width 0.59: by the slopes free, with the limits at_bound
+  cut at 0.49 times the truth, half-width 18.85: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.52 times the truth, half-width 13.98: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.43 times the truth, half-width 0.14: by the slopes free, with the limits at_bound
+  cut at 0.78 times the truth, half-width 2.06: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.56 times the truth, half-width 13.23: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.89 times the truth, half-width 1.67: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.85 times the truth, half-width 4.99: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.46 times the truth, half-width 0.10: by the slopes free, with the limits at_bound
+  cut at 0.57 times the truth, half-width 3.02: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.64 times the truth, half-width 11.15: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.50 times the truth, half-width 0.07: by the slopes free, with the limits at_bound
+  cut at 1.45 times the truth, half-width 0.12: by the slopes free, with the limits at_bound
+  cut at 1.14 times the truth, half-width 0.69: by the slopes at_bound, with the limits no model: interval
+  cut at 1.37 times the truth, half-width 0.20: by the slopes free, with the limits at_bound
+  cut at 0.51 times the truth, half-width 12.67: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.13 times the truth, half-width 0.58: by the slopes at_bound, with the limits no model: interval
+  cut at 1.41 times the truth, half-width 0.12: by the slopes free, with the limits at_bound
+  cut at 0.53 times the truth, half-width 24.62: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.62 times the truth, half-width 0.10: by the slopes at_bound, with the limits no model: interval
+  cut at 0.57 times the truth, half-width 5.63: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.63 times the truth, half-width 4.77: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.63 times the truth, half-width 6.00: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.51 times the truth, half-width 5.79: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.54 times the truth, half-width 3.23: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.45 times the truth, half-width 0.15: by the slopes at_bound, with the limits no model: interval
+  cut at 0.52 times the truth, half-width 2.23: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.83 times the truth, half-width 34.45: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.61 times the truth, half-width 3.83: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.48 times the truth, half-width 2.47: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.50 times the truth, half-width 7.32: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.63 times the truth, half-width 3.93: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.64 times the truth, half-width 23.73: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.58 times the truth, half-width 10.49: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.36 times the truth, half-width 0.31: by the slopes free, with the limits at_bound
+  cut at 0.54 times the truth, half-width 41.50: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.51 times the truth, half-width 1.24: by the slopes at_bound, with the limits at_bound
+  cut at 1.56 times the truth, half-width 0.20: by the slopes at_bound, with the limits no model: interval
+  cut at 1.34 times the truth, half-width 0.31: by the slopes free, with the limits at_bound
+  cut at 1.45 times the truth, half-width 0.12: by the slopes at_bound, with the limits no model: interval
+  cut at 0.80 times the truth, half-width 3.00: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.41 times the truth, half-width 0.15: by the slopes free, with the limits at_bound
+  cut at 1.28 times the truth, half-width 0.50: by the slopes at_bound, with the limits no model: interval
+  cut at 1.27 times the truth, half-width 0.64: by the slopes at_bound, with the limits no model: interval
+  cut at 1.33 times the truth, half-width 0.37: by the slopes at_bound, with the limits no model: interval
+  cut at 1.36 times the truth, half-width 0.24: by the slopes free, with the limits at_bound
+  cut at 0.67 times the truth, half-width 3.70: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.84 times the truth, half-width 1.32: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.48 times the truth, half-width 0.13: by the slopes free, with the limits at_bound
+  cut at 0.66 times the truth, half-width 2.79: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.75 times the truth, half-width 2.00: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.53 times the truth, half-width 8.78: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.54 times the truth, half-width 0.27: by the slopes at_bound, with the limits no model: interval
+  cut at 0.88 times the truth, half-width 1.81: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.35 times the truth, half-width 0.20: by the slopes free, with the limits at_bound
+  cut at 0.73 times the truth, half-width 8.06: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.53 times the truth, half-width 0.06: by the slopes free, with the limits at_bound
+  cut at 1.48 times the truth, half-width 0.08: by the slopes free, with the limits at_bound
+  cut at 0.60 times the truth, half-width 42.59: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.52 times the truth, half-width 9.64: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.78 times the truth, half-width 1.23: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.46 times the truth, half-width 0.11: by the slopes free, with the limits at_bound
+  cut at 1.21 times the truth, half-width 1.26: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.39 times the truth, half-width 0.22: by the slopes free, with the limits at_bound
+  cut at 1.36 times the truth, half-width 0.41: by the slopes free, with the limits at_bound
+  cut at 1.33 times the truth, half-width 0.24: by the slopes free, with the limits at_bound
+  cut at 0.78 times the truth, half-width 2.02: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.24 times the truth, half-width 0.84: by the slopes at_bound, with the limits no model: interval
+  cut at 0.68 times the truth, half-width 2.18: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.82 times the truth, half-width 1.67: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.47 times the truth, half-width 0.08: by the slopes free, with the limits at_bound
+  cut at 1.33 times the truth, half-width 0.26: by the slopes free, with the limits at_bound
+  cut at 0.48 times the truth, half-width 8.43: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.41 times the truth, half-width 0.14: by the slopes free, with the limits at_bound
+  cut at 0.51 times the truth, half-width 14.09: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.85 times the truth, half-width 18.00: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.12 times the truth, half-width 0.72: by the slopes at_bound, with the limits at_bound
+  cut at 1.18 times the truth, half-width 0.65: by the slopes at_bound, with the limits at_bound
+  cut at 0.86 times the truth, half-width 2.59: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.53 times the truth, half-width 2.76: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.42 times the truth, half-width 5.56: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.49 times the truth, half-width 1.83: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.64 times the truth, half-width 216.16: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.46 times the truth, half-width 0.14: by the slopes at_bound, with the limits no model: interval
+  cut at 1.48 times the truth, half-width 0.09: by the slopes free, with the limits at_bound
+  cut at 1.58 times the truth, half-width 0.04: by the slopes free, with the limits at_bound
+  cut at 0.62 times the truth, half-width 3.18: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.54 times the truth, half-width 0.05: by the slopes free, with the limits at_bound
+  cut at 1.48 times the truth, half-width 0.07: by the slopes free, with the limits at_bound
+  cut at 1.50 times the truth, half-width 0.05: by the slopes free, with the limits at_bound
+  cut at 1.48 times the truth, half-width 0.06: by the slopes free, with the limits at_bound
+  cut at 0.46 times the truth, half-width 3.68: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.73 times the truth, half-width 10.27: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.62 times the truth, half-width 6.02: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.30 times the truth, half-width 0.38: by the slopes free, with the limits at_bound
+  cut at 1.26 times the truth, half-width 0.54: by the slopes at_bound, with the limits no model: interval
+  cut at 1.41 times the truth, half-width 0.16: by the slopes free, with the limits at_bound
+  cut at 1.21 times the truth, half-width 0.72: by the slopes at_bound, with the limits no model: interval
+  cut at 0.60 times the truth, half-width 6.74: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.56 times the truth, half-width 25.71: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.60 times the truth, half-width 29.55: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.43 times the truth, half-width 3.09: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.54 times the truth, half-width 1.99: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.28 times the truth, half-width 0.38: by the slopes free, with the limits at_bound
+  cut at 0.64 times the truth, half-width 1.55: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.47 times the truth, half-width 3.02: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.74 times the truth, half-width 29.90: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.54 times the truth, half-width 0.04: by the slopes free, with the limits at_bound
+  cut at 0.79 times the truth, half-width 1.02: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.57 times the truth, half-width 5.44: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.54 times the truth, half-width 0.07: by the slopes free, with the limits at_bound
+  cut at 0.49 times the truth, half-width 4.14: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.65 times the truth, half-width 2.11: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.66 times the truth, half-width 6.72: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.48 times the truth, half-width 0.42: by the slopes at_bound, with the limits no model: interval
+  cut at 1.35 times the truth, half-width 0.23: by the slopes free, with the limits at_bound
+  cut at 1.52 times the truth, half-width 0.23: by the slopes at_bound, with the limits no model: interval
+  cut at 0.50 times the truth, half-width 3.53: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.54 times the truth, half-width 0.06: by the slopes free, with the limits at_bound
+  cut at 0.54 times the truth, half-width 1.11: by the slopes at_bound, with the limits at_bound
+  cut at 0.64 times the truth, half-width 1.70: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.55 times the truth, half-width 0.05: by the slopes free, with the limits at_bound
+  cut at 0.57 times the truth, half-width 3.09: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.51 times the truth, half-width 7.12: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.58 times the truth, half-width 1.40: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.27 times the truth, half-width 0.51: by the slopes free, with the limits at_bound
+  cut at 0.68 times the truth, half-width 0.85: by the slopes at_bound, with the limits at_bound
+  cut at 1.18 times the truth, half-width 0.57: by the slopes free, with the limits at_bound
+  cut at 0.45 times the truth, half-width 8.92: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.54 times the truth, half-width 0.05: by the slopes free, with the limits at_bound
+  cut at 0.55 times the truth, half-width 3.59: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.17 times the truth, half-width 1.42: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.15 times the truth, half-width 0.60: by the slopes free, with the limits at_bound
+  cut at 0.67 times the truth, half-width 1.28: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.55 times the truth, half-width 7.59: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.67 times the truth, half-width 1.58: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.76 times the truth, half-width 6.25: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.40 times the truth, half-width 0.20: by the slopes free, with the limits at_bound
+  cut at 1.36 times the truth, half-width 0.23: by the slopes free, with the limits at_bound
+  cut at 0.63 times the truth, half-width 3.57: by the slopes no model: interval, with the limits no model: interval
+  cut at 0.57 times the truth, half-width 7.68: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.34 times the truth, half-width 0.18: by the slopes free, with the limits at_bound
+  cut at 0.49 times the truth, half-width 13.41: by the slopes no model: interval, with the limits no model: interval
+  cut at 1.57 times the truth, half-width 0.05: by the slopes free, with the limits at_bound
+poor 15 cases; evaluations median 40.0 max 99 and for the limits at most 12 ; largest growth of a case: least inf, median inf, most inf
+  by the slopes alone: {'no model: growth': 15} | with the limits tried: {'no model: growth': 15}
+same 15 cases; evaluations median 51.0 max 70 and for the limits at most 12 ; largest growth of a case: least 24.2, median 83.6, most 1133.5
+  by the slopes alone: {'no model: growth': 15} | with the limits tried: {'no model: growth': 15}
+
+$ simulate.py lines 40
+line  0: 2 stations,  27 evaluations, cycle times off by 0.24 %, stops by 5.7 %, growth 1.7, score 0.16; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line  1: 3 stations,  66 evaluations, cycle times off by 0.40 %, stops by 10.3 %, growth 2.1, score 0.05; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line  2: 4 stations,  45 evaluations, cycle times off by 0.42 %, stops by 10.8 %, growth 1.5, score 0.22; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line  3: 5 stations, 118 evaluations, cycle times off by 0.26 %, stops by 19.3 %, growth 1.5, score 0.11; 20 seeds: partially, 100 seeds: partially, 200 seeds: calibrated ['stop_length(m2)']
+line  4: 2 stations,  29 evaluations, cycle times off by 0.13 %, stops by 4.5 %, growth 1.7, score 0.02; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line  5: 3 stations,  41 evaluations, cycle times off by 0.19 %, stops by 18.3 %, growth 1.9, score 0.04; 20 seeds: partially, 100 seeds: partially, 200 seeds: partially ['stops(m0)', 'stop_length(m0)']
+line  6: 4 stations, 100 evaluations, cycle times off by 0.05 %, stops by 15.4 %, growth 1.7, score 0.03; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: partially
+line  7: 5 stations,  54 evaluations, cycle times off by 0.32 %, stops by 14.1 %, growth 2.7, score 0.21; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line  8: 2 stations,  36 evaluations, cycle times off by 0.20 %, stops by 15.6 %, growth 1.4, score 0.13; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line  9: 3 stations,  51 evaluations, cycle times off by 0.32 %, stops by 7.3 %, growth 2.0, score 0.10; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 10: 4 stations,  66 evaluations, cycle times off by 0.12 %, stops by 9.9 %, growth 2.4, score 0.04; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 11: 5 stations, 103 evaluations, cycle times off by 0.29 %, stops by 5.7 %, growth 2.0, score 0.04; 20 seeds: partially, 100 seeds: partially, 200 seeds: calibrated ['throughput(sink)']
+line 12: 2 stations,  36 evaluations, cycle times off by 0.15 %, stops by 11.4 %, growth 1.6, score 0.07; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line 13: 3 stations,  66 evaluations, cycle times off by 0.19 %, stops by 6.6 %, growth 2.0, score 0.08; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line 14: 4 stations,  97 evaluations, cycle times off by 0.11 %, stops by 13.6 %, growth 1.8, score 0.05; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 15: 5 stations, 121 evaluations, cycle times off by 0.47 %, stops by 6.6 %, growth 1.8, score 0.09; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line 16: 2 stations,  48 evaluations, cycle times off by 0.69 %, stops by 9.4 %, growth 1.3, score 0.26; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 17: 3 stations,  67 evaluations, cycle times off by 0.17 %, stops by 12.7 %, growth 2.0, score 0.05; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 18: 4 stations,  71 evaluations, cycle times off by 0.79 %, stops by 7.4 %, growth 1.6, score 0.23; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 19: 5 stations, 118 evaluations, cycle times off by 0.41 %, stops by 16.8 %, growth 1.7, score 0.05; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 20: 2 stations,  29 evaluations, cycle times off by 0.48 %, stops by 11.2 %, growth 1.5, score 0.11; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line 21: 3 stations,  59 evaluations, cycle times off by 0.28 %, stops by 6.2 %, growth 1.7, score 0.03; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line 22: 4 stations,  99 evaluations, cycle times off by 0.21 %, stops by 10.2 %, growth 2.0, score 0.05; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 23: 5 stations,  70 evaluations, cycle times off by 0.45 %, stops by 8.6 %, growth 2.7, score 0.10; 20 seeds: partially, 100 seeds: partially, 200 seeds: calibrated ['throughput(sink)']
+line 24: 2 stations,  43 evaluations, cycle times off by 0.06 %, stops by 12.6 %, growth 1.6, score 0.08; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 25: 3 stations,  66 evaluations, cycle times off by 0.06 %, stops by 9.0 %, growth 2.2, score 0.07; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line 26: 4 stations,  97 evaluations, cycle times off by 0.32 %, stops by 8.5 %, growth 1.9, score 0.08; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line 27: 5 stations, 134 evaluations, cycle times off by 0.25 %, stops by 15.4 %, growth 2.7, score 0.07; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 28: 2 stations,  34 evaluations, cycle times off by 0.36 %, stops by 7.5 %, growth 1.7, score 0.10; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 29: 3 stations,  56 evaluations, cycle times off by 0.08 %, stops by 11.8 %, growth 2.0, score 0.05; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 30: 4 stations,  88 evaluations, cycle times off by 0.32 %, stops by 9.9 %, growth 1.8, score 0.13; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line 31: 5 stations,  86 evaluations, cycle times off by 0.30 %, stops by 8.9 %, growth 1.8, score 0.11; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 32: 2 stations,  29 evaluations, cycle times off by 0.11 %, stops by 11.3 %, growth 1.5, score 0.07; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line 33: 3 stations,  56 evaluations, cycle times off by 0.61 %, stops by 5.3 %, growth 1.7, score 0.28; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 34: 4 stations,  84 evaluations, cycle times off by 0.37 %, stops by 10.9 %, growth 2.0, score 0.20; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 35: 5 stations, 170 evaluations, cycle times off by 0.28 %, stops by 14.0 %, growth 2.6, score 0.04; 20 seeds: partially, 100 seeds: partially, 200 seeds: calibrated ['throughput(sink)']
+line 36: 2 stations,  43 evaluations, cycle times off by 0.16 %, stops by 3.8 %, growth 1.7, score 0.08; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line 37: 3 stations,  46 evaluations, cycle times off by 0.13 %, stops by 5.0 %, growth 1.5, score 0.05; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line 38: 4 stations,  84 evaluations, cycle times off by 0.77 %, stops by 7.0 %, growth 2.1, score 0.20; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 39: 5 stations, 102 evaluations, cycle times off by 0.33 %, stops by 8.7 %, growth 2.3, score 0.08; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+lines 0 to 19, judged with 20 seeds: 6 of 20 found and calibrated
+lines 0 to 19, judged with 100 seeds: 17 of 20 found and calibrated
+lines 0 to 19, judged with 200 seeds: 18 of 20 found and calibrated
+lines 20 to 39, judged with 20 seeds: 8 of 20 found and calibrated
+lines 20 to 39, judged with 100 seeds: 18 of 20 found and calibrated
+lines 20 to 39, judged with 200 seeds: 20 of 20 found and calibrated
+
+# The same with 20 other lines and other seeds (8300 in place of 7300, 2 million in place of 1 million)
+line  0: 2 stations,  65 evaluations, cycle times off by 0.16 %, stops by 8.5 %, growth 1.4, score 0.05; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line  1: 3 stations,  56 evaluations, cycle times off by 0.30 %, stops by 21.1 %, growth 1.8, score 0.11; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line  2: 4 stations,  71 evaluations, cycle times off by 0.43 %, stops by 12.0 %, growth 1.8, score 0.19; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line  3: 5 stations, 102 evaluations, cycle times off by 0.90 %, stops by 11.8 %, growth 1.6, score 0.20; 20 seeds: partially, 100 seeds: partially, 200 seeds: calibrated ['throughput(sink)', 'stops(m0)']
+line  4: 2 stations,  41 evaluations, cycle times off by 0.24 %, stops by 8.5 %, growth 1.7, score 0.03; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line  5: 3 stations,  66 evaluations, cycle times off by 0.09 %, stops by 8.5 %, growth 2.0, score 0.05; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line  6: 4 stations, 112 evaluations, cycle times off by 0.18 %, stops by 7.7 %, growth 1.7, score 0.03; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line  7: 5 stations, 200 evaluations, cycle times off by 0.66 %, stops by 12.6 %, growth 2.1, score 0.14; 20 seeds: partially, 100 seeds: partially, 200 seeds: partially ['throughput(sink)']
+line  8: 2 stations,  51 evaluations, cycle times off by 0.25 %, stops by 10.2 %, growth 1.6, score 0.13; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line  9: 3 stations,  66 evaluations, cycle times off by 0.26 %, stops by 11.3 %, growth 1.8, score 0.09; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 10: 4 stations,  70 evaluations, cycle times off by 0.33 %, stops by 12.2 %, growth 2.2, score 0.11; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 11: 5 stations, 135 evaluations, cycle times off by 0.09 %, stops by 16.1 %, growth 1.6, score 0.04; 20 seeds: partially, 100 seeds: partially, 200 seeds: calibrated ['throughput(sink)']
+line 12: 2 stations,  57 evaluations, cycle times off by 0.08 %, stops by 14.7 %, growth 1.6, score 0.02; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line 13: 3 stations,  56 evaluations, cycle times off by 0.21 %, stops by 7.2 %, growth 1.9, score 0.01; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 14: 4 stations,  99 evaluations, cycle times off by 0.19 %, stops by 9.2 %, growth 1.7, score 0.04; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 15: 5 stations, 118 evaluations, cycle times off by 0.26 %, stops by 16.9 %, growth 2.3, score 0.07; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+line 16: 2 stations,  55 evaluations, cycle times off by 0.18 %, stops by 4.7 %, growth 1.7, score 0.01; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line 17: 3 stations,  46 evaluations, cycle times off by 0.31 %, stops by 10.3 %, growth 1.6, score 0.21; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line 18: 4 stations, 110 evaluations, cycle times off by 0.37 %, stops by 8.8 %, growth 1.9, score 0.15; 20 seeds: calibrated, 100 seeds: calibrated, 200 seeds: calibrated
+line 19: 5 stations, 139 evaluations, cycle times off by 0.12 %, stops by 15.7 %, growth 2.4, score 0.09; 20 seeds: partially, 100 seeds: calibrated, 200 seeds: calibrated
+judged with 20 seeds: 10 of 20 found and calibrated
+judged with 100 seeds: 17 of 20 found and calibrated
+judged with 200 seeds: 19 of 20 found and calibrated

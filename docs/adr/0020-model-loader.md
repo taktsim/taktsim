@@ -3,8 +3,8 @@
 - Status: accepted (2026-11-05, PRs #23 and #24), by the owner; condensed 2026-12-21
 - Changed since by ADR-0021 (`sha2`), ADR-0022 (§8, §11), ADR-0023 (`control`, edges), ADR-0026
   (`steady_state`), ADR-0036 (`experiment.start`), ADR-0037 (`shifts`,
-  `experiment.offset_changes`), ADR-0038 (overrides), ADR-0054 (`materials`, `products`) and
-  ADR-0056 (`orders`); the text below is what holds now
+  `experiment.offset_changes`), ADR-0038 (overrides), ADR-0054 (`materials`, `products`),
+  ADR-0056 (`orders`) and ADR-0073 (§8, what stays out of the system hash); the text below is what holds now
 - Full text, with the options and the questions as asked:
   `git show c6c70f4:docs/adr/0020-model-loader.md`
 
@@ -87,7 +87,10 @@ SHA-256 comes from `sha2` (ADR-0021).
 The system hash covers what the system is. `model`, `experiment` and `observe` are what is
 asked of it. `control`, `shifts`, `materials` and `products` are left out when absent. A setting of the method, such as
 a step size, is not a component parameter, so it never changes the system hash. Neither do
-`orders`, which change every week (ADR-0056 §1).
+`orders`, which change every week (ADR-0056 §1). **What holds for one date or one run only goes into
+a top-level section outside `SYSTEM_SECTIONS`, as `orders` did,** so that a new week does not end a
+calibration certificate: from v0.6 dated exceptions and a stated fill, in sections that their ADRs
+name. `holidays` stay in the calendar, and so in the system hash (ADR-0073 §6).
 
 ### 9. `include:`
 

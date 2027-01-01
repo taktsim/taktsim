@@ -102,7 +102,7 @@ shifts:                                # v0.2
 
 *Amended by ADR-0037:* the calendar is a component of type `ShiftCalendar` (its `pattern` of shifts with their days, times and breaks, and its `holidays`, in local time). Each `shifts:` entry names it and the Machines, Inspections and Sources that follow it, and declares what a cycle or changeover under way does when working time ends (`work: pause | finish`), and whether a repair and the up-time clock stand still while the resource is off (`repairs`, `failures`: `pause | continue`), each where it acts; `repairs` also for every kind of a station's `stops`, `failures` for those that count calendar time (ADR-0067). While off a resource is in the state `off`. *Amended by ADR-0041:* a pattern entry may also list `planned_stops`, stops at varying times such as cleaning: each begins at a random time in a window of its shift, lasts a random duration, happens with a stated chance, and counts in OEE as planned downtime (the resource is `off`) or as a loss (the resource is `stopped`). *Amended by ADR-0050:* from v0.6 a calendar may also list dated exceptions for part of a day, closed or extra (time off decided on the day, overtime), and OEE's planned time follows them.
 
-From v0.2, an experiment may also state the calendar date and time its run starts at, as an RFC 3339 date-time with its offset, `start: "2026-03-02T06:00:00+01:00"` beside `horizon`, so that measured timestamps and the simulation clock line up; a model without it is unchanged (amended by ADR-0036 §1). *Amended by ADR-0037 §3:* a model with a calendar requires `start`, and `offset_changes` lists the instants at which local time changes its offset (daylight saving), each written with the new offset, `["2026-03-29T03:00:00+02:00"]`; a calendar reads local dates and times. *Amended by ADR-0050:* from v0.6 a run may also start from a stated fill, the units on the line and where each stands, in place of an empty line (ADR-0027). Where the fill is written, and so which hash covers it (ADR-0020 §8), is decided by the ADR that builds it.
+From v0.2, an experiment may also state the calendar date and time its run starts at, as an RFC 3339 date-time with its offset, `start: "2026-03-02T06:00:00+01:00"` beside `horizon`, so that measured timestamps and the simulation clock line up; a model without it is unchanged (amended by ADR-0036 §1). *Amended by ADR-0037 §3:* a model with a calendar requires `start`, and `offset_changes` lists the instants at which local time changes its offset (daylight saving), each written with the new offset, `["2026-03-29T03:00:00+02:00"]`; a calendar reads local dates and times. *Amended by ADR-0050:* from v0.6 a run may also start from a stated fill, the units on the line and where each stands, in place of an empty line (ADR-0027). The fill has a top-level section of its own, outside the system hash (ADR-0020 §8); the ADR that builds it names the section.
 
 **Rules**
 
@@ -162,7 +162,7 @@ components:
 | Store | materials, capacity, replenishment policy, lead time | stock never negative |
 | Operator | a group of interchangeable people, never named persons: size, shift, the tasks it can do and one walking time; several groups may do the same task. A task is, for example, clearing a stop, a repair, a refill, a changeover, loading and unloading, or a whole cycle by hand, and may need several people (v0.5; amended by ADR-0050). *Amended by ADR-0068:* an `Operator` states `people` and `walking_time` and follows a calendar in `shifts`; the task names its groups, with `by`, `repair_by`, `cycle_by` or `inspect_by`, and a station has `load` and `unload`. From v0.6 a group can state the share of its people who are missing by chance (owner, 2026-12-27; section 11) | a person does one task at a time; never more at work than the group has people; a task has all the people it needs at once, or none (ADR-0068) |
 | Equipment (added by ADR-0069) | `count`, `return_time`; a station names what it `uses` for a cycle, what a unit gets there and keeps (`attaches`) and what it gives back (`releases`) | held + returning + free = `count` at every event; a cycle starts only with all the equipment it needs |
-| ShiftCalendar | shift pattern (shift name, days, start and end in local time), breaks, planned stops at varying times, holidays (amended by ADR-0037, ADR-0041); from v0.6, dated exceptions for part of a day (amended by ADR-0050) | a resource is unavailable exactly when the calendar says so: under `work: pause` it is off (or `stopped`, in a planned stop that counts as a loss) exactly outside working time; under `finish` it starts nothing outside it (amended by ADR-0037, ADR-0041) |
+| ShiftCalendar | shift pattern (shift name, days, start and end in local time), breaks, planned stops at varying times, holidays (amended by ADR-0037, ADR-0041); from v0.6, dated exceptions for part of a day, in a top-level section outside the system hash (ADR-0020 §8; amended by ADR-0050 and ADR-0073) | a resource is unavailable exactly when the calendar says so: under `work: pause` it is off (or `stopped`, in a planned stop that counts as a loss) exactly outside working time; under `finish` it starts nothing outside it (amended by ADR-0037, ADR-0041) |
 | Sink | accepted materials | units received = units delivered (ADR-0022 §10) |
 
 Across the whole model the engine checks conservation at every event, per material type: units created = units in process + units in buffers and stores + units consumed by assembly or split + units scrapped + units delivered to sinks. A violation aborts the run with the event trace that led to it. *Amended by ADR-0054:* the engine checks it over all items, and the component package per material, because the engine knows no materials.
@@ -271,7 +271,7 @@ Agents use the same `simcode` CLI that people use; there is no separate agent se
 | `compare` | run or experiment id, a CSV of observations, a checks file (the mapping from the data's names to the model, and a threshold per metric) | per value: the simulated value with its interval, the measured value, the gap with its interval, the threshold and the verdict; every unused observation with its reason | the accuracy report; exit 5 when a value differs or cannot be judged (amended by ADR-0036 §3, §7 to §11), and from v0.3 when there is too little data to judge it (the two rules of ADR-0052 §2); a run against another run is `what-if` (amended by ADR-0038 §1) |
 | `what-if` | two run or experiment ids, or one with a target; the values to judge, targets | the changes between the two models; per value: each side with its interval, the difference with its 95 % interval, and a verdict (higher, lower, no significant difference), corrected for the values judged at once; per target, the share of replications that reach it, with its interval | paired by seed (common random numbers); one comparison at a time; writes nothing (amended by ADR-0038) |
 | `sweep` | model, one value at 2 to 20 settings (`--vary <path>=<values>`), and what `run` takes | per setting its values, each with its accuracy; the difference of every two settings with its verdict, corrected for all of them at once; per value the best setting by these verdicts, those not significantly different from it and those not judged against it; a setting whose run fails, with the reason | each setting is the stored run or experiment that `run --set` makes (v0.5; added by ADR-0070) |
-| `calibrate` | model, observed data, free parameters, budget | fitted model, accuracy report, change log | see section 6 |
+| `calibrate` | model, a CSV of observations, a checks file that also names the values to fit with their bounds (`fit`), budget | fitted model, accuracy report with each value before and after, certificate | see section 6; exit 5 when the verdict is `rejected` or `cannot_tell_yet` (v0.6; amended by ADR-0073) |
 | `optimize` | model, decision variables, objective, constraints, budget | Pareto set or best design, run ids for evidence | see section 6 |
 | `experiment` | model, factor grid, budget | results table | design of experiments for what-if questions |
 | `explain` | run or experiment id, the value that is to get better, budget | the changes it tried, ranked by what each gains, with its interval, and the evidence for each from the run; what was not tried and why | what to change first: it reads the run for candidates and tries a small improvement of each, as the stored run that `run --set` makes; it says when the first ones cannot be told apart (v0.5; amended by ADR-0050 and ADR-0071) |
@@ -299,10 +299,10 @@ The system closes two loops on its own: one that fits a model to reality, one th
 
 1. Load observed data as a typed time series: throughput per interval, machine states, buffer levels, with timestamps and units.
 2. Replay the same horizon in simulation with N seeds; compute each metric with a confidence interval.
-3. Score the gap per metric: MAPE for rates, Wasserstein distance for distributions (cycle times, downtime lengths), state-sequence agreement for machine states.
-4. Adjust the declared free parameters with a derivative-free optimizer (Bayesian optimization by default, Nelder-Mead and CMA-ES selectable), within declared bounds.
-5. Stop when every metric is within its acceptance threshold, the budget is exhausted, or improvement stalls for k iterations.
-6. Emit a calibration report: starting and fitted parameters, per-metric error before and after, number of runs, seeds, and a verdict (`calibrated`, `partially calibrated`, `rejected`). A rejected model is returned with the metric that failed, never silently accepted.
+3. Score the gap per metric, in standard errors of both sides, the same measure for every metric (amended by ADR-0073 §2).
+4. Adjust the declared free parameters within declared bounds, by Gauss-Newton steps whose slopes come from runs with the same seeds (amended by ADR-0073 §2).
+5. Stop when a further step would change nothing that chance does not hide, or when the budget is exhausted; not already when every metric is within its threshold (amended by ADR-0073 §2).
+6. Emit a calibration report: starting and fitted parameters, per-metric error before and after, number of runs, seeds, and a verdict (`calibrated`, `partially_calibrated`, `rejected`, `cannot_tell_yet`). A rejected model is returned with the metric that failed, never silently accepted. Parameters that the data cannot tell apart are named, and no model is written; one that is only imprecise is written with its interval (amended by ADR-0073 §3, §4).
 
 **Optimization loop (find better designs)**
 
@@ -313,10 +313,10 @@ The system closes two loops on its own: one that fits a model to reality, one th
 
 **Guard rails**
 
-- A model gains a calibration certificate (data hash, engine version, accuracy, date) that is checked on each run; a stale or missing certificate is reported.
-- Overfitting check: a held-out slice of the observed data must score within threshold; otherwise the verdict is `partially calibrated`.
+- A model gains a calibration certificate (data hash, engine version, accuracy, date) that is checked on each run; a stale or missing certificate is reported. It is stale when the system hash or a version is another (ADR-0073 §6).
+- Overfitting check: the last periods of the observed data are held out of the fit, and the fitted model is compared with them. Where it differs, the verdict is `rejected`; where a value is not yet shown to be within its threshold, `partially_calibrated` (amended by ADR-0073 §4).
 - Parameter drift is tracked across calibrations; a drift beyond a declared bound raises a warning that the physical system may have changed.
-- The `explain` tool must be able to justify any fitted parameter change with the metric it improved.
+- The calibration report justifies each fitted parameter with the metric that says most about it (amended by ADR-0073 §5).
 
 **Output analysis**
 
@@ -360,7 +360,7 @@ Line coverage ≥ 90 % overall and 100 % branch coverage in `simcode-core` (init
 
 **Layer 3: runtime self-checks**
 
-- Every run executes the invariant set of every component plus global conservation at each event. Checks are on by default; a `--fast` flag disables them for calibration inner loops after one checked warm-up run.
+- Every run executes the invariant set of every component plus global conservation at each event. Checks are on by default; a `--fast` flag disables them for calibration inner loops after one checked warm-up run (not built: the fit's budget suffices with the checks on, ADR-0073).
 - Every run records its provenance: engine name and version, domain package name and version, model and system hashes, seed list (empty for a model that draws nothing), platform (ADR-0024 §5 and §6). A result without provenance is rejected by `compare`.
 - Replay mode re-executes a run from its trace and asserts identical state at every event.
 
@@ -430,7 +430,7 @@ simcode/
     simcode-model/       model types, expression language, loader, schema generation, migrations
     simcode-components/  Machine, Assembly, Split, BatchProcess, Inspection, Buffer, Conveyor, Store, Operator, ShiftCalendar, Source, Sink
     simcode-stats/       KPIs, warm-up detection, replication control, confidence intervals
-    simcode-calibrate/   observation format, metrics, optimizers, reports
+    simcode-calibrate/   the search: from gaps to the next parameter values and how sure they are, in pure numbers (amended by ADR-0073 §7)
     simcode-adapters/    csv, parquet, opcua, mqtt, automationml (each a Cargo feature)
     simcode-share/       opt-in sharing client: preview, send, withdraw, receipts
     simcode-wasm/        WebAssembly build of the engine for the browser (not in v0.4: ADR-0061)
@@ -694,7 +694,7 @@ These choices are left open on purpose. Decide each one in an ADR before the tie
 - [ ] **Model language.** YAML with a strict loader, or JSON only with YAML as a convenience layer. Default recommendation: JSON is canonical; YAML is accepted and normalized to JSON before hashing.
 - [ ] **Distribution syntax.** Inline objects (`{dist: lognormal, mean: 42s, sigma: 0.08}`) versus a compact string form (`lognormal(42s, 0.08)`). Pick one; both must round-trip through the schema.
 - [ ] **Trace storage.** Arrow and Parquet via `arrow-rs`, or an append-only binary format with an Arrow reader. Decide on the 10-million-event memory target.
-- [ ] **Optimizers.** Implement Bayesian optimization and CMA-ES in Rust for determinism and a self-contained build, or call Python optimizers (for example Optuna) through the bindings in v0.6 (the number amended by ADR-0050) for speed of delivery. State the effect on reproducibility.
+- [ ] **Optimizers.** Implement Bayesian optimization and CMA-ES in Rust for determinism and a self-contained build, or call Python optimizers (for example Optuna) through the bindings in v0.6 (the number amended by ADR-0050) for speed of delivery. State the effect on reproducibility. *Decided for `calibrate` by ADR-0073 §2:* neither; a search of our own in Rust, with the same result on every platform.
 - [ ] **Async boundary.** The engine, the CLI and the viewer's local server are synchronous (ADR-0063); the network adapters need an async runtime (default: `tokio`). Define where the boundary sits and how cancellation and budgets cross it.
 - [ ] **Python API shape.** A thin one-to-one binding, or an idiomatic Python layer on top. Default recommendation: thin binding, generated where possible, so the three clients cannot drift.
 - [ ] **License.** Apache-2.0 alone or MIT/Apache-2.0 dual licensing for the open core; whether to require a CLA at all, and if so, its text and signing bot in place before the first external pull request.
