@@ -15,7 +15,7 @@ use taktsim_model::{Format, Json, Model, Value, parse, suggest_part};
 use taktsim_stats::{
     Basis, ConfidenceInterval, ConfidenceLevel, Judgement, LeadTimes, Method, NotJudged,
     Probability, ShiftSpread, Shifts, Side, StatsError, Verdict, basis, basis_over_shifts, judge,
-    judge_over_shifts,
+    judge_over_shifts, mean,
 };
 
 use crate::checks::{Check, Checks, DataKind, Periods, Threshold, load_checks};
@@ -2993,13 +2993,6 @@ fn side_accuracy(values: &[Option<f64>], exact: bool, one: (&str, &str)) -> Vec<
         });
     }
     out
-}
-
-fn mean(values: &[f64]) -> Option<f64> {
-    #[allow(clippy::cast_precision_loss)]
-    // At most 10,000 periods or replications.
-    let n = values.len() as f64;
-    (!values.is_empty()).then(|| (values.iter().sum::<f64>() + 0.0) / n)
 }
 
 /// One value of a check, ready to judge.

@@ -7,7 +7,7 @@
 
 use std::ops::RangeInclusive;
 
-use taktsim_stats::{BothSpreads, ConfidenceLevel, Method, StudentT, welch_df};
+use taktsim_stats::{BothSpreads, ConfidenceLevel, Method, StudentT, variance, welch_df};
 
 use crate::compare::{
     FEWEST_READINGS, NOT_SHOWN_WITHIN, READINGS_FALL_SHORT, TOO_FEW_READINGS, fixed, short,
@@ -606,17 +606,6 @@ fn whole(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// The sample variance of `values`, if there are two.
-fn variance(values: &[f64]) -> Option<f64> {
-    if values.len() < 2 {
-        return None;
-    }
-    let n = count(values.len());
-    let mean = values.iter().sum::<f64>() / n;
-    let squares: f64 = values.iter().map(|v| (v - mean) * (v - mean)).sum();
-    Some(squares / (n - 1.0))
-}
-
 /// What the compared periods are called, by kind and count: `shift`, `shifts`,
 /// `period` or `periods`.
 pub(crate) fn periods_word(document: &ComparisonDocument) -> &'static str {
@@ -641,7 +630,7 @@ fn count(n: usize) -> f64 {
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
-    use taktsim_stats::{BothSpreads, ConfidenceLevel, StudentT};
+    use taktsim_stats::{BothSpreads, ConfidenceLevel, StudentT, variance};
 
     use super::{
         Advice, Form, MORE_PERIODS, MORE_SEEDS, SeedsRun, advise, more_data, more_than, next_step,
@@ -914,9 +903,9 @@ mod tests {
     /// the model's variance within a run, per shift.
     fn over_shifts(simulated: &[f64], gaps: &[f64], model: f64, threshold: f64) -> CheckEntry {
         let inflate = 1.0 + 1.0 / super::count(simulated.len());
-        let extra = super::variance(gaps).unwrap() - inflate * model;
+        let extra = variance(gaps).unwrap() - inflate * model;
         let c = extra / super::count(gaps.len());
-        let se = (inflate * super::variance(simulated).unwrap() + c).sqrt();
+        let se = (inflate * variance(simulated).unwrap() + c).sqrt();
         let (_, df) = BothSpreads::behind(se, simulated, gaps)
             .unwrap()
             .with(simulated.len())
@@ -970,7 +959,7 @@ mod tests {
                 } else {
                     0.0
                 };
-                let scale = (1.0 - less / super::variance(&gaps).unwrap()).sqrt();
+                let scale = (1.0 - less / variance(&gaps).unwrap()).sqrt();
                 let gaps = gaps.map(|gap| gap * scale);
                 let e = over_shifts(&spread(n, 0.04), &gaps, model, threshold);
                 if e.gap.as_ref().unwrap().half_width.unwrap() <= threshold {

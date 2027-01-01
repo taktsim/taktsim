@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use taktsim_components::{Domain, Kpi, Ports, Registry};
 use taktsim_core::RunOutcome;
 use taktsim_model::{Document, Model};
-use taktsim_stats::{ReplicationControl, ReplicationPlan, ReplicationStatus, StatsError};
+use taktsim_stats::{ReplicationControl, ReplicationPlan, ReplicationStatus, StatsError, mean};
 use taktsim_units::{Ratio, SimDuration, SimTime};
 
 use crate::counted::{Counted, CountedRun, LabelIds, Row, RunRows, stated_units_inside};
@@ -762,10 +762,11 @@ fn share_of_runs(
 /// not complete, 0 for a run without; `None` if no run says so.
 fn unfinished_mean(rows: &[Option<Row>]) -> Option<f64> {
     let units: Vec<Option<f64>> = rows.iter().flatten().map(|row| row.censored).collect();
-    let sum: f64 = units.iter().flatten().sum();
-    #[allow(clippy::cast_precision_loss)] // At most 100,000 runs.
-    let n = units.len() as f64;
-    units.iter().any(Option::is_some).then(|| sum / n)
+    if units.iter().all(Option::is_none) {
+        return None;
+    }
+    let units: Vec<f64> = units.iter().map(|units| units.unwrap_or(0.0)).collect();
+    mean(&units)
 }
 
 /// The mean of the units inside at the end over the runs, for a lead time row, if any
@@ -775,10 +776,7 @@ fn censored_mean(metric: &PlanMetric, inside: &[f64]) -> Option<f64> {
         .spec
         .as_ref()
         .filter(|spec| spec.kpi == Kpi::Transit)?;
-    let sum: f64 = inside.iter().sum();
-    #[allow(clippy::cast_precision_loss)] // At most 100,000 runs.
-    let n = inside.len() as f64;
-    (sum > 0.0).then(|| sum / n)
+    mean(inside).filter(|units| *units > 0.0)
 }
 
 /// The mean over the runs that define an OEE row of the units each run's `censored`
@@ -789,10 +787,9 @@ fn unjudged_mean(rows: &[Option<Row>]) -> Option<Accuracy> {
         .flatten()
         .map(|row| row.censored.unwrap_or(0.0))
         .collect();
-    let sum: f64 = units.iter().sum();
-    #[allow(clippy::cast_precision_loss)] // At most 100,000 runs.
-    let n = units.len() as f64;
-    (sum > 0.0).then(|| Accuracy::unjudged(sum / n, None))
+    mean(&units)
+        .filter(|units| *units > 0.0)
+        .map(|units| Accuracy::unjudged(units, None))
 }
 
 /// The units inside at the end of each counted run, for the `censored` entry of the

@@ -44,6 +44,7 @@
 
 use crate::f_dist::upper_quantile as f_upper_quantile;
 use crate::judge::{GapInterval, whole_df};
+use crate::moments::{mean_of_some as mean, variance_of_some as variance};
 use crate::student_t::normal_upper_quantile;
 use crate::{
     Basis, ConfidenceLevel, Judgement, Method, NotJudged, Probability, Side, StatsError, Summary,
@@ -492,28 +493,6 @@ impl Old {
     fn measured(&self) -> Side<'_> {
         Side::Values(&self.measured)
     }
-}
-
-/// The mean as `compare` takes it, so ADR-0037 §10's sides are the same numbers as
-/// before (ADR-0042 changes nothing where its old rule holds).
-fn mean(values: &[f64]) -> f64 {
-    #[allow(clippy::cast_precision_loss)]
-    // At most a few thousand shifts or replications.
-    let count = values.len() as f64;
-    (values.iter().sum::<f64>() + 0.0) / count
-}
-
-/// The sample variance, for two or more values.
-fn variance(values: &[f64]) -> f64 {
-    let centre = mean(values);
-    #[allow(clippy::cast_precision_loss)]
-    // At most a few thousand shifts or replications: exact as f64.
-    let count = values.len() as f64;
-    values
-        .iter()
-        .map(|v| (v - centre) * (v - centre))
-        .sum::<f64>()
-        / (count - 1.0)
 }
 
 enum Analysed {

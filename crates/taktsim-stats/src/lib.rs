@@ -60,6 +60,8 @@ mod interval;
 mod judge;
 mod kpi;
 mod level;
+mod moments;
+mod oee;
 mod over_shifts;
 mod sequential;
 mod series;
@@ -83,6 +85,8 @@ pub use kpi::{
     StopKpis, StopStep, window_at,
 };
 pub use level::{ConfidenceLevel, Probability};
+pub use moments::{mean, variance};
+pub use oee::OeeFactors;
 pub use over_shifts::{BothSpreads, ShiftSpread, Shifts, basis_over_shifts, judge_over_shifts};
 pub use sequential::{PrecisionReport, ReplicationControl, ReplicationPlan, ReplicationStatus};
 pub use series::LevelSeries;
