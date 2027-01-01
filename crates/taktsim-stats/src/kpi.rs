@@ -1932,6 +1932,12 @@ pub(crate) const fn to_f64(n: u128) -> f64 {
     n as f64
 }
 
+/// `numerator ÷ denominator` as one IEEE division of the two integers; `None` for a
+/// denominator of zero.
+pub(crate) fn ratio(numerator: u128, denominator: u128) -> Option<f64> {
+    (denominator > 0).then(|| to_f64(numerator) / to_f64(denominator))
+}
+
 /// What the fold found over its window.
 ///
 /// ```
@@ -2367,7 +2373,7 @@ impl PlaceKpis {
             None => self.held_up,
         };
         let planned = self.planned_nanos(report);
-        (planned > 0).then(|| to_f64(nanos) / to_f64(u128::from(planned)))
+        ratio(nanos, u128::from(planned))
     }
 
     /// Its own stops, by kind; empty if it had none by the end of the window.
@@ -2402,7 +2408,7 @@ impl PlaceKpis {
             None => self.stops.values().map(|stop| stop.nanos).sum(),
         };
         let planned = self.planned_nanos(report);
-        (planned > 0).then(|| to_f64(nanos) / to_f64(u128::from(planned)))
+        ratio(nanos, u128::from(planned))
     }
 
     /// The nanoseconds of the window in the state at `position`; 0 for none.

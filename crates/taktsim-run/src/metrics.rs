@@ -840,17 +840,15 @@ fn kpi_rows(spec: &KpiSpec, facts: &KpiFacts) -> Vec<KpiRow> {
             place.map_or_else(Vec::new, |place| outcome_rows(spec, place))
         }
         Kpi::Oee => place.map_or_else(Vec::new, |place| {
-            oee_factors(spec, place, report)
+            let of = place.oee(report, spec.places);
+            [of.availability, of.performance, of.quality, of.oee]
                 .into_iter()
                 .zip(FACTORS)
                 .filter_map(|(value, factor)| Some((Some(spec.factor_labels(factor)), value?)))
                 .collect()
         }),
         Kpi::ChangeoverShare => {
-            let share = place.and_then(|place| {
-                let of = u128::from(place.planned_nanos(report));
-                ratio(u128::from(place.changeover_nanos()), of)
-            });
+            let share = place.and_then(|place| place.changeover_share(report));
             Vec::from_iter(share.map(|share| (None, share)))
         }
         Kpi::Changeovers => {
@@ -984,51 +982,10 @@ fn changeover_rows(spec: &KpiSpec, place: &PlaceKpis, facts: &KpiFacts) -> Vec<K
     std::iter::once((None, number(total))).chain(rows).collect()
 }
 
-/// `numerator ÷ denominator` as one IEEE division of the two integers; `None` for a
-/// denominator of zero.
-fn ratio(numerator: u128, denominator: u128) -> Option<f64> {
-    (denominator > 0).then(|| to_f64(numerator) / to_f64(denominator))
-}
-
 /// An integer as `f64`, rounded above 2^53, as every share is.
 #[allow(clippy::cast_precision_loss)] // The rounding is the documented conversion.
 pub(crate) const fn to_f64(n: u128) -> f64 {
     n as f64
-}
-
-/// Availability, performance, quality and OEE, each `None` where undefined (ADR-0039
-/// §2 to §5). The product is of the three rounded factors, in that order; it is 0
-/// when planned time had nothing made in it, whatever the others are.
-fn oee_factors(
-    spec: &KpiSpec,
-    place: &PlaceKpis,
-    report: &taktsim_stats::KpiReport,
-) -> [Option<f64>; 4] {
-    let planned = u128::from(place.planned_nanos(report));
-    let busy = u128::from(place.productive_nanos());
-    let availability = ratio(busy, planned);
-    let performance = ratio(place.ideal_nanos(), u128::from(spec.places) * busy);
-    let quality = if spec.outcomes.is_empty() {
-        let (judged, good) = place.judged();
-        ratio(u128::from(good), u128::from(judged))
-    } else {
-        // An Inspection's own quality is its passed share (ADR-0039 §4).
-        let counts = place.outcomes();
-        let total: u64 = counts.iter().sum();
-        ratio(
-            u128::from(counts.first().copied().unwrap_or(0)),
-            u128::from(total),
-        )
-    };
-    let oee = if planned > 0 && place.cycles() == 0 {
-        Some(0.0)
-    } else {
-        match (availability, performance, quality) {
-            (Some(a), Some(p), Some(q)) => Some(a * p * q),
-            (None | Some(_), None | Some(_), None | Some(_)) => None,
-        }
-    };
-    [availability, performance, quality, oee]
 }
 
 /// The rows of `inspected` or `outcome_shares`: the count in all and per outcome,
