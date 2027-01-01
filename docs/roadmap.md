@@ -1040,7 +1040,8 @@ saved page, in German and English (a warning's text stays in English, as an
 error's does), in both themes and without relying on colour. Each milestone ends
 with a step on the Try it page.
 
-**M41 Two fixes.**
+**M41 Two fixes.** Status: done (2027-01-01, PR #363).
+The page hears of the warnings by a frame of its own (ADR-0063 §2).
 
 - A model can load and still not mean what one thinks: no station follows the
   shift calendar, so the line runs through the night. `validate` and `run` warn
