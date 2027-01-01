@@ -563,11 +563,11 @@ fn stops_due_at_the_start(document: &Document) -> Vec<Diagnostic> {
         .into_iter()
         .filter_map(|(calendar, skipped)| {
             let index = index_in_file(document, index_of(calendar.id())?);
-            let (stop, shift) = (skipped.stop, skipped.shift);
+            let (stop, shift, id) = (skipped.stop, skipped.shift, calendar.id());
             let line = Diagnostic::warning(
                 "model.stop_at_start",
                 format!(
-                    "the planned stop `{stop}` of the shift `{shift}` is due exactly when the run starts, and a run has only the stops that begin after its start: the one at the start is left out"
+                    "the planned stop `{stop}` of the shift `{shift}` in the calendar `{id}` is due exactly when the run starts, and a run has only the stops that begin after its start: the one at the start is left out"
                 ),
             )
             .at(format!(
