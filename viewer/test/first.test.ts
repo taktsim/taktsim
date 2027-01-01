@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { changeOf, evidenceOf, firstChanges, gainOf, goalOf, marksOf, sentenceOf } from '../src/first.ts';
+import { Answers, changeOf, evidenceOf, firstChanges, gainOf, goalOf, marksOf, sentenceOf } from '../src/first.ts';
 import type { Change, Explained } from '../src/first.ts';
 import { german } from '../src/words.de.ts';
 import { english } from '../src/words.ts';
@@ -93,6 +93,24 @@ test('a gain that is the same in every run is shown, and that nobody can say how
   assert.equal(sentenceOf(english, answer), english.first.sameGain);
   assert.equal(marksOf({ ...answer, better: 'lower' }).size, 0);
   assert.equal(marksOf({ ...answer, replications: 1 }).size, 0);
+});
+
+test('each run has its own answer, and one that came without an answer has none', () => {
+  const answers = new Answers();
+  const [old, next] = [{}, {}];
+  const [one, other] = [explained([]), explained([], { answer: 'none' })];
+  assert.equal(answers.of(old), null);
+  assert.equal(answers.tell(old, one), true);
+  // The page holds the old run until the next one is there, and each keeps what belongs to it.
+  assert.equal(answers.tell(next, null), false);
+  assert.equal(answers.of(old), one);
+  assert.equal(answers.of(next), null);
+  assert.equal(answers.tell(old, other), true);
+  assert.equal(answers.of(old), other);
+  // The same run again, this time without an answer: what it said before no longer holds.
+  assert.equal(answers.tell(old, null), true);
+  assert.equal(answers.of(old), null);
+  assert.equal(answers.tell(old, null), false);
 });
 
 test('a change says what is changed and by how much', () => {

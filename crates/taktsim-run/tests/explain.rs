@@ -269,6 +269,58 @@ fn what_cannot_be_told_apart_is_said() {
     assert_eq!(answer.error_rate.per_difference, Some(0.05 / 5.0));
 }
 
+/// Two changes that both gain for sure, and by how much the one gains more is the same in every
+/// run: nothing judges them against each other, and still both may be the best.
+#[test]
+fn a_sure_gain_leads_without_a_verdict_against_the_others() {
+    let model = "format: \"1.0\"\nmodel: {name: two-ways}\n\
+        experiment: {type: terminating, horizon: 8h}\n\
+        components: [{id: left, type: Source}, {id: right, type: Source}, \
+        {id: a, type: Machine, cycle_time: {dist: normal, mean: 50s, sd: 5s}}, \
+        {id: b, type: Machine, cycle_time: {dist: normal, mean: 60s, sd: 5s}}, \
+        {id: sink, type: Sink}]\n\
+        flow: [[left, a, sink], [right, b, sink]]\n";
+    let dir = TempDir::new();
+    let store = Store::open(dir.path()).unwrap();
+    // With seed 3 the changes gain 63 and 54 units, with seed 4 one more each.
+    let id = base(&store, source(model), &[3, 4]);
+    let asked = Ask {
+        metric: Some("delivered(sink)"),
+        ..Ask::default()
+    };
+    let answer = ask(&store, &id, &asked).unwrap().result;
+    let names: Vec<String> = answer.changes.iter().map(name).collect();
+    assert_eq!(names, ["a cycle_time", "b cycle_time"]);
+
+    // Else this shows nothing.
+    let ids: Vec<StoredId> = answer
+        .changes
+        .iter()
+        .map(|change| change.id.as_ref().unwrap().parse().unwrap())
+        .collect();
+    let request = WhatIfRequest {
+        base: &ids[0],
+        other: Some(&ids[1]),
+        metrics: &parse_what_if_args::<_, &str>(&["delivered(sink)"], &[])
+            .unwrap()
+            .0,
+        targets: &[],
+    };
+    let registry = taktsim_components::standard().unwrap();
+    let between = what_if(&registry, &store, &request).unwrap().result;
+    assert_eq!(between.values[0].verdict, "not_judged");
+
+    assert_eq!(answer.answer, "several");
+    for change in &answer.changes {
+        assert_eq!(
+            (verdict(change), change.standing.as_str()),
+            ("better", "leading"),
+            "{}",
+            name(change)
+        );
+    }
+}
+
 /// No entry contradicts another: the leading ones are behind none, the others name who is
 /// better, and `behind` points at entries as they stand in the list.
 #[test]
@@ -665,6 +717,45 @@ fn details_explain_a_stricter_verdict_that_the_short_view_hides() {
     let sentence = "That is stricter than a sweep";
     assert!(!explained(&response, false).contains(sentence));
     assert!(explained(&response, true).contains(sentence));
+}
+
+/// Of the changes that the short view hides it says that they gain less only where they do: one
+/// that is not judged may stand last and gain more.
+#[test]
+fn hidden_changes_are_said_to_gain_less_only_where_they_do() {
+    let dir = TempDir::new();
+    let store = Store::open(dir.path()).unwrap();
+    let id = base(&store, source(ALIKE), &[1, 2]);
+    let mut response = ask(&store, &id, &Ask::default()).unwrap();
+    let changes = &response.result.changes;
+    let none = changes.iter().find(|c| gain(c) == 0.0).unwrap().clone();
+    let more = changes.iter().find(|c| gain(c) > 0.0).unwrap().clone();
+    let mut text = |better: &str, shown: &ExplainChange, hidden: &[&ExplainChange]| {
+        let mut all = vec![shown.clone(); 5];
+        all.extend(hidden.iter().map(|change| (*change).clone()));
+        for change in &mut all {
+            "behind".clone_into(&mut change.standing);
+        }
+        response.result.changes = all;
+        better.clone_into(&mut response.result.better);
+        explained(&response, false)
+    };
+    for (better, shown, hidden, said) in [
+        ("higher", &more, &[&none][..], "1 other that gains less"),
+        ("higher", &more, &[&none, &none], "2 others that gain less"),
+        ("higher", &none, &[&more], "1 other"),
+        // One of the two is enough.
+        ("higher", &none, &[&none, &more], "2 others"),
+        // Where less is better, a higher value is the worse one.
+        ("lower", &none, &[&more], "1 other that gains less"),
+        ("lower", &more, &[&none], "1 other"),
+    ] {
+        let text = text(better, shown, hidden);
+        assert!(
+            text.contains(&format!("  and {said}: --details\n")),
+            "{better}, {said}: {text}"
+        );
+    }
 }
 
 /// A gain would also be what changed between two versions of the program.

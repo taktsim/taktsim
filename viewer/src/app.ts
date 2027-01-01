@@ -8,7 +8,7 @@ import type { View } from './draw.ts';
 import type { LoadError } from './error.ts';
 import { canStop, findEvent, stopBeside } from './events.ts';
 import { clock } from './format.ts';
-import { marksOf } from './first.ts';
+import { Answers, marksOf } from './first.ts';
 import type { Explained } from './first.ts';
 import { hand } from './icons.ts';
 import { Labels } from './labels.ts';
@@ -92,8 +92,7 @@ export class App implements Listener {
   readonly #warnings = this.#foldable();
   /** What they say, to notice that it changes. */
   #warnedOf = '';
-  /** What to change first in a run, if `taktsim explain` shows it. */
-  readonly #explained = new WeakMap<BlockRecording, Explained>();
+  readonly #answers = new Answers();
   /** From the hand to the middle of the component it holds. */
   #held: { readonly id: string; readonly x: number; readonly z: number } | null = null;
   /** What a hand is moving, and where it has it. */
@@ -246,9 +245,7 @@ export class App implements Listener {
 
   explained(answer: Explained | null): void {
     const { newest } = this.#playback;
-    if (newest === null) return;
-    if (answer !== null) this.#explained.set(newest, answer);
-    else if (!this.#explained.delete(newest)) return;
+    if (newest === null || !this.#answers.tell(newest, answer)) return;
     const shown = this.#shown;
     if (shown?.recording === newest) {
       Object.assign(shown, this.#wordy(shown.recording, shown.layout));
@@ -368,7 +365,7 @@ export class App implements Listener {
         this.#fit();
       },
     };
-    const explained = this.#explained.get(recording) ?? null;
+    const explained = this.#answers.of(recording);
     return {
       labels: new Labels(byId('labels'), recording.model, layout, this.#words, actions, marksOf(explained)),
       panel: new Panel(byId('panel'), recording, this.#words, actions, explained),
