@@ -752,6 +752,20 @@ footer {
     padding: 4px 5px;
   }
 }
+/* Where the clock has a date, it leaves no room beside it for the speeds. */
+@media (max-width: 620px) {
+  body:not(.presenting) footer:has(#since:not([hidden])) {
+    grid-template: 'hands' auto 'speeds' auto 'strip' auto / minmax(0, 1fr);
+  }
+}
+@media (max-width: 360px) {
+  body:not(.presenting) #hands:has(#since:not([hidden])) {
+    gap: 4px;
+  }
+  body:not(.presenting) #hands:has(#since:not([hidden])) button {
+    width: 32px;
+  }
+}
 @media (max-width: 460px) {
   #present {
     display: none;

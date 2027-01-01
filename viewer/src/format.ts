@@ -56,27 +56,37 @@ export interface Mark {
   readonly text: string;
 }
 
+/** The end of a run has its mark, whatever a sum of fractions leaves. */
+const SLACK = 1 + 1e-9;
+const short = (text: string): string => text.replace(/:\d\d$/, '');
+
 /**
  * The marks below the strip of a run, at least so many seconds apart: round times since its start, or round local times
- * with the date at midnight, weeks from Monday on.
+ * with the date at midnight, weeks from Monday on. Of a run of days at least two dates have room.
  */
 export function marks(horizon: number, least: number, offsets: readonly Offset[], words: Words): Mark[] {
   const step = tick(least);
-  const end = horizon * (1 + 1e-9);
-  const found: Mark[] = [];
-  const short = (text: string): string => text.replace(/:\d\d$/, '');
   if (offsets.length === 0) {
-    for (let time = 0; time <= end; time += step)
+    const found: Mark[] = [];
+    for (let time = 0; time <= horizon * SLACK; time += step)
       found.push({ time, text: step >= 86400 ? `${String(Math.round(time / 86400))}d` : short(clock(time)) });
     return found;
   }
+  const round = localMarks(horizon, step, offsets, words);
+  // On a narrow strip a run may have a single Monday, or one just before its end, where no text has room.
+  if (step <= 86400 || round.filter(({ time }) => time < horizon - 0.3 * least).length > 1) return round;
+  return localMarks(horizon, Math.ceil(least / 86400) * 86400, offsets, words);
+}
+
+function localMarks(horizon: number, step: number, offsets: readonly Offset[], words: Words): Mark[] {
+  const found: Mark[] = [];
   // Counted from a Monday, as 1970 began on a Thursday; or from the first midnight.
   const origin = step % 604800 === 0 ? 4 * 86400 : Math.ceil(offsets[0]!.zero / 86400) * 86400;
   offsets.forEach(({ from, zero }, i) => {
     const till = offsets[i + 1]?.from ?? Infinity;
     for (let local = Math.ceil((zero + from - origin) / step) * step + origin; ; local += step) {
       const time = local - zero;
-      if (time >= till || time > end) return;
+      if (time >= till || time > horizon * SLACK) return;
       // An hour that comes twice, or a day that is an hour shorter, can bring two marks close together.
       if (time - (found.at(-1)?.time ?? -Infinity) < step * 0.6) continue;
       found.push({ time, text: local % 86400 === 0 ? day(local, words) : short(timeOfDay(local)) });

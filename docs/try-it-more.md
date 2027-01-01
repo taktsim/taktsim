@@ -601,8 +601,8 @@ Now watch the night in which summer time begins. In `shifts.yaml`, add
 Then open the page at 1:30 that Sunday, 139.5 hours after the start:
 `taktsim view shifts.yaml --at 139.5h`.
 
-The clock shows "Sun 29 Mar 2026" and 01:30:00, and beside it the time since the start, which is
-what `--at` takes. The strip below has a date at each midnight. Press Play, and the clock goes from
+The clock shows "Sun 29 Mar 2026" and 01:30:00, and beside it the time since the start. Point at
+that time to see it as `--at` takes it. The strip below has a date at each midnight. Press Play, and the clock goes from
 01:59:59 to 03:00:00. Click `weld`: under "Stops and waits" each time stands below its date. Ctrl+C
 in the terminal ends it; then take `offset_changes` out again.
 
