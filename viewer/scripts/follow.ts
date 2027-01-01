@@ -1,11 +1,15 @@
 // How soon the page shows an edited model, and that the view and the moment stay (spec §11, v0.4): `npm run follow`.
 // Then whether a page that `taktsim view --save` wrote plays from the disk (ADR-0072).
 // And whether the page shows what `taktsim validate` warns of, until an edit removes the cause.
+// And whether its clock shows the weekday, date and time of each shift, in any time zone of the browser.
 // With the real program, each reference model in turn, in a browser without a graphics card.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser, Page } from 'playwright';
+import { parse } from 'yaml';
 import type { LoadError } from '../src/error.ts';
+import type { ModelDocument } from '../src/generated/model.ts';
 import { answer, browse, causing, fileOf, MODELS, referenceModels, saved, view } from './program.ts';
 
 /** From saving the file to the new drawing, in milliseconds. */
@@ -57,7 +61,7 @@ async function follow(browser: Browser, name: string): Promise<{ took: number; w
     try {
       page.on('pageerror', (error) => wrong.push(error.message));
       await page.goto(url);
-      await page.waitForFunction(() => document.getElementById('clock')!.textContent > '00:00:20');
+      await page.waitForFunction(() => Number(document.getElementById('time')!.ariaValueNow) > 20);
       await page.keyboard.press('Space');
       const strip = page.locator('#time');
       const length = Number(await strip.getAttribute('aria-valuemax'));
@@ -117,7 +121,7 @@ async function alone(browser: Browser, name: string): Promise<string[]> {
           wrong.push(`the saved page asks for ${asked}`);
       });
       await page.goto(url);
-      await page.waitForFunction(() => document.getElementById('clock')!.textContent > '00:00:20');
+      await page.waitForFunction(() => Number(document.getElementById('time')!.ariaValueNow) > 20);
       await page.waitForFunction(() => document.querySelector('#labels .label:not([hidden])') !== null);
       const floor = (): Promise<string> => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
       const before = await floor();
@@ -171,6 +175,56 @@ async function warns(browser: Browser, warning: string): Promise<string[]> {
   }
 }
 
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const CALENDAR = 'two_shifts_spring_change';
+
+interface Shift {
+  readonly shift: string;
+  readonly date: string;
+  readonly metrics: readonly { readonly over: { readonly from?: string } }[];
+}
+
+/** What is wrong with the clock at the start of each shift of the run: the run says when that is, the model the time. */
+async function dated(browser: Browser, timezoneId: string): Promise<string[]> {
+  const model = parse(readFileSync(fileOf(CALENDAR), 'utf8')) as ModelDocument;
+  const calendar = model.components!.find((one) => one.type === 'ShiftCalendar')!;
+  const store = mkdtempSync(join(tmpdir(), 'taktsim-runs-'));
+  const { shifts } = answer('run', fileOf(CALENDAR), '--store', store) as { shifts: readonly Shift[] };
+  rmSync(store, { recursive: true, maxRetries: 10 });
+  const page = await browser.newPage({ locale: 'en', timezoneId, viewport: { width: 1280, height: 800 } });
+  const wrong: string[] = [];
+  try {
+    await view(CALENDAR, async (url) => {
+      await page.goto(url);
+      await page.waitForFunction(() => document.getElementById('rows')!.childElementCount > 0);
+      for (const { shift, date, metrics } of shifts) {
+        const { days, from } = calendar.pattern.find((entry) => entry.shift === shift)!;
+        const at = metrics.find(({ over }) => over.from !== undefined)!.over.from!;
+        answer('view', 'focus', calendar.id, '--at', at, '--port', new URL(url).port);
+        const day = new Date(`${date}T00:00:00Z`);
+        const name = DAYS[day.getUTCDay()]!;
+        if (!(days as readonly string[]).includes(name)) wrong.push(`${shift} is not on a ${name}`);
+        const month = day.toLocaleString('en', { month: 'short', timeZone: 'UTC' });
+        const expected = `${name} ${String(day.getUTCDate())} ${month} ${String(day.getUTCFullYear())} ${from}:00`;
+        const shown = page.waitForFunction(
+          (text) => document.getElementById('clock')!.textContent.toLowerCase() === text,
+          expected.toLowerCase(),
+          { timeout: 5000 },
+        );
+        await shown.catch(async () => {
+          wrong.push(`at ${at} the clock shows ${(await standing(page)).clock}, not ${expected}`);
+        });
+      }
+    });
+    if (shifts.length !== 11) wrong.push(`the run has ${String(shifts.length)} shifts, not 11`);
+  } catch (error) {
+    wrong.push(String(error));
+  } finally {
+    await page.close();
+  }
+  return wrong;
+}
+
 /** Any model will do: what differs is the page, not the line. */
 const SAVED = 'paced_line';
 
@@ -200,6 +254,12 @@ const wrong = await alone(browser, SAVED);
 console.log(`${SAVED.padEnd(28)} saved as a page: ${wrong.length === 0 ? 'it plays' : 'wrong'}`);
 for (const one of wrong) console.error(`  ${SAVED}, saved: ${one}`);
 failed.push(...wrong);
+for (const zone of ['Europe/Berlin', 'America/New_York']) {
+  const wrongs = await dated(browser, zone);
+  console.log(`${CALENDAR.padEnd(28)} clock in ${zone}: ${wrongs.length === 0 ? 'the time of each shift' : 'wrong'}`);
+  for (const one of wrongs) console.error(`  ${CALENDAR}, ${zone}: ${one}`);
+  failed.push(...wrongs);
+}
 // The list is the program's own: a new warning needs a model that causes it.
 const [validate] = (answer('describe', 'validate') as { commands: { warning_types: string[] }[] }).commands;
 await Promise.all(

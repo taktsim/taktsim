@@ -483,6 +483,26 @@ footer {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* The date above the time of day, and beside them the time since the start. */
+#clock small,
+#since small {
+  display: block;
+  font: 400 12px/14px var(--mono);
+}
+/* As wide on the 9th as on the 10th. */
+#clock small {
+  min-width: 15ch;
+}
+#clock:has(small) {
+  line-height: 26px;
+}
+#since {
+  margin-left: 4px;
+  color: var(--ink-muted);
+  font: 12px/26px var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 #speeds {
   grid-area: speeds;
   display: flex;
@@ -594,6 +614,11 @@ footer {
   gap: 8px;
   justify-items: start;
 }
+.day {
+  margin: 8px 0 4px;
+  color: var(--ink-muted);
+  font: 13px/20px var(--mono);
+}
 .happened {
   display: flex;
   gap: 12px;
@@ -630,6 +655,17 @@ footer {
 .presenting #clock {
   margin-left: 0;
   font-size: 32px;
+}
+.presenting #clock:has(small) {
+  line-height: 36px;
+}
+.presenting #clock small,
+.presenting #since {
+  font-size: 13px;
+}
+.presenting #since {
+  margin-left: 0;
+  line-height: 18px;
 }
 .presenting #hands {
   flex-direction: column;

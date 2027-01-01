@@ -6,6 +6,10 @@ export interface Words {
   readonly language: 'en' | 'de';
   /** A number with so many digits after the point. */
   readonly number: (value: number, digits: number) => string;
+  /** A date in short, the weekday from Sunday and the month from January on counted from 0. */
+  readonly date: (weekday: number, day: number, month: number, year: number | null) => string;
+  /** Below the time since the start of the run. */
+  readonly sinceStart: string;
   readonly station: Readonly<Record<Does, string>>;
   readonly line: Readonly<Record<LineState, string>>;
   readonly calendar: Readonly<Record<CalendarState, string>>;
@@ -128,6 +132,7 @@ export interface Words {
   readonly range: (from: string, to: string) => string;
   readonly rangeMostly: (from: string, to: string, mostly: string) => string;
   readonly average: (mean: string) => string;
+  readonly weibull: (scale: string, shape: string) => string;
   readonly eventBefore: string;
   readonly eventAfter: string;
   readonly stopsAndWaits: string;
@@ -188,9 +193,15 @@ export interface Words {
   readonly noWebGl: string;
 }
 
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
 export const english: Words = {
   language: 'en',
   number: (value, digits) => value.toFixed(digits),
+  date: (weekday, day, month, year) =>
+    `${DAYS[weekday]!} ${String(day)} ${MONTHS[month]!}${year === null ? '' : ` ${String(year)}`}`,
+  sinceStart: 'since start',
   station: {
     idle: 'idle',
     busy: 'working',
@@ -428,6 +439,7 @@ export const english: Words = {
   range: (from, to) => `${from} to ${to}`,
   rangeMostly: (from, to, mostly) => `${from} to ${to}, mostly ${mostly}`,
   average: (mean) => `${mean} on average`,
+  weibull: (scale, shape) => `Weibull, scale ${scale}, shape ${shape}`,
   eventBefore: 'To the event before; with Shift, to the stop before',
   eventAfter: 'To the event after; with Shift, to the stop after',
   stopsAndWaits: 'Stops and waits',

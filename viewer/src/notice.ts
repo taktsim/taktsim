@@ -1,6 +1,6 @@
 // The lines above the drawing: what is wrong with the last edit and how to mend it, and what the clock ran into.
 import type { FixStep, LoadError } from './error.ts';
-import { clock } from './format.ts';
+import { moment } from './format.ts';
 import type { Playable, Playback } from './playback.ts';
 import type { ByHand } from './positions.ts';
 import type { ShapesFile } from './shapes.ts';
@@ -45,6 +45,7 @@ const step = (words: Words, { path, value }: FixStep): string =>
 export function noticeLines<R extends Playable>(words: Words, playback: Playback<R>): string[] {
   const { problem, remark, shown, stale } = playback;
   const lines: string[] = [];
+  const end = (run: R): string => moment(run.end, run.model?.local ?? [], words);
   if (problem !== null) {
     const { file, errors, ofRun } = problem;
     // Errors that a run ended with, or that come from one: the file itself loads.
@@ -52,13 +53,13 @@ export function noticeLines<R extends Playable>(words: Words, playback: Playback
     const heading = !runs
       ? words.doesNotLoad(file)
       : ofRun && shown !== null && playback.newest!.end > 0
-        ? words.runStopped(file, clock(playback.newest!.end))
+        ? words.runStopped(file, end(playback.newest!))
         : words.cannotRun(file);
     lines.push(stale ? `${heading} ${words.lastDrawing}` : heading);
     for (const error of errors) lines.push(...describe(words, file, error));
   }
-  if (shown !== null && remark === 'ends before') lines.push(words.runEndsBefore(clock(shown.end)));
-  if (shown !== null && remark === 'ends' && problem?.ofRun !== true) lines.push(words.runEnds(clock(shown.end)));
+  if (shown !== null && remark === 'ends before') lines.push(words.runEndsBefore(end(shown)));
+  if (shown !== null && remark === 'ends' && problem?.ofRun !== true) lines.push(words.runEnds(end(shown)));
   return lines;
 }
 

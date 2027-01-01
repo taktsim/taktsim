@@ -1,6 +1,7 @@
 // What plays: the versions of the model, the moment, and what is wrong with the last edit. It knows no page, so that
 // every order in which things can arrive is tested.
 import type { LoadError } from './error.ts';
+import type { Model } from './model.ts';
 
 /**
  * How long an edited line waits for the moment that was watched, in milliseconds, before it is shown without it. The
@@ -14,6 +15,8 @@ export interface Playable {
   readonly end: number;
   /** Nothing more comes. */
   complete: boolean;
+  /** Where its local time comes from. */
+  readonly model?: Pick<Model, 'local'>;
   /** The same run comes from its start once more. */
   again(): void;
 }
