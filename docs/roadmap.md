@@ -1058,11 +1058,10 @@ the owner first.
 
 **What holds for M41 to M44.** The page calculates no result of its own: it shows
 the values of the run's result document, which an agent reads with `run --format
-json` (ADR-0061). `taktsim view` already sends that document at the end of a
-run, and the page does not read it yet. A saved page leaves it out, because it
-can be many times as large as the run (ADR-0072); for the design: a saved page
-keeps the part that is shown. All of it is there in `view`, `view --run` and a
-saved page, in German and English (a warning's text stays in English, as an
+json` (ADR-0061). `taktsim view` sends that document at the end of a run. A
+saved page keeps only the part that is shown, the metrics of the orders, because
+the whole can be many times as large as the run (ADR-0072 §2). All of it is there
+in `view`, `view --run` and a saved page, in German and English (a warning's text stays in English, as an
 error's does), in both themes and without relying on colour. Each milestone ends
 with a step on the Try it page.
 
@@ -1101,7 +1100,7 @@ The page hears of the warnings by a frame of its own (ADR-0063 §2).
   before and after the change to summer time. The same in a browser set to
   another time zone. A model without `start` shows the same texts as before.
 
-**M43 Orders.**
+**M43 Orders.** Status: done (2027-01-02, PR #370).
 
 - In a model with `orders`, a list of them: when each is due, whether it was on
   time, late, still open or not due yet, and by how much it was late; above it
