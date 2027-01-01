@@ -58,6 +58,7 @@ mod by_hand;
 mod calendar;
 mod clock;
 mod conserve;
+mod dated;
 mod dispatch;
 mod equipment;
 mod equipment_message;

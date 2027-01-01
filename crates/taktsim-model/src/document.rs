@@ -100,6 +100,8 @@ pub struct Document {
     pub(crate) products: Vec<crate::materials::Product>,
     /// The `orders` section in its own order, empty when absent (ADR-0056 §1).
     pub(crate) orders: Vec<crate::orders::Order>,
+    /// The `exceptions` section by date, empty when absent (ADR-0074 §1).
+    pub(crate) exceptions: Vec<crate::exceptions::Exception>,
 }
 
 impl Document {
@@ -230,6 +232,19 @@ impl Document {
         &self.orders
     }
 
+    /// The `exceptions` section: what is different on single dates, in the order of the
+    /// dates; empty when the model has none.
+    ///
+    /// ```
+    /// fn is_as_usual(doc: &taktsim_model::Document) -> bool {
+    ///     doc.exceptions().is_empty()
+    /// }
+    /// ```
+    #[must_use]
+    pub fn exceptions(&self) -> &[crate::exceptions::Exception] {
+        &self.exceptions
+    }
+
     /// The ids of `materials` and `products` together, sorted: empty for a model without
     /// either section.
     ///
@@ -291,10 +306,15 @@ impl Document {
         } else {
             doc.with("products", &self.products)
         };
-        Ok(if self.orders.is_empty() {
+        let doc = if self.orders.is_empty() {
             doc
         } else {
             doc.with("orders", &self.orders)
+        };
+        Ok(if self.exceptions.is_empty() {
+            doc
+        } else {
+            doc.with("exceptions", &self.exceptions)
         })
     }
 }
@@ -1969,6 +1989,8 @@ pub(crate) struct MainFile {
     /// The `orders` section, an empty list where there is none; `None` if it could not
     /// be read.
     pub(crate) orders: Option<crate::orders::Orders>,
+    /// The `exceptions` section; `None` if it could not be read.
+    pub(crate) exceptions: Option<Vec<crate::exceptions::Exception>>,
     /// `None` if `include:` could not be read: the files it names may hold
     /// the sections the checks across files would report as missing.
     pub(crate) includes: Option<Vec<IncludeSpec>>,
@@ -2015,6 +2037,12 @@ pub(crate) fn read_main_fields(fields: &mut Fields<'_, '_>, catalog: &Catalog) -
     } else {
         Some(None)
     };
+    // What they change is a calendar's shifts and who is there in them.
+    let exceptions = if catalog.shifts() {
+        fields.optional::<crate::exceptions::Exceptions>("exceptions")
+    } else {
+        Some(None)
+    };
     let materials = if catalog.materials() {
         let materials = fields.optional::<crate::materials::Materials>("materials");
         let products = fields.optional::<crate::materials::Products>("products");
@@ -2039,6 +2067,7 @@ pub(crate) fn read_main_fields(fields: &mut Fields<'_, '_>, catalog: &Catalog) -
         shifts: shifts.map(|s| s.map(|s| s.0).unwrap_or_default()),
         materials,
         orders: orders.map(|orders| orders.unwrap_or(crate::orders::Orders::List(Vec::new()))),
+        exceptions: exceptions.map(|e| e.map(|e| e.0).unwrap_or_default()),
         includes: includes.map(|read| read.map(|i| i.0).unwrap_or_default()),
         parts,
         start: Location::new(1, 1),

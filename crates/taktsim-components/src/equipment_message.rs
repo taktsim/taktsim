@@ -224,7 +224,7 @@ impl EquipmentMessage {
             },
             FREED => Self::Freed,
             STATE => Self::State(decode_state(input)?),
-            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 78")),
+            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 80")),
         })
     }
 }

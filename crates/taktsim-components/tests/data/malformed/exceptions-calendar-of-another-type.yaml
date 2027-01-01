@@ -1,0 +1,16 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, start: "2026-03-02T00:00:00+01:00", horizon: 7d}
+exceptions:
+  - {date: "2026-03-06", calendar: m, closed: true}
+components:
+  - {id: two, type: ShiftCalendar, pattern: [{shift: early, days: [mon, fri], from: "06:00", to: "14:00"}, {shift: late, days: [mon, fri], from: "14:00", to: "22:00"}]}
+  - {id: fitters, type: Operator, people: 2}
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: m, type: Machine, cycle_time: 1min, mtbf: 8h, mttr: 10min, repair_by: fitters}
+  - {id: sink, type: Sink}
+flow:
+  - [source, m, sink]
+shifts:
+  - {calendar: two, applies_to: [m, fitters], work: pause, repairs: pause, failures: pause}
+# expect: exceptions[0].calendar @ 5:36 NotAllowed

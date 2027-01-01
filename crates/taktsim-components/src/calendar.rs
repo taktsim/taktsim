@@ -11,13 +11,14 @@ use taktsim_core::random::{DurationDistribution, Stream};
 use taktsim_core::{Component, ComponentError, ComponentId, Context, Delivery, Violation};
 use taktsim_model::expr::ComponentId as ModelId;
 use taktsim_model::{
-    ComponentParams, Decode, Decoder, Distribution, Encode, FieldPath, Fields, Findings, Json,
-    LoadErrorKind, Location, Node, Place, Record, Schemas, Segment, Value,
+    Break, ComponentParams, Decode, Decoder, Distribution, Encode, FieldPath, Fields, Findings,
+    Json, LoadErrorKind, Location, Node, Place, Record, Schemas, Segment, Value,
 };
 use taktsim_units::instant::{Date, LocalTime, TimeOfDay, Timestamp, Weekday};
 use taktsim_units::{Ratio, SimDuration, SimTime};
 
 use crate::clock;
+use crate::dated::Dated;
 use crate::flow::{Flow, FlowShared};
 use crate::message::{CalendarStateNote, FlowMessage, ShiftRef};
 use crate::run::{BuildError, ClockEnd, ComponentType, Creation, Ports, Wiring};
@@ -42,50 +43,6 @@ pub(crate) fn missing_start() -> LoadErrorKind {
         expected: "the calendar instant simulation time zero stands for: a model with a \
                    shift calendar says when its shifts are",
         example: "start: \"2026-03-02T06:00:00+01:00\"",
-    }
-}
-
-/// A time of day as a model writes it: `"HH:MM"`, quoted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Clock(TimeOfDay);
-
-impl Decode for Clock {
-    const EXPECTED: &'static str = "a time of day `\"HH:MM\"`, quoted";
-    const EXAMPLE: &'static str = "\"06:00\"";
-
-    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        let Value::Str(text) = node.value() else {
-            cx.wrong_type::<Self>(node);
-            return None;
-        };
-        if let Some(time) = TimeOfDay::parse(text) {
-            return Some(Self(time));
-        }
-        let kind = LoadErrorKind::InvalidTime {
-            found: text.clone(),
-        };
-        cx.error(node.start(), kind);
-        None
-    }
-
-    fn schema(_: &mut Schemas) -> Json {
-        Json::object([
-            ("type", Json::from("string")),
-            ("pattern", Json::from("^([01][0-9]|2[0-3]):[0-5][0-9]$")),
-            (
-                "description",
-                Json::from(
-                    "A local time of day, 00:00 to 23:59; midnight at a shift's end is \
-                     \"00:00\".",
-                ),
-            ),
-        ])
-    }
-}
-
-impl Encode for Clock {
-    fn encode(&self) -> Json {
-        Json::from(self.0.to_string())
     }
 }
 
@@ -186,37 +143,6 @@ impl Encode for Days {
     }
 }
 
-/// A holiday: a quoted local date.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Holiday(Date);
-
-impl Decode for Holiday {
-    const EXPECTED: &'static str = "a date `\"YYYY-MM-DD\"`, quoted";
-    const EXAMPLE: &'static str = "\"2026-04-03\"";
-
-    fn decode(node: &Node, cx: &mut Decoder) -> Option<Self> {
-        let Value::Str(text) = node.value() else {
-            cx.wrong_type::<Self>(node);
-            return None;
-        };
-        if let Some(date) = Date::parse(text) {
-            return Some(Self(date));
-        }
-        let kind = LoadErrorKind::InvalidDate {
-            found: text.clone(),
-        };
-        cx.error(node.start(), kind);
-        None
-    }
-
-    fn schema(_: &mut Schemas) -> Json {
-        Json::object([
-            ("type", Json::from("string")),
-            ("pattern", Json::from("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")),
-        ])
-    }
-}
-
 /// `holidays`: each date once, sorted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Holidays(Vec<Date>);
@@ -230,18 +156,18 @@ impl Decode for Holidays {
             cx.wrong_type::<Self>(node);
             return None;
         };
-        let dates = Vec::<Holiday>::decode(node, cx)?;
+        let dates = Vec::<Date>::decode(node, cx)?;
         let mut seen: Vec<Date> = Vec::new();
         for date in &dates {
-            if seen.contains(&date.0) {
+            if seen.contains(date) {
                 // At the list, whose example is the date once, quoted.
                 let kind = LoadErrorKind::Repeated {
-                    id: format!("\"{}\"", date.0),
+                    id: format!("\"{date}\""),
                 };
                 cx.error(node.start(), kind);
                 return None;
             }
-            seen.push(date.0);
+            seen.push(*date);
         }
         seen.sort();
         Some(Self(seen))
@@ -250,7 +176,7 @@ impl Decode for Holidays {
     fn schema(schemas: &mut Schemas) -> Json {
         Json::object([
             ("type", Json::from("array")),
-            ("items", schemas.of::<Holiday>()),
+            ("items", schemas.of::<Date>()),
             ("uniqueItems", Json::from(true)),
             (
                 "description",
@@ -266,35 +192,6 @@ impl Decode for Holidays {
 impl Encode for Holidays {
     fn encode(&self) -> Json {
         Json::Array(self.0.iter().map(|d| Json::from(d.to_string())).collect())
-    }
-}
-
-/// A break as written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct BreakSpec {
-    from: Clock,
-    to: Clock,
-}
-
-impl Record for BreakSpec {
-    const EXPECTED: &'static str = "a break such as `{from: \"09:00\", to: \"09:15\"}`";
-    const EXAMPLE: &'static str = "{from: \"09:00\", to: \"09:15\"}";
-
-    fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
-        let from = fields.required::<Clock>("from");
-        let to = fields.required::<Clock>("to");
-        Some(Self {
-            from: from?,
-            to: to?,
-        })
-    }
-}
-
-impl Encode for BreakSpec {
-    fn encode(&self) -> Json {
-        Json::object([])
-            .with("from", &self.from)
-            .with("to", &self.to)
     }
 }
 
@@ -488,7 +385,7 @@ impl Decode for StopStart {
 #[derive(Debug, Clone, PartialEq)]
 struct PlannedStopSpec {
     stop: String,
-    window: BreakSpec,
+    window: Break,
     after: Option<Distribution>,
     duration: Distribution,
     chance: Option<Ratio>,
@@ -523,7 +420,7 @@ impl PlannedStopSpec {
 
     /// The window's length on the clock, in minutes.
     fn window_minutes(&self) -> u32 {
-        forward(self.window.from.0, self.window.to.0)
+        forward(self.window.from, self.window.to)
     }
 
     /// The distribution of its start in the window: as written, or uniform over the
@@ -556,7 +453,7 @@ impl Record for PlannedStopSpec {
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let stop = fields.required::<StopName>("stop");
-        let window = fields.required::<BreakSpec>("window");
+        let window = fields.required::<Break>("window");
         let after = fields.optional::<StopStart>("after");
         let duration = fields.required::<Distribution>("duration");
         let chance = fields.optional::<StopChance>("chance");
@@ -702,7 +599,7 @@ impl Encode for PlannedStops {
 
 /// Minutes from `from` to `to` forward on the clock face, 1 to 1,440: a `to` at or
 /// before `from` is the next day.
-fn forward(from: TimeOfDay, to: TimeOfDay) -> u32 {
+pub(crate) fn forward(from: TimeOfDay, to: TimeOfDay) -> u32 {
     let (a, b) = (u32::from(from.minutes()), u32::from(to.minutes()));
     if b > a {
         b - a
@@ -722,24 +619,16 @@ fn since(from: TimeOfDay, at: TimeOfDay) -> u32 {
 struct PatternEntry {
     shift: String,
     days: Days,
-    from: Clock,
-    to: Clock,
-    breaks: Vec<BreakSpec>,
+    from: TimeOfDay,
+    to: TimeOfDay,
+    breaks: Vec<Break>,
     planned_stops: Option<PlannedStops>,
 }
 
 impl PatternEntry {
     /// The shift's length in minutes.
     fn length(&self) -> u32 {
-        forward(self.from.0, self.to.0)
-    }
-
-    /// Each break as minutes from the shift's start: begin and end.
-    fn break_spans(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
-        self.breaks.iter().map(|b| {
-            let begin = since(self.from.0, b.from.0);
-            (begin, begin + forward(b.from.0, b.to.0))
-        })
+        forward(self.from, self.to)
     }
 
     /// Its planned stops, in the order written; none if it has no `planned_stops`.
@@ -769,29 +658,26 @@ impl PatternEntry {
                 | Value::Str(_)
                 | Value::List(_) => None,
             };
-            let begin = since(self.from.0, stop.window.from.0);
+            let begin = since(self.from, stop.window.from);
             let span = stop.window_minutes();
             let refusal = if stop.window.from == stop.window.to {
                 Some((
                     "window",
-                    format!(
-                        "a window from {} to {}",
-                        stop.window.from.0, stop.window.to.0
-                    ),
+                    format!("a window from {} to {}", stop.window.from, stop.window.to),
                     "a window whose `to` differs from its `from`".to_owned(),
-                    inside_example(self.from.0, length),
+                    inside_example(self.from, length),
                 ))
             } else if begin + span > length {
                 Some((
                     "window",
                     format!(
                         "a window from {} to {} in a shift from {} to {}",
-                        stop.window.from.0, stop.window.to.0, self.from.0, self.to.0
+                        stop.window.from, stop.window.to, self.from, self.to
                     ),
                     "a window inside its shift: from the shift's start at the earliest, to \
                      its end at the latest"
                         .to_owned(),
-                    inside_example(self.from.0, length),
+                    inside_example(self.from, length),
                 ))
             } else {
                 let largest = match stop.after {
@@ -899,9 +785,9 @@ impl Record for PatternEntry {
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let shift = fields.required::<ShiftName>("shift");
         let days = fields.required::<Days>("days");
-        let from = fields.required::<Clock>("from");
-        let to = fields.required::<Clock>("to");
-        let breaks = fields.optional::<Vec<BreakSpec>>("breaks");
+        let from = fields.required::<TimeOfDay>("from");
+        let to = fields.required::<TimeOfDay>("to");
+        let breaks = fields.optional::<Vec<Break>>("breaks");
         let planned_stops = fields.optional::<PlannedStops>("planned_stops");
         let mut entry = Self {
             shift: shift?.0,
@@ -915,77 +801,90 @@ impl Record for PatternEntry {
         if entry.from == entry.to {
             fields.decoder().not_allowed(
                 node,
-                format!("from {} to {}", entry.from.0, entry.to.0),
+                format!("from {} to {}", entry.from, entry.to),
                 "a shift whose `to` differs from its `from`; a day-long shift is two \
                  entries, `00:00` to `12:00` and `12:00` to `00:00`",
                 "{shift: early, days: [mon], from: \"06:00\", to: \"14:00\"}",
             );
             return None;
         }
-        let length = entry.length();
         let break_nodes: Vec<&Node> = match fields.entry("breaks").map(|e| e.value().value()) {
             Some(Value::List(items)) => items.iter().collect(),
             _ => Vec::new(),
         };
-        let spans: Vec<(u32, u32)> = entry.break_spans().collect();
-        for (k, &(begin, end)) in spans.iter().enumerate() {
-            if begin == 0 || end >= length {
-                let at = break_nodes.get(k).copied().unwrap_or(node);
-                let b = entry.breaks[k];
-                let found = format!(
-                    "a break from {} to {} in a shift from {} to {}",
-                    b.from.0, b.to.0, entry.from.0, entry.to.0
-                );
-                let example = inside_example(entry.from.0, length);
-                fields
-                    .decoder()
-                    .within(Segment::Key("breaks".to_owned()), |cx| {
-                        cx.within(Segment::Index(k), |cx| {
-                            cx.not_allowed(
-                                at,
-                                found,
-                                "a break that starts after its shift starts and ends before it \
-                             ends; a break at either end is a shorter shift",
-                                example,
-                            );
-                        });
-                    });
-                return None;
-            }
+        if let Some((k, kind)) = broken_break((entry.from, entry.to), &entry.breaks) {
+            let at = break_nodes.get(k).copied().unwrap_or(node);
+            fields
+                .decoder()
+                .within(Segment::Key("breaks".to_owned()), |cx| {
+                    cx.within(Segment::Index(k), |cx| cx.error(at.start(), kind));
+                });
+            return None;
         }
-        // In the order they occur; then no break may start before the one before ends.
-        let mut order: Vec<usize> = (0..spans.len()).collect();
-        order.sort_by_key(|&k| spans[k].0);
-        for pair in order.windows(2) {
-            let (before, later) = (pair[0], pair[1]);
-            if spans[later].0 < spans[before].1 {
-                let k = before.max(later);
-                let other = before.min(later);
-                let at = break_nodes.get(k).copied().unwrap_or(node);
-                let (b, o) = (entry.breaks[k], entry.breaks[other]);
-                let kind = LoadErrorKind::Overlap {
-                    found: format!("the break from {} to {}", b.from.0, b.to.0),
-                    other: format!("the break from {} to {}", o.from.0, o.to.0),
-                    example: format!(
-                        "{{from: \"{}\", to: \"{}\"}}",
-                        entry.breaks[before].to.0,
-                        add_minutes(entry.breaks[before].to.0, 15)
-                    ),
-                };
-                fields
-                    .decoder()
-                    .within(Segment::Key("breaks".to_owned()), |cx| {
-                        cx.within(Segment::Index(k), |cx| cx.error(at.start(), kind));
-                    });
-                return None;
-            }
-        }
-        entry.breaks = order.into_iter().map(|k| entry.breaks[k]).collect();
+        let from = entry.from;
+        entry.breaks.sort_by_key(|b| since(from, b.from));
         if !entry.check_stops(fields) {
             return None;
         }
         Some(entry)
     }
+}
+
+/// The first of `breaks` that a shift with these hours cannot have, with why: each lies
+/// strictly inside it, and no two overlap.
+pub(crate) fn broken_break(
+    (from, to): (TimeOfDay, TimeOfDay),
+    breaks: &[Break],
+) -> Option<(usize, LoadErrorKind)> {
+    let length = forward(from, to);
+    let spans: Vec<(u32, u32)> = break_spans(from, breaks).collect();
+    for (k, (&(begin, end), b)) in spans.iter().zip(breaks).enumerate() {
+        if begin == 0 || end >= length {
+            let kind = LoadErrorKind::NotAllowed {
+                found: format!(
+                    "a break from {} to {} in a shift from {from} to {to}",
+                    b.from, b.to
+                ),
+                allowed: "a break that starts after its shift starts and ends before it ends; \
+                          a break at either end is a shorter shift"
+                    .to_owned(),
+                example: inside_example(from, length),
+            };
+            return Some((k, kind));
+        }
+    }
+    // In the order they occur; then no break may start before the one before ends.
+    let mut order: Vec<usize> = (0..spans.len()).collect();
+    order.sort_by_key(|&k| spans[k].0);
+    for pair in order.windows(2) {
+        let (before, later) = (pair[0], pair[1]);
+        if spans[later].0 < spans[before].1 {
+            let k = before.max(later);
+            let (b, o) = (breaks[k], breaks[before.min(later)]);
+            let kind = LoadErrorKind::Overlap {
+                found: format!("the break from {} to {}", b.from, b.to),
+                other: format!("the break from {} to {}", o.from, o.to),
+                example: format!(
+                    "{{from: \"{}\", to: \"{}\"}}",
+                    breaks[before].to,
+                    add_minutes(breaks[before].to, 15)
+                ),
+            };
+            return Some((k, kind));
+        }
+    }
+    None
+}
+
+/// Each of `breaks` as minutes from `from`, its shift's start: begin and end.
+pub(crate) fn break_spans(
+    from: TimeOfDay,
+    breaks: &[Break],
+) -> impl Iterator<Item = (u32, u32)> + '_ {
+    breaks.iter().map(move |b| {
+        let begin = since(from, b.from);
+        (begin, begin + forward(b.from, b.to))
+    })
 }
 
 /// `from` plus `minutes`, on the clock face.
@@ -1062,7 +961,7 @@ impl Decode for Pattern {
         for (j, entry) in entries.iter().enumerate() {
             for &day in &entry.days.0 {
                 let begin =
-                    u32::from(day.index()) * MINUTES_PER_DAY + u32::from(entry.from.0.minutes());
+                    u32::from(day.index()) * MINUTES_PER_DAY + u32::from(entry.from.minutes());
                 spans.push((begin, begin + entry.length(), j, day));
             }
         }
@@ -1087,19 +986,16 @@ impl Decode for Pattern {
                 let kind = LoadErrorKind::Overlap {
                     found: format!(
                         "`{}` on {day}, from {} to {}",
-                        entry.shift, entry.from.0, entry.to.0
+                        entry.shift, entry.from, entry.to
                     ),
-                    other: format!(
-                        "`{}` on {}, from {} to {}",
-                        o.shift, other.3, o.from.0, o.to.0
-                    ),
+                    other: format!("`{}` on {}, from {} to {}", o.shift, other.3, o.from, o.to),
                     // The entry, starting when the other ends.
                     example: format!(
                         "{{shift: {}, days: [{}], from: \"{}\", to: \"{}\"}}",
                         entry.shift,
                         days.join(", "),
-                        o.to.0,
-                        entry.to.0
+                        o.to,
+                        entry.to
                     ),
                 };
                 cx.within(Segment::Index(j), |cx| cx.error(items[j].start(), kind));
@@ -1347,6 +1243,12 @@ impl ShiftCalendar {
         self.pattern.0.iter().map(|e| e.shift.as_str())
     }
 
+    /// The entry at `place` of its pattern: its shift's name, and its usual hours.
+    pub(crate) fn entry(&self, place: usize) -> Option<(&str, (TimeOfDay, TimeOfDay), &[Break])> {
+        let entry = self.pattern.0.get(place)?;
+        Some((&entry.shift, (entry.from, entry.to), &entry.breaks))
+    }
+
     /// Whether it declares planned stops (ADR-0041 §8).
     pub(crate) fn has_planned_stops(&self) -> bool {
         self.pattern.0.iter().any(|e| !e.stops().is_empty())
@@ -1371,22 +1273,25 @@ impl ShiftCalendar {
     }
 
     /// Whether `date` is a holiday.
-    fn is_holiday(&self, date: Date) -> bool {
+    pub(crate) fn is_holiday(&self, date: Date) -> bool {
         self.holidays
             .as_ref()
             .is_some_and(|h| h.0.binary_search(&date).is_ok())
     }
 
-    /// The shifts that start on `date`, in pattern order, none of zero length (G1).
-    fn on(&self, date: Date, local: &LocalTime, out: &mut Vec<Occurrence>) {
-        if self.is_holiday(date) {
-            return;
-        }
-        let weekday = date.weekday();
-        for (j, entry) in self.pattern.0.iter().enumerate() {
-            if !entry.days.0.contains(&weekday) {
+    /// Its entries whose shift usually takes place on `date`: not on a holiday.
+    pub(crate) fn usual(&self, date: Date) -> impl Iterator<Item = usize> + '_ {
+        let weekday = (!self.is_holiday(date)).then(|| date.weekday());
+        let entries = self.pattern.0.iter().enumerate();
+        entries.filter_map(move |(j, entry)| entry.days.0.contains(&weekday?).then_some(j))
+    }
+
+    /// The shifts of `date` and its exceptions, in pattern order, none of zero length (G1).
+    fn on(&self, date: Date, local: &LocalTime, dated: &Dated, out: &mut Vec<Occurrence>) {
+        for (j, day) in dated.on(date, self) {
+            let Some(entry) = self.pattern.0.get(j) else {
                 continue;
-            }
+            };
             // The local date and time `offset` minutes after `date`'s midnight.
             let reading = |offset: u32| {
                 let days = i64::from(offset / MINUTES_PER_DAY);
@@ -1400,22 +1305,23 @@ impl ShiftCalendar {
                 let (day, time) = reading(offset);
                 local.instant_of(day, time)
             };
-            let base = u32::from(entry.from.0.minutes());
-            let from = at(base);
-            let to = at(base + entry.length());
+            let (from, to) = (at(day.from), at(day.to));
             if from >= to {
                 continue;
             }
-            let breaks = entry
-                .break_spans()
-                .map(|(begin, end)| (at(base + begin), at(base + end)))
+            let breaks = day
+                .breaks
+                .iter()
+                .map(|&(begin, end)| (at(begin), at(end)))
                 .filter(|(begin, end)| begin < end)
                 .collect();
+            // A planned stop keeps its window, whatever the hours of the shift.
+            let usual = u32::from(entry.from.minutes());
             let stops = entry
                 .stops()
                 .iter()
                 .map(|spec| {
-                    let begin = base + since(entry.from.0, spec.window.from.0);
+                    let begin = usual + since(entry.from, spec.window.from);
                     StopWindow {
                         local_from: reading(begin),
                         from: at(begin),
@@ -1445,6 +1351,7 @@ impl ShiftCalendar {
         local: &LocalTime,
         start: Timestamp,
         horizon: SimDuration,
+        dated: &Dated,
     ) -> Result<Expansion, TooManyShifts> {
         let start_ns = i128::from(start.as_unix_nanos());
         let end_ns = start_ns + i128::from(horizon.as_nanos());
@@ -1452,13 +1359,14 @@ impl ShiftCalendar {
         let end = Timestamp::from_unix_nanos(i64::try_from(end_ns).unwrap_or(i64::MAX));
         let (last_date, _) = local.date_of(end);
         let mut shifts = Vec::new();
-        let mut date = first_date.previous();
+        // An exception can let a shift over midnight begin on the day after its date.
+        let mut date = first_date.previous().previous();
         let mut day = Vec::new();
         // Two dates more: where the clock goes back over midnight just before the end, the
         // next date has already begun once; a change of offset is below 48 hours.
         while date <= last_date.next().next() {
             day.clear();
-            self.on(date, local, &mut day);
+            self.on(date, local, dated, &mut day);
             day.sort_by_key(|o| o.from);
             for occurrence in day.drain(..) {
                 let from = i128::from(occurrence.from.as_unix_nanos());
@@ -1478,14 +1386,15 @@ impl ShiftCalendar {
         }
         shifts.sort_by_key(|o| o.from);
         // The first shift after the run. A shift comes at least once a week, the first may
-        // have begun already (above), and a holiday or a change of offset takes one away.
+        // have begun already (above), and a holiday, an exception or a change of offset takes
+        // one away.
         let holidays = self.holidays.as_ref().map_or(0, |h| h.0.len());
-        let extra = 7 * (2 + holidays + LocalTime::MAX_CHANGES);
+        let extra = 7 * (2 + holidays + dated.len() + LocalTime::MAX_CHANGES);
         let mut after = None;
         let mut date = last_date;
         for _ in 0..extra {
             day.clear();
-            self.on(date, local, &mut day);
+            self.on(date, local, dated, &mut day);
             day.sort_by_key(|o| o.from);
             if let Some(next) = day
                 .iter()
@@ -1529,8 +1438,9 @@ impl ShiftCalendar {
         local: &LocalTime,
         start: Timestamp,
         horizon: SimDuration,
+        dated: &Dated,
     ) -> Vec<StopAtStart<'_>> {
-        let Ok(expansion) = self.expand(local, start, horizon) else {
+        let Ok(expansion) = self.expand(local, start, horizon, dated) else {
             return Vec::new();
         };
         let mut found = Vec::new();
@@ -1909,7 +1819,7 @@ impl CalendarBehaviour {
             let (day, time) = local_from;
             let begins = self.plan.local.instant_after(day, time, after);
             let begin = i128::from(begins.as_unix_nanos()) - self.plan.origin;
-            if begin <= 0 || begin >= shift.to {
+            if begin <= 0 || begin < shift.from || begin >= shift.to {
                 continue;
             }
             let end = duration.map_or(shift.to, |d| {
@@ -2189,6 +2099,8 @@ impl Component<FlowMessage> for CalendarBehaviour {
             | FlowMessage::PersonArrived { .. }
             | FlowMessage::PeopleLeft { .. }
             | FlowMessage::GroupWorks { .. }
+            | FlowMessage::PresenceDue
+            | FlowMessage::PeopleThere { .. }
             | FlowMessage::PersonState(_)
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)
@@ -2273,8 +2185,8 @@ mod tests {
 
     use super::*;
 
-    fn time(text: &str) -> Clock {
-        Clock(TimeOfDay::parse(text).unwrap())
+    fn time(text: &str) -> TimeOfDay {
+        TimeOfDay::parse(text).unwrap()
     }
 
     fn entry(days: &[Weekday], from: &str, to: &str, breaks: &[(&str, &str)]) -> PatternEntry {
@@ -2285,7 +2197,7 @@ mod tests {
             to: time(to),
             breaks: breaks
                 .iter()
-                .map(|(f, t)| BreakSpec {
+                .map(|(f, t)| Break {
                     from: time(f),
                     to: time(t),
                 })
@@ -2473,7 +2385,10 @@ mod tests {
     fn a_night_shift_and_its_break_belong_to_the_day_it_starts() {
         let e = entry(&[Weekday::Monday], "22:00", "06:00", &[("02:00", "02:30")]);
         assert_eq!(e.length(), 480);
-        assert_eq!(e.break_spans().collect::<Vec<_>>(), [(240, 270)]);
+        assert_eq!(
+            break_spans(e.from, &e.breaks).collect::<Vec<_>>(),
+            [(240, 270)]
+        );
     }
 
     #[test]
@@ -2490,7 +2405,9 @@ mod tests {
         let (start, _) = Timestamp::parse_rfc3339("2026-03-23T00:00:00+01:00").unwrap();
         let local = LocalTime::fixed(UtcOffset::from_minutes(60).unwrap());
         let horizon: SimDuration = "7d".parse().unwrap();
-        let expansion = calendar.expand(&local, start, horizon).unwrap();
+        let expansion = calendar
+            .expand(&local, start, horizon, &Dated::default())
+            .unwrap();
         assert_eq!(expansion.shifts.len(), 1, "Tuesday is a holiday");
         assert_eq!(expansion.shifts[0].from.to_string(), "2026-03-23T05:00:00Z");
         assert_eq!(
@@ -2527,11 +2444,17 @@ mod tests {
         let local = LocalTime::fixed(UtcOffset::UTC);
         let fits: SimDuration = "10000d".parse().unwrap();
         assert_eq!(
-            calendar.expand(&local, start, fits).unwrap().shifts.len(),
+            calendar
+                .expand(&local, start, fits, &Dated::default())
+                .unwrap()
+                .shifts
+                .len(),
             10_000
         );
         let more: SimDuration = "10001d".parse().unwrap();
-        let err = calendar.expand(&local, start, more).unwrap_err();
+        let err = calendar
+            .expand(&local, start, more, &Dated::default())
+            .unwrap_err();
         assert_eq!(err.longest, fits);
     }
 }

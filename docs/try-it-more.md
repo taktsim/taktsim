@@ -16,9 +16,10 @@ id that the run just before it printed on its last line. Take the steps in any o
 bench (6), parts joined (13) or cut (14), a week of orders (15), stations that all move on
 together (16), a line that changes over as one (17), a machine that stops for several
 reasons (19), one that waits for people (20), people who load machines or work by hand
-(21), or pallets that go round (22). In step 18 its machines get their own look. Step 23 asks
-what to change first, and works with any of them. Step 25 checks the times of orders against the
-plant's list, and step 26 looks for mistakes in what was measured on your own line.
+(21), pallets that go round (22), or a week in which some days are different (27). In step 18 its
+machines get their own look. Step 23 asks what to change first, and works with any of them. Step 25
+checks the times of orders against the plant's list, and step 26 looks for mistakes in what was
+measured on your own line.
 
 ## 1. Run until the answer is precise enough
 
@@ -2025,3 +2026,81 @@ states of a station show that it worked on, so check the states of a station too
 
 **Look for:** Try it with a file from your own line, if you have one: does it find what you knew was wrong, and
 does it complain about something that was right?
+
+## 27. A Friday that ends at noon
+
+You'll see what a week brings in which some days are different: a shift that ends early, one that
+doesn't take place, and a person who is missing.
+
+The two presses of step 20 work in two shifts now, with two fitters. In this week one fitter is
+missing on Wednesday morning, and on Friday the plant closes at twelve. In a new, empty folder, save
+this as `line.yaml` (or copy `benchmarks/try-it/exceptions/line.yaml`):
+
+```yaml
+format: "1.0"
+model: {name: two-presses-week, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 5d}
+components:
+  - id: two-shift
+    type: ShiftCalendar
+    pattern:
+      - {shift: early, days: [mon, tue, wed, thu, fri], from: "06:00", to: "14:00", breaks: [{from: "09:00", to: "09:30"}]}
+      - {shift: late, days: [mon, tue, wed, thu, fri], from: "14:00", to: "22:00", breaks: [{from: "18:00", to: "18:30"}]}
+  - {id: fitters, type: Operator, people: 2, walking_time: 1min}
+  - {id: coil-a, type: Source}
+  - {id: coil-b, type: Source}
+  - id: press-a
+    type: Machine
+    cycle_time: 30s
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 15min}}, duration: {dist: lognormal, mean: 4min, sigma: 0.6}, by: fitters}
+  - id: press-b
+    type: Machine
+    cycle_time: 30s
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 15min}}, duration: {dist: lognormal, mean: 4min, sigma: 0.6}, by: fitters}
+  - {id: boxes, type: Sink}
+flow:
+  - [coil-a, press-a, boxes]
+  - [coil-b, press-b, boxes]
+shifts:
+  - {calendar: two-shift, applies_to: [press-a, press-b, fitters], work: pause, repairs: pause}
+exceptions:
+  - {date: "2026-03-04", group: fitters, shift: early, missing: 1}
+  - {date: "2026-03-06", calendar: two-shift, shift: early, to: "12:00"}
+  - {date: "2026-03-06", calendar: two-shift, shift: late, closed: true}
+```
+
+The calendar says how every week goes. `exceptions` say what is different on a date: `from`, `to` and
+`breaks` are other hours of a shift, `closed: true` takes it out, and `extra: true` adds it on a day
+without it, such as a Saturday. What you don't write stays as usual. `missing` is how many people
+of a group are not there, from the start of that shift to the start of the next.
+
+```sh
+taktsim run line.yaml --seed 1..100
+```
+
+```text
+In 120 h, two-presses-week made 11720 ± 30 parts, 97.6 ± 0.3 parts per hour. That is the average of 100 runs, 95 % sure to within the ±.
+
+Where the time went
+  fitters    working 11 % · walking 3 % · free 38 % · missing 3 % · planned time off 45 %
+
+Shifts of two-shift
+#  shift  date        boxes parts per hour
+3  late   2026-03-03                   168
+4  early  2026-03-04                   160
+5  late   2026-03-04                   168
+6  early  2026-03-05                   168
+7  late   2026-03-05                   169
+8  early  2026-03-06                   165
+```
+
+The early shift on Wednesday is the slowest of the week: one fitter alone for two presses. Friday
+has one shift, and the hours it lacks are planned time off, so the OEE doesn't suffer from them.
+
+Then see it: `taktsim view line.yaml --at 50h`. That is Wednesday morning. Click the fitters: the
+panel says how many are there and how many are missing. On the strip below, Friday ends at noon.
+
+**Look for:** How often is a week at your plant like the plan? Could you write down what was different
+in the last one?

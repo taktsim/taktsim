@@ -98,15 +98,15 @@ test('of a large group those without a mark are drawn while they are at a statio
 
 test('the shares of a group add what was before the window to what is in it', () => {
   // From 25 s on: the first is on the way until 30 s and at work until 40 s, the second free. 75 s went before.
-  const before = { busy: 10, walking: 25, free: 15, off: 0 };
+  const before = { busy: 10, walking: 25, free: 15, missing: 0, off: 0 };
   const share = peopleSoFar({ from: 25 } as unknown as Tracks, { ...crew, before }, 40);
-  assert.deepEqual(share, { busy: 20 / 80, walking: 30 / 80, free: 30 / 80, off: 0 });
+  assert.deepEqual(share, { busy: 20 / 80, walking: 30 / 80, free: 30 / 80, missing: 0, off: 0 });
 });
 
 test('a person for whom nothing is said yet does nothing', () => {
   const late: PersonTrack = { at: [20], state: ['free'], station: [-1], task: [-1] };
   const two = { people: [first, late] } as unknown as Crew;
-  assert.deepEqual(headcount(two, 15), { busy: 1, walking: 0, free: 0, off: 0 });
+  assert.deepEqual(headcount(two, 15), { busy: 1, walking: 0, free: 0, missing: 0, off: 0 });
   assert.equal(peopleAt(two, 25).length, 2);
   assert.equal(drawn(15, two).length, 1);
 });

@@ -27,7 +27,7 @@ export type StationState = (typeof STATION_STATES)[number];
 
 export type LineState = 'empty' | 'running' | 'overrun' | 'blocked' | 'down' | 'setup' | 'stopped' | 'off';
 /** What one person of a group does. */
-export const PERSON_STATES = ['busy', 'walking', 'free', 'off'] as const;
+export const PERSON_STATES = ['busy', 'walking', 'free', 'missing', 'off'] as const;
 export type PersonState = (typeof PERSON_STATES)[number];
 /** What one piece of equipment does: a unit has it, it is on its way back, or it can be had. */
 export const PIECE_STATES = ['held', 'returning', 'free'] as const;

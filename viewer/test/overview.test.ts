@@ -158,7 +158,7 @@ model: {name: x}
     seed: null,
     horizon: 100,
     doc: document(line),
-    states: [['waiting', 'blocked'], MACHINES, [], ['busy', 'walking', 'free', 'off']],
+    states: [['waiting', 'blocked'], MACHINES, [], ['busy', 'walking', 'free', 'missing', 'off']],
     variants: [],
     materials: [],
     orders: [],
