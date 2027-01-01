@@ -825,6 +825,27 @@ fn partly_undefined_oee() {
         let mean = defined.iter().sum::<f64>() / defined.len() as f64;
         assert_close(value.value.as_f64().unwrap(), mean, f);
     }
+    // The units not judged are the mean over the runs with a quality: a run that judged every
+    // cycle counts as 0 and is not left out (ADR-0039 §6).
+    let units: Vec<f64> = seeds
+        .iter()
+        .filter_map(|&seed| {
+            let run = result(&yaml, &[seed]);
+            let quality = row(&run.metrics, "oee(weld)", &[("factor", "quality")])?;
+            quality.value.as_f64()?;
+            Some(censored(&quality.accuracy).map_or(0.0, |(units, _)| units))
+        })
+        .collect();
+    let judged_all = units.iter().filter(|units| **units == 0.0).count();
+    assert!(judged_all > 0 && judged_all < units.len(), "{units:?}");
+    #[allow(clippy::cast_precision_loss)] // At most 30 runs.
+    let mean = units.iter().sum::<f64>() / units.len() as f64;
+    let quality = row(&doc.metrics, "oee(weld)", &[("factor", "quality")]).unwrap();
+    assert_close(
+        censored(&quality.accuracy).unwrap().0,
+        mean,
+        "units not judged",
+    );
 }
 
 /// A line drawn from the cases ADR-0039 §5 names: capacity 1 to 3, two variants with
