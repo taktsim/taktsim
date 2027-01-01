@@ -656,6 +656,7 @@ fn every_listed_schema_name_gives_a_schema() {
             "Split",
             "components",
             "control",
+            "exceptions",
             "experiment",
             "flow",
             "include",

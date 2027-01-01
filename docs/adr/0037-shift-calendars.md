@@ -4,7 +4,7 @@
 - Changed since by ADR-0041 (planned stops: §1, §2, §4 to §8, §10), ADR-0042 and ADR-0043
   (the rule over shifts, §10), ADR-0039 (planned time for OEE) and PR #121 and #123
   (details the code settled) and, from v0.3, ADR-0052 (§10, a shift the readings do not cover)
-  and ADR-0056 (§8), ADR-0067 (§5, `repairs` and `failures` of `stops`), ADR-0068 (§5, the hours of people), ADR-0069 (§5, equipment); amended 2026-12-23 (PR #279): a cycle that ends as its station stops (§5);
+  and ADR-0056 (§8), ADR-0067 (§5, `repairs` and `failures` of `stops`), ADR-0068 (§5, the hours of people), ADR-0069 (§5, equipment), ADR-0074 (§2, §3, §7, exceptions on single dates); amended 2026-12-23 (PR #279): a cycle that ends as its station stops (§5);
   and 2026-12-24 (issue #282): what a station finishes at a shift's bound (§8);
   the text below is what holds now
 - Full text, with every test and option weighed: `git show 33f4d47:docs/adr/0037-shift-calendars.md`
@@ -39,7 +39,7 @@ looks the same.
 - Times are quoted `"HH:MM"`, 00:00 to 23:59; `"24:00"` is refused. A `to` at or before
   `from` is the next day; equal times are refused.
 - A shift belongs to the local date it starts on, and a holiday cancels the shifts that
-  start on it.
+  start on it. What else is different on one date is in the section `exceptions` (ADR-0074).
 - Breaks lie strictly inside their shift and do not overlap. Shifts of one calendar may
   touch but not overlap. At most 65,535 entries.
 - Normalized: days in week order, breaks in order, holidays sorted; `pattern` keeps its
@@ -54,7 +54,7 @@ looks the same.
   first change, also before `start`. Each change's skipped or repeated stretch of local
   time begins at or after the end of the previous one's, so local time never runs
   backwards. At most 1,000 entries; in the model hash, not the system hash.
-- **G1.** A calendar time in the skipped hour happens at the instant of the change, and one
+- **G1.** A calendar time, of an exception too, in the skipped hour happens at the instant of the change, and one
   in the repeated hour at its first occurrence. A span this shrinks to nothing is dropped.
 - Weekdays and dates are local.
 
@@ -114,7 +114,7 @@ calendar keeps every byte of its trace, hashes, run ids and results
 - Outside working time a follower starts no unit, has no standing offer, sends no `Accept`,
   and takes in no part except a promised one or a return. While `off` or `stopped` it runs
   no cycle, changeover or interval.
-- A calendar's state is the one its pattern gives now, its next boundary is later, and each
+- A calendar's state is the one its pattern and its exceptions give now, its next boundary is later, and each
   follower has been told the current state.
 - Taken planned stops begin in their windows and end by their shift's end.
 

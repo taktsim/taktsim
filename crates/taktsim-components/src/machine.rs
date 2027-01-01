@@ -2279,14 +2279,8 @@ impl Component<FlowMessage> for MachineBehaviour {
                 Some(line) if line.waits() && self.changeover.is_none() => line.start_work(),
                 Some(_) | None => return Err(self.unexpected(d.message)),
             },
-            FlowMessage::PersonArrived { call } => match &mut self.people {
-                Some(people) => people.arrived(*call),
-                None => return Err(self.unexpected(d.message)),
-            },
-            FlowMessage::PeopleLeft { call } => match &mut self.people {
-                Some(people) => people.left(*call),
-                None => return Err(self.unexpected(d.message)),
-            },
+            FlowMessage::PersonArrived { call } => self.caller(d.message)?.arrived(*call),
+            FlowMessage::PeopleLeft { call } => self.caller(d.message)?.left(*call),
             FlowMessage::Equipment(message) => {
                 let kit = self.kit.as_deref_mut();
                 if !kit.is_some_and(|kit| kit.hears(message)) {
@@ -2327,6 +2321,8 @@ impl Component<FlowMessage> for MachineBehaviour {
             | FlowMessage::PeopleReturn { .. }
             | FlowMessage::WalkOver { .. }
             | FlowMessage::GroupWorks { .. }
+            | FlowMessage::PresenceDue
+            | FlowMessage::PeopleThere { .. }
             | FlowMessage::PersonState(_)
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupOver) => return Err(self.unexpected(message)),
@@ -2827,6 +2823,12 @@ impl MachineBehaviour {
             });
         }
         Ok(())
+    }
+
+    /// How it asks for people, if they do any of its tasks; `message` is about them.
+    fn caller(&mut self, message: &FlowMessage) -> Result<&mut Caller, ComponentError> {
+        let unexpected = self.unexpected(message);
+        self.people.as_deref_mut().ok_or(unexpected)
     }
 
     fn unexpected(&self, message: &FlowMessage) -> ComponentError {

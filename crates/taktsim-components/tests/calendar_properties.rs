@@ -117,9 +117,116 @@ struct Cal {
     changes: Vec<(i64, i64)>,
     /// The horizon in hours.
     hours: i64,
+    /// What is different on single dates (ADR-0074).
+    exceptions: Vec<Different>,
+}
+
+/// A shift's start, end and breaks, in minutes from the midnight of its date.
+type Day = (i64, i64, Vec<(i64, i64)>);
+
+/// The shift of one entry on one date, other than usual.
+#[derive(Debug, Clone)]
+struct Different {
+    /// The date, as days after the start's date, and the entry.
+    date: i64,
+    entry: usize,
+    /// Its start and end in minutes from that date's midnight; `None` is closed.
+    hours: Option<(i64, i64)>,
+    /// All its breaks, in minutes from that date's midnight; `None`: the usual ones, cut.
+    breaks: Option<(i64, i64)>,
 }
 
 impl Cal {
+    /// Whether the pattern has a shift of `entry` on `date`.
+    fn usual(&self, date: i64, entry: usize) -> bool {
+        let weekday = (self.start_day + date).rem_euclid(7);
+        !self.holidays.contains(&date)
+            && self.entries[entry]
+                .days
+                .iter()
+                .any(|d| i64::from(*d) == weekday)
+    }
+
+    /// The shift of `entry` on `date`: its start, end and breaks, in minutes from that
+    /// date's midnight.
+    fn on(&self, date: i64, entry: usize) -> Option<Day> {
+        let e = &self.entries[entry];
+        let breaks = || e.breaks.iter().map(|(b, f)| (e.from + b, e.from + f));
+        let different = self
+            .exceptions
+            .iter()
+            .find(|x| (x.date, x.entry) == (date, entry));
+        let Some(x) = different else {
+            return self
+                .usual(date, entry)
+                .then(|| (e.from, e.from + e.len, breaks().collect()));
+        };
+        let (from, to) = x.hours?;
+        let breaks = x.breaks.map_or_else(
+            || {
+                breaks()
+                    .map(|(b, f)| (b.max(from), f.min(to)))
+                    .filter(|(b, f)| b < f)
+                    .collect()
+            },
+            |b| vec![b],
+        );
+        Some((from, to, breaks))
+    }
+
+    /// Whether the shift of `entry` on `date` overlaps another on the local clock.
+    fn overlaps(&self, date: i64, entry: usize) -> bool {
+        let Some((from, to, _)) = self.on(date, entry) else {
+            return false;
+        };
+        (-2..=2).any(|days| {
+            (0..self.entries.len()).any(|other| {
+                (days, other) != (0, entry)
+                    && self
+                        .on(date + days, other)
+                        .is_some_and(|(a, b, _)| days * DAY + a < to && from < days * DAY + b)
+            })
+        })
+    }
+
+    /// The `exceptions` section, with each key that differs from the usual written.
+    fn exceptions(&self) -> String {
+        if self.exceptions.is_empty() {
+            return String::new();
+        }
+        let hhmm = |m: i64| format!("\"{:02}:{:02}\"", m.rem_euclid(DAY) / 60, m.rem_euclid(60));
+        let entries: Vec<String> = self
+            .exceptions
+            .iter()
+            .map(|x| {
+                let e = &self.entries[x.entry];
+                let mut keys = vec![
+                    format!("date: \"{}\"", date(self.start_day + x.date)),
+                    format!("calendar: cal, shift: s{}", x.entry),
+                ];
+                match x.hours {
+                    None => keys.push("closed: true".to_owned()),
+                    Some((from, to)) => {
+                        if !self.usual(x.date, x.entry) {
+                            keys.push("extra: true".to_owned());
+                        }
+                        if from != e.from {
+                            keys.push(format!("from: {}", hhmm(from)));
+                        }
+                        if to != e.from + e.len {
+                            keys.push(format!("to: {}", hhmm(to)));
+                        }
+                        if let Some((b, f)) = x.breaks {
+                            keys.push(format!("breaks: [{{from: {}, to: {}}}]", hhmm(b), hhmm(f)));
+                        }
+                    }
+                }
+                format!("  - {{{}}}\n", keys.join(", "))
+            })
+            .collect();
+        format!("exceptions:\n{}", entries.concat())
+    }
+
     fn horizon(&self) -> i64 {
         self.hours * 60
     }
@@ -174,22 +281,22 @@ impl Cal {
         let last = self.local(self.horizon()).div_euclid(DAY) + 2;
         let mut out = Vec::new();
         for date in -2..=last {
-            if self.holidays.contains(&date) {
-                continue;
-            }
-            let weekday = (self.start_day + date).rem_euclid(7);
             for (j, e) in (0_u16..).zip(&self.entries) {
-                if !e.days.iter().any(|d| i64::from(*d) == weekday) {
+                let Some((begin, end, pauses)) = self.on(date, usize::from(j)) else {
                     continue;
-                }
-                let base = date * DAY + e.from;
-                let (from, to) = (self.instant(base)?, self.instant(base + e.len)?);
+                };
+                let midnight = date * DAY;
+                let base = midnight + e.from;
+                let (from, to) = (
+                    self.instant(midnight + begin)?,
+                    self.instant(midnight + end)?,
+                );
                 if from >= to || from >= self.horizon() || to <= 0 {
                     continue;
                 }
                 let mut breaks = Vec::new();
-                for (b, f) in &e.breaks {
-                    let (b, f) = (self.instant(base + b)?, self.instant(base + f)?);
+                for (b, f) in pauses {
+                    let (b, f) = (self.instant(midnight + b)?, self.instant(midnight + f)?);
                     if b < f {
                         breaks.push((b, f));
                     }
@@ -327,7 +434,7 @@ impl Cal {
 #[derive(Debug, Clone)]
 struct Occurrence {
     entry: u16,
-    /// Its start in local time, in minutes from the start's local midnight.
+    /// Its usual start in local time, in minutes from the start's local midnight.
     base: i64,
     from: i64,
     to: i64,
@@ -537,8 +644,65 @@ fn calendar() -> impl Strategy<Value = Cal> {
                     offset,
                     changes,
                     hours,
+                    exceptions: vec![],
                 })
         })
+        .prop_flat_map(with_exceptions)
+}
+
+/// `cal` with up to five exceptions: closed shifts, other hours, other breaks and extra
+/// shifts. One that the loader refuses, as it overlaps another shift or its time would be
+/// read as on another day, is left out.
+fn with_exceptions(cal: Cal) -> impl Strategy<Value = Cal> {
+    let one = (
+        -1..=21_i64,
+        0..cal.entries.len(),
+        proptest::bool::weighted(0.2),
+        (-40..=40_i64, -40..=40_i64),
+        proptest::option::weighted(0.3, (1..SLOTS, 1..SLOTS)),
+    );
+    proptest::collection::vec(one, 0..=5).prop_map(move |list| {
+        let mut cal = cal.clone();
+        for (date, entry, closed, (earlier, later), pause) in list {
+            let e = &cal.entries[entry];
+            let usual = cal.usual(date, entry);
+            let end = e.from + e.len;
+            let (from, to) = (e.from + earlier * 5, end + later * 5);
+            // As the loader reads a time of day: before the usual end if it can be.
+            let read = if from.rem_euclid(DAY) + DAY < end {
+                from.rem_euclid(DAY) + DAY
+            } else {
+                from.rem_euclid(DAY)
+            };
+            let breaks = pause.map(|(a, b)| {
+                let (a, b) = (i64::from(a.min(b)) * 5, i64::from(a.max(b)) * 5);
+                (from + a, from + b)
+            });
+            let fits = closed
+                || (read == from
+                    && 0 < to - from
+                    && to - from < DAY
+                    && breaks.is_none_or(|(a, b)| a < b && b < to)
+                    && !(usual && from == e.from && to == end && breaks.is_none()));
+            let again = cal
+                .exceptions
+                .iter()
+                .any(|x| (x.date, x.entry) == (date, entry));
+            if !fits || again || (closed && !usual) {
+                continue;
+            }
+            cal.exceptions.push(Different {
+                date,
+                entry,
+                hours: (!closed).then_some((from, to)),
+                breaks: breaks.filter(|_| !closed),
+            });
+            if cal.overlaps(date, entry) {
+                cal.exceptions.pop();
+            }
+        }
+        cal
+    })
 }
 
 /// The time of a record.
@@ -630,14 +794,38 @@ proptest! {
     }
 }
 
+/// The generated calendars have exceptions of every kind, so that the properties say
+/// something about each.
+#[test]
+fn the_generator_writes_every_kind_of_exception() {
+    use proptest::strategy::ValueTree;
+    let mut runner = proptest::test_runner::TestRunner::deterministic();
+    let calendars = calendar();
+    let (mut closed, mut extra, mut other, mut breaks) = (0, 0, 0, 0);
+    for _ in 0..200 {
+        let cal = calendars.new_tree(&mut runner).unwrap().current();
+        for x in &cal.exceptions {
+            match x.hours {
+                None => closed += 1,
+                Some(_) if cal.usual(x.date, x.entry) => other += 1,
+                Some(_) => extra += 1,
+            }
+            breaks += usize::from(x.breaks.is_some());
+        }
+    }
+    let found = [closed, extra, other, breaks];
+    assert!(found.iter().all(|n| *n >= 10), "{found:?}");
+}
+
 /// A calendar's notes within the horizon, those its expansion gives, and its model.
 fn pattern_notes(cal: &Cal) -> (Vec<Note>, Option<Vec<Note>>, String) {
     let yaml = format!(
         "format: \"1.0\"\nmodel: {{name: test}}\n{}\ncomponents:\n{}\n  \
          - {{id: source, type: Source, interarrival: 1d}}\n  - {{id: sink, type: Sink}}\n\
-         flow:\n  - [source, sink]\n",
+         flow:\n  - [source, sink]\n{}",
         cal.experiment(),
-        cal.component()
+        cal.component(),
+        cal.exceptions()
     );
     let r = run_model(&load(&yaml), 1);
     let end = minutes(cal.horizon());
@@ -661,6 +849,7 @@ fn a_shift_that_began_before_the_clock_went_back_over_midnight_is_in_the_run() {
         offset: 330,
         changes: vec![(23_920, 210)],
         hours: 399,
+        exceptions: vec![],
     };
     let (got, expected, yaml) = pattern_notes(&cal);
     assert_eq!(
@@ -683,6 +872,7 @@ fn a_shift_that_began_before_the_clock_went_back_over_two_midnights_is_in_the_ru
         offset: 780,
         changes: vec![(765, -720)],
         hours: 13,
+        exceptions: vec![],
     };
     let (got, expected, yaml) = pattern_notes(&cal);
     assert_eq!(
@@ -746,6 +936,7 @@ fn a_whole_day_is_drawn_ending_at_23_55() {
         offset: 60,
         changes: vec![],
         hours: 7 * 24,
+        exceptions: vec![],
     };
     let (got, expected, yaml) = pattern_notes(&cal);
     assert!(yaml.contains("from: \"00:00\", to: \"23:55\""), "{yaml}");
@@ -778,6 +969,7 @@ fn a_day_long_shift_in_two_entries_follows_its_pattern() {
         offset: 60,
         changes: vec![],
         hours: 3 * 24,
+        exceptions: vec![],
     };
     let wednesday = Cal {
         entries: vec![
@@ -790,6 +982,7 @@ fn a_day_long_shift_in_two_entries_follows_its_pattern() {
         offset: 60,
         changes: vec![(2 * 1440 + 600, 120)],
         hours: 14 * 24,
+        exceptions: vec![],
     };
     for cal in [every_day, wednesday] {
         let (got, expected, yaml) = pattern_notes(&cal);
@@ -896,7 +1089,7 @@ impl Line {
              - {{id: qc, type: Inspection, inspection_time: {}min, scrap_rate: {}%{}}}\n  \
              - {{id: b, type: Machine, cycle_time: {}min{}}}\n  \
              - {{id: sink, type: Sink}}\n\
-             flow:\n  - [source, a, buf, qc, b, sink]\n{shifts}",
+             flow:\n  - [source, a, buf, qc, b, sink]\n{shifts}{}",
             self.cal.experiment(),
             self.cal.component(),
             self.a.cycle,
@@ -908,6 +1101,7 @@ impl Line {
             failures(&self.qc),
             self.b.cycle,
             failures(&self.b),
+            self.cal.exceptions(),
         )
     }
 
@@ -1508,6 +1702,7 @@ fn the_saved_b7_case_holds() {
             offset: 330,
             changes: vec![(18260, 300), (22370, 270)],
             hours: 172,
+            exceptions: vec![],
         },
         interarrival: 9,
         exponential: false,
@@ -1549,6 +1744,7 @@ fn the_saved_planned_stop_case_holds() {
             offset: -420,
             changes: vec![],
             hours: 136,
+            exceptions: vec![],
         },
         interarrival: 49,
         exponential: false,

@@ -4,7 +4,7 @@ import { lastStops } from '../src/events.ts';
 import type { Part } from '../src/model.ts';
 import { CHANGEOVER, CYCLE, LOAD, REPAIR, UNLOAD } from '../src/run.ts';
 import type { ComponentTrack, LineState, PersonState, PieceState, StationState, Tracks, Wait } from '../src/run.ts';
-import { sentence, taskName, whoWants } from '../src/sentence.ts';
+import { doingAt, sentence, taskName, whoWants } from '../src/sentence.ts';
 import { german } from '../src/words.de.ts';
 import type { Words } from '../src/words.ts';
 import { english } from '../src/words.ts';
@@ -320,6 +320,12 @@ test('a station that waits for people names their group, and what they do meanwh
     'fitters: 1 von 2 frei, aber es braucht mehr, oder eine andere Aufgabe ist vorher dran.',
   );
   assert.equal(waits(english, ['off'], ['off']), 'fitters: nobody is at work.');
+  assert.equal(
+    waits(english, ['busy', 2], ['missing']),
+    'fitters: the only one at work is busy at another station. 1 missing.',
+  );
+  assert.equal(waits(english, ['missing'], ['missing']), 'fitters: nobody is at work. 2 missing.');
+  assert.equal(waits(german, ['missing'], ['missing']), 'fitters: niemand ist da. 2 fehlen.');
   assert.equal(waits(german, ['walking', 0]), 'fitters: 1 unterwegs oder schon da.');
   assert.equal(waits(german, ['off']), 'fitters: niemand ist da.');
   // Of several groups those that come are named, and before that all.
@@ -343,6 +349,17 @@ test('a station that waits for people names their group, and what they do meanwh
   );
   assert.match(behind, /weld is waiting for people\.$/);
   assert.equal(say(english, { id: 'fitters', people: [['busy', 0], ['free'], ['free']] }), '1 at a station, 2 free.');
+  // Who is missing is said beside who is there.
+  const short: Given = { id: 'fitters', people: [['busy', 0], ['free'], ['missing']] };
+  assert.equal(say(english, short), '1 at a station, 1 free, 1 missing.');
+  assert.equal(say(german, short), '1 an einer Station, 1 frei, 1 fehlt.');
+  const sign = (words: Words, ...people: NonNullable<Given['people']>): string | undefined => {
+    const { parts, tracks } = all([{ id: 'fitters', people }]);
+    return doingAt(words, parts[0]!, tracks, 90)?.brief;
+  };
+  assert.equal(sign(english, ['busy', 0], ['free'], ['missing']), '1 of 2 free, 1 missing');
+  assert.equal(sign(german, ['missing'], ['missing']), '2 fehlen');
+  assert.equal(sign(english, ['off'], ['off']), '2 off');
 });
 
 test('each task of people has its own name', () => {

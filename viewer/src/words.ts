@@ -357,26 +357,29 @@ export const english: Words = {
     busy: (count) => `${String(count)} at a station`,
     walking: (count) => `${String(count)} on the way`,
     free: (count) => `${String(count)} free`,
+    missing: (count) => `${String(count)} missing`,
     off: (count) => `${String(count)} off`,
   },
   comes: (name, count) => `${name}: ${String(count)} on the way or there.`,
-  groupDoes: (name, { busy, walking, free, off }) =>
-    busy + walking + free === 0
+  groupDoes: (name, { busy, walking, free, missing, off }) =>
+    (busy + walking + free === 0
       ? `${name}: nobody is at work.`
       : free > 0
-        ? `${name}: ${String(free)} of ${String(busy + walking + free + off)} free, but more are needed or another task comes first.`
-        : `${name}: ${busy + walking === 1 ? 'the only one at work is' : `all ${String(busy + walking)} at work are`} busy at another station.`,
+        ? `${name}: ${String(free)} of ${String(busy + walking + free + missing + off)} free, but more are needed or another task comes first.`
+        : `${name}: ${busy + walking === 1 ? 'the only one at work is' : `all ${String(busy + walking)} at work are`} busy at another station.`) +
+    (missing > 0 ? ` ${String(missing)} missing.` : ''),
   personDoes: {
     busy: (station, task) => `at ${station}: ${task}`,
     walking: (station, task) => `walks to ${station}: ${task}`,
     free: () => 'free',
+    missing: () => 'missing',
     off: () => 'off',
   },
   here: { busy: (task) => `here: ${task}`, walking: (task) => `on the way: ${task}` },
   people: 'People',
   peopleHere: 'People here',
   peopleShares: 'Time of the people so far',
-  peopleShare: { busy: 'at a station', walking: 'on the way', free: 'free', off: 'off' },
+  peopleShare: { busy: 'at a station', walking: 'on the way', free: 'free', missing: 'missing', off: 'off' },
   pieces: {
     held: (count) => `${String(count)} in use`,
     returning: (count) => `${String(count)} on the way back`,

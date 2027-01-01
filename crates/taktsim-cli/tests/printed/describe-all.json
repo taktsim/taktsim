@@ -130,6 +130,7 @@
             "Split",
             "components",
             "control",
+            "exceptions",
             "experiment",
             "flow",
             "include",

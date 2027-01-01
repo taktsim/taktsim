@@ -1007,6 +1007,8 @@ impl Component<FlowMessage> for LineBehaviour {
             | FlowMessage::PersonArrived { .. }
             | FlowMessage::PeopleLeft { .. }
             | FlowMessage::GroupWorks { .. }
+            | FlowMessage::PresenceDue
+            | FlowMessage::PeopleThere { .. }
             | FlowMessage::PersonState(_)
             | FlowMessage::SetupTogether(_)
             | FlowMessage::StartWork) => return Err(self.unexpected(message)),

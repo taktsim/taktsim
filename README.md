@@ -285,7 +285,8 @@ starts from it.
   checks it, and no result depends on it.
 - Shift calendars: shifts and breaks by weekday, holidays, clock changes, and
   planned stops that come at a different time each day, each counted as a loss
-  or as planned downtime; every KPI per shift.
+  or as planned downtime; every KPI per shift. And what is different on one date: a
+  shift that ends early, is closed or extra, or a person who is missing.
 - Routing: conditions on a part's variant, choosing the shortest queue or
   the first free machine, splits by share, rework loops, dispatching
   rules.

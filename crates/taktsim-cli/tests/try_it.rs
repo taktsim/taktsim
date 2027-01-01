@@ -20,7 +20,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 36] = [
+const STEPS: [(Page, &str); 37] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Watch the line run"),
@@ -60,6 +60,7 @@ const STEPS: [(Page, &str); 36] = [
     (Page::More, "Take a run with you"),
     (Page::More, "When was each order finished?"),
     (Page::More, "What is wrong with the data"),
+    (Page::More, "A Friday that ends at noon"),
 ];
 
 #[test]
@@ -271,7 +272,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 29);
+    assert_eq!(models, 30);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -1167,4 +1168,32 @@ fn more_26_what_is_wrong_with_the_data() {
         "{}",
         week.stdout
     );
+}
+
+/// Explore more, step 27: Wednesday's early shift, with one fitter of two, is the slowest,
+/// Friday has one shift of six hours, and half a shift of 120 h of two people is missing.
+#[test]
+fn more_27_a_friday_that_ends_at_noon() {
+    let walk = walk(&Page::More.step(27));
+    let missing = state_share(&walk, 0, "fitters", "missing").unwrap();
+    // One of two from 06:00 to 14:00, without the break, which is time off for both.
+    assert!((missing - 7.5 / 240.0).abs() < 1e-9, "{missing}");
+    let shown = walk.ok(&["store", "show", &walk.experiments[0], "--format", "json"]);
+    let shown = shown.json();
+    let shifts = shown["shifts"].as_array().unwrap();
+    assert_eq!(shifts.len(), 9);
+    let made = |shift: &taktsim_model::Json| {
+        let mut metrics = shift["metrics"].as_array().unwrap().iter();
+        let made = metrics.find(|m| m["name"] == "throughput(boxes)").unwrap();
+        made["values"].as_array().unwrap()[0]["value"]
+            .as_f64()
+            .unwrap()
+    };
+    let slowest = shifts.iter().min_by(|a, b| made(a).total_cmp(&made(b)));
+    let slowest = slowest.unwrap();
+    assert_eq!(slowest["date"], "2026-03-04");
+    assert_eq!(slowest["shift"], "early");
+    let last = shifts.last().unwrap();
+    assert_eq!(last["date"], "2026-03-06");
+    assert!(last["to"].as_str().unwrap().contains("T12:00:00"), "{last}");
 }

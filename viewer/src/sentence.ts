@@ -110,11 +110,16 @@ function peopleDo(words: Words, crew: Crew, time: number): Doing {
   const count = headcount(crew, time);
   const all = crew.people.length;
   const some = PERSON_STATES.filter((state) => count[state] > 0).map((state) => words.group[state](count[state]));
-  const nobody = count.off === all && all > 0;
+  const here = all - count.off - count.missing;
+  const nobody = here === 0 && all > 0;
+  const there = [
+    ...(nobody ? [] : [words.freeOf(count.free, all - count.missing)]),
+    ...(count.missing > 0 ? [words.group.missing(count.missing)] : []),
+  ].join(', ');
   return {
     sign: nobody ? 'off' : 'crew',
     words: some.join(', '),
-    brief: nobody ? words.group.off(all) : words.freeOf(count.free, all),
+    brief: nobody && count.missing === 0 ? words.group.off(all) : there,
     stop: null,
     since: 0,
     over: false,

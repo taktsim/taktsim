@@ -47,7 +47,7 @@ const LEAD_TIME_WORDS: [(&str, &str); 3] =
 /// The order the plain view lists a resource's states in: what it does, what it waits
 /// for, what stops it, and the time it is not planned to work. A state not here comes
 /// after, in the order its type declares.
-const STATE_ORDER: [&str; 20] = [
+const STATE_ORDER: [&str; 21] = [
     "busy",
     "working",
     "running",
@@ -67,6 +67,7 @@ const STATE_ORDER: [&str; 20] = [
     "setup",
     "stopped",
     "planned_stop",
+    "missing",
     "off",
 ];
 
@@ -1363,7 +1364,7 @@ fn state_groups<'a, D: Domain>(rows: &[Row<'a>], registry: &Registry<D>) -> Vec<
 }
 
 /// The states a `state_shares` row may leave out of its type's (ADR-0041 §5, §8).
-const UNREACHABLE: [&str; 7] = [
+const UNREACHABLE: [&str; 8] = [
     "off",
     "stopped",
     "planned_stop",
@@ -1371,6 +1372,7 @@ const UNREACHABLE: [&str; 7] = [
     "walking",
     "unequipped",
     "returning",
+    "missing",
 ];
 
 /// Whether a value is anything but a plain zero.

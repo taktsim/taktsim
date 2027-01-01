@@ -36,7 +36,7 @@ export const noTime = (): Record<StationState, number> => ({
   held: 0,
 });
 
-export const noPeople = (): Record<PersonState, number> => ({ busy: 0, walking: 0, free: 0, off: 0 });
+export const noPeople = (): Record<PersonState, number> => ({ busy: 0, walking: 0, free: 0, missing: 0, off: 0 });
 
 export const noPieces = (): Record<PieceState, number> => ({ held: 0, returning: 0, free: 0 });
 

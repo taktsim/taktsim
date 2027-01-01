@@ -94,26 +94,29 @@ export const german: Words = {
     busy: (count) => `${String(count)} an einer Station`,
     walking: (count) => `${String(count)} unterwegs`,
     free: (count) => `${String(count)} frei`,
+    missing: (count) => `${String(count)} ${count === 1 ? 'fehlt' : 'fehlen'}`,
     off: (count) => `${String(count)} nicht da`,
   },
   comes: (name, count) => `${name}: ${String(count)} unterwegs oder schon da.`,
-  groupDoes: (name, { busy, walking, free, off }) =>
-    busy + walking + free === 0
+  groupDoes: (name, { busy, walking, free, missing, off }) =>
+    (busy + walking + free === 0
       ? `${name}: niemand ist da.`
       : free > 0
-        ? `${name}: ${String(free)} von ${String(busy + walking + free + off)} frei, aber es braucht mehr, oder eine andere Aufgabe ist vorher dran.`
-        : `${name}: ${busy + walking === 1 ? 'die einzige Person, die da ist, ist' : `alle ${String(busy + walking)}, die da sind, sind`} an einer anderen Station.`,
+        ? `${name}: ${String(free)} von ${String(busy + walking + free + missing + off)} frei, aber es braucht mehr, oder eine andere Aufgabe ist vorher dran.`
+        : `${name}: ${busy + walking === 1 ? 'die einzige Person, die da ist, ist' : `alle ${String(busy + walking)}, die da sind, sind`} an einer anderen Station.`) +
+    (missing > 0 ? ` ${String(missing)} ${missing === 1 ? 'fehlt' : 'fehlen'}.` : ''),
   personDoes: {
     busy: (station, task) => `an ${station}: ${task}`,
     walking: (station, task) => `geht zu ${station}: ${task}`,
     free: () => 'frei',
+    missing: () => 'fehlt',
     off: () => 'nicht da',
   },
   here: { busy: (task) => `hier: ${task}`, walking: (task) => `unterwegs: ${task}` },
   people: 'Personal',
   peopleHere: 'Personal hier',
   peopleShares: 'Zeit der Personen bisher',
-  peopleShare: { busy: 'an einer Station', walking: 'unterwegs', free: 'frei', off: 'nicht da' },
+  peopleShare: { busy: 'an einer Station', walking: 'unterwegs', free: 'frei', missing: 'fehlt', off: 'nicht da' },
   pieces: {
     held: (count) => `${String(count)} in Benutzung`,
     returning: (count) => `${String(count)} auf dem Rückweg`,

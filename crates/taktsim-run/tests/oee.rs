@@ -222,6 +222,56 @@ fn oee_by_hand_on_a_two_shift_week() {
     assert_eq!(shifts.len(), 10);
 }
 
+/// ADR-0074: a Friday that ends at 12:00 by its exceptions. The early shift, usually 6:00 to
+/// 14:00 with breaks at 10:00 and 13:00, has its first break only, and the late one is
+/// closed: planned are 360 − 30 = 330 min. `cut` always has work; it fails once, after 170 min
+/// of up time, at 8:50, for 10 min: `busy` 320 min. The last of those 320 cycles has no time
+/// left at 12:00 and ends as the next shift starts (ADR-0037 §8), so 319 count. Without the
+/// exceptions 420 + 480 min are planned.
+#[test]
+fn planned_time_follows_the_exceptions() {
+    let yaml = |exceptions: &str| {
+        model(
+            "horizon: 1d, start: \"2026-03-27T00:00:00+01:00\"",
+            &[
+                "id: cal\n    type: ShiftCalendar\n    pattern:\n      \
+                 - {shift: early, days: [fri], from: \"06:00\", to: \"14:00\", breaks: [{from: \"10:00\", to: \"10:30\"}, {from: \"13:00\", to: \"13:30\"}]}\n      \
+                 - {shift: late, days: [fri], from: \"14:00\", to: \"22:00\"}",
+                "{id: source, type: Source}",
+                "{id: cut, type: Machine, cycle_time: 1min, mtbf: 170min, mttr: 10min}",
+                "{id: sink, type: Sink}",
+            ],
+            "source, cut, sink",
+            &format!(
+                "shifts:\n  - {{calendar: cal, applies_to: [cut], work: pause, repairs: pause, failures: pause}}\n{exceptions}"
+            ),
+        )
+    };
+    let off = |doc: &ResultDocument| {
+        let share = row(&doc.metrics, "state_shares(cut)", &[("state", "off")]);
+        share.unwrap().value.as_f64().unwrap()
+    };
+    let doc = result(
+        &yaml(
+            "exceptions:\n  \
+             - {date: \"2026-03-27\", calendar: cal, shift: early, to: \"12:00\"}\n  \
+             - {date: \"2026-03-27\", calendar: cal, shift: late, closed: true}\n",
+        ),
+        &[],
+    );
+    factors(&doc.metrics, "cut", [320.0 / 330.0, 319.0 / 320.0, 1.0]);
+    assert_close(off(&doc), 1.0 - 330.0 / 1_440.0, "off");
+    let shifts = doc.shifts.as_ref().unwrap();
+    assert_eq!(shifts.len(), 1);
+    factors(
+        &shifts[0].metrics,
+        "cut",
+        [320.0 / 330.0, 319.0 / 320.0, 1.0],
+    );
+    let usual = result(&yaml(""), &[]);
+    assert_close(off(&usual), 1.0 - 900.0 / 1_440.0, "off as usual");
+}
+
 /// `work: finish`, one shift 6:00 to 14:00, horizon 12 h. The Source makes a part a
 /// minute from 6:01; `cut`'s cycle is 50 min, so cycles end at 6:51, ..., 13:31, and the
 /// tenth, begun at 13:31, runs on past 14:00. Up time from 6:00 reaches 490 min at 14:10:

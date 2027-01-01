@@ -214,6 +214,11 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             works: true,
             leave: false,
         },
+        FlowMessage::PresenceDue,
+        FlowMessage::PeopleThere {
+            people: 1,
+            leave: false,
+        },
         FlowMessage::PersonState(PersonStateNote {
             person: 1,
             state: PersonState::Busy,
@@ -304,6 +309,8 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 | FlowMessage::PersonArrived { .. }
                 | FlowMessage::PeopleLeft { .. }
                 | FlowMessage::GroupWorks { .. }
+                | FlowMessage::PresenceDue
+                | FlowMessage::PeopleThere { .. }
                 | FlowMessage::Equipment(
                     EquipmentMessage::Wanted { .. }
                     | EquipmentMessage::NotWanted { .. }
@@ -422,7 +429,10 @@ fn states_match_the_enums() {
     assert_eq!(roles.states("Machine"), machine);
     let source: Vec<&str> = SourceState::ALL.map(SourceState::as_str).to_vec();
     assert_eq!(roles.states("Source"), source);
-    assert_eq!(roles.states("Operator"), ["busy", "walking", "free", "off"]);
+    assert_eq!(
+        roles.states("Operator"),
+        ["busy", "walking", "free", "missing", "off"]
+    );
     assert_eq!(roles.states("Equipment"), ["held", "returning", "free"]);
     assert_eq!(roles.states("Buffer"), [] as [&str; 0]);
     assert_eq!(roles.states("Sink"), [] as [&str; 0]);
