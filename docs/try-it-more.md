@@ -596,8 +596,18 @@ This quoting works in Linux and macOS terminals, and should work as written in
 PowerShell and in Windows' Command Prompt; if your shell complains, tell us (step 10 of
 [the tour](try-it.md)).
 
+Now watch the night in which summer time begins. In `shifts.yaml`, add
+`offset_changes: ["2026-03-29T03:00:00+02:00"]` inside the braces of `experiment`, after a comma.
+Then open the page at 1:30 that Sunday, 139.5 hours after the start:
+`taktsim view shifts.yaml --at 139.5h`.
+
+The clock shows "Sun 29 Mar 2026" and 01:30:00, and beside it the time since the start, which is
+what `--at` takes. The strip below has a date at each midnight. Press Play, and the clock goes from
+01:59:59 to 03:00:00. Click `weld`: under "Stops and waits" each time stands below its date. Ctrl+C
+in the terminal ends it; then take `offset_changes` out again.
+
 **Look for:** Would you rather read a rate per hour of working time than per hour of
-the shift?
+the shift? Can you find a moment of your shift plan, or of the plant's log, on the page?
 
 ## 8. Two ways to count a planned stop
 
