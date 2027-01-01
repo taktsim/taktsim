@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use taktsim_components::Kpi;
+use taktsim_stats::mean;
 use taktsim_units::SimDuration;
 
 use super::numbers::{duration, duration_plain, half_width, number_plain, percent_places};
@@ -88,21 +89,18 @@ impl<'a> Orders<'a> {
                     by: 0.0,
                     left: lateness.get(name).map_or(0.0, |v| units_left(v)),
                 };
-                let mut sum = 0.0;
+                let mut late = Vec::new();
                 for (run, on_time) in per_run(on_time).into_iter().enumerate() {
                     if on_time != Some(0.0) {
                         continue;
                     }
                     order.late += 1;
-                    sum += late_by.get(run).copied().flatten().unwrap_or(0.0);
+                    late.push(late_by.get(run).copied().flatten().unwrap_or(0.0));
                     if done.get(run).copied().flatten().is_none() {
                         order.unfinished += 1;
                     }
                 }
-                #[allow(clippy::cast_precision_loss)] // At most 100,000 runs.
-                if order.late > 0 {
-                    order.by = sum / order.late as f64;
-                }
+                order.by = mean(&late).unwrap_or(0.0);
                 order
             })
             .collect()

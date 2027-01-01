@@ -22,8 +22,8 @@ pub struct OeeFactors {
     /// The good share of the cycles that were judged; where the place decides outcomes, the
     /// share of its first one.
     pub quality: Option<f64>,
-    /// The product of the three rounded factors, in that order. 0 when no cycle ended in
-    /// planned time, whatever the others are.
+    /// The product of the three rounded factors, in that order. 0 when the
+    /// window has planned time and no cycle ended in it, whatever the others are.
     pub oee: Option<f64>,
 }
 
@@ -150,6 +150,7 @@ mod tests {
         let report = fold.finish("100s".parse().unwrap()).unwrap();
         report.place(0).unwrap().oee(&report, capacity)
     }
+
     /// Four items that exist, each finished at the place.
     fn four_cycles() -> Vec<Fact> {
         let time = "70s".parse().unwrap();
