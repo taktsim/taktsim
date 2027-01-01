@@ -27,8 +27,9 @@ base=$1 head=$2
 # template), and docs/tutorial.md and
 # docs/cli-reference.md (taktsim-cli's tutorial.rs and cli_reference.rs,
 # taktsim-run's compare.rs; ADR-0044), and ADR-0066 (taktsim-run's
-# shapes/tests.rs). Changing one runs the gates, so
-# a docs-only pull request cannot leave main failing for the next.
+# shapes/tests.rs). Changing one runs the tests, so
+# a docs-only pull request cannot leave them failing on main for the next. Only
+# the coverage floors are checked after the merge (page() below).
 # A test that reads another document adds it here, and to page() if no other gate
 # reads it.
 #
