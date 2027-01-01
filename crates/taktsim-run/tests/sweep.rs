@@ -403,6 +403,63 @@ fn steady_settings_are_counted_from_one_time() {
     assert_eq!(first.claim_reason.as_deref(), Some("floor_not_applied"));
 }
 
+/// Where the 95 % is only what the method aims for, the plain text says so, in the words of
+/// `what-if`, and of how many differences.
+#[test]
+fn a_verdict_that_may_be_less_sure_than_it_says_is_said_to_be() {
+    let words =
+        "95 % sure is what the method aims for on long runs, not what it is shown to give, so";
+    let steady = ROUND.replace(
+        "{type: terminating, horizon: 8h}",
+        "{type: steady_state, horizon: 20h, warm_up: 2h}",
+    );
+    let seeds = [1, 2, 3, 4];
+    let vary = "components.pallets.count=1,2,3";
+    let text = |model: &str, vary: &str, metrics: &[&str], request: RunRequest<'_>| {
+        let dir = TempDir::new();
+        view(&ask(&dir.store(), model, vary, metrics, request).unwrap())
+    };
+
+    // Of the parts per hour and the lead time at three settings, the three of the lead time.
+    let both = text(&steady, vary, &[], seeded(&seeds));
+    assert!(
+        both.contains(&format!("For 3 of the differences, {words} they may be less sure than they say: --details says what each assumes.")),
+        "{both}"
+    );
+    let two = "components.pallets.count=1,2";
+    let lead_time = ["lead_time(sink)[statistic=mean]"];
+    let one = text(&steady, two, &lead_time, seeded(&seeds));
+    assert!(
+        one.contains(&format!("For this difference, {words} it may be less sure than it says: --details says what it assumes.")),
+        "{one}"
+    );
+
+    // Runs that stopped when they were precise, also in an experiment that ends.
+    let model = one_machine(
+        "type: terminating, horizon: 8h, precision: {throughput(sink): 2%}",
+        "{dist: exponential, mean: 60s}",
+        "{dist: exponential, mean: 55s}",
+    );
+    let times = "components.a.cycle_time.mean=55s,80s";
+    let precise = text(&model, times, &["throughput(sink)"], until_precise(300));
+    assert!(precise.contains(words), "{precise}");
+
+    // Nothing of it where the error rate is shown to hold; and where the settings are not
+    // counted from one time, that has its own note.
+    let held = text(ROUND, vary, &[], seeded(&seeds));
+    assert!(held.contains("hold together 95 % sure"), "{held}");
+    assert!(!held.contains("aims for"), "{held}");
+    let early = steady.replace("warm_up: 2h", "warm_up: 30min");
+    let request = RunRequest {
+        no_traces: true,
+        ..seeded(&seeds)
+    };
+    let bare = text(&early, vary, &[], request);
+    let note = "may still hold how the line filled up, and its verdict is less sure than it says: run without --no-traces";
+    assert!(bare.contains(note), "{bare}");
+    assert!(!bare.contains("aims for"), "{bare}");
+}
+
 #[test]
 fn the_document_is_the_same_again_and_reads_back() {
     let dir = TempDir::new();

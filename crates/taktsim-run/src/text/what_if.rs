@@ -884,30 +884,15 @@ fn plain_notes(document: &WhatIfDocument) -> Vec<String> {
         .as_ref()
         .and_then(|p| p.window.as_ref())
         .is_some_and(|w| w.not_applied.is_some());
-    if rate.nominal > 0 && !windowed {
-        let level = level_words(document);
-        // A share of orders is nominal however long the runs are.
-        let nominal = |v: &&ValueEntry| v.claim == "nominal";
-        let of_orders = document
-            .values
-            .iter()
-            .filter(nominal)
-            .all(|v| v.claim_reason.as_deref() == Some(SHARE_OF_ORDERS));
-        let aims = if of_orders && document.values.iter().any(|v| nominal(&v)) {
-            "aims for"
-        } else {
-            "aims for on long runs"
-        };
-        notes.push(if rate.judged == 1 {
-            format!(
-                "For this value, {level} sure is what the method {aims}, not what it is shown to give, so it may be less sure than it says: --details says what it assumes."
-            )
-        } else {
-            format!(
-                "For {} of the values judged, {level} sure is what the method {aims}, not what it is shown to give, so they may be less sure than they say: --details says what each assumes.",
-                rate.nominal
-            )
-        });
+    if !windowed {
+        let nominal = document.values.iter().filter(|v| v.claim == "nominal");
+        notes.extend(nominal_note(
+            &level_words(document),
+            rate.judged,
+            rate.nominal,
+            nominal.map(|v| v.claim_reason.as_deref()),
+            ("value", "values judged"),
+        ));
     }
     if let Some(changes) = &document.changes {
         let shared = not_shared_text(&document.streams.not_shared, changes);
@@ -930,6 +915,39 @@ fn plain_notes(document: &WhatIfDocument) -> Vec<String> {
         }
     }
     notes
+}
+
+/// That the `level` of `nominal` of the `judged` verdicts is what the method aims for, and not
+/// what it is shown to give; `None` if that is so of none. `reasons` are those of the nominal
+/// claims; `one` and `several` name what the verdicts are about.
+pub(super) fn nominal_note<'a>(
+    level: &str,
+    judged: u32,
+    nominal: u32,
+    reasons: impl IntoIterator<Item = Option<&'a str>>,
+    (one, several): (&str, &str),
+) -> Option<String> {
+    if nominal == 0 {
+        return None;
+    }
+    // A share of orders is nominal however long the runs are.
+    let mut reasons = reasons.into_iter().peekable();
+    let of_orders =
+        reasons.peek().is_some() && reasons.all(|reason| reason == Some(SHARE_OF_ORDERS));
+    let aims = if of_orders {
+        "aims for"
+    } else {
+        "aims for on long runs"
+    };
+    Some(if judged == 1 {
+        format!(
+            "For this {one}, {level} sure is what the method {aims}, not what it is shown to give, so it may be less sure than it says: --details says what it assumes."
+        )
+    } else {
+        format!(
+            "For {nominal} of the {several}, {level} sure is what the method {aims}, not what it is shown to give, so they may be less sure than they say: --details says what each assumes."
+        )
+    })
 }
 
 /// The level the document states, in words: `95 %`.

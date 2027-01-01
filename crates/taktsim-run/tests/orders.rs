@@ -709,6 +709,9 @@ fn a_what_if_judges_the_share_on_time_only_where_the_runs_are_paired() {
     );
     assert!(view.contains("order o11 on time"), "{view}");
     assert!(view.contains("average lateness of an order, "), "{view}");
+    // A share of orders is nominal however long the runs are, so nothing is said of long ones.
+    let less_sure = "95 % sure is what the method aims for, not what it is shown to give, so they may be less sure than they say";
+    assert!(view.contains(less_sure), "{view}");
     let counted = ask(
         &store,
         [&base, &faster],

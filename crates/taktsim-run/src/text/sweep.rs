@@ -9,7 +9,9 @@ use taktsim_units::{Ratio, SimDuration};
 
 use super::Detail;
 use super::numbers::{duration, half_width, number, percent, trimmed};
-use super::what_if::{capitalized, change_name, kind_and_place, listed, named, push_new};
+use super::what_if::{
+    capitalized, change_name, kind_and_place, listed, named, nominal_note, push_new,
+};
 use super::words;
 use crate::diagnostic::Diagnostic;
 use crate::result::Accuracy;
@@ -346,6 +348,7 @@ fn notes(document: &SweepDocument) -> Vec<String> {
             "Every two settings were compared, {}; all these verdicts hold together {level} % sure. Each ± is {level} % sure on its own.",
             count(rate.judged, "difference", "differences")
         ));
+        notes.extend(less_sure(document, &level));
         if differences().any(|d| d.verdict == "no_significant_difference") {
             notes.push(
                 "Not significant does not mean equal: more seeds can tell them apart.".to_owned(),
@@ -376,11 +379,15 @@ fn notes(document: &SweepDocument) -> Vec<String> {
     if ends.any(|(row, one)| is_not_the_mean(row, &one)) {
         notes.push("Two settings are compared over the seeds and the time that both have, so the best one need not have the best value in the table.".to_owned());
     }
-    let nominal = differences().filter_map(|d| d.claim_reason.as_deref());
-    for reason in nominal {
-        if matches!(reason, "windows_differ" | "floor_not_applied") {
-            push_new(&mut notes, "The runs kept no trace to count all settings from one time on, so a difference may still hold how the line filled up: run without --no-traces, or give a longer warm-up.".to_owned());
-        }
+    let filling = || differences().filter(|d| holds_the_filling(d));
+    if filling().next().is_some() {
+        // As a what-if says it of a window it could not apply.
+        let less_sure = if filling().any(|d| d.verdict_interval.is_some()) {
+            ", and its verdict is less sure than it says"
+        } else {
+            ""
+        };
+        notes.push(format!("The runs kept no trace to count all settings from one time on, so a difference may still hold how the line filled up{less_sure}: run without --no-traces, or give a longer warm-up."));
     }
     if document
         .settings
@@ -390,6 +397,32 @@ fn notes(document: &SweepDocument) -> Vec<String> {
         notes.push("A setting that was cut short is compared with no other.".to_owned());
     }
     notes
+}
+
+/// Whether its settings could not be counted from one time on.
+fn holds_the_filling(d: &SweepDifference) -> bool {
+    matches!(
+        d.claim_reason.as_deref(),
+        Some("windows_differ" | "floor_not_applied")
+    )
+}
+
+/// How many of the verdicts may be less sure than they say, in the words of a what-if. Those of
+/// settings that could not be counted from one time on have a note of their own.
+fn less_sure(document: &SweepDocument, level: &str) -> Option<String> {
+    let differences = document.rows.iter().flat_map(|row| &row.differences);
+    let nominal: Vec<Option<&str>> = differences
+        .filter(|d| d.verdict_interval.is_some() && d.claim == "nominal")
+        .filter(|d| !holds_the_filling(d))
+        .map(|d| d.claim_reason.as_deref())
+        .collect();
+    nominal_note(
+        &format!("{level} %"),
+        document.error_rate.judged,
+        u32::try_from(nominal.len()).unwrap_or(u32::MAX),
+        nominal,
+        ("difference", "differences"),
+    )
 }
 
 /// What was asked for and no setting has, with what the metric has.
