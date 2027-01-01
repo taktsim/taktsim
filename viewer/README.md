@@ -74,6 +74,18 @@ npm run pictures -- --update      # writes only those that look different; look 
 for a picture while a line plays, for a jump, and in long tasks while the run arrives. It fails where the page is over 10 %
 slower and by more than anybody notices (`scripts/pace.ts` has the limits).
 
+## The moving picture of the README
+
+`scripts/clip.ts` makes it again when the page or the toaster line has changed; what each step needs is said there. Look
+at the stills before you record, and at the whole recording before you commit what is made of it:
+
+```sh
+export TAKTSIM=../target/release/taktsim            # or a released one
+node scripts/clip.ts preview /tmp/stills            # the scene without a screen, one still a second
+SCREEN=eDP-1 node scripts/clip.ts record /tmp/take.mp4   # full screen for about a minute, on Linux
+node scripts/clip.ts encode /tmp/take.mp4           # writes docs/assets/toaster-line*
+```
+
 ## What drawing costs on a machine
 
 `npm run measure` checks all targets of spec §14 at once, in your own browser and with 500 stations: open the address it
