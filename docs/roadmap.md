@@ -1185,15 +1185,15 @@ charts, and per-shift orders, which the result does not have either.
   units than places, is refused at load with its path. Every reference model without a
   fill keeps its trace, byte for byte.
 
-**M48 Judge the plant's data.**
+**M48 Judge the plant's data.** Status: first part done (2027-01-02, PR #369).
 
 - A report on the measured data before anything is fitted to them: gaps, counters that
   fall, duplicates, values that do not change (ADR-0017 left these for here), each with
   its place in the file, and a quality score.
 - A score per value of how far the model is from the data (spec §6, step 3).
-- With it, the arithmetic of the OEE, the mean and the variance move into
-  `taktsim-stats` alone, and the units of a value and the reasons for "no interval"
-  become types.
+- With it, the units of a value and the reasons for "no interval" become types. The
+  arithmetic of the OEE, the mean and the variance is in `taktsim-stats` alone (the
+  first part).
 - Proof: one file for each kind of fault, which the report names with its row, and a
   clean file about which it says nothing; each score on a case calculated by hand. Every
   result document stays as it was.
@@ -1403,10 +1403,8 @@ Calibrate, Optimize and Plant moved up one number each time, and this file, the 
 
 What stays of issue #162. None of it changes what a user gets today.
 
-- **With v0.6:** the arithmetic of OEE, and mean and variance, in
-  `taktsim-stats` alone, keeping the order of summation; the reasons for "no
-  interval" and the units of a metric as types, not text (M48); planned stops in
-  `heavy_clay.yaml` (M49, which fits it).
+- **With v0.6:** the reasons for "no interval" and the units of a metric as types,
+  not text (M48); planned stops in `heavy_clay.yaml` (M49, which fits it).
 - **When `compare` is next changed** (M45): its own times and conversions replaced by
   the shared ones.
 - **With M31's reasons:** the text view stops keeping its own list of states that a
