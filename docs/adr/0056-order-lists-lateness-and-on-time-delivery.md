@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-12-22, PR #217), by review; §5 amended when it was built (PR #221);
   §2, §5 and §6 amended (`release_rule`, on time and in full, three metrics renamed; 2026-12-23,
-  PR #250); §2: the warning of a Source that no order reaches (2026-12-23, PR #294)
+  PR #250); §2: the warning of a Source that no order reaches (2026-12-23, PR #294);
+  §5: `compare` checks when orders were finished (2027-01-01, M45)
 - Blocks: M24, M27
 - Amends: spec §4, §11; ADR-0020 §8, §9, §10; ADR-0022 §7; ADR-0023 §4; ADR-0024 §3; ADR-0025 §2, §5;
   ADR-0036 §3; ADR-0037 §8; ADR-0038 §5
@@ -128,7 +129,8 @@ scrap completes short.
   name is an error that names the new one. A result stored by 0.3 keeps its bytes and is read under
   the new names, so `what-if` works across the versions; it has no `order_on_time_in_full()`. The
   format stays `taktsim-result/1`: no key changed.
-- They take no precision, are not in the blocks per shift, and `compare` refuses them for now.
+- They take no precision, are not in the blocks per shift, and `compare` checks
+  `order_completion` alone (ADR-0036 §3).
 
 ### 6. Trace and checks
 

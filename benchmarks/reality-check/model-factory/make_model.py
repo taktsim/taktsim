@@ -7,8 +7,8 @@ model, its order lists and its observations. Standard library only.
 LOG is `MainProcess.xes` of the cleaned event log
 (https://doi.org/10.6084/m9.figshare.20130794, version 6, CC BY 4.0). OUT gets, for the
 two runs the model is fitted on (`fit-1`, `fit-2`) and the two it is checked against
-(`test-1`, `test-2`), a model, the order list it reads, the observations and `jobs-*.csv`,
-the measured times of each job.
+(`test-1`, `test-2`), a model, the order list it reads, the observations, `jobs-*.csv`, the
+measured times of each job, and `finished-*.csv`, when each was finished.
 
 A job is one execution of a process in the log. What happens to it at a place starts
 when the job has asked for the place and the place has finished the job before, and ends
@@ -177,6 +177,17 @@ def main():
                 w.writerow([job.replace("_", "-"), since(ops[0]["scheduled"]),
                             since(fed[job][1]) if job in fed and ops[0].get("ok") else "",
                             since(reviewed[job][0]) if job in reviewed else ""])
+        # To the second, as `jobs-*.csv` has it.
+        finished = sorted(
+            (round((visit[0] - begin).total_seconds()), job.replace("_", "-"))
+            for job, visit in reviewed.items()
+            if job in jobs
+        )
+        with open(out / f"finished-{name}.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(["timestamp", "entity", "signal", "value", "unit"])
+            w.writerows([(begin + timedelta(seconds=at)).isoformat(), job, "finished", 1, "parts"]
+                        for at, job in finished)
         (out / f"factory-{name}.yaml").write_text(f"""\
 # The model factory of the University of Trier, run `{name}`, written by make_model.py.
 # Jobs leave the rack one at a time (infeed), then a carrier takes each to one of two

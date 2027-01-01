@@ -132,7 +132,12 @@ fn says_the_same(document: &ComparisonDocument) {
         ("differs", document.counts.differs),
         ("not_judged", document.counts.not_judged),
     ] {
-        let heading = format!("\n{}\n", Verdict::of(verdict).heading());
+        // No check here is of an order, so the cause is always the data.
+        let cause = match verdict {
+            "cannot_tell_yet" => ": too little data to decide",
+            _ => "",
+        };
+        let heading = format!("\n{}{cause}\n", Verdict::of(verdict).heading());
         let printed = text.split_once(&heading).map_or(0, |(_, rest)| {
             rest.lines().take_while(|l| l.starts_with("  ")).count()
         });

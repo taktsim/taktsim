@@ -14,6 +14,7 @@ use super::numbers::{
     fixed as to_places, half_width, percent_places, percent_rounded, rounded, scale,
 };
 use super::words::{self, Verdict, count, without_references};
+use crate::checks::first_names;
 use crate::compare::{
     FEWEST_READINGS, FOUND_CONSTANT, FOUND_FLAT, FOUND_RATIO, FOUND_RUNS,
     NOT_SHOWN_WITHIN as NOT_SHOWN, TOO_FEW_READINGS, fixed, row_text, threshold_text,
@@ -31,6 +32,8 @@ const VARIES_MORE: &str = "compare.measured_varies_more";
 const UNEQUAL_TOTALS: &str = "compare.unequal_totals";
 /// A warning of a reason of a stop that the data do not have.
 const REASON_WITHOUT_ROWS: &str = "compare.reason_without_rows";
+/// The warnings of orders that only one side has, each a sentence but for its full stop.
+const ONE_SIDE_ONLY: [&str; 2] = ["compare.orders_without_rows", "compare.orders_not_in_model"];
 /// The warning of readings that fall short of the compared time, said near the top.
 const BEYOND_READINGS: &str = "compare.beyond_readings";
 /// What a value with no number shows.
@@ -92,7 +95,11 @@ pub fn comparison(document: &ComparisonDocument, detail: Detail) -> String {
         if section.peek().is_none() {
             continue;
         }
-        let _ = write!(text, "\n{}\n", wanted.heading());
+        let cause = match wanted {
+            Verdict::CannotTellYet => cannot_tell_cause(document),
+            Verdict::DoesNotMatch | Verdict::CouldNotCheck | Verdict::Matches => "",
+        };
+        let _ = write!(text, "\n{}{cause}\n", wanted.heading());
         for (_, cells) in section {
             text.push_str(&row(cells, &widths));
         }
@@ -154,6 +161,24 @@ fn not_shown(entry: &CheckEntry) -> bool {
     entry.reason.as_deref() == Some(NOT_SHOWN)
 }
 
+/// The values that cannot be told yet.
+fn untold(document: &ComparisonDocument) -> impl Iterator<Item = &CheckEntry> {
+    let checks = document.checks.iter();
+    checks.filter(|e| verdict(e) == Verdict::CannotTellYet)
+}
+
+/// Why the values under "can't tell yet" are there, where one reason holds for all of
+/// them: an order is finished once, so more data of it cannot come.
+fn cannot_tell_cause(document: &ComparisonDocument) -> &'static str {
+    if !untold(document).any(compare_advice::is_of_an_order) {
+        ": too little data to decide"
+    } else if untold(document).all(|e| compare_advice::is_of_an_order(e) && e.next_step.is_none()) {
+        ": the model's own times vary too much for the threshold"
+    } else {
+        ""
+    }
+}
+
 /// The answer, from the document's verdicts: one sentence, then a blank line.
 fn answer(document: &ComparisonDocument) -> String {
     let c = &document.counts;
@@ -191,6 +216,14 @@ fn answer(document: &ComparisonDocument) -> String {
             "The data are too few to check the model on {}, so the comparison does not pass.",
             of(little)
         ),
+        (false, false, false)
+            if cannot_tell > 0 && untold(document).any(compare_advice::is_of_an_order) =>
+        {
+            format!(
+                "Nothing in the data contradicts the model, but {} can't be told.",
+                of(cannot_tell)
+            )
+        }
         (false, false, false) if cannot_tell > 0 => format!(
             "Nothing in the data contradicts the model, but the data are too few to tell for {}.",
             of(cannot_tell)
@@ -454,6 +487,11 @@ fn what(entry: &CheckEntry) -> String {
         .statistic
         .as_deref()
         .or(entry.row.factor.as_deref());
+    let order = entry.row.label.as_deref();
+    let order = order.and_then(|label| label.strip_prefix("order="));
+    if let Some(words) = words::orders(kind, order, row) {
+        return words;
+    }
     let class = entry.row.label.as_ref();
     let class = class.map_or_else(String::new, |label| match label.strip_prefix("stop=") {
         Some(stop) => format!(": {stop}"),
@@ -534,14 +572,14 @@ fn only_periods(entry: &CheckEntry) -> bool {
             .is_some_and(|step| step.needs == ["more_periods"])
 }
 
-/// What does not match between the data and the check of `entry`, if that is why it has no
-/// measured value.
+/// What the next step of `entry` says better than its reason: what does not match between
+/// the data and the check, or, of an order, that the run ends too early or never varies.
 fn mismatch(entry: &CheckEntry) -> Option<&str> {
     let needs = &entry.next_step.as_ref()?.needs;
-    needs
-        .iter()
-        .map(String::as_str)
-        .find(|need| need.starts_with("matching_"))
+    needs.iter().map(String::as_str).find(|need| {
+        need.starts_with("matching_")
+            || [compare_advice::LONGER_RUN, compare_advice::VARYING_TIMES].contains(need)
+    })
 }
 
 /// The cells of a value's row: where, what, the model's value, the measured value,
@@ -556,8 +594,21 @@ fn cells(entry: &CheckEntry, checks: &[CheckEntry]) -> [String; 5] {
         Verdict::CouldNotCheck if only_periods(entry) => {
             "no spread to judge by: compare more periods".to_owned()
         }
+        Verdict::CouldNotCheck
+            if entry.measured.value.is_some()
+                && let Some((finished @ 1.., runs)) = compare_advice::runs_that_finish(entry)
+                && entry.reason.as_deref() == Some("undefined_in_run") =>
+        {
+            format!("finished in only {finished} of {runs} runs before the end")
+        }
         Verdict::CouldNotCheck if let Some(need) = mismatch(entry) => {
             words::not_checked(need).to_owned()
+        }
+        Verdict::CouldNotCheck
+            if compare_advice::is_of_an_order(entry)
+                && entry.reason.as_deref() == Some("no_spread") =>
+        {
+            "no spread to judge by: run more seeds".to_owned()
         }
         Verdict::CouldNotCheck => {
             words::not_checked(entry.reason.as_deref().unwrap_or("no interval")).to_owned()
@@ -712,7 +763,26 @@ fn notes(document: &ComparisonDocument) -> Vec<String> {
             )
         ));
     }
-    let cannot_tell = to_usize(document.counts.cannot_tell_yet);
+    notes.extend(finished_in_part(document));
+    // More data cannot decide the time of an order, which is finished once.
+    let (orders, others): (Vec<&CheckEntry>, Vec<&CheckEntry>) =
+        untold(document).partition(|e| compare_advice::is_of_an_order(e));
+    let (more_runs, own_spread): (Vec<&CheckEntry>, Vec<&CheckEntry>) =
+        orders.into_iter().partition(|e| e.next_step.is_some());
+    if !more_runs.is_empty() {
+        notes.push(format!(
+            "More seeds would say better how much the model's times of {} vary; they may not decide {}.",
+            count(more_runs.len(), "order", "orders"),
+            if more_runs.len() == 1 { "it" } else { "them" },
+        ));
+    }
+    if !own_spread.is_empty() {
+        notes.push(format!(
+            "More data would not decide {} under \"can't tell yet\": the model's own time varies from run to run by more than the threshold allows.",
+            count(own_spread.len(), "order", "orders")
+        ));
+    }
+    let cannot_tell = others.len();
     if cannot_tell > 0 {
         notes.push(format!(
             "More data would decide the \"can't tell yet\" {}.",
@@ -720,6 +790,26 @@ fn notes(document: &ComparisonDocument) -> Vec<String> {
         ));
     }
     notes
+}
+
+/// The judged orders that some runs do not finish, whose times are those of the others.
+fn finished_in_part(document: &ComparisonDocument) -> Option<String> {
+    let checks = document.checks.iter();
+    let judged = checks.filter(|e| verdict(e) != Verdict::CouldNotCheck);
+    let part: Vec<String> = judged
+        .filter_map(|e| {
+            let (finished, runs) = compare_advice::runs_that_finish(e)?;
+            let order = e.row.label.as_deref()?.split_once('=')?.1;
+            (finished < runs).then(|| format!("{order} ({finished} of {runs})"))
+        })
+        .collect();
+    (!part.is_empty()).then(|| {
+        format!(
+            "Not every run finishes {} before the end; the model's time is that of the runs that do: {}.",
+            count(part.len(), "order", "orders"),
+            first_names(&part)
+        )
+    })
 }
 
 fn push_new(list: &mut Vec<String>, note: String) {
@@ -743,6 +833,7 @@ fn warning_note(checks: &[CheckEntry], warning: &Diagnostic) -> Option<String> {
             }),
         UNEQUAL_TOTALS => named_check(checks, warning, false).map(|e| unequal_totals(e, warning)),
         REASON_WITHOUT_ROWS => Some(sentence(&warning.message)),
+        kind if ONE_SIDE_ONLY.contains(&kind) => Some(sentence(&warning.message)),
         _ => None,
     };
     Some(note.unwrap_or_else(|| without_references(&warning.message)))

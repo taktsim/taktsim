@@ -1,0 +1,7 @@
+timestamp,entity,signal,value,unit
+2026-03-02T06:45:00+01:00,J-01,finished,40,parts
+2026-03-02T07:52:00+01:00,J-02,finished,30,parts
+2026-03-02T09:05:00+01:00,J-03,finished,60,parts
+2026-03-02T09:46:00+01:00,J-05,finished,30,parts
+2026-03-02T11:24:00+01:00,J-04,finished,50,parts
+2026-03-02T12:55:00+01:00,J-07,finished,25,parts

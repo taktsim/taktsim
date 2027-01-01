@@ -9,7 +9,8 @@
   ADR-0051 (what its warning says was assumed); the roadmap, M21
 - Amended: 2026-12-22 (M21c), §3: how the loader finds what it offers, and its names;
   §4: what `validate` accepts, and the store; §1: a what-if's order lists (#228).
-  2026-12-23 (#181), §1: when `next_step` advises more seeds, and its two `matching_` words
+  2026-12-23 (#181), §1: when `next_step` advises more seeds, and its two `matching_` words.
+  2027-01-01 (M45), §2: its two words for the time of an order
 
 ## Why
 
@@ -96,8 +97,9 @@ Settled when it was built (M21b):
   `too_few_readings`, each once.
 - **`next_step`**, on a value that is `cannot_tell_yet` or `not_judged`, where data would
   help: `needs` lists what would, of `more_seeds`, `more_periods`, `more_readings`,
-  `matching_entity` (the data have no row of the check's entity and signal) and
-  `matching_start` (all its rows lie outside the run's time); `seeds` how many, at least a
+  `matching_entity` (the data have no row of the check's entity and signal),
+  `matching_start` (all its rows lie outside the run's time) and, for the time of an order,
+  `longer_run` and `varying_times` (ADR-0036 §7); `seeds` how many, at least a
   quarter more than ran, so that following it comes to an end; `seeds_are` whether that is
   `about` or `at_least`; `run_arguments` what `taktsim run` accepts for them; `readings`
   (`from`, `to`) the time the data should cover.

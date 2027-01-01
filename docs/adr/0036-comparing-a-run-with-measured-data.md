@@ -5,7 +5,8 @@
 - Changed since by PR #116 and #123 (details the code settled), ADR-0037 (§3, §5, §7, §9, §13),
   ADR-0038 (§8), ADR-0039 (§3, §5, §9), ADR-0041 (§3), ADR-0042 and ADR-0043 (§3, §7, §8),
   ADR-0046 (§3, §8), ADR-0047 (§3, §7, §8, §11), ADR-0049 (§7, §8), ADR-0051 (§5, §8) and, from
-  v0.3, ADR-0052 (§5, §7, §8, question 1), ADR-0054, ADR-0056 and ADR-0067 (§3, §5, a list of stops), and #181 (§8, `gaps_beyond_threshold`); the text below is what holds now
+  v0.3, ADR-0052 (§5, §7, §8, question 1), ADR-0054, ADR-0056 and ADR-0067 (§3, §5, a list of stops), #181 (§8, `gaps_beyond_threshold`) and, from v0.6, M45
+  (§3, §5, §7, §8, §11, §14: when orders were finished); the text below is what holds now
 - Full text, with the options, worked examples and tests:
   `git show 33f4d47:docs/adr/0036-comparing-a-run-with-measured-data.md`
 
@@ -75,6 +76,10 @@ checks:
 - `entity` and `signal` are compared byte for byte, never guessed. Unknown keys are errors.
   For a list of stops `signal` is the reason, or a list of reasons that are one kind
   (ADR-0067 §7).
+- `order_completion()` checks when every order was finished, and `order_completion()[order=W10-1]`
+  one. The `entity` of a row is the order's id, so the check names none; with one order it may name
+  another. The threshold is absolute: a share of a time since the start means nothing. An order is
+  finished once, so `periods` has one period (`checks.periods`).
 - `interval` and `stamped` (`start` or `end`) are required for `interval_counts` and
   `reported`, and refused for the other kinds.
 - `states` is required for state shares and maps each code to one or several states of the
@@ -99,8 +104,10 @@ checks:
 | `lead_time(<id>)`, one statistic | `events` | a duration |
 | `stops(<id>)`, all or one kind's; `stop_length(<id>)`, one kind's | `events` | a duration, how long the stop took |
 | `oee(<id>)`, one factor; `setup_share(<id>)` | `reported` | a share |
+| `order_completion()`, all orders or one | `events` | a count: the parts delivered, or 1 |
 
-Any other metric is `checks.not_comparable`, those of orders among them (ADR-0056 §5).
+Any other metric is `checks.not_comparable`, the other ones of orders among them: an order's
+lateness and its time from release have the same gap as its completion.
 
 ### 4. Reading the CSV
 
@@ -125,6 +132,17 @@ order.
 | `held` | a value that holds until the next row | the time in each code's states ÷ the time not in an ignored code; or the time-weighted mean | nothing at or before the start (`unknown_at_start`); all time ignored (`all_ignored`) |
 | `reported` | a value the plant computed over its span | the row whose span is exactly the window | no such row (`no_reported_value`); two of them are `compare.repeated_report`, exit 1 |
 
+- **An order** is finished at its last row with a value above 0, so a part delivery is not the end;
+  the value is that time since the run's start. Undefined when that row lies after the run's end
+  (`after_end`), or when none has a value above 0 (`no_events`). These rows are no readings:
+  a list of orders is not silent between them, so neither `compare.beyond_readings` nor the
+  rule for too few readings looks at them.
+- **An order that only one side has** is named and fails nothing. A check of every order leaves out
+  those without any row: they are in `orders_not_compared`, and one `compare.orders_without_rows`
+  names them. Names with the check's signal within the run that are no order of the model are
+  `unmapped` rows (§9), and `compare.orders_not_in_model` names them. An order asked for by its id
+  is `not_judged` without a row, and data that name no order at all are the error
+  `compare.no_order_in_data`.
 - A window of no length is `empty_window`. **A period with no row of any mapped signal is
   undefined for every check** (`no_rows`): a holiday is not a day without output.
 - Within a period that has rows the declaration is taken at its word: no event means none
@@ -160,17 +178,35 @@ The gap D is the simulated mean minus the measured mean. Its standard error comb
 | exact | 2 or more | s_y / √p | p − 1 | `measured_only` |
 | 2 or more | exact | s_x / √n | n − 1 | `simulated_only` (`compare` never needs it) |
 | 2 or more, over 2 or more calendar shifts | their mean | with the plant's spread beyond the model's added; never below `prediction_from_simulated` | ADR-0042 §2, ADR-0043 | `prediction_both_spreads` |
+| 19 or more | the time of an order | s_x · √(1 + 1/n) | the joint factor below in place of t | `prediction_joint` |
 
 The half-width is h = t(df, 1 − α/2k) × the standard error, with **α = 5 % for the whole
 comparison** and k the number of values judged this way (Bonferroni). T is the threshold.
+
+**All orders are judged together, as one of the k values.** An order that just misses the end of a
+shift is finished the next morning, so its times are far from normal, and the orders of a run are
+late together. Instead of t, the runs say how far a list strays: each run's score is the largest
+distance, over the orders, between its time and the mean of the other runs, in standard errors
+s·√(1 + 1/(n − 1)) of those others. The factor is the ⌈(1 − α/k)(n + 1)⌉-th smallest score. That
+takes k/α − 1 runs, 19 when nothing else is judged; with fewer, the orders are `not_judged`,
+`too_few_runs`, and take no share of α.
+
+**An order that some runs do not finish** is judged on the runs that do, as the plant's list has
+only what was finished in time. That time is biased early, and the text says on how many runs it
+rests. Below half of the runs it is `not_judged`, `undefined_in_run`. The factor is read from every
+order that at least half of the runs finish, also those without a time in the plant's list: which
+orders are finished in time is part of how a list strays.
+
+An order finished only after the run's end, on either side, needs a `longer_run` in `next_step`;
+one whose time never varies in the model, `varying_times`.
 
 - **`differs`** when |D| > T + h: neither chance nor the tolerance explains the gap.
 - **`agrees`** otherwise. `shown_within_threshold` is true when |D| + h ≤ T. When false,
   `differs_beyond` (T + h) says how large a gap could have hidden, and
   `compare.not_shown_within` warns.
-- **`not_judged`** when no interval exists: `no_spread`, `undefined_in_run`,
-  `no_measured_value`. One exception: when every value on both sides is the same number, the
-  verdict is `agrees` with accuracy `none`, `no_variation_observed`, not counted in k.
+- **`not_judged`** when no interval exists: `no_spread`, `undefined_in_run`, `no_measured_value`,
+  `too_few_runs`. One exception: when every value on both sides is the same number, the verdict is
+  `agrees` with accuracy `none`, `no_variation_observed`, not counted in k.
 - Each side always states its accuracy: where its own interval cannot be computed, `none`,
   `no_interval`, with the cause.
 - A value the model holds constant, against shifts that vary, is judged on the plant's spread;
@@ -189,11 +225,15 @@ little data is `cannot_tell_yet` too, and fails the comparison.
 > than its threshold), then the comparison wrongly says **"differs"** for at least one value
 > with a probability of at most 5 %.
 
-It is exact for normal values with T = 0, approximate for skewed values and relative
+Except for orders, it is exact for normal values with T = 0, approximate for skewed values and relative
 thresholds, nominal under sequential stopping, and rests on §5's assumption. `not_judged` is no
 statement about the model and is counted apart, never inside the 5 %. **`agrees` is not a proof
 that the model is right:** with few data a wrong model can still agree, which is why "not shown
 within" is counted, warned of and printed as "can't tell yet" (ADR-0049 §4).
+
+For orders this is close, not exact: it rests on the plant's list being like one more run, and a
+run is scored against n − 1 others where the plant is scored against n. In simulations 1 to 5 % of
+lists are refused, and up to 7 % where single orders rarely slip by a whole night.
 
 ### 8. The comparison document
 
@@ -219,6 +259,7 @@ gone. A value also has the ends of its gap's interval, its window (`over`) and i
 | `failed_because` | what made it fail, each once: `differs`, `not_judged`, `readings_fall_short`, `too_few_readings`; empty when `passed` |
 | `counts` | one key per verdict word (ADR-0047 §1) |
 | `not_compared` | states of a mapped component that no code names: information, not a failure |
+| `orders_not_compared` | orders that a check of every order left out, as no row names them (`no_row`); absent when there is none |
 | `warnings` | every warning of the comparison, in stderr's order (ADR-0042 §6); `compare.beyond_readings` last |
 | `unused` | §9 |
 | `taktsim_version` | the comparing build's |
@@ -308,6 +349,10 @@ weekdays, `start` required with a calendar, and calendar shifts as periods.
 - **B5, the wrong parameter:** with `weld` 20 % slower and 20 measured periods, at least 95 of
   100 cases fail and name its throughput or a state share. **With one week of five periods this
   rule finds it only in 65 of 100.**
+- **The times of orders**, every threshold 0: of 1,000 lists that are one more run of the model,
+  at most 70 are refused, on the Try it week of orders and, through `compare`, on a model
+  whose runs finish about half of 24 orders in time. With orders that take 10 % longer, at least
+  800 of 1,000 are found.
 - **Said beforehand:** if a count comes out above its limit, the rule changes and is reviewed
   again. The seeds, the limits and the model are never changed to make the test pass.
 

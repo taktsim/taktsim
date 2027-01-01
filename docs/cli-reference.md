@@ -35,7 +35,7 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 | `inspected` | `inspected(<id>)` | `Inspection` | outcomes | no |  |
 | `lead_time` | `lead_time(<id>)` | `Sink` | s | yes | From when the first station or buffer takes a unit to its delivery, nights included. A trace's `age` also has the wait in the Source. |
 | `oee` | `oee(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | share | yes | Of planned time, without `off`. Waiting and `setup` lower it. |
-| `order_completion` | `order_completion()` | any | s | no |  |
+| `order_completion` | `order_completion()` | any | s | yes | From the start of the run to when the last unit of an order has left. `compare` checks it against the plant's list, order by order. |
 | `order_lateness` | `order_lateness()` | any | s | no |  |
 | `order_lead_time` | `order_lead_time()` | any | s | no | From the release date, not the first unit's start. |
 | `order_on_time` | `order_on_time()` | any | share | no |  |
@@ -359,13 +359,13 @@ Input schemas:
 Exit codes:
 
 - **0**: success.
-- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `checks.*`, `observations.*`, `compare.no_start`, `compare.provenance`, `compare.repeated_report`, `compare.unit_mismatch`, `compare.unmapped_state`.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `checks.*`, `observations.*`, `compare.no_order_in_data`, `compare.no_start`, `compare.provenance`, `compare.repeated_report`, `compare.unit_mismatch`, `compare.unmapped_state`.
 - **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`.
 - **5**: check not passed; the result itself is complete and valid.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`, `checks.io`, `observations.io`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`, `compare.reason_without_rows`, `compare.beyond_readings`.
+Warnings: `compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`, `compare.reason_without_rows`, `compare.orders_without_rows`, `compare.orders_not_in_model`, `compare.beyond_readings`.
 
 ```sh
 taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json-summary

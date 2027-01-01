@@ -428,6 +428,7 @@ const COMPARE_EXITS: &[(u32, &[&str])] = &[
             "store.unknown_id",
             "checks.*",
             "observations.*",
+            "compare.no_order_in_data",
             "compare.no_start",
             "compare.provenance",
             "compare.repeated_report",
@@ -860,6 +861,8 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "compare.measured_varies_more",
             "compare.unequal_totals",
             "compare.reason_without_rows",
+            "compare.orders_without_rows",
+            "compare.orders_not_in_model",
             "compare.beyond_readings",
         ],
         Command::Run(_) => &[

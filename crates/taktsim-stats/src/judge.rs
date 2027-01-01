@@ -112,6 +112,11 @@ pub enum Method {
     ///
     /// [`judge_over_shifts`]: crate::judge_over_shifts
     PredictionBothSpreads,
+    /// One measured value of each order of a list, all judged together: `s_x · √(1 + 1/n)`
+    /// times a factor read from the runs in place of the t quantile. See [`JointFactor`].
+    ///
+    /// [`JointFactor`]: crate::JointFactor
+    PredictionJoint,
 }
 
 impl Method {
@@ -132,6 +137,7 @@ impl Method {
             Self::MeasuredOnly => "measured_only",
             Self::SimulatedOnly => "simulated_only",
             Self::PredictionBothSpreads => "prediction_both_spreads",
+            Self::PredictionJoint => "prediction_joint",
         }
     }
 }
@@ -246,14 +252,31 @@ impl GapInterval {
         degrees_of_freedom: u32,
         level: ConfidenceLevel,
     ) -> Result<Self, StatsError> {
-        let half_width = StudentT::new(degrees_of_freedom)?.critical_value(level) * standard_error;
-        Ok(Self {
+        let t = StudentT::new(degrees_of_freedom)?.critical_value(level);
+        Ok(Self::with_factor(
             method,
             standard_error,
             degrees_of_freedom,
             level,
-            half_width,
-        })
+            t,
+        ))
+    }
+
+    /// The interval whose half-width is `factor` times the standard error.
+    pub(crate) fn with_factor(
+        method: Method,
+        standard_error: f64,
+        degrees_of_freedom: u32,
+        level: ConfidenceLevel,
+        factor: f64,
+    ) -> Self {
+        Self {
+            method,
+            standard_error,
+            degrees_of_freedom,
+            level,
+            half_width: factor * standard_error,
+        }
     }
 
     /// How the interval is formed.
@@ -286,7 +309,8 @@ impl GapInterval {
         self.standard_error
     }
 
-    /// The whole degrees of freedom of the t quantile.
+    /// The whole degrees of freedom of the t quantile; of [`Method::PredictionJoint`],
+    /// which has no t quantile, those of the spread.
     ///
     /// ```
     /// use taktsim_stats::{Probability, Side, judge};

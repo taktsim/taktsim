@@ -57,6 +57,7 @@ mod error;
 mod f_dist;
 mod groups;
 mod interval;
+mod joint;
 mod judge;
 mod kpi;
 mod level;
@@ -77,6 +78,7 @@ pub use difference::{
 pub use error::StatsError;
 pub use groups::{GroupChange, GroupFold, GroupKpis, ItemGroups};
 pub use interval::{ConfidenceInterval, Summary};
+pub use joint::JointFactor;
 pub use judge::{
     Basis, GapInterval, Judgement, Method, NotJudged, Side, Verdict, basis, judge, welch_df,
 };

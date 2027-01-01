@@ -116,7 +116,7 @@
                   "type": "string"
                 },
                 "label": {
-                  "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`.",
+                  "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`, `order=W10-1`.",
                   "type": "string"
                 },
                 "states": {

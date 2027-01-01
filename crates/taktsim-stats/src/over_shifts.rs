@@ -305,7 +305,8 @@ pub fn judge_over_shifts(
                 | Method::PredictionFromSimulated
                 | Method::PredictionFromMeasured
                 | Method::MeasuredOnly
-                | Method::SimulatedOnly => None,
+                | Method::SimulatedOnly
+                | Method::PredictionJoint => None,
             };
             match floor {
                 Some(old)
