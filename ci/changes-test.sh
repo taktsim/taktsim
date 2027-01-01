@@ -30,7 +30,8 @@ base=$(git rev-parse HEAD)
 
 # change <expected> <description> <command...>: runs the command on a branch
 # from base, commits, and checks the decision for base...HEAD. Expected is
-# true (every gate), page (only those the viewer's page can affect) or false.
+# true (every gate), page (only those that the viewer's page or a document read
+# by tests can affect) or false.
 change() {
   local expected=$1 what=$2
   shift 2
@@ -59,20 +60,24 @@ change true "a font, which the viewer's page contains" sh -c 'mkdir -p website/t
 change false "another file of the theme" sh -c 'mkdir -p website/theme; echo x >website/theme/site.css'
 change true "the version of Node, which the viewer's job uses" sh -c 'echo 24 >.nvmrc'
 change false "top-level Markdown" sh -c 'echo x >CONTRIBUTING.md; echo x >CLAUDE.md'
-change true "the README, which tests read" sh -c 'echo more >>README.md'
+change page "the README, which tests read" sh -c 'echo more >>README.md'
 change page "the spec, which only the test jobs read" sh -c 'echo more >>docs/spec.md'
-change true "the introduction, which tests read" sh -c 'echo more >>docs/introduction.md'
-change true "the try-it page, which tests read" sh -c 'echo more >>docs/try-it.md'
-change true "the explore-more page, which tests read" sh -c 'echo x >docs/try-it-more.md'
-change true "the tried-it template, which tests read" sh -c 'mkdir -p .github/ISSUE_TEMPLATE; echo x >.github/ISSUE_TEMPLATE/tried-it.yml'
+change page "the introduction, which tests read" sh -c 'echo more >>docs/introduction.md'
+change page "the try-it page, which tests read" sh -c 'echo more >>docs/try-it.md'
+change page "the explore-more page, which tests read" sh -c 'echo x >docs/try-it-more.md'
+change page "the tried-it template, which tests read" sh -c 'mkdir -p .github/ISSUE_TEMPLATE; echo x >.github/ISSUE_TEMPLATE/tried-it.yml'
 change false "another issue template" sh -c 'mkdir -p .github/ISSUE_TEMPLATE; echo x >.github/ISSUE_TEMPLATE/bug.yml'
-change true "the tutorial, which tests read" sh -c 'echo x >docs/tutorial.md'
-change true "the CLI reference, which tests read" sh -c 'echo x >docs/cli-reference.md'
-change true "a concept page, which tests read" sh -c 'echo more >>docs/concepts/01-production-line.md'
-change true "ADR-0022, which tests read" sh -c 'mkdir -p docs/adr; echo x >docs/adr/0022-components-source-machine-buffer-sink.md'
-change true "ADR-0066, which tests read" sh -c 'mkdir -p docs/adr; echo x >docs/adr/0066-shapes-of-ones-own.md'
-change true "a new concept page" sh -c 'echo x >docs/concepts/09-new.md'
+change page "the tutorial, which tests read" sh -c 'echo x >docs/tutorial.md'
+change page "the CLI reference, which tests read" sh -c 'echo x >docs/cli-reference.md'
+change page "a concept page, which tests read" sh -c 'echo more >>docs/concepts/01-production-line.md'
+change page "ADR-0022, which tests read" sh -c 'mkdir -p docs/adr; echo x >docs/adr/0022-components-source-machine-buffer-sink.md'
+change page "ADR-0066, which tests read" sh -c 'mkdir -p docs/adr; echo x >docs/adr/0066-shapes-of-ones-own.md'
+change true "the concept page that the docs job reads too" sh -c 'echo x >docs/concepts/12-scrap-rework.md'
+change page "a new concept page" sh -c 'echo x >docs/concepts/09-new.md'
 change false "site and PR workflows" sh -c 'mkdir -p .github/workflows; echo x >.github/workflows/site.yml; echo x >.github/workflows/pr.yml'
+change false "the scripts of the site" sh -c 'mkdir -p ci; echo x >ci/playable-line.sh; echo x >ci/site-changes.sh; echo x >ci/site-changes-test.sh'
+change page "the README, a try-it page and the site" sh -c 'mkdir -p ci .github/workflows website; echo more >>README.md; echo x >docs/try-it-more.md; echo x >ci/playable-line.sh; echo x >.github/workflows/site.yml; echo x >website/a.sha256'
+change true "the README and Rust together" sh -c 'echo more >>README.md; echo "// x" >>crates/core/src/lib.rs'
 change false "no change at all" true
 change page "the viewer's sources and its built page" sh -c 'mkdir -p viewer/src crates/taktsim-cli/viewer; echo x >viewer/src/app.ts; echo x >crates/taktsim-cli/viewer/viewer.js'
 change page "the viewer and documentation" sh -c 'mkdir -p viewer; echo x >viewer/README.md; echo more >>docs/roadmap.md'
