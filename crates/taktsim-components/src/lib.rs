@@ -87,7 +87,7 @@ mod stops;
 
 pub use assembly::Assembly;
 pub use buffer::{Buffer, Discipline};
-pub use calendar::ShiftCalendar;
+pub use calendar::{ShiftCalendar, StopAtStart};
 pub use equipment::Equipment;
 pub use equipment_message::{EquipmentMessage, PieceStateNote};
 pub use flow::{
@@ -112,7 +112,7 @@ pub use run::{
     RunOptions, RunReport, ShiftWindow, TIMERS_PER_INSTANT, TaskOfPeople, TimeRoles, WaitRoles,
     Wiring,
 };
-pub use shifts::unused_calendars;
+pub use shifts::{stops_due_at_the_start, unused_calendars};
 pub use sink::Sink;
 pub use source::Source;
 pub use split::Split;

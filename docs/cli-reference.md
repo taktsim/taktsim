@@ -149,7 +149,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `model.unused_calendar`, `model.source_without_orders`.
+Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`.
 
 ```sh
 taktsim validate line.yaml --format json
@@ -196,7 +196,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.format`, `store.not_a_store`, `store.read`, `store.result`, `store.write`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `model.unused_calendar`, `model.source_without_orders`, `run.flag_unused`, `run.large_traces`, `run.seed_unused`, `run.no_signal_handler`.
+Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`, `run.flag_unused`, `run.large_traces`, `run.seed_unused`, `run.no_signal_handler`.
 
 Progress lines: `run.store`, `run.traces_missing`, `run.traces_kept`, `run.threads`, `run.ended`.
 
@@ -413,7 +413,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.format`, `store.not_a_store`, `store.read`, `store.result`, `store.write`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `model.unused_calendar`, `model.source_without_orders`, `run.flag_unused`, `run.large_traces`, `run.seed_unused`, `run.no_signal_handler`, `sweep.not_judged`, `sweep.no_value`.
+Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`, `run.flag_unused`, `run.large_traces`, `run.seed_unused`, `run.no_signal_handler`, `sweep.not_judged`, `sweep.no_value`.
 
 Progress lines: `sweep.setting`.
 

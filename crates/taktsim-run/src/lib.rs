@@ -483,10 +483,12 @@ pub fn validate_with<D: Domain>(
     }
 }
 
-/// What a valid model says and may not mean: a calendar that stops nothing, and a Source
-/// with `releases: orders` that no order reaches.
+/// What a valid model says and may not mean: a calendar that stops nothing, a planned stop
+/// that is due just as the run starts, and a Source with `releases: orders` that no order
+/// reaches.
 fn model_warnings(document: &Document) -> Vec<Diagnostic> {
     let mut warnings = unused_calendars(document);
+    warnings.extend(stops_due_at_the_start(document));
     warnings.extend(sources_without_orders(document));
     warnings
 }
@@ -522,6 +524,46 @@ fn sources_without_orders(document: &Document) -> Vec<Diagnostic> {
         .collect()
 }
 
+/// The place of component `index` of `document` in its own file, as the path of an error
+/// has it.
+fn index_in_file(document: &Document, index: usize) -> usize {
+    let (before, rest) = document.components().split_at(index);
+    let file = rest.first().and_then(|c| c.place().file());
+    before.iter().filter(|c| c.place().file() == file).count()
+}
+
+/// The planned stops that are due exactly when the run starts, which it leaves out
+/// (ADR-0041 §3).
+fn stops_due_at_the_start(document: &Document) -> Vec<Diagnostic> {
+    let index_of = |id: &str| document.components().iter().position(|c| c.id() == id);
+    taktsim_components::stops_due_at_the_start(document)
+        .into_iter()
+        .filter_map(|(calendar, skipped)| {
+            let index = index_in_file(document, index_of(calendar.id())?);
+            let (stop, shift) = (skipped.stop, skipped.shift);
+            let line = Diagnostic::warning(
+                "model.stop_at_start",
+                format!(
+                    "the planned stop `{stop}` of the shift `{shift}` is due exactly when the run starts, and a run has only the stops that begin after its start: the one at the start is left out"
+                ),
+            )
+            .at(format!(
+                "components[{index}].pattern[{}].planned_stops[{}].after",
+                skipped.entry, skipped.index
+            ))
+            .found(skipped.after.to_string());
+            let earlier = "an `experiment.start` before the stop";
+            let line = match skipped.later {
+                Some(later) => line
+                    .allowed(format!("a longer `after`, if only by a second, or {earlier}"))
+                    .example(format!("after: {later}")),
+                None => line.allowed(earlier),
+            };
+            Some(placed(line, calendar.place()))
+        })
+        .collect()
+}
+
 /// The calendars that no entry of `shifts` names, so nothing stops for them (issue #181,
 /// finding 22).
 fn unused_calendars(document: &Document) -> Vec<Diagnostic> {
@@ -531,12 +573,8 @@ fn unused_calendars(document: &Document) -> Vec<Diagnostic> {
         .filter(|(_, c)| unused.iter().any(|calendar| calendar.id() == c.id()))
         .map(|(index, calendar)| {
             let id = calendar.id();
-            // The path in its own file, as an error's is.
             let place = calendar.place();
-            let index = document.components()[..index]
-                .iter()
-                .filter(|c| c.place().file() == place.file())
-                .count();
+            let index = index_in_file(document, index);
             let line = Diagnostic::warning(
                 "model.unused_calendar",
                 format!(
