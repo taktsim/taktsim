@@ -192,7 +192,8 @@ day, asked whether the date and time, the orders, the results per station and sh
 fixes should come to the viewer as a small step before Calibrate, which then starts a little later,
 with the spread over many runs staying in v0.8: yes.
 Then, asked to approve the cut of v0.6 into M41 to M52, without a 0.5.1 and with the fitting
-proved on generated lines and the two public logs in place of a benchmark set: yes.
+proved on generated lines and two public logs in place of a benchmark set: yes. With it,
+included files that bring their own materials and products leave v0.6 until a user needs them.
 
 ## Hard to reverse
 

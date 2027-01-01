@@ -1046,7 +1046,8 @@ comes before the orders. Orders and results use the same way from the result to
 the page; the orders build it. M45 to M47 need nothing from each other; they come one
 after the other because they change the same generated files. M48 builds on the
 checks that M45 adds. M49 needs M46 to M48. M50 needs M44 and M49, and M51
-needs M47, M49 and M50.
+needs M47, M49 and M50. M42 changes the strip before M46 does, and pull requests that
+rebuild the viewer's page merge one at a time.
 
 **The owner looks at the viewer once for the whole version,** after M51 and before the
 release (owner, 2027-01-01), so no milestone of v0.6 waits for a verdict on its Try it step. Each
@@ -1205,7 +1206,9 @@ the certificate.
   before and after, the error of each value before and after, and a verdict (spec §6).
 - Data below the stated quality score are refused (M48).
 - To settle first: the method, in Rust and without a large dependency, and its effect on
-  reproducibility (spec §15); what may be fitted; and what makes a certificate stale.
+  reproducibility (spec §15); what may be fitted; what makes a certificate stale; and how
+  the score of spec §6 and the verdicts of `compare` fit together, so that a poor fit
+  cannot pass only because both say the same.
 - Proof, in place of the public benchmark set, which does not exist (owner, 2027-01-01):
   - on generated lines whose true times are known, `calibrate` finds them again;
   - on two of the public logs used so far, the brick plant and the packaging machine, it is
