@@ -1,8 +1,8 @@
 # ADR-0072: `taktsim view --save` writes a run as one web page
 
 - Status: accepted (2026-12-27, PR #340); the result document left out of the page
-  (2026-12-28, PR #342), and since M43 left in as far as the page shows it (§2); that taktsim
-  writes such a page, and in v0.5, is the owner's decision (2026-12-27)
+  (2026-12-28, PR #342), but for the metrics that the page shows (§2; 2027-01-02, PR #370); that
+  taktsim writes such a page, and in v0.5, is the owner's decision (2026-12-27)
 - Changes: ADR-0063 §2 and §6 (`view` gains `--save`; its frames also go into a file); ADR-0019 §7;
   spec §14; the roadmap (v0.5)
 
@@ -40,9 +40,10 @@ the moment at which it opens. `--port` and `--no-open` are refused with it.
 One HTML file: the built page of ADR-0063 §5 with its script, style and fonts inside; the licences of
 all of them; and the frames that a page gets from the server, from the header to the end, as base64.
 Shapes and positions are in it as the files beside the model had them. The header names no file, as
-for a stored run, because the page follows none. Of the result document the end
-holds only the metrics that the page shows, which are those of the orders. The whole document says
-every metric again for each shift, and can be larger than all the rest. A stored run has no shapes, as in `view --run` (ADR-0066).
+for a stored run, because the page follows none. Of the result document the end holds only the
+metrics that the page shows, which are those of the orders, about 1 kB for each. The whole document
+says every metric again for each shift, and can be larger than all the rest. A stored run has no
+shapes, as in `view --run` (ADR-0066).
 
 The viewer is the same one. If its page holds a recording, it plays that and asks nobody. Stations
 cannot be moved there, as nothing could keep where they went. It asks no address for anything, so it
