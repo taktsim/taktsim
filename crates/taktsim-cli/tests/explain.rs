@@ -122,7 +122,7 @@ fn what_the_model_warns_of_is_said_and_described() {
     );
     let ran = dir.taktsim(&["run", "calendar.yaml", "--format", "json"]);
     let id = ran.json()["runs"][0]["run_id"].as_str().unwrap().to_owned();
-    let explain = ["explain", &id, "--max-seconds", "60", "--format", "json"];
+    let explain = ["explain", &id, "--threads", "2", "--format", "json"];
     let said = dir.taktsim(&explain).stderr;
     let described = dir.taktsim(&["describe", "explain", "--format", "json"]);
     for warning in [

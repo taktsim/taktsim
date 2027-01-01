@@ -435,7 +435,7 @@ Say which change brings most in a model that was run: try a small improvement of
 | `<id>` | id | yes |  |  | The run or experiment to improve on: a result's `experiment_id`, or `runs[].run_id`. With several seeds, at best 20, the changes can be told apart |
 | `--metric` | metric | no |  |  | The value that is to get better: a metric's name, such as `lead_time(sink)` or `oee(weld)`; `taktsim describe what-if` lists the metrics. Without it, the parts per hour of the only Sink |
 | `--max-changes` | integer | no | `20` |  | The most changes to try, each with every seed of the run; those first where the run shows the largest share of time |
-| `--max-seconds` | integer | no |  |  | The most seconds of wall-clock time for all changes together; then the answer is of those that were tried |
+| `--max-seconds` | integer | no |  |  | The most seconds of wall-clock time for all changes together; then the answer is of those that were tried. A change of one run that has started is finished |
 | `--threads` | integer | no |  |  | The most replications at once; otherwise as many as there are cores |
 | `--max-memory-mib` | integer | no |  |  | The memory replications at once may take, in MiB; 2048 otherwise |
 | `--no-traces` | boolean | no |  |  | Keep the runs of the changes without their trace; the answer is the same, but `view` cannot show them. Refused for a warm-up MSER-5 detects |

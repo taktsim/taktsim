@@ -6,7 +6,7 @@
 mod support;
 
 use std::cell::RefCell;
-use std::num::{NonZeroU32, NonZeroU64};
+use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
@@ -1002,6 +1002,37 @@ fn it_ends_early_with_what_it_has() {
         (0, 3)
     );
     assert_eq!(answer.answer, "none");
+}
+
+/// The time limit holds between the changes also where each is one run, which does not use it:
+/// nobody is told that it is not used. What no run uses is still said, once.
+#[test]
+fn a_time_limit_is_not_said_to_be_unused() {
+    for (model, seeds) in [(EXACT, &[][..]), (ALIKE, &[1])] {
+        let dir = TempDir::new();
+        let store = Store::open(dir.path()).unwrap();
+        let id = base(&store, source(model), seeds);
+        let run = RunRequest {
+            budget: Budget {
+                max_runs: None,
+                max_seconds: NonZeroU64::new(600),
+            },
+            threads: NonZeroUsize::new(2),
+            ..Ask::default().run
+        };
+        let asked = Ask {
+            run,
+            ..Ask::default()
+        };
+        let response = ask(&store, &id, &asked).unwrap();
+        assert!(response.result.changes.len() > 1);
+        let mut unused = response
+            .warnings
+            .iter()
+            .filter(|w| w.type_name == "run.flag_unused");
+        assert_eq!(unused.next().unwrap().path.as_deref(), Some("--threads"));
+        assert_eq!(unused.next(), None);
+    }
 }
 
 /// A line that stands still for good with a change has no use for it; the others go on.
