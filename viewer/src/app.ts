@@ -90,6 +90,8 @@ export class App implements Listener {
   #warned: Warned | null = null;
   /** The warnings above the drawing: a person can fold them up, and then they stay so. */
   readonly #warnings = this.#foldable();
+  /** What they say, to notice that it changes. */
+  #warnedOf = '';
   /** What to change first in a run, if `taktsim explain` shows it. */
   readonly #explained = new WeakMap<BlockRecording, Explained>();
   /** From the hand to the middle of the component it holds. */
@@ -658,16 +660,21 @@ export class App implements Listener {
       p.textContent = line;
       return p;
     };
-    notice.append(...lines.map(paragraph));
-    // The warnings stand last. They move there only if they have to: an element that moves loses the focus.
+    // The warnings stand last. They stay where they are, and as they are until they change: an element that moves loses
+    // the focus, and one that is made again is read out again.
     const warnings = this.#warnings;
     if (warned === null) warnings.remove();
-    else {
+    else if (!warnings.isConnected) notice.append(warnings);
+    const made = lines.map(paragraph);
+    if (warned === null) notice.append(...made);
+    else warnings.before(...made);
+    const text = JSON.stringify(warned);
+    if (warned !== null && text !== this.#warnedOf) {
       warnings.querySelector('summary')!.textContent = warned.title;
       for (const line of warnings.querySelectorAll('p')) line.remove();
       warnings.append(...warned.lines.map(paragraph));
-      if (!warnings.isConnected || lines.length > 0) notice.append(warnings);
     }
+    this.#warnedOf = text;
     notice.hidden = notice.childElementCount === 0;
     if (this.#shown === null) byId('waiting').textContent = lines.length > 0 ? '' : this.#words.waitingForRun;
   }

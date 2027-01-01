@@ -1415,7 +1415,7 @@ fn a_page_has_every_warning_about_the_model() {
         assert_eq!(view.says(), name);
         save(&dir, "line.yaml", &mended);
         assert_eq!(page.warned(), Json::Array(Vec::new()), "{name}");
-        assert!(validated(&dir, "line.yaml").is_empty());
+        assert_eq!(validated(&dir, "line.yaml"), Vec::<Json>::new());
         // A page that comes now hears of none, so one that comes back forgets those it had.
         let mut late = view.page();
         late.recording();
@@ -1445,6 +1445,23 @@ fn a_page_has_every_warning_about_the_model() {
         let mut page = view.page();
         assert_eq!(page.warned(), bare);
     }
+}
+
+/// A model that loads and cannot be run, here one without a seed, warns as well, although no
+/// recording ever began.
+#[test]
+fn a_model_that_cannot_be_run_warns_too() {
+    let dir = dir();
+    let calendar = "  - {id: day, type: ShiftCalendar, pattern: [{shift: early, days: [mon], from: \"06:00\", to: \"14:00\"}]}\n";
+    let random = "  - {id: cut, type: Machine, cycle_time: {dist: exponential, mean: 1min}}\n";
+    dir.write("cut.yaml", &format!("components:\n{random}{calendar}"));
+    dir.write("line.yaml", &LINE.replace(", seed: 7", ""));
+    let warnings = validated(&dir, "line.yaml");
+    assert_eq!(warnings[0]["type"], "model.unused_calendar");
+    let (view, _) = View::start(&dir);
+    let mut page = view.page();
+    assert_eq!(page.warned(), Json::Array(warnings));
+    assert_eq!(page.errors(), ["run.no_seed"]);
 }
 
 /// A warning about an included file names that file and the line there, as `validate` does.

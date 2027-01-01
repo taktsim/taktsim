@@ -459,13 +459,16 @@ impl Shown {
     /// to know it. Why the run failed comes after its end, and no empty list before it: a
     /// page that comes back keeps the reason it knows. Next, after each header, come the
     /// shapes and where the components stand, before anything is drawn, and then where to go,
-    /// as the page waits for the moment by itself.
+    /// as the page waits for the moment by itself. What the model warns of is said before the
+    /// first recording too.
     fn next(&self, place: &mut Place, patience: Duration) -> Option<Arc<[u8]>> {
+        const WARNINGS: usize = Aside::Warnings as usize;
         let nothing_new = |state: &mut State| {
             place.page.is_none_or(|page| state.pages.contains(&page))
                 && state.recording == place.recording
                 && state.frames.len() == place.frames
                 && state.edits == place.edits
+                && state.news()[WARNINGS] == place.beside[WARNINGS]
                 && (state.recording == 0
                     || state.focuses == place.focuses && state.news() == place.beside)
         };
@@ -486,9 +489,12 @@ impl Shown {
             place.edits = state.edits;
             return state.errors.clone();
         }
-        if place.frames > 0
-            && let Some(one) =
-                (0..Aside::COUNT).find(|one| state.news()[*one] != place.beside[*one])
+        // Before the first recording only the warnings are said: its model may be one that cannot
+        // be run, and they are about the file.
+        let sayable = |one: &usize| place.frames > 0 || state.recording == 0 && *one == WARNINGS;
+        if let Some(one) = (0..Aside::COUNT)
+            .filter(sayable)
+            .find(|one| state.news()[*one] != place.beside[*one])
         {
             place.beside[one] = state.news()[one];
             return state.beside[one].said.clone();
@@ -634,6 +640,26 @@ mod tests {
         assert_eq!(read(&shown, &mut place), text(&[(9, "w2")]));
         begin(&shown, 2, b"h2");
         let whole = text(&[(0, "h2"), (3, "well"), (5, "l"), (9, "w2")]);
+        assert_eq!(read(&shown, &mut place), whole);
+    }
+
+    /// Without a recording, as of a model that cannot be run, the warnings are said, once to
+    /// each page, and again with the first recording.
+    #[test]
+    fn the_warnings_do_not_wait_for_a_recording() {
+        let shown = Shown::new(b"well");
+        shown.says(Aside::Layout, b"l");
+        shown.says(Aside::Warnings, b"w1");
+        load(&shown, 1);
+        shown.refused(1, b"no seed");
+        let mut place = Place::default();
+        let both = text(&[(9, "w1"), (3, "no seed")]);
+        assert_eq!(read(&shown, &mut place), both);
+        assert_eq!(read(&shown, &mut Place::default()), both);
+        shown.says(Aside::Warnings, b"w2");
+        assert_eq!(read(&shown, &mut place), text(&[(9, "w2")]));
+        begin(&shown, 2, b"h");
+        let whole = text(&[(0, "h"), (3, "well"), (5, "l"), (9, "w2")]);
         assert_eq!(read(&shown, &mut place), whole);
     }
 

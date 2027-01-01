@@ -48,7 +48,8 @@ recording from its start. Right after each header it hears of the errors of the 
 there are none, so a page that comes back to a long recording does not wait for that; why a run
 failed comes only after its end. Kind 8 comes before the first block; a recording that gets there
 without one has no answer, whatever the page showed before. Kind 9 is about the file as it is now: it comes
-with each recording and when an edit changes it, also one that only moves a warning to another line.
+with each recording and when an edit changes it, also one that only moves a warning to another line;
+and before the first recording, as its model may be one that loads and cannot be run.
 While the file does not load it is empty, as for `validate`. A stored run and a saved page name no file,
 so their warnings have no file, line or column. A recording begins with its first block. So an edit that does not
 load, or cannot be run (no seed, say), leaves the last one in place; one that changes nothing in the
