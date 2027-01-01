@@ -8,7 +8,7 @@ use taktsim_model::{
     Segment, WarmUp, WorkRule,
 };
 
-use crate::calendar::{self, Plan, ShiftCalendar};
+use crate::calendar::{self, Plan, ShiftCalendar, StopAtStart};
 use crate::equipment::Equipment;
 use crate::flow::kit_keys;
 use crate::flow::{StationFacts, stop_kinds};
@@ -79,6 +79,48 @@ pub fn unused_calendars(document: &Document) -> Vec<&taktsim_model::Component> {
         .filter(|c| {
             let id = c.id();
             document.shifts().iter().all(|r| r.calendar().id() != id)
+        })
+        .collect()
+}
+
+/// The planned stops of `document` that are due exactly when its run starts, each with its
+/// calendar. A run leaves such a stop out, as a component knows whether it is working
+/// before anything happens (ADR-0041 §3). A model may mean that, so it loads.
+///
+/// ```
+/// use taktsim_model::{Format, Loader};
+///
+/// let registry = taktsim_components::standard()?;
+/// let model = Loader::new(registry.catalog()).load_str(
+///     "format: \"1.0\"\nmodel: {name: m}\n\
+///      experiment: {type: terminating, horizon: 8h, start: \"2026-03-02T06:00:00+01:00\"}\n\
+///      components:\n\
+///      - {id: source, type: Source, interarrival: 1min}\n\
+///      - {id: sink, type: Sink}\n\
+///      - {id: day, type: ShiftCalendar, pattern: [{shift: early, days: [mon], from: \"06:00\", to: \"14:00\", planned_stops: [{stop: handover, window: {from: \"06:00\", to: \"06:10\"}, after: 0s, duration: 5min}]}]}\n\
+///      flow: [[source, sink]]\n\
+///      shifts: [{calendar: day, applies_to: [source]}]\n",
+///     Format::Yaml,
+/// )?;
+/// let skipped = taktsim_components::stops_due_at_the_start(model.document());
+/// let [(calendar, stop)] = skipped.as_slice() else { panic!("one stop") };
+/// assert_eq!((calendar.id(), stop.stop), ("day", "handover"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[must_use]
+pub fn stops_due_at_the_start(
+    document: &Document,
+) -> Vec<(&taktsim_model::Component, StopAtStart<'_>)> {
+    let experiment = document.experiment();
+    let (Some(start), Some(local)) = (experiment.start(), experiment.local_time()) else {
+        return Vec::new();
+    };
+    calendars(document)
+        .flat_map(|(component, calendar)| {
+            calendar
+                .stops_at_start(&local, start.instant(), experiment.horizon())
+                .into_iter()
+                .map(move |stop| (component, stop))
         })
         .collect()
 }

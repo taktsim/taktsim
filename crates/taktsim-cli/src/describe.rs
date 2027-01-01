@@ -864,6 +864,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
         ],
         Command::Run(_) => &[
             "model.unused_calendar",
+            "model.stop_at_start",
             "model.source_without_orders",
             "run.flag_unused",
             "run.large_traces",
@@ -875,6 +876,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
         }
         Command::Sweep(_) => &[
             "model.unused_calendar",
+            "model.stop_at_start",
             "model.source_without_orders",
             "run.flag_unused",
             "run.large_traces",
@@ -903,7 +905,11 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
         Command::Store {
             command: StoreCommand::Show(_),
         } => &["store.traces_missing"],
-        Command::Validate { .. } => &["model.unused_calendar", "model.source_without_orders"],
+        Command::Validate { .. } => &[
+            "model.unused_calendar",
+            "model.stop_at_start",
+            "model.source_without_orders",
+        ],
         Command::Shapes { .. } => &[
             "shapes.keeps_symbol",
             "shapes.unknown_station",

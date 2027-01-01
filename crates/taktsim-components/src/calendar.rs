@@ -25,6 +25,7 @@ use crate::state::CalendarState;
 
 const MINUTES_PER_DAY: u32 = 24 * 60;
 const NANOS_PER_MINUTE: u64 = 60_000_000_000;
+const NANOS_PER_SECOND: u64 = 1_000_000_000;
 const MINUTES_PER_WEEK: u32 = 7 * MINUTES_PER_DAY;
 
 /// The most entries a pattern takes: an entry's number travels as a `u16` (§6).
@@ -1496,6 +1497,80 @@ impl ShiftCalendar {
             date = date.next();
         }
         Ok(Expansion { shifts, after })
+    }
+}
+
+/// A planned stop that a run leaves out because it is due exactly when the run starts
+/// (ADR-0041 §3), as [`stops_due_at_the_start`](crate::stops_due_at_the_start) finds it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct StopAtStart<'a> {
+    /// The name of its shift.
+    pub shift: &'a str,
+    /// The place of its shift in the calendar's `pattern`, from 0.
+    pub entry: usize,
+    /// The name of the stop.
+    pub stop: &'a str,
+    /// Its place in the shift's `planned_stops`, from 0.
+    pub index: usize,
+    /// Its `after`, as written.
+    pub after: SimDuration,
+    /// An `after` a second longer, if the window has room for it: with it the stop can begin
+    /// in the run.
+    pub later: Option<SimDuration>,
+}
+
+impl ShiftCalendar {
+    /// Its planned stops that are always due exactly at `start`, which a run over
+    /// `horizon` leaves out (ADR-0041 §3). A stop with a random start is not among them:
+    /// when it is due differs from run to run.
+    pub(crate) fn stops_at_start(
+        &self,
+        local: &LocalTime,
+        start: Timestamp,
+        horizon: SimDuration,
+    ) -> Vec<StopAtStart<'_>> {
+        let Ok(expansion) = self.expand(local, start, horizon) else {
+            return Vec::new();
+        };
+        let mut found = Vec::new();
+        for (entry, pattern) in self.pattern.0.iter().enumerate() {
+            for (index, spec) in pattern.stops().iter().enumerate() {
+                let Some(Distribution::Constant(after)) = spec.after else {
+                    continue;
+                };
+                // When the stop is due in each shift of this entry, `after` its window's
+                // start, and the shift's end.
+                let due = |after: SimDuration| {
+                    expansion
+                        .shifts
+                        .iter()
+                        .filter(move |o| usize::from(o.entry) == entry)
+                        .filter_map(move |o| Some((o.stops.get(index)?, o.to)))
+                        .filter(|(window, _)| window.from < window.to)
+                        .map(move |(window, to)| {
+                            let (day, time) = window.local_from;
+                            (local.instant_after(day, time, after), to)
+                        })
+                };
+                if !due(after).any(|(at, _)| at == start) {
+                    continue;
+                }
+                let second = after.as_nanos().saturating_add(NANOS_PER_SECOND);
+                let later = Some(SimDuration::from_nanos(second))
+                    .filter(|later| *later <= minutes(spec.window_minutes()))
+                    .filter(|later| due(*later).all(|(at, to)| at < to));
+                found.push(StopAtStart {
+                    shift: &pattern.shift,
+                    entry,
+                    stop: &spec.stop,
+                    index,
+                    after,
+                    later,
+                });
+            }
+        }
+        found
     }
 }
 

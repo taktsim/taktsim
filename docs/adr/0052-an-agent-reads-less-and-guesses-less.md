@@ -162,7 +162,8 @@ field adds it to this record.
 Settled by the second part of M21c:
 
 - `taktsim-validation/1` has `warnings`, which `run` gives too: `model.unused_calendar`
-  (ADR-0037 §1) and `model.source_without_orders` (ADR-0056 §2).
+  (ADR-0037 §1), `model.stop_at_start` (ADR-0041 §3) and
+  `model.source_without_orders` (ADR-0056 §2).
 - A Machine may leave out `cycle_time` where every variant has its own (ADR-0023 §1).
 - The store's outputs name their store, say what is missing and remove by selection
   (ADR-0033 §6, §7).

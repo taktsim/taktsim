@@ -78,6 +78,85 @@ fn an_unused_calendar_of_an_included_file_is_found_there() {
     assert_eq!(warning["line"], Json::from(2));
 }
 
+/// A planned stop due just as the run starts, which the run leaves out (ADR-0041 §3):
+/// `validate` and `run` name it and say what to write, and what they say to write works.
+#[test]
+fn a_stop_at_the_start_is_a_warning_and_no_error() {
+    let dir = dir();
+    let name = "model.stop_at_start";
+    let model = |horizon: &str, start: &str, after: &str| {
+        format!(
+            "format: \"1.0\"\nmodel: {{name: line}}\n\
+             experiment: {{type: terminating, horizon: {horizon}, start: \"2026-03-02T{start}+01:00\"}}\n\
+             components:\n\
+             - {{id: source, type: Source, interarrival: 5min}}\n\
+             - {{id: cut, type: Machine, cycle_time: 1min}}\n\
+             - {{id: sink, type: Sink}}\n\
+             - id: day\n  type: ShiftCalendar\n  pattern:\n\
+             \x20 - shift: late\n    days: [mon, tue]\n    from: \"14:00\"\n    to: \"22:00\"\n\
+             \x20 - shift: early\n    days: [mon, tue]\n    from: \"06:00\"\n    to: \"14:00\"\n\
+             \x20   planned_stops:\n\
+             \x20   - {{stop: clean, window: {{from: \"06:00\", to: \"13:00\"}}, duration: 5min}}\n\
+             \x20   - {{stop: handover, window: {{from: \"06:00\", to: \"06:10\"}}{after}, duration: 5min}}\n\
+             {FLOW}shifts: [{{calendar: day, applies_to: [cut], work: pause}}]\n"
+        )
+    };
+    let warning = |text: &str| {
+        dir.write("stop.yaml", text);
+        said(&json(&dir, &["validate", "stop.yaml"], 0), name)
+    };
+
+    let first = warning(&model("8h", "06:00:00", ", after: 0s")).unwrap();
+    assert_eq!(
+        first["path"],
+        "components[3].pattern[1].planned_stops[1].after"
+    );
+    assert_eq!(first["found"], "0s");
+    assert_eq!(first["example"], "after: 1s");
+    let message = first["message"].as_str().unwrap();
+    assert!(
+        message.contains("`handover` of the shift `early`"),
+        "{message}"
+    );
+    assert!(
+        message.contains("the one at the start is left out"),
+        "{message}"
+    );
+    let run = json(&dir, &["run", "stop.yaml", "--seed", "1"], 0);
+    assert_eq!(said(&run, name).as_ref(), Some(&first));
+
+    // Over two days only the first is left out, and the warning is the same.
+    let two_days = warning(&model("2d", "06:00:00", ", after: 0s"));
+    assert_eq!(two_days.as_ref(), Some(&first));
+
+    // The run has the stop only as the warning says to write it: it begins and ends once.
+    for (after, edges) in [(", after: 0s", 0), (", after: 1s", 2)] {
+        dir.write("stop.yaml", &model("10min", "06:00:00", after));
+        let run = json(&dir, &["run", "stop.yaml", "--seed", "1"], 0).json();
+        let id = run["runs"][0]["run_id"].as_str().unwrap();
+        let filter = "message == 'planned_stop_edge' and time < 9min";
+        let args = ["trace", "query", id, "--filter", filter];
+        let page = json(&dir, &args, 0).json();
+        assert_eq!(page["records"].as_array().unwrap().len(), edges, "{page}");
+    }
+
+    // At the end of its window there is no room for a later start.
+    let last = warning(&model("8h", "06:10:00", ", after: 10min")).unwrap();
+    assert_eq!(last["example"], Json::Null);
+
+    // Nothing is said where the run has the stop, where it is over, and where its start
+    // is drawn.
+    for (start, after) in [
+        ("06:00:00", ", after: 1s"),
+        ("05:59:00", ", after: 0s"),
+        ("07:00:00", ", after: 0s"),
+        ("06:00:00", ""),
+    ] {
+        let said = warning(&model("8h", start, after));
+        assert_eq!(said, None, "{start}{after}");
+    }
+}
+
 /// A Source with `releases: orders` that releases none (issue #292): `validate` and `run`
 /// name it, in the file it is in, and both still succeed.
 #[test]
