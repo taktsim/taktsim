@@ -1,0 +1,19 @@
+format: "1.0"
+model: {name: fit-line}
+experiment: {type: terminating, horizon: 16h}
+components:
+  - {id: source, type: Source}
+  - id: cut
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 38s, sigma: 0.1}
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 25min}}, duration: {dist: lognormal, mean: 3min, sigma: 0.8}}
+  - {id: rack, type: Buffer, capacity: 10 parts}
+  - id: weld
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 42s, sigma: 0.1}
+    stops:
+      - {stop: torch, every: {running_time: {dist: exponential, mean: 50min}}, duration: {dist: lognormal, mean: 6min, sigma: 0.8}}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, rack, weld, sink]

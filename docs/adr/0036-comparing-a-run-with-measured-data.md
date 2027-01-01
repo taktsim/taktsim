@@ -5,8 +5,9 @@
 - Changed since by PR #116 and #123 (details the code settled), ADR-0037 (§3, §5, §7, §9, §13),
   ADR-0038 (§8), ADR-0039 (§3, §5, §9), ADR-0041 (§3), ADR-0042 and ADR-0043 (§3, §7, §8),
   ADR-0046 (§3, §8), ADR-0047 (§3, §7, §8, §11), ADR-0049 (§7, §8), ADR-0051 (§5, §8) and, from
-  v0.3, ADR-0052 (§5, §7, §8, question 1), ADR-0054, ADR-0056 and ADR-0067 (§3, §5, a list of stops), #181 (§8, `gaps_beyond_threshold`) and, from v0.6, PR #371
-  (§3, §5, §7, §8, §11, §14: when orders were finished); the text below is what holds now
+  v0.3, ADR-0052 (§5, §7, §8, question 1), ADR-0054, ADR-0056 and ADR-0067 (§3, §5, a list of
+  stops), #181 (§8, `gaps_beyond_threshold`) and, from v0.6, PR #371 (§3, §5, §7, §8, §11, §14: when
+  orders were finished) and ADR-0073 (§3, §8, §9, the key `fit`); the text below is what holds now
 - Full text, with the options, worked examples and tests:
   `git show 33f4d47:docs/adr/0036-comparing-a-run-with-measured-data.md`
 
@@ -95,6 +96,8 @@ checks:
   numbers from 0. Or `{calendar, shifts, except}` for the shifts of the model's calendar
   (ADR-0037 §10).
 - `naive_offset`: `Z`, `±hh:mm`, or `run` for the run's own local time.
+- `fit`, optional, from v0.6: what `calibrate` may change and how many periods it leaves out of the
+  fit. With it, `compare` judges those left out (ADR-0073 §1).
 
 | KPI | Kinds of data | Unit of the rows |
 | --- | --- | --- |
@@ -256,6 +259,7 @@ gone. A value also has the ends of its gap's interval, its window (`over`) and i
 | `against` | `observations`: the file's SHA-256, its rows, used and unused, its readings, its offsets. A run against a run is `what-if` (ADR-0038) |
 | `checks_file` | its SHA-256. With it, the id and `taktsim_version` a comparison can be made again |
 | `periods` | every compared period with its window and its number of rows |
+| `held_out` | from v0.6, only with `fit` in the checks file: how many periods were judged, and how many were left to the fit (ADR-0073 §1) |
 | `error_rate` | §7's claim: `stated`, `judged` (k), `per_value` (absent when k = 0, ADR-0047 §3), `correction`, `assumes` |
 | `checks[]` | one entry per value, in the checks file's order, and within a check by code. `metric`, `row`, `unit`, `data`; `simulated` and `measured` with `value`, `accuracy` and `values` (`null` where undefined, with the reason); `gap` with `value`, `lower`, `upper`, `half_width`, `level`, `degrees_of_freedom`, `method` (over shifts also `spread_ratio`); `threshold`, without `value` where a relative one has no measured value; `over`; `verdict`, `reason`, `gap_beyond_threshold`, `differs_beyond`, `next_step`; and over calendar shifts `per_shift`, each shift's values, shown and not judged |
 | `failed_because` | what made it fail, each once: `differs`, `not_judged`, `readings_fall_short`, `too_few_readings`; empty when `passed` |
@@ -283,6 +287,7 @@ applies, in this order.
 | `before_start` | lies before the first period, and is not the held value at a window's start |
 | `after_end` | lies after the last period |
 | `excepted_period` | lies in a period that `except` leaves out |
+| `fitted_period` | from v0.6, lies in a period that `fit` leaves to `calibrate` (ADR-0073 §1) |
 | `between_periods` | lies between two periods |
 | `outside_shifts` | with a calendar, lies outside every compared shift, and is not the held value at one's start |
 | `in_warm_up` | lies in a period before its metrics' window |
