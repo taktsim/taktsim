@@ -11,14 +11,16 @@ This page says what is next first, and one line about each finished
 milestone last. The full plans of the finished ones are in Git:
 `git show 33f4d47:docs/roadmap.md`.
 
-## Next steps (2026-12-31)
+## Next steps (2027-01-01)
 
 Released: v0.1.0 (2026-12-06), v0.2.0 (2026-12-20), v0.2.1 (2026-12-21),
 v0.3.0 (2026-12-22, without a macOS build: owner, PR #234), v0.3.1
 (2026-12-23, fixes only), v0.4.0 (2026-12-25) and v0.5.0 (2026-12-31); how each
 went is in [`docs/releasing.md`](releasing.md). Every milestone of v0.1 to v0.5 is done.
 
-**Next: v0.6 Calibrate** ("Later tiers" below).
+**Next: v0.6 Calibrate.** It begins with what came out of a run, in the viewer
+(M41 to M44, "v0.6 Calibrate: first, the results in the viewer" below); the
+fitting follows ("Later tiers").
 
 The container image
 is published for 0.3.0, 0.3.1, 0.4.0 and 0.5.0 (PR #235, ADR-0059); each publishing is the
@@ -54,15 +56,21 @@ German and English, in both themes, and readable without colour (spec §14).
 | `what-if` | two versions of a line side by side; the first of the four to be built | v0.7 |
 | `sweep` | a curve over the settings | v0.8 |
 | `compare` | the model against the plant | v0.8 |
-| `run` with many seeds | the spread over the runs; the viewer plays one of them | v0.8 |
+| `run` with many seeds | the spread over the runs, and a jump to the worst of them; the viewer plays one run | v0.8 |
 
 What each stop of a day cost (v0.6) and what would overturn a change (v0.7) are new:
 each is a command first, whose result an agent can read, and then a view in the
 viewer, in the same version (owner, 2027-01-01).
 
+What `run` prints about one run, the viewer shows only in part: the orders, the
+OEE, the time lost to each kind of stop and the shifts are missing. They come
+before the fitting (owner, 2027-01-01), as M43 and M44, after the real date and
+time (M42). They are lists of numbers, not the result charts of v0.8.
+
 `validate`, `trace query`, `store`, `describe` and `schema` stay text, on
 purpose: an error with its place and its fix, exact events, housekeeping and
-reference gain nothing from a picture.
+reference gain nothing from a picture. The warnings of `validate` are the
+exception: who looks at the page must see them too (M41).
 
 ---
 
@@ -996,6 +1004,118 @@ size of a crew (a known gap).
 
 ---
 
+## v0.6 Calibrate: first, the results in the viewer
+
+**What came out of the run, beside how it ran** (owner, 2027-01-01; ADR-0050).
+The viewer shows how a line moves. Which orders were late, the OEE of a station
+and what each shift made, a person finds only in what `taktsim run` prints, not
+in the viewer. These are the numbers a shift meeting talks about. The owner
+decided the content, and that it comes before the fitting, which starts later by
+about four pull requests, one per milestone. That it is the first part of v0.6
+is an engineering decision (ADR-0050): a patch release only fixes (ADR-0031 §7),
+so what is new here is released with 0.6.0, and no version is renumbered. The
+fixes of M41 can go into a 0.5.1 before it.
+
+Status: planned. The acceptance criteria are in spec §11's row "v0.6 Calibrate";
+"Proof" below says on what each is shown.
+
+| Milestone | What a user can do after it | Size |
+| --- | --- | --- |
+| M41 Two fixes | see in the viewer what `validate` warns about, and the times of each variant at a station | small |
+| M42 Date and time | read the real date and time of a moment, and find it in a shift plan or in the plant's log | small |
+| M43 Orders | see which orders are late and by how much, and go to the moment an order was complete | medium |
+| M44 Results | see the OEE of each station, the time lost to each kind of stop, and what each shift made | medium |
+
+**The order.** The fixes need nothing else. Due dates are dates, so the clock
+comes before the orders. Orders and results use the same way from the result to
+the page; the orders build it.
+
+**What holds for all four.** The page calculates no result of its own: it shows
+the values of the run's result document, which an agent reads with `run --format
+json` (ADR-0061). `taktsim view` already sends that document at the end of a
+run, and the page does not read it yet. A saved page leaves it out, because it
+can be many times as large as the run (ADR-0072); for the design: a saved page
+keeps the part that is shown. All of it is there in `view`, `view --run` and a
+saved page, in German and English (a warning's text stays in English, as an
+error's does), in both themes and without relying on colour. Each milestone ends
+with a step on the Try it page.
+
+**M41 Two fixes.**
+
+- A model can load and still not mean what one thinks: no station follows the
+  shift calendar, so the line runs through the night. `validate` and `run` warn
+  about it, `view` says nothing. The page shows every warning about the model,
+  whatever it is about, and `view` prints it as `run` does. The line plays on, and
+  it is not dimmed as after an error.
+- The panel of a station names only the default cycle time. Where the model
+  states times or rates per variant, it names each variant with its own.
+- Proof: for each type of warning about a model that `describe validate` lists,
+  a model that causes it. The page shows as many warnings as `validate --format
+  json` gives for that model, each with the same message, path, file and line (a
+  stored run and a saved page name no file, so there the message and the path,
+  for a model in one file). An edit that leaves the cause keeps the warning, and
+  the edit that removes the cause removes it. The test takes the types from that
+  list, so that it fails for a new warning without a model. For the variants: on
+  `order_week` and `worked_by_hand` the panel names the default and exactly the
+  variants that the model states a time for, each with that time. The same for
+  an Inspection with times and rates per variant, and for an Assembly with times
+  per variant.
+
+**M42 Date and time.**
+
+- In a model with `experiment.start` the clock shows the weekday, the date and the
+  time of day, in the model's local time. The marks of the strip, its pointer
+  and the list "Stops and waits" follow it. Without `start` they count from
+  zero, as today.
+- The time since the start stays readable beside the clock: `--at` and `view
+  focus` take it.
+- Proof: on `two_shifts_spring_change`, at the start of every shift of the run,
+  the clock shows the weekday, the date and the `from` time that the calendar states,
+  before and after the change to summer time. The same in a browser set to
+  another time zone. A model without `start` shows the same texts as before.
+
+**M43 Orders.**
+
+- In a model with `orders`, a list of them: when each is due, whether it was on
+  time, late, still open or not due yet, and by how much it was late; above it
+  the share on time, and on time and in full.
+- A click on a complete order goes to the moment it was complete. An open one
+  says how many of its parts are left, in the line or not yet released.
+- The list is about the whole run, not the moment shown, and says so. It appears
+  once the run has ended.
+- Proof: on `order_week` and on a small case that has an order of each of the
+  four states, every order of the model is in the list with the due date the
+  model states. Its state is the one that ADR-0056 §5 reads from the result
+  document of `run` with the same model and seed, the number in each state is
+  that of `order_status()`, and every lateness and share is the document's. At
+  the moment a click leads to, no part of that order is left in the line, and
+  just before it at least one is. An open or not yet due order that is not
+  complete offers no such click.
+
+**M44 Results per station and shift.**
+
+- Per station the OEE with availability, performance and quality; per kind of
+  stop its share of planned time, how many there were and their average length;
+  per Sink the average time from start to finish.
+- Per shift of a calendar a row with its date and what `run` prints for it.
+- A value that the run does not have, such as the average length of a stop that
+  never came, is shown as missing, never as 0. Where the result says why
+  (`unreported`), the page says it too.
+- One run has no error bar. The page says so beside these numbers too, and names
+  the command that gives one. With a warm-up it says which stretch of the run
+  the numbers are about. Where `run` prints a note that a value is uncertain, such
+  as an order still open or an ideal time not stated, the page shows it too.
+- Proof: on every reference model, each of these values that the result document
+  has is on the page, rounded as the plain text of `run` rounds it, and the page
+  shows none that the document does not have. One case has a kind of stop that
+  never came. The rows per shift are as many as the document has, in its order.
+  After an edit, no result of the version before is shown beside the new line.
+
+**Not in this step:** the ± over many runs and the jump to the worst run (v0.8),
+charts, and per-shift orders, which the result does not have either.
+
+---
+
 ## Later tiers (outline)
 
 The CSV adapter, the former M11, is no longer here: it came with M15a
@@ -1077,7 +1197,9 @@ Calibrate, Optimize and Plant moved up one number each time, and this file, the 
 - **v0.4 Viewer.** See the line, and watch it run: "v0.4 Viewer" above.
 - **v0.5 People and stops.** What decides the output of a real shift besides
   the machines: "v0.5 People and stops" above.
-- **v0.6 Calibrate.** Observation format, metrics, `calibrate`,
+- **v0.6 Calibrate.** First, the results of a run in the viewer: "v0.6
+  Calibrate: first, the results in the viewer" above. Then:
+  observation format, metrics, `calibrate`,
   certificates, data-quality report. Needs ADRs: optimizers, benchmark data.
   The public benchmark set of its first criterion does not exist; its plan
   states anew what is fitted, from the two public datasets used so far and
@@ -1160,7 +1282,8 @@ Calibrate, Optimize and Plant moved up one number each time, and this file, the 
   calendar, and CONWIP, moved to v0.7 (owner, 2026-12-25). The result charts
   include three of commands that print only text today (owner, 2026-12-27): a
   curve over the settings of a `sweep`, the model against the plant for
-  `compare`, and the spread of a `run` over its seeds.
+  `compare`, and the spread of a `run` over its seeds. Beside that spread, a jump to
+  the worst run, to see what went wrong in it (owner, 2027-01-01).
 - **v1.0 Stable.** Format 1.0 frozen, migrations, AutomationML import,
   complete docs, mutation gate on core, two external component
   contributions.
