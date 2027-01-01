@@ -719,6 +719,62 @@ fn details_explain_a_stricter_verdict_that_the_short_view_hides() {
     assert!(explained(&response, true).contains(sentence));
 }
 
+/// What the plain text says where the 95 % is not shown to hold, in the words of `what-if`.
+const AIMED_FOR: &str =
+    "95 % sure is what the method aims for on long runs, not what it is shown to give, so";
+
+/// Where the 95 % is only what the method aims for, the plain text says so, and of how many
+/// gains.
+#[test]
+fn a_gain_that_may_be_less_sure_than_it_says_is_said_to_be() {
+    let steady = |warm_up: &str| {
+        ALIKE.replace(
+            "{type: terminating, horizon: 8h}",
+            &format!("{{type: steady_state, horizon: 20h, warm_up: {warm_up}}}"),
+        )
+    };
+    let text = |model: &str, metric: Option<&str>, most: u32| {
+        let dir = TempDir::new();
+        let store = Store::open(dir.path()).unwrap();
+        let id = base(&store, source(model), &[1, 2, 3, 4]);
+        let asked = Ask {
+            metric,
+            most,
+            ..Ask::default()
+        };
+        explained(&ask(&store, &id, &asked).unwrap(), false)
+    };
+    let lead_time = Some("lead_time(sink)[statistic=mean]");
+
+    let long = steady("2h");
+    let all = text(&long, lead_time, 50);
+    assert!(
+        all.contains(&format!("For 3 of the gains, {AIMED_FOR} they may be less sure than they say: --details says what each assumes.")),
+        "{all}"
+    );
+    let one = text(&long, lead_time, 1);
+    assert!(
+        one.contains(&format!("For this gain, {AIMED_FOR} it may be less sure than it says: --details says what it assumes.")),
+        "{one}"
+    );
+
+    // Nothing of it where the error rate is shown to hold.
+    for (model, metric) in [(ALIKE, lead_time), (long.as_str(), None)] {
+        let held = text(model, metric, 50);
+        assert!(held.contains("hold together 95 % sure"), "{held}");
+        assert!(!held.contains("aims for"), "{held}");
+    }
+    // Without traces and with a short warm-up, the changes are not counted from one time: that
+    // has its own note, for every metric.
+    let early = steady("30min");
+    for metric in [None, lead_time] {
+        let bare = text(&early, metric, 50);
+        let note = "may still hold how the line filled up, and its verdict is less sure than it says: explain without --no-traces";
+        assert!(bare.contains(note), "{bare}");
+        assert!(!bare.contains("aims for"), "{bare}");
+    }
+}
+
 /// Of the changes that the short view hides it says that they gain less only where they do: one
 /// that is not judged may stand last and gain more.
 #[test]
@@ -988,21 +1044,18 @@ fn a_run_to_a_precision_is_explained_too() {
         },
         ..Ask::default().run
     };
-    let answer = ask(
-        &store,
-        &id,
-        &Ask {
-            run,
-            ..Ask::default()
-        },
-    )
-    .unwrap()
-    .result;
-    let gain = answer.changes[0].gain.as_ref().unwrap();
+    let asked = Ask {
+        run,
+        ..Ask::default()
+    };
+    let response = ask(&store, &id, &asked).unwrap();
+    let gain = response.result.changes[0].gain.as_ref().unwrap();
     assert_eq!(
         (gain.claim.as_str(), gain.claim_reason.as_deref()),
         ("nominal", Some("sequential_stopping"))
     );
+    let text = explained(&response, false);
+    assert!(text.contains(AIMED_FOR), "{text}");
 }
 
 /// Whoever waits hears of each change.
