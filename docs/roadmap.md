@@ -1088,7 +1088,7 @@ The page hears of the warnings by a frame of its own (ADR-0063 §2).
   an Inspection with times and rates per variant, and for an Assembly with times
   per variant.
 
-**M42 Date and time.**
+**M42 Date and time.** Status: done (2027-01-01, PR #367).
 
 - In a model with `experiment.start` the clock shows the weekday, the date and the
   time of day, in the model's local time. The marks of the strip, its pointer
