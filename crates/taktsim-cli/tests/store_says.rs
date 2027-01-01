@@ -115,7 +115,7 @@ fn a_stop_at_the_start_is_a_warning_and_no_error() {
     assert_eq!(first["example"], "after: 1s");
     let message = first["message"].as_str().unwrap();
     assert!(
-        message.contains("`handover` of the shift `early`"),
+        message.contains("`handover` of the shift `early` in the calendar `day`"),
         "{message}"
     );
     assert!(
