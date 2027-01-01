@@ -123,6 +123,8 @@ export interface Words {
   };
   readonly scrapped: string;
   readonly parameters: Readonly<Record<string, string>>;
+  /** Stands where a parameter has a value for each variant and none besides. */
+  readonly perVariant: string;
   readonly range: (from: string, to: string) => string;
   readonly rangeMostly: (from: string, to: string, mostly: string) => string;
   readonly average: (mean: string) => string;
@@ -166,6 +168,8 @@ export interface Words {
   readonly runEnds: (time: string) => string;
   readonly runEndsBefore: (time: string) => string;
   readonly doesNotLoad: (file: string) => string;
+  /** So many warnings about the model. */
+  readonly warnings: (count: number) => string;
   readonly lastDrawing: string;
   readonly runStopped: (file: string, time: string) => string;
   readonly cannotRun: (file: string) => string;
@@ -420,6 +424,7 @@ export const english: Words = {
     scrap_rate: 'Scrap',
     rework_rate: 'Rework',
   },
+  perVariant: 'per variant',
   range: (from, to) => `${from} to ${to}`,
   rangeMostly: (from, to, mostly) => `${from} to ${to}, mostly ${mostly}`,
   average: (mean) => `${mean} on average`,
@@ -477,6 +482,7 @@ export const english: Words = {
   waitingForMoment: (time) => `The run has not reached ${time} yet.`,
   runEnds: (time) => `The run ends here, at ${time}.`,
   runEndsBefore: (time) => `The run ends at ${time}, before the moment you wanted to see.`,
+  warnings: (count) => (count === 1 ? '1 warning about the model' : `${String(count)} warnings about the model`),
   doesNotLoad: (file) => `${file} does not load.`,
   lastDrawing: 'You see the last version that did.',
   runStopped: (file, time) => `The run of ${file} stopped at ${time}.`,

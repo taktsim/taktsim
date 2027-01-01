@@ -871,9 +871,13 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "run.seed_unused",
             "run.no_signal_handler",
         ],
-        Command::View(ViewArgs { command: None, .. }) => {
-            &["run.no_signal_handler", "view.lines_left_out"]
-        }
+        Command::View(ViewArgs { command: None, .. }) => &[
+            "model.unused_calendar",
+            "model.stop_at_start",
+            "model.source_without_orders",
+            "run.no_signal_handler",
+            "view.lines_left_out",
+        ],
         Command::Sweep(_) => &[
             "model.unused_calendar",
             "model.stop_at_start",

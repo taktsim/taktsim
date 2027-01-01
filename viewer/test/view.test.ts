@@ -72,6 +72,49 @@ test('what people do in a cycle stands among the parameters, with who does it', 
   ]);
 });
 
+test('a parameter that the model states per variant has a row for each variant below it', () => {
+  const rows = (name: string, id: string): unknown =>
+    parameters(referenceModels.get(name)!.byId.get(id)!.document, english).filter(
+      ([, , part], i, all) => part !== undefined || all[i + 1]?.[2] !== undefined,
+    );
+  assert.deepEqual(rows('order_week.yaml', 'fill'), [
+    ['Cycle time', '24s ± 2s'],
+    ['variant sparkling', '30s ± 3s', 'part'],
+  ]);
+  assert.deepEqual(rows('worked_by_hand.yaml', 'mill'), [
+    ['Cycle time', '3min'],
+    ['variant b', '4min', 'part'],
+  ]);
+  const inspection = {
+    inspection_time: '40s',
+    inspection_time_by_variant: { b: { dist: 'uniform', min: '30s', max: '60s' } },
+    scrap_rate: '2%',
+    scrap_rate_by_variant: { a: '1%', b: '3%' },
+    rework_rate: '5%',
+    rework_rate_by_variant: { b: '0%' },
+  };
+  assert.deepEqual(parameters(inspection, german), [
+    ['Prüfzeit', '40s'],
+    ['Variante b', '30s bis 60s', 'part'],
+    ['Ausschuss', '2%'],
+    ['Variante a', '1%', 'part'],
+    ['Variante b', '3%', 'part'],
+    ['Nacharbeit', '5%'],
+    ['Variante b', '0%', 'part'],
+  ]);
+  const assembly = { type: 'Assembly', cycle_time: '45s', cycle_time_by_variant: { a: '50s' } };
+  assert.deepEqual(parameters(assembly, english), [
+    ['Cycle time', '45s'],
+    ['variant a', '50s', 'part'],
+  ]);
+  // A Machine may state a time for every variant and none besides.
+  assert.deepEqual(parameters({ cycle_time_by_variant: { a: '1min', b: '2min' } }, english), [
+    ['Cycle time', 'per variant'],
+    ['variant a', '1min', 'part'],
+    ['variant b', '2min', 'part'],
+  ]);
+});
+
 const FRAME: Omit<Frame, 'born'> = {
   time: 0,
   now: 1e6,

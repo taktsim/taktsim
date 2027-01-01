@@ -27,6 +27,8 @@ export interface Listener {
   shapes(file: ShapesFile): void;
   /** What `taktsim explain` found of this run, before its first block; null if nothing was explained. */
   explained(answer: Explained | null): void;
+  /** What the model says and may not mean, as `taktsim validate` warns of it: with every run, and when an edit changes it. */
+  warnings(file: string, warnings: readonly LoadError[]): void;
   link(state: Link): void;
 }
 
@@ -38,6 +40,7 @@ const LAYOUT = 5;
 const FOCUS = 6;
 const SHAPES = 7;
 const EXPLAINED = 8;
+const WARNINGS = 9;
 
 /** Cuts a stream of bytes into frames. */
 export class Frames {
@@ -100,7 +103,10 @@ export function deliver(listener: Listener): (kind: number, payload: Uint8Array)
     } else if (kind === LAYOUT) listener.layout(json(payload) as LayoutFile);
     else if (kind === SHAPES) listener.shapes(json(payload) as ShapesFile);
     else if (kind === EXPLAINED) listener.explained(json(payload) as Explained);
-    else if (kind === FOCUS) {
+    else if (kind === WARNINGS) {
+      const { file, warnings } = json(payload) as { file: string; warnings: LoadError[] };
+      listener.warnings(file, warnings);
+    } else if (kind === FOCUS) {
       const { component, time } = json(payload) as { component: string | null; time: number | null };
       listener.focus(component, time);
     }

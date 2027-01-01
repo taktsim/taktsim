@@ -6,13 +6,19 @@ import type { ByHand } from './positions.ts';
 import type { ShapesFile } from './shapes.ts';
 import type { Words } from './words.ts';
 
+/** The warnings about a model, and the name of its file or of the run that is shown. */
+export interface Warned {
+  readonly file: string;
+  readonly warnings: readonly LoadError[];
+}
+
 const name = (path: string): string => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 
 /** The model's own file: by its name alone, or as an absolute path, since what a model includes is named from it. */
 const isModel = (file: string, model: string): boolean =>
   file === model || (name(file) === name(model) && /^([/\\]|[A-Za-z]:)/.test(file));
 
-/** One error: where it is, what it is, and what mends it. The file is named if it is not the model's own. */
+/** One error or warning: where it is, what it is, and what mends it. The file is named if it is not the model's own. */
 function describe(words: Words, model: string, error: LoadError): string[] {
   const { file, line, path, message, found, allowed, example, fix, time } = error;
   const where = [
@@ -54,6 +60,13 @@ export function noticeLines<R extends Playable>(words: Words, playback: Playback
   if (shown !== null && remark === 'ends before') lines.push(words.runEndsBefore(clock(shown.end)));
   if (shown !== null && remark === 'ends' && problem?.ofRun !== true) lines.push(words.runEnds(clock(shown.end)));
   return lines;
+}
+
+/** What the model says and may not mean: how many warnings there are, and the lines of them all. */
+export function warningLines(words: Words, told: Warned | null): { title: string; lines: string[] } | null {
+  if (told === null || told.warnings.length === 0) return null;
+  const { file, warnings } = told;
+  return { title: words.warnings(warnings.length), lines: warnings.flatMap((one) => describe(words, file, one)) };
 }
 
 /** What is wrong with the file of the shapes. */

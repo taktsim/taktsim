@@ -900,6 +900,9 @@
       "purpose": "Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C",
       "result_schemas": [],
       "warning_types": [
+        "model.unused_calendar",
+        "model.stop_at_start",
+        "model.source_without_orders",
         "run.no_signal_handler",
         "view.lines_left_out"
       ],
