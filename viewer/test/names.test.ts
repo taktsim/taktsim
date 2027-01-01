@@ -25,6 +25,15 @@ const moved = (one: Box, by: { dx: number; dy: number }): Box => ({
 
 /** Whether a point of the plate, or of the edge that one sees, is under a name: looked at point by point. */
 function hides(name: Box, [x, z]: readonly [number, number], from = camera): boolean {
+  // The view keeps straight lines straight, so every point lies between the corners: a plate whose
+  // corners are all beside the name, by more than the last digits could be off, has no point under it.
+  const corners = [-0.5, 0.5].flatMap((a) =>
+    [-0.5, 0.5].flatMap((b) => [0, 0.23].map((y) => toPixels(from, size, x + a * 2.4, z + b * 1.1, y))),
+  );
+  const across = corners.map(([px]) => px);
+  const down = corners.map(([, py]) => py);
+  if (Math.max(...across) < name.left - 1 || Math.min(...across) > name.left + name.width + 1) return false;
+  if (Math.max(...down) < name.top - 1 || Math.min(...down) > name.top + name.height + 1) return false;
   for (let a = 0; a <= 40; a++)
     for (let b = 0; b <= 40; b++)
       for (const y of [0, 0.23]) {
