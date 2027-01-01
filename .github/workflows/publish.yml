@@ -39,7 +39,7 @@ on:
   workflow_dispatch:
     inputs:
       auth:
-        description: "trusted: trusted publishing; token: the crates-io environment's CRATES_IO_TOKEN (the first release, and the first of each new crate (0.2.0: taktsim-adapters))"
+        description: "trusted: trusted publishing; token: the crates-io environment's CRATES_IO_TOKEN (the first release, and the first of each new crate (0.2.0: taktsim-adapters; 0.6.0: taktsim-calibrate))"
         type: choice
         options: [trusted, token]
         default: trusted
@@ -55,10 +55,10 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  # ADR-0031 §5's eight and, from v0.2, taktsim-adapters (ADR-0036 §2), in
-  # dependency order (verify checks the list against the manifests); the
+  # ADR-0031 §5's ten, taktsim-adapters from v0.2 (ADR-0036 §2) and
+  # taktsim-calibrate from v0.6 (ADR-0073 §7) among them, in dependency order (verify checks the list against the manifests); the
   # placeholder `taktsim` follows them.
-  CRATES: taktsim-units taktsim-core taktsim-stats taktsim-model taktsim-trace taktsim-components taktsim-adapters taktsim-run taktsim-cli
+  CRATES: taktsim-units taktsim-core taktsim-stats taktsim-calibrate taktsim-model taktsim-trace taktsim-components taktsim-adapters taktsim-run taktsim-cli
   PLACEHOLDER: packaging/taktsim/Cargo.toml
   # crates.io asks API clients for a User-Agent that says who they are.
   USER_AGENT: taktsim release workflow (${{ github.server_url }}/${{ github.repository }})

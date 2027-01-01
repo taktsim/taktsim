@@ -1,0 +1,25 @@
+[package]
+name = "taktsim-calibrate"
+description = "The search that fits a model to measured data, in pure numbers. Internal part of taktsim; API may change before 1.0."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+# Published from 0.6.0 (ADR-0073 §7); publishing itself is the owner's step.
+publish = true
+readme = "README.md"
+
+[lints]
+workspace = true
+
+[dependencies]
+taktsim-stats.workspace = true
+libm.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# Test data only: seeded random numbers.
+taktsim-core.workspace = true
+proptest.workspace = true

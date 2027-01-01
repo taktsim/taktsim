@@ -10,6 +10,9 @@
 # Also B11 on long runs (ADR-0038 §14): the what-if's paired intervals for
 # every KPI, and its wrong calls, on 3,000 experiments of 800 min,
 # b11_every_kpi_on_long_runs in crates/taktsim-run/tests/what_if_coverage.rs.
+# Also the search of `calibrate` on 200 lines whose true times are known
+# (ADR-0073 §8): it finds 16 of the first 20 again, and its intervals hold 90 %
+# of the true values, in crates/taktsim-run/tests/calibrate_recovery.rs.
 # Not a required check of main: a failure opens (or comments on) an issue
 # titled "Nightly long-run coverage failed", which is a finding to report,
 # never a reason to change the test's seeds or window.
@@ -90,6 +93,25 @@ jobs:
           cargo nextest run --release -p taktsim-run --test what_if_coverage --locked
           --run-ignored ignored-only --no-capture
           -E 'test(=b11_every_kpi_on_long_runs)'
+
+  calibrate:
+    name: calibrate (200 generated lines, ADR-0073 §8)
+    runs-on: ubuntu-24.04
+    # Sizing only, not evidence (ADR-0010): 44 min on four cores of a
+    # cloud machine, plus the release build.
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-nextest@0.9.149
+      # As above: release, counts in the log, a step limit under the job's.
+      - timeout-minutes: 140
+        run: >-
+          cargo nextest run --release -p taktsim-run --test calibrate_recovery --locked
+          --run-ignored ignored-only --no-capture
+          -E 'test(=calibrate_finds_200_lines_again)'
 
   mutants-core:
     # ADR-0007: mutation testing of core is advisory until v1.0, "per-PR on the
@@ -201,7 +223,7 @@ jobs:
 
   report:
     name: report a failure as an issue
-    needs: [long-run-a2, long-run-b11, fuzz, deny]
+    needs: [long-run-a2, long-run-b11, calibrate, fuzz, deny]
     # A failed or timed-out check; not a cancelled one.
     if: ${{ failure() }}
     runs-on: ubuntu-24.04
@@ -222,6 +244,11 @@ jobs:
           (A2, a2_every_kpi_on_long_runs, ADR-0027 question 1 (d); or B11, b11_every_kpi_on_long_runs, ADR-0038 §14; the run's log names it.)
 
           Their seeds and windows are fixed: a failure is a finding to report, not a reason to change them."
+      - if: ${{ !cancelled() && needs.calibrate.result == 'failure' }}
+        run: |
+          ci/nightly-issue.sh "Nightly calibrate check failed" \
+            "The search of calibrate missed what ADR-0073 §8 asks of it on ${GITHUB_SHA}: ${RUN_URL}
+          The log of the job \`calibrate\` has each line and the counts. Lines, seeds and limits are fixed: a failure is a finding to report, not a reason to change them."
       - if: ${{ !cancelled() && needs.fuzz.result == 'failure' }}
         run: |
           ci/nightly-issue.sh "Nightly fuzzing failed" \

@@ -21,7 +21,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 crates=(
-  taktsim-units taktsim-core taktsim-stats taktsim-model taktsim-trace
+  taktsim-units taktsim-core taktsim-stats taktsim-calibrate taktsim-model taktsim-trace
   taktsim-components taktsim-adapters taktsim-run taktsim-cli
 )
 
