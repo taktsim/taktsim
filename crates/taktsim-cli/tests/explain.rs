@@ -102,3 +102,35 @@ fn a_spent_budget_exits_3() {
         view.stdout
     );
 }
+
+/// Every change is run, so what `run` says of the model, `explain` says too: `describe`
+/// lists those warnings with its own.
+#[test]
+fn what_the_model_warns_of_is_said_and_described() {
+    let dir = Dir::new();
+    dir.write(
+        "calendar.yaml",
+        "format: \"1.0\"\nmodel: {name: calendar}\n\
+         experiment: {type: terminating, horizon: 8h, start: \"2027-01-04T06:00:00+01:00\"}\n\
+         components:\n\
+         - {id: early, type: ShiftCalendar, \
+         pattern: [{shift: early, days: [mon], from: \"06:00\", to: \"14:00\"}]}\n\
+         - {id: source, type: Source}\n\
+         - {id: cut, type: Machine, cycle_time: 60s}\n\
+         - {id: sink, type: Sink}\n\
+         flow: [[source, cut, sink]]\n",
+    );
+    let ran = dir.taktsim(&["run", "calendar.yaml", "--format", "json"]);
+    let id = ran.json()["runs"][0]["run_id"].as_str().unwrap().to_owned();
+    let said = dir.taktsim(&["explain", &id, "--format", "json"]).stderr;
+    assert!(said.contains("\"model.unused_calendar\""), "{said}");
+
+    let described = dir.taktsim(&["describe", "explain", "--format", "json"]);
+    for warning in [
+        "model.unused_calendar",
+        "model.stop_at_start",
+        "model.source_without_orders",
+    ] {
+        assert!(described.stdout.contains(warning), "{warning}");
+    }
+}
