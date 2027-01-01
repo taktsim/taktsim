@@ -61,6 +61,7 @@ change true "a docs page" sh -c 'echo more >>docs/SUMMARY.md'
 change true "a new ADR" sh -c 'echo x >docs/adr/0028-x.md'
 change true "the site configuration" sh -c 'echo more >>website/book.toml'
 change true "the site workflow" sh -c 'echo more >>.github/workflows/site.yml'
+change true "the page that plays a line" sh -c 'mkdir -p ci; echo x >ci/playable-line.sh'
 change true "docs and Rust together" sh -c 'echo more >>docs/SUMMARY.md; echo "// x" >>crates/core/src/lib.rs'
 change true "a deleted docs page" git rm -q docs/SUMMARY.md
 change true "a file moved out of docs" git mv docs/SUMMARY.md SUMMARY.md

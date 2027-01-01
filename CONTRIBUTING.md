@@ -197,6 +197,12 @@ Link between pages with relative paths to the `.md` files, and to a folder
 build. The site is deployed to GitHub Pages on every push to `main` that
 changes it.
 
+The site also has one page that plays a line,
+<https://taktsim.github.io/taktsim/play/toaster-line.html>, the
+link of the README's picture. `ci/playable-line.sh` writes it into the built
+site with the released taktsim that `website/playable-line.sha256` names
+(Linux x86-64 only, with `gh` signed in). You need it only to look at that page.
+
 Write formulas in LaTeX: `$c_s$` inline, `$$...$$` on a line of its own for
 a block. mdbook-katex renders them to HTML when the site is built, so a
 page loads no math script; a formula that does not render fails CI. A
