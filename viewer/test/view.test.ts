@@ -98,6 +98,12 @@ test('a start is read as the model may write it', () => {
   assert.equal(at('2026-12-31 06:00:00.75-09:30'), 'Fri 1 Jan 2027, 07:00:00');
   assert.equal(at('1899-12-31t06:00:00z'), 'Mon 1 Jan 1900, 07:00:00');
   assert.equal(moment(90000, starting('horizon: 1h'), english), '1d 01:00:00');
+  // Newfoundland, half an hour beside the full ones and west of Greenwich, as summer time begins.
+  const west = starting('start: "2026-03-08T01:00:00-03:30", offset_changes: ["2026-03-08T03:00:00-02:30"]');
+  assert.deepEqual(
+    [3599, 3600].map((time) => moment(time, west, english)),
+    ['Sun 8 Mar 2026, 01:59:59', 'Sun 8 Mar 2026, 03:00:00'],
+  );
 });
 
 test('the marks of the strip are round local times, with the date at midnight', () => {
@@ -115,6 +121,10 @@ test('the marks of the strip are round local times, with the date at midnight', 
   // Of two marks an hour apart only one.
   assert.deepEqual(told(7, 2, autumn), ['0 Sun 25 Oct', '2 02:00', '5 04:00', '7 06:00']);
   assert.deepEqual(told(96, 30, 'start: "2026-03-26T06:00:00Z"'), ['18 Fri 27 Mar', '66 Sun 29 Mar']);
+  // On a phone a week has no second Monday: days then, at least as far apart.
+  const monday = 'start: "2026-03-23T06:00:00+01:00"';
+  assert.deepEqual(told(168, 51, monday), ['18 Tue 24 Mar', '90 Fri 27 Mar', '162 Mon 30 Mar']);
+  assert.deepEqual(told(336, 102, monday), ['18 Tue 24 Mar', '138 Sun 29 Mar', '258 Fri 3 Apr']);
   // Weeks begin on Monday.
   assert.deepEqual(told(400, 100, 'start: "2026-03-25T00:00:00Z"'), ['120 Mon 30 Mar', '288 Mon 6 Apr']);
 });
