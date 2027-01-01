@@ -1,9 +1,15 @@
 // The page in German. Names from the model, and an error's own sentence, stay as they are.
 import type { Words } from './words.ts';
 
+const DAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const two = (x: number): string => String(x).padStart(2, '0');
+
 export const german: Words = {
   language: 'de',
   number: (value, digits) => value.toFixed(digits).replace('.', ','),
+  date: (weekday, day, month, year) =>
+    `${DAYS[weekday]!} ${two(day)}.${two(month + 1)}.${year === null ? '' : String(year)}`,
+  sinceStart: 'seit Start',
   station: {
     idle: 'frei',
     busy: 'arbeitet',
@@ -242,6 +248,7 @@ export const german: Words = {
   range: (from, to) => `${from} bis ${to}`,
   rangeMostly: (from, to, mostly) => `${from} bis ${to}, meist ${mostly}`,
   average: (mean) => `im Mittel ${mean}`,
+  weibull: (scale, shape) => `Weibull, Skala ${scale}, Form ${shape}`,
   eventBefore: 'Zum Ereignis davor; mit Umschalt zum Stillstand davor',
   eventAfter: 'Zum Ereignis danach; mit Umschalt zum Stillstand danach',
   stopsAndWaits: 'Stillstände und Wartezeiten',

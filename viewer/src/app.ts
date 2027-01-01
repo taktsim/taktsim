@@ -7,7 +7,7 @@ import { Drawing } from './draw.ts';
 import type { View } from './draw.ts';
 import type { LoadError } from './error.ts';
 import { canStop, findEvent, stopBeside } from './events.ts';
-import { clock } from './format.ts';
+import { asArgument, clock, day, moment, timeOfDay } from './format.ts';
 import { Answers, marksOf } from './first.ts';
 import type { Explained } from './first.ts';
 import { hand } from './icons.ts';
@@ -15,7 +15,8 @@ import { Labels } from './labels.ts';
 import { canMove, isAside, isBuffer, layOut, nudged, settle, shapeUnder } from './layout.ts';
 import type { Layout, Place } from './layout.ts';
 import { Measure } from './measure.ts';
-import type { Part } from './model.ts';
+import { localAt } from './model.ts';
+import type { Offset, Part } from './model.ts';
 import { copyText } from './copy.ts';
 import { layoutLines, noticeLines, shapesLines, warningLines } from './notice.ts';
 import type { Warned } from './notice.ts';
@@ -299,7 +300,16 @@ export class App implements Listener {
       born,
       scene: this.#scene({ recording, layout }),
       ...this.#wordy(recording, layout),
-      strip: new Strip(this.#slider, byId('rows'), byId('tip'), recording, layout, old?.recording ?? null, now),
+      strip: new Strip(
+        this.#slider,
+        byId('rows'),
+        byId('tip'),
+        recording,
+        layout,
+        old?.recording ?? null,
+        now,
+        this.#words,
+      ),
     };
     this.#select((id === undefined ? undefined : model.byId.get(id)?.index) ?? -1);
     byId('name').textContent = model.name;
@@ -383,6 +393,7 @@ export class App implements Listener {
     const shown = this.#shown;
     if (shown === null) return;
     Object.assign(shown, this.#wordy(shown.recording, shown.layout));
+    shown.strip.speak(words);
     this.#select(this.#selected);
     this.#note();
   }
@@ -551,7 +562,8 @@ export class App implements Listener {
       camera: { ...this.#goal },
       moved: this.#moved,
     };
-    this.#pointedTo = [component ?? '', time === null ? '' : clock(time)].filter((one) => one !== '').join(', ');
+    const when = time === null ? '' : moment(time, recording.model.local, this.#words);
+    this.#pointedTo = [component ?? '', when].filter((one) => one !== '').join(', ');
     // The line was about to play by itself: that is what the way back leads to.
     if (this.#startAt !== Infinity) this.#setPlaying(true);
     this.#startAt = Infinity;
@@ -697,7 +709,7 @@ export class App implements Listener {
       tracks !== null || this.#playback.problem !== null
         ? ''
         : this.#playback.time > recording.end
-          ? this.#words.waitingForMoment(clock(this.#playback.time))
+          ? this.#words.waitingForMoment(moment(this.#playback.time, recording.model.local, this.#words))
           : this.#words.waitingForRun;
 
     const theme = THEMES[this.#theme];
@@ -724,8 +736,7 @@ export class App implements Listener {
     if (now - this.#panelAt > (this.#playback.playing && this.#playback.speed >= 600 ? 250 : 120)) {
       this.#panelAt = now;
       panel.update(tracks, time);
-      const text = clock(this.#playback.time);
-      byId('clock').textContent = text;
+      this.#clock(this.#playback.time, recording.model.local);
       if (tracks !== null && document.body.classList.contains('presenting')) {
         const sinks = recording.model.parts.filter((part) => part.type === 'Sink');
         const count = sinks.reduce((sum, part) => sum + delivered(tracks.components[part.index]!, time), 0);
@@ -734,9 +745,26 @@ export class App implements Listener {
         byId('count').replaceChildren(number, ` ${this.#words.delivered}`);
       }
       this.#slider.setAttribute('aria-valuenow', String(Math.round(this.#playback.time)));
-      this.#slider.setAttribute('aria-valuetext', text);
+      this.#slider.setAttribute('aria-valuetext', moment(this.#playback.time, recording.model.local, this.#words));
     }
     strip.update(now);
+  }
+
+  /** The clock: the local date and time with the time since the start beside it, or that time alone. */
+  #clock(time: number, offsets: readonly Offset[]): void {
+    const local = localAt(offsets, time);
+    const since = byId('since');
+    since.hidden = local === null;
+    if (local === null) {
+      byId('clock').textContent = clock(time);
+      return;
+    }
+    const date = document.createElement('small');
+    date.textContent = day(local, this.#words, true);
+    byId('clock').replaceChildren(date, ` ${timeOfDay(local)}`);
+    since.children[0]!.textContent = this.#words.sinceStart;
+    since.children[1]!.textContent = clock(time + 1e-7);
+    since.title = `--at ${asArgument(time)}`;
   }
 
   /** Where the drawing looks, and the ring around what is selected. */

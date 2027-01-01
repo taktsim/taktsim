@@ -262,6 +262,14 @@ test('the way back leads to a moment that an edited run has yet to reach', () =>
   assert.deepEqual([play.time, lines()], [200, ['The run ends at 00:03:20, before the moment you wanted to see.']]);
 });
 
+test('what the page says of a moment names its local date and time', () => {
+  const play = new Playback<Playable>();
+  play.start({ ...run(3600, true), model: { local: [{ from: 0, zero: Date.UTC(2026, 2, 2, 6) / 1000 }] } }, 0);
+  play.change(0);
+  play.remark = 'ends';
+  assert.deepEqual(noticeLines(english, play), ['The run ends here, at Mon 2 Mar 2026, 07:00:00.']);
+});
+
 test('the clock waits for a run that is still computed, and while a hand holds it', () => {
   const { play, lines } = watching();
   const next = run(510);

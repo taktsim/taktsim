@@ -3,10 +3,11 @@ import { lastStops } from './events.ts';
 import type { Happening } from './events.ts';
 import { badge, changeOf, evidenceOf, firstChanges, gainOf, goalOf, marksOf, sentenceOf } from './first.ts';
 import type { Explained } from './first.ts';
-import { clock, duration, parameter, parameters, percent, who } from './format.ts';
+import { clock, day, duration, parameter, parameters, percent, timeOfDay, who } from './format.ts';
 import type { Row } from './format.ts';
 import { makeSign, setSign } from './icons.ts';
 import { isBuffer, isStation } from './layout.ts';
+import { localAt } from './model.ts';
 import type { Part } from './model.ts';
 import { PERSON_STATES, PIECE_STATES, STATION_STATES } from './run.ts';
 import type { ComponentTrack, Recording, Tracks } from './run.ts';
@@ -459,10 +460,20 @@ export class Panel {
     const known = happened.filter(reasonKnown);
     if (known.length === 0) return;
     host.append(element('h2', '', this.#words.stopsAndWaits));
+    let before = '';
     for (const { time } of known) {
+      const local = localAt(this.#recording.model.local, time);
+      const today = local === null ? '' : day(local, this.#words);
+      if (today !== before) host.append(element('p', 'day', today));
+      before = today;
       // What began before the tracks do is told as they begin.
       const then = doingAt(this.#words, part, tracks, Math.max(time, tracks.from));
-      const button = element('button', 'happened', element('time', '', clock(time)), then?.brief ?? '');
+      const button = element(
+        'button',
+        'happened',
+        element('time', '', local === null ? clock(time) : timeOfDay(local)),
+        then?.brief ?? '',
+      );
       button.dataset['time'] = String(time);
       button.addEventListener('click', () => {
         this.#actions.seek(time);
