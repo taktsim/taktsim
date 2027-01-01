@@ -113,9 +113,15 @@ fn table(document: &ExplainDocument) -> String {
         // One that is not judged may stand last and gain more.
         let least = shown.iter().map(|change| good(document, change));
         let least = least.fold(f64::INFINITY, f64::min);
-        let gain_less = hidden.iter().all(|change| good(document, change) <= least);
-        let (one, many) = if gain_less {
+        let most = hidden.iter().map(|change| good(document, change));
+        let most = most.fold(f64::NEG_INFINITY, f64::max);
+        let (one, many) = if most < least {
             ("other that gains less", "others that gain less")
+        } else if most <= least {
+            (
+                "other that gains no more than these",
+                "others that gain no more than these",
+            )
         } else {
             ("other", "others")
         };

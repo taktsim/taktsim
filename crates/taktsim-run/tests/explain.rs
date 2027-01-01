@@ -776,7 +776,8 @@ fn a_gain_that_may_be_less_sure_than_it_says_is_said_to_be() {
 }
 
 /// Of the changes that the short view hides it says that they gain less only where they do: one
-/// that is not judged may stand last and gain more.
+/// may gain the same as the last one shown, and one that is not judged may stand last and gain
+/// more.
 #[test]
 fn hidden_changes_are_said_to_gain_less_only_where_they_do() {
     let dir = TempDir::new();
@@ -802,6 +803,25 @@ fn hidden_changes_are_said_to_gain_less_only_where_they_do() {
         ("higher", &none, &[&more], "1 other"),
         // One of the two is enough.
         ("higher", &none, &[&none, &more], "2 others"),
+        // The same gain is not less, and one such is enough.
+        (
+            "higher",
+            &more,
+            &[&more],
+            "1 other that gains no more than these",
+        ),
+        (
+            "higher",
+            &more,
+            &[&more, &none],
+            "2 others that gain no more than these",
+        ),
+        (
+            "lower",
+            &more,
+            &[&more],
+            "1 other that gains no more than these",
+        ),
         // Where less is better, a higher value is the worse one.
         ("lower", &none, &[&more], "1 other that gains less"),
         ("lower", &more, &[&none], "1 other"),
