@@ -15,7 +15,8 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/toaster-line-still.webp">
-    <img alt="A line that makes toasters, played by taktsim view: a press strikes, a winder breaks down and waits until a fitter walks up and repairs it, a robot drives screws, and toast jumps out of a toaster being checked" src="docs/assets/toaster-line.webp" width="900">
+    <source type="image/avif" srcset="docs/assets/toaster-line.avif">
+    <img alt="A line that makes toasters, played by taktsim view: a winder breaks down and waits until a fitter walks up and repairs it, a robot drives screws, and toast jumps out of a toaster being checked" src="docs/assets/toaster-line.webp" width="900">
   </picture>
 </p>
 
