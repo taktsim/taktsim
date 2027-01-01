@@ -18,9 +18,9 @@ v0.3.0 (2026-12-22, without a macOS build: owner, PR #234), v0.3.1
 (2026-12-23, fixes only), v0.4.0 (2026-12-25) and v0.5.0 (2026-12-31); how each
 went is in [`docs/releasing.md`](releasing.md). Every milestone of v0.1 to v0.5 is done.
 
-**Next: v0.6 Calibrate.** It begins with what came out of a run, in the viewer
-(M41 to M44, "v0.6 Calibrate: first, the results in the viewer" below); the
-fitting follows ("Later tiers").
+**Next: v0.6 Calibrate** (M41 to M52, "v0.6 Calibrate: first, the results in the
+viewer" below). What came out of a run comes into the viewer (M41 to M44) while the
+plant's data are prepared beside it (M45 to M48); the fitting follows.
 
 The container image
 is published for 0.3.0, 0.3.1, 0.4.0 and 0.5.0 (PR #235, ADR-0059); each publishing is the
@@ -39,6 +39,9 @@ Milestones that need nothing from each other may be built side by side
 request and ADR number. A track does not edit the roadmap, the ADR index or
 CLAUDE.md; the lead session integrates. A Try it step that needs another
 track's milestone is done when that milestone lands.
+
+In v0.6 there are two: M41 to M44 and M45 to M48, each in its own order. The design
+of M49 may begin beside them.
 
 ## The viewer goes along
 
@@ -633,7 +636,7 @@ In this order:
 | No function gives the reason a station waits | its shape in ADR-0061 §4, the reasons in M31 |
 | The loader does not say which files to watch | M30b |
 | Error messages exist only in English, and D7 asks for every text in both languages | they stay in English, under a heading in the viewer's language (owner, 2026-12-23) |
-| An included file cannot bring its own materials and products | v0.6 |
+| An included file cannot bring its own materials and products | when a user first splits such a model, not in v0.6 |
 | The domain framework in a crate of its own | when the first component package that is not a production line comes, not before v0.4 |
 | Which other internals the crates export, and a rule for `#[non_exhaustive]` | before v1.0 |
 
@@ -1010,14 +1013,18 @@ size of a crew (a known gap).
 The viewer shows how a line moves. Which orders were late, the OEE of a station
 and what each shift made, a person finds only in what `taktsim run` prints, not
 in the viewer. These are the numbers a shift meeting talks about. The owner
-decided the content, and that it comes before the fitting, which starts later by
-about four pull requests, one per milestone. That it is the first part of v0.6
+decided the content, and that it comes before the fitting. That it is the first part of v0.6
 is an engineering decision (ADR-0050): a patch release only fixes (ADR-0031 §7),
-so what is new here is released with 0.6.0, and no version is renumbered. The
-fixes of M41 can go into a 0.5.1 before it.
+so what is new here is released with 0.6.0, and no version is renumbered. There is
+no 0.5.1 for the fixes of M41 alone (owner, 2027-01-01).
 
-Status: planned. The acceptance criteria are in spec §11's row "v0.6 Calibrate";
-"Proof" below says on what each is shown.
+**Then the fit** (owner, 2026-12-20 to 2027-01-01; ADR-0050): what the plant recorded goes in,
+and a model that matches it comes out, with a report that says how well. At the end,
+one day that was: what each of its stops cost.
+
+Status: planned; the owner approved the cut into milestones on 2027-01-01. The
+acceptance criteria are in spec §11's row "v0.6 Calibrate"; "Proof" below says on
+what each is shown. What a milestone's ADR settles can change its details here.
 
 | Milestone | What a user can do after it | Size |
 | --- | --- | --- |
@@ -1025,12 +1032,30 @@ Status: planned. The acceptance criteria are in spec §11's row "v0.6 Calibrate"
 | M42 Date and time | read the real date and time of a moment, and find it in a shift plan or in the plant's log | small |
 | M43 Orders | see which orders are late and by how much, and go to the moment an order was complete | medium |
 | M44 Results | see the OEE of each station, the time lost to each kind of stop, and what each shift made | medium |
+| M45 Order times in `compare` | check when orders were complete against the plant's list | small |
+| M46 Exceptions and missing people | say that a shift ends early on one date or that a group is one person short that day, and let people be missing by chance | medium, two pull requests |
+| M47 Start from a stated fill | start a run with the units that were in the line | medium |
+| M48 Judge the plant's data | get a report on gaps and values that cannot be, and a score of how far a model is from the data | medium |
+| M49 `calibrate` | have the model's numbers fitted to the data, with a report and a certificate that each run checks | large, three pull requests |
+| M50 The fit in the viewer | see simulated against measured values at each station | medium |
+| M51 What each stop of a day cost | give a day's stops and its count, and see the parts each stop cost and how many are missing that no stop explains | large, two pull requests |
+| M52 Release | the v0.6 release | |
 
 **The order.** The fixes need nothing else. Due dates are dates, so the clock
 comes before the orders. Orders and results use the same way from the result to
-the page; the orders build it.
+the page; the orders build it. M45 to M47 need nothing from each other; they come one
+after the other because they change the same generated files. M48 builds on the
+checks that M45 adds. M49 needs M46 to M48. M50 needs M44 and M49, and M51
+needs M47, M49 and M50.
 
-**What holds for all four.** The page calculates no result of its own: it shows
+**The owner looks at the viewer once for the whole version,** after M51 and before the
+release (owner, 2027-01-01), so no milestone of v0.6 waits for a verdict on its Try it step. Each
+still adds that step, and each milestone that changes the page shows pictures of it
+in its pull request. All of them leave alone what draws the line (ADR-0062 §6 names the
+files), so the last measurement of the viewer's speed stays valid; one that cannot asks
+the owner first.
+
+**What holds for M41 to M44.** The page calculates no result of its own: it shows
 the values of the run's result document, which an agent reads with `run --format
 json` (ADR-0061). `taktsim view` already sends that document at the end of a
 run, and the page does not read it yet. A saved page leaves it out, because it
@@ -1111,8 +1136,123 @@ with a step on the Try it page.
   never came. The rows per shift are as many as the document has, in its order.
   After an edit, no result of the version before is shown beside the new line.
 
-**Not in this step:** the ± over many runs and the jump to the worst run (v0.8),
+**Not in M41 to M44:** the ± over many runs and the jump to the worst run (v0.8),
 charts, and per-shift orders, which the result does not have either.
+
+**M45 Order times in `compare`.**
+
+- A checks file can name the orders and the plant's list of when each was complete;
+  `compare` judges the times as it judges other values, and names an order that only one
+  side has.
+- With it, `compare` takes the shared times and conversions in place of its own ("Left
+  by the review of the architecture" below).
+- To settle first: which value of an order is judged, one by one or over all of them,
+  and what an order counts that is not complete in the run.
+- Proof: a case calculated by hand, with an order that is late, one that is early, one
+  missing on each side; and the order list of [the v0.3 reality
+  check](reality-check-v0.3.md), whose times were compared by hand.
+
+**M46 Exceptions and missing people.** Two pull requests.
+
+- First, dated exceptions: on one date a shift begins later, ends earlier or has other
+  breaks, and a group of people is smaller than usual.
+- Then people who are missing by chance: a group states a share, and the run draws for
+  each shift how many are missing, from a random stream of its own, so that a model
+  without it keeps its results.
+- To settle first: how long somebody stays away, and an exception on a day when the
+  clock changes.
+- In the viewer: the changed hours show on the strip as the calendar's do, and the panel
+  of a group says how many are there and how many are missing.
+- Proof: a station is off exactly when the calendar with its exceptions says so, and the
+  OEE's planned time follows, by hand. Over many shifts the share of people missing
+  agrees with the stated one within its confidence interval, and never more are at work
+  than are there.
+- If v0.6 gets too long, the second pull request is the first to leave it. That is the
+  owner's to decide.
+
+**M47 Start from a stated fill.**
+
+- A model can state which units are where when the run starts: in the buffers and at the
+  stations, with their variants. Without it a run starts empty, as today.
+- To settle first: where the fill is written, and so which hash covers it (ADR-0020 §8);
+  how far along a unit at a station is; what a unit's lead time counts from; and how the
+  warm-up treats such a start.
+- In the viewer: the units are there at time zero.
+- Proof: the run holds exactly the stated units at the stated places at time zero, and
+  conservation counts them from the first event. A fill that does not fit, such as more
+  units than places, is refused at load with its path. Every reference model without a
+  fill keeps its trace, byte for byte.
+
+**M48 Judge the plant's data.**
+
+- A report on the measured data before anything is fitted to them: gaps, counters that
+  fall, duplicates, values that do not change (ADR-0017 left these for here), each with
+  its place in the file, and a quality score.
+- A score per value of how far the model is from the data (spec §6, step 3).
+- With it, the arithmetic of the OEE, the mean and the variance move into
+  `taktsim-stats` alone, and the units of a value and the reasons for "no interval"
+  become types.
+- Proof: one file for each kind of fault, which the report names with its row, and a
+  clean file about which it says nothing; each score on a case calculated by hand. Every
+  result document stays as it was.
+
+**M49 `calibrate`.** Its design comes first, in an ADR, and may begin beside M41 and
+M45. Three pull requests: the fitting; the report, with the part of the data held out;
+the certificate.
+
+- One names a model, the data, the numbers that may change with their bounds, and a
+  budget. Out come a new model file, never a changed one, and a report: each number
+  before and after, the error of each value before and after, and a verdict (spec §6).
+- Data below the stated quality score are refused (M48).
+- To settle first: the method, in Rust and without a large dependency, and its effect on
+  reproducibility (spec §15); what may be fitted; and what makes a certificate stale.
+- Proof, in place of the public benchmark set, which does not exist (owner, 2027-01-01):
+  - on generated lines whose true times are known, `calibrate` finds them again;
+  - on two of the public logs used so far, the brick plant and the packaging machine, it is
+    fitted on some weeks and judged on later ones. Their stops change from week to week
+    ([the v0.5 reality check](reality-check-v0.5.md)), so a verdict other than
+    `calibrated` can be right.
+
+  Spec §11 states both as criteria. The same inputs give the same fitted model, byte for
+  byte, on every platform.
+- The nightly job for the fitting comes with it.
+
+**M50 The fit in the viewer.**
+
+- The panel of a station shows its simulated against its measured values, and marks
+  those that miss their threshold (the detail level of spec §14).
+- Proof: on a fitted model and on one that was rejected, each value, its error and its
+  verdict are those of the report, and a station without measured values says so.
+
+**M51 What each stop of a day cost.** Two pull requests: the command, whose result an
+agent can read, then its view.
+
+- One gives the list of a day's stops and its count. taktsim plays that day again with
+  these stops in place of random ones, and then without each of them in turn: so many
+  parts did this stop cost. If the count is lower than the stops explain, it says how
+  many parts are missing.
+- `explain` ranks changes for the average day; this is about one day that was. It takes
+  from before: the list of stops as observations; the start from a stated fill, so that
+  a day begins where the one before ended; and the fitted cycle times. In a trial on
+  simulated days, a cycle time 5 % too short made it report missing parts on 38 of 40
+  days on which nothing was missing. So it says nothing about a day until a check shows
+  that the model matches ordinary days.
+- To settle first: the model's input for a stop at a stated time, which does not exist
+  today; what happens to the stops after one that is left out; and the people who
+  cleared them.
+- Proof: a day calculated by hand; and the generated days of spec §11, with and without
+  a station that was secretly slower. The viewer shows the values and verdicts of the
+  command.
+
+**M52 Release.** The order of the last steps: the owner looks at the viewer and says that
+the content is finished; then the review of the architecture; then a new measurement of
+the viewer, only if what draws has changed (ADR-0062 §6); then the release's texts and its
+pull request, which is opened last; then the owner approves, tags and publishes. A new
+crate needs a token on crates.io once ([`docs/releasing.md`](releasing.md)).
+
+**Not in v0.6:** an included file that brings its own materials and products. It comes
+when a user first splits such a model; what the same id in two files means is decided
+then.
 
 ---
 
@@ -1197,46 +1337,13 @@ Calibrate, Optimize and Plant moved up one number each time, and this file, the 
 - **v0.4 Viewer.** See the line, and watch it run: "v0.4 Viewer" above.
 - **v0.5 People and stops.** What decides the output of a real shift besides
   the machines: "v0.5 People and stops" above.
-- **v0.6 Calibrate.** First, the results of a run in the viewer: "v0.6
-  Calibrate: first, the results in the viewer" above. Then:
-  observation format, metrics, `calibrate`,
-  certificates, data-quality report. Needs ADRs: optimizers, benchmark data.
-  The public benchmark set of its first criterion does not exist; its plan
-  states anew what is fitted, from the two public datasets used so far and
-  generated data.
-  Added (owner, 2026-12-20), because a fit against dated plant data needs
-  them: a start from a stated fill
-  (a model starts empty today, ADR-0027); dated calendar exceptions for
-  part of a day (the reality check's G2), also for a group of people that is
-  one person short. Added (owner, 2026-12-25): the time of an order as a check in
-  `compare`, which the v0.3 reality check had to do by hand. Added (owner,
-  2026-12-27): people who are missing by chance, such as those who call in sick:
-  a group states a share, and the run draws for each shift how many are missing. How
-  long somebody stays away is settled in its design. Until then each person can
+- **v0.6 Calibrate.** The results of a run in the viewer, then fit a model to what the plant
+  recorded, then what each stop of a day cost: "v0.6 Calibrate: first, the results in the
+  viewer" above. Until people can be missing by chance (M46), each person can
   be a group of one with a calendar of its own, in which a planned stop with a
   `chance` lasts the whole shift (ADR-0041, ADR-0068); that is clumsy for more
   than a few people, draws each shift on its own, and spares a shift that begins
-  together with the run. Also the
-  viewer's detail level, which shows a fit against the data (proposed
-  2026-12-22, PR #233); its criterion comes with Calibrate's plan. And an
-  included file that brings its own materials and products, or earlier, when a
-  user first splits such a model; what the same id in two files means is
-  decided then.
-  Its last step (owner, 2027-01-01), about one milestone: **what each stop of a
-  day cost, and what no stop explains**. One gives the list of a day's stops
-  and its count. taktsim plays that day again, with these stops in place of
-  random ones, and then without each of them in turn: so many parts did this
-  stop cost. If the count is lower than the stops explain, it says how many
-  parts are missing. `explain` ranks changes for the average day; this is about
-  one day that was. It builds on the rest of v0.6: the observation format,
-  which the list of stops can be part of; the start from a stated fill, so that
-  a day begins where the one before ended; and the fit of the cycle times. That
-  fit is what it depends on: in a trial on simulated days, a cycle time 5 % too
-  short made it report missing parts on 38 of 40 days on which nothing was
-  missing. So it says nothing about a day until a check shows that the model
-  matches ordinary days. For its design: the model's input for a stop at a
-  stated time, which does not exist today; what happens to the stops after one
-  that is left out; and the people who cleared them.
+  together with the run.
 - **v0.7 Optimize.** First, special rules without Rust (owner, 2026-12-25;
   ADR-0050): conditions in the model that read the line, such as "start when
   30 parts wait, stop at 10". They answer five questions of a station: may I
@@ -1294,9 +1401,9 @@ What stays of issue #162. None of it changes what a user gets today.
 
 - **With v0.6:** the arithmetic of OEE, and mean and variance, in
   `taktsim-stats` alone, keeping the order of summation; the reasons for "no
-  interval" and the units of a metric as types, not text; planned stops in
-  `heavy_clay.yaml`.
-- **When `compare` is next changed:** its own times and conversions replaced by
+  interval" and the units of a metric as types, not text (M48); planned stops in
+  `heavy_clay.yaml` (M49, which fits it).
+- **When `compare` is next changed** (M45): its own times and conversions replaced by
   the shared ones.
 - **With M31's reasons:** the text view stops keeping its own list of states that a
   station may never reach.

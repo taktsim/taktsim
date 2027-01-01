@@ -9,7 +9,8 @@
   (special rules without Rust, first in v0.7; the content of v0.5, and Conveyor to v0.7) and on
   2026-12-27 (people missing by chance, in v0.6) and on 2027-01-01 (what each stop of a day cost,
   in v0.6, and what would overturn a change, in v0.7; the results of a run in the viewer, before the
-  fitting; that they are the first part of v0.6 is by review); the text below is what holds now
+  fitting; that they are the first part of v0.6 is by review; how the fitting is proved); the text
+  below is what holds now
 - Full text, with every place that was amended:
   `git show 33f4d47:docs/adr/0050-a-version-for-lines.md`
 
@@ -103,10 +104,10 @@ Each part includes what the viewer shows of it, and so does every later version.
 **v0.6 Calibrate** begins with the results of a run in the viewer: the date and time of a moment,
 the orders, the OEE, the kinds of stop and the shifts, with two fixes. Today a person finds the
 results only in what `run` prints, and the date and time of a moment nowhere. The owner decided what
-the step contains and that it comes before the fitting (2027-01-01), which then starts about four
-pull requests later. That it is the first part of v0.6 follows from the version rules and is an
-engineering decision: a patch of 0.5 only fixes (ADR-0031 §7), and a version of its own would move
-Calibrate, Optimize and Plant a fourth time for a small step.
+the step contains and that it comes before the fitting (2027-01-01). That it is the first part of
+v0.6 follows from the version rules and is an engineering decision: a patch of 0.5 only fixes
+(ADR-0031 §7), and a version of its own would move Calibrate, Optimize and Plant a fourth time for a
+small step.
 
 v0.6 also gains a start from a stated fill; dated calendar exceptions for part of a day;
 the time of an order as a check in `compare`; and people who are missing by chance, a share stated on
@@ -190,6 +191,8 @@ overturn a change should follow `optimize` in v0.7, both as commands and in the 
 day, asked whether the date and time, the orders, the results per station and shift and two small
 fixes should come to the viewer as a small step before Calibrate, which then starts a little later,
 with the spread over many runs staying in v0.8: yes.
+Then, asked to approve the cut of v0.6 into M41 to M52, without a 0.5.1 and with the fitting
+proved on generated lines and the two public logs in place of a benchmark set: yes.
 
 ## Hard to reverse
 
