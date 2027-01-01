@@ -305,7 +305,10 @@ jobs:
     name: coverage (≥ 90 % lines, 100 % branches in core)
     needs: [changes, lint]
     if: needs.changes.outputs.engine == 'true'
-    runs-on: ubuntu-24.04
+    # On ARM64: these tests take two to three times as long on the Intel
+    # processors that some x86-64 runners have as on ARM64, and nobody can choose
+    # the processor. No code depends on the architecture (ADR-0010).
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -323,7 +326,7 @@ jobs:
           cargo +"$NIGHTLY" llvm-cov nextest --workspace --all-features --locked \
             --branch --json --summary-only --output-path coverage.json -E "$filter"
         env:
-          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: ${{ github.workspace }}/ci/one-core.sh
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: ${{ github.workspace }}/ci/one-core.sh
       - run: ci/coverage-gate.sh coverage.json
 
   viewer:
