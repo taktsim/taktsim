@@ -38,6 +38,7 @@ use std::path::Path;
 
 use support::{Dir, Outcome, parse, repo};
 use taktsim_model::{Decode, Decoder, Format, Json, Node, Schemas, decode_str};
+use taktsim_run::{ExperimentId, ResultDocument, RunId, RunIdInputs};
 
 /// An error line as printed, with what the test needs of it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -914,7 +915,8 @@ fn judge(before: &[Line], after: &[Line], line: &Line) -> Option<String> {
 }
 
 /// One input that fails: the files it writes, then the arguments, in which `{E}`,
-/// `{E2}`, `{R0}`, `{R1}`, `{R3}` and `{RL}` stand for the ids [`setup`] stores.
+/// `{E2}`, `{R0}`, `{R1}`, `{R3}` and `{RL}` stand for the ids [`setup`] stores, and
+/// `{OLD}` for that of a run of an older version in the store `old`.
 struct Case {
     name: &'static str,
     files: &'static [(&'static str, &'static str)],
@@ -988,7 +990,44 @@ fn setup(dir: &Dir) -> BTreeMap<&'static str, String> {
         "{R0}",
         unstarted["runs"][0]["run_id"].as_str().unwrap().to_owned(),
     );
+    ids.insert("{OLD}", older_run(dir));
     ids
+}
+
+/// A run in a store of its own, `old`, as version 0.1.0 would have stored it: its id holds the
+/// version. In the store of the others it could be offered as the example of an id.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn older_run(dir: &Dir) -> String {
+    let args = ["run", "line.yaml", "--seed", "1", "--store", "old"];
+    let outcome = dir.taktsim(&[&args[..], &["--format", "json"]].concat());
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let result: ResultDocument = decode_str(&outcome.stdout, Format::Json).unwrap();
+    let (ran, run) = (&result.provenance, &result.runs[0]);
+    let (id, trace) = (run.run_id.clone().unwrap(), run.trace.as_ref().unwrap());
+    let older = RunId::of(&RunIdInputs {
+        engine: &ran.engine,
+        engine_version: "0.1.0",
+        record_format: &trace.record_format,
+        package: &ran.package,
+        package_version: &ran.package_version,
+        message_format: &trace.message_format,
+        model_hash: ran.model_hash,
+        seed: Some(1),
+    })
+    .unwrap();
+    let experiment = |run: &RunId| ExperimentId::over([run.clone()]).unwrap().to_string();
+    let runs = dir.path().join("old").join("runs");
+    let (from, to) = (runs.join(id.as_str()), runs.join(older.as_str()));
+    std::fs::create_dir(&to).unwrap();
+    std::fs::copy(from.join("model.json"), to.join("model.json")).unwrap();
+    let text = std::fs::read_to_string(from.join("result.json")).unwrap();
+    let version = |version: &str| format!("\"engine_version\": \"{version}\"");
+    let text = text
+        .replace(&version(&ran.engine_version), &version("0.1.0"))
+        .replace(id.as_str(), older.as_str())
+        .replace(&experiment(&id), &experiment(&older));
+    std::fs::write(to.join("result.json"), text).unwrap();
+    older.to_string()
 }
 
 /// A checks file around `checks`.
@@ -1910,6 +1949,11 @@ const CASES: &[Case] = &[
         files: &[],
         args: &["explain", "{E}", "--metric", "speed(sink)"],
     },
+    Case {
+        name: "explain a run of another version",
+        files: &[],
+        args: &["explain", "{OLD}", "--store", "old"],
+    },
     // What-if (ADR-0038).
     Case {
         name: "a what-if metric of no syntax",
@@ -2261,6 +2305,7 @@ const REACHED: &[&str] = &[
     "compare.unmapped_state",
     "explain.metric_rows",
     "explain.no_direction",
+    "explain.other_version",
     "observations.field_count",
     "observations.header",
     "observations.missing_column",

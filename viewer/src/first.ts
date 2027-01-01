@@ -44,6 +44,22 @@ export interface Explained {
   readonly changes: readonly Change[];
 }
 
+/** What to change first in each run that `taktsim explain` showed. */
+export class Answers {
+  readonly #known = new WeakMap<object, Explained>();
+
+  /** Keeps what was found of a run, null if nothing was; false if that changes nothing. */
+  tell(run: object, answer: Explained | null): boolean {
+    if (answer === null) return this.#known.delete(run);
+    this.#known.set(run, answer);
+    return true;
+  }
+
+  of(run: object): Explained | null {
+    return this.#known.get(run) ?? null;
+  }
+}
+
 /** A change with its place among all that were tried, which is its number in the printed answer. */
 export interface Placed {
   readonly place: number;
