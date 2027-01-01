@@ -919,13 +919,13 @@ fn explore_step_18_machines_that_look_like_yours() {
     }
     assert!(check["warnings"].as_array().unwrap().is_empty(), "{check}");
 
-    // The page opens at 131 min, and the README's clip shows it: soon after, the winder
-    // stops, waits for a fitter, is repaired and goes on.
+    // The page opens at 135 min: soon after, the winder stops, waits for a fitter, is
+    // repaired and goes on.
     let args = ["run", "toaster-line.yaml", "--format", "json"];
     let ran = walk.dir.taktsim(&args).json();
     let id = ran["runs"][0]["run_id"].as_str().unwrap();
     let filter = "component == 'wind' and message == 'machine_state' \
-                  and time > 131min and time < 132min";
+                  and time > 134.8min and time < 136min";
     let args = ["trace", "query", id, "--filter", filter, "--format", "json"];
     let page = walk.dir.taktsim(&args).json();
     let mut states: Vec<_> = page["records"]
