@@ -52,6 +52,29 @@ impl Compared {
         self.before[k] + (t.min(b) - a)
     }
 
+    /// The time that is in both.
+    pub(crate) fn both(&self, other: &Self) -> Self {
+        let mut spans = Vec::new();
+        let (mut a, mut b) = (self.spans.iter().peekable(), other.spans.iter().peekable());
+        while let (Some(&&one), Some(&&two)) = (a.peek(), b.peek()) {
+            spans.push((one.0.max(two.0), one.1.min(two.1)));
+            if one.1 <= two.1 {
+                a.next();
+            } else {
+                b.next();
+            }
+        }
+        Self::of(spans)
+    }
+
+    /// Whether the span from `lo` to `hi` has time in one of the spans, or, if it is one
+    /// instant, lies in one or at its bound.
+    pub(crate) fn meets(&self, (lo, hi): (i128, i128)) -> bool {
+        let inside = |&(a, b): &(i128, i128)| lo < b && hi > a;
+        let at = |&(a, b): &(i128, i128)| lo == hi && (a..=b).contains(&lo);
+        self.spans.iter().any(|span| inside(span) || at(span))
+    }
+
     /// The measure of the compared time between `lo` and `hi`.
     pub(crate) fn between(&self, lo: i128, hi: i128) -> i128 {
         (self.upto(hi) - self.upto(lo)).max(0)
@@ -129,6 +152,18 @@ mod tests {
         assert_eq!(compared.upto(100), 25);
         assert_eq!(compared.between(3, 12), 4);
         assert_eq!(compared.between(12, 3), 0);
+    }
+
+    #[test]
+    fn the_time_in_both_is_measured_once() {
+        let one = Compared::of([(0, 10), (20, 30), (40, 50)]);
+        let two = Compared::of([(5, 25), (29, 41)]);
+        let both = one.both(&two);
+        // 5 to 10, 20 to 25, 29 to 30 and 40 to 41.
+        assert_eq!(both.total(), 12);
+        assert_eq!(both.between(0, 28), 10);
+        assert_eq!(two.both(&one).total(), 12);
+        assert_eq!(one.both(&Compared::of([])).total(), 0);
     }
 
     #[test]

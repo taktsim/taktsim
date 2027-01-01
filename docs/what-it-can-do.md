@@ -100,6 +100,10 @@ welder waits for parts 24 % of the time in the model, 9 % on the line. The real 
 is slower. With 55 seconds instead of 45, nothing contradicts the model, but five of
 seven values still say "can't tell yet": one week cannot prove the model right.
 
+**And are the data themselves right?** `taktsim check-data` names the rows that are wrong, such as
+a count that is missing, a value that cannot be or a counter that falls, and those to look at, such as
+rows that are there twice or a signal that stood still. Explore more, step 26, has a day with such mistakes.
+
 ## 6. Try a change, and see whether it really helps
 
 **The question:** "If we make the buffer bigger, or a machine faster, will the line

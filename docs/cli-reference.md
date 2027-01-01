@@ -63,6 +63,7 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 - [`shapes`](#taktsim-shapes): Check the shapes of a model's stations and units, in `line.shapes.yaml` beside `line.yaml`, which `view` draws; it is a trial, which any version may change
 - [`view`](#taktsim-view): Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C
 - [`view focus`](#taktsim-view-focus): Point a person to a component at a moment, in the page of a `taktsim view` that is running on this machine
+- [`check-data`](#taktsim-check-data): Find gaps and impossible values in measured data, each with its row
 - [`compare`](#taktsim-compare): Compare a stored run or experiment with measured data, check by check
 - [`sweep`](#taktsim-sweep): Run a model with one value at several settings and compare them side by side: each setting's values with their accuracy, and which setting is best or cannot be told from the best
 - [`explain`](#taktsim-explain): Say which change brings most in a model that was run: try a small improvement of each station, person, buffer and equipment, and rank them by what each gains, with its accuracy and what the run shows of it; no model file is changed
@@ -82,7 +83,7 @@ Print the list of commands and the exit codes, or all about one command, as one 
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<command> …` | string | no |  | `describe`, `schema`, `validate`, `run`, `render`, `shapes`, `view`, `view focus`, `compare`, `sweep`, `explain`, `what-if`, `trace`, `trace query`, `store`, `store list`, `store show`, `store remove`, `all` | The command to describe, such as `run` or `trace query`; `trace` or `store` for each of its commands, or `all` for every command and metric. Without it, the list |
+| `<command> …` | string | no |  | `describe`, `schema`, `validate`, `run`, `render`, `shapes`, `view`, `view focus`, `check-data`, `compare`, `sweep`, `explain`, `what-if`, `trace`, `trace query`, `store`, `store list`, `store show`, `store remove`, `all` | The command to describe, such as `run` or `trace query`; `trace` or `store` for each of its commands, or `all` for every command and metric. Without it, the list |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:
@@ -108,7 +109,7 @@ Print a JSON Schema: `all` or `model`, a section of a model file such as `orders
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Equipment`, `Inspection`, `Line`, `Machine`, `Operator`, `ShiftCalendar`, `Sink`, `Source`, `Split`, `components`, `control`, `experiment`, `flow`, `include`, `materials`, `observe`, `orders`, `products`, `shifts` | What to print the schema of |
+| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `data-quality`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Equipment`, `Inspection`, `Line`, `Machine`, `Operator`, `ShiftCalendar`, `Sink`, `Source`, `Split`, `components`, `control`, `experiment`, `flow`, `include`, `materials`, `observe`, `orders`, `products`, `shifts` | What to print the schema of |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:
@@ -331,6 +332,41 @@ Warnings: none.
 
 ```sh
 taktsim view focus weld --at 2h
+```
+
+## `taktsim check-data`
+
+Find gaps and impossible values in measured data, each with its row.
+
+- Writes: nothing.
+- Long-running: no.
+- With `--format json`: `taktsim-data-quality/1` (`taktsim schema data-quality`).
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `<model>` | path | yes |  |  | The model file, `.yaml`, `.yml` or `.json`, which states the periods and the working time. It is not run |
+| `<observations>` | path | yes |  |  | The measured data: an observation CSV (`taktsim schema observations`) |
+| `--checks` | path | yes |  |  | The checks file: which data are which metric, and the periods (`taktsim schema checks`) |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+
+Input schemas:
+
+- `<model>`: `taktsim schema model`
+- `<observations>`: `taktsim schema observations`
+- `--checks`: `taktsim schema checks`
+
+Exit codes:
+
+- **0**: success.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `checks.*`, `observations.*`, `check_data.no_start`, `compare.unit_mismatch`, `compare.unmapped_state`.
+- **5**: check not passed; the result itself is complete and valid.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `checks.io`, `observations.io`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+
+Warnings: none.
+
+```sh
+taktsim check-data line.yaml measured.csv --checks line.checks.yaml --format json
 ```
 
 ## `taktsim compare`

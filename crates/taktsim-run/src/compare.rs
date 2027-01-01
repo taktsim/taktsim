@@ -1420,7 +1420,7 @@ fn read_stored_or_offer<D: Domain>(
     })
 }
 
-fn read_checks<D: Domain>(
+pub(crate) fn read_checks<D: Domain>(
     registry: &Registry<D>,
     model: &Model,
     source: ModelSource<'_>,
@@ -1461,7 +1461,7 @@ fn read_checks<D: Domain>(
 }
 
 /// The observations' bytes, file name and table.
-fn read_csv(
+pub(crate) fn read_csv(
     source: ObservationSource<'_>,
     checks: &Checks,
 ) -> Result<(Vec<u8>, Option<String>, Import), Failure> {
@@ -1569,31 +1569,31 @@ fn csv_failure(error: &ReadError, file: Option<&str>) -> Failure {
 }
 
 /// One data row of the file.
-struct Row {
+pub(crate) struct Row {
     /// Unix nanoseconds.
-    t: i128,
-    line: u64,
-    entity: Name,
-    signal: Name,
+    pub(crate) t: i128,
+    pub(crate) line: u64,
+    pub(crate) entity: Name,
+    pub(crate) signal: Name,
     /// `None` for a missing value.
-    value: Option<Measurement>,
-    implausible: bool,
+    pub(crate) value: Option<Measurement>,
+    pub(crate) implausible: bool,
     /// A naive local time in a repeated hour: `t` is the first of its instants, and the
     /// row has no value (ADR-0037 §10).
-    ambiguous: bool,
+    pub(crate) ambiguous: bool,
 }
 
 /// The data rows and, for each check, the plausible rows of its entity and signal.
-struct Rows {
-    all: Vec<Row>,
+pub(crate) struct Rows {
+    pub(crate) all: Vec<Row>,
     /// For each check, its rows in time order.
-    series: Vec<Vec<usize>>,
+    pub(crate) series: Vec<Vec<usize>>,
     /// For each row, the checks naming its entity and signal.
-    named_by: Vec<Vec<usize>>,
+    pub(crate) named_by: Vec<Vec<usize>>,
 }
 
 impl Rows {
-    fn of(import: &Import, checks: &Checks) -> Self {
+    pub(crate) fn of(import: &Import, checks: &Checks) -> Self {
         let implausible: BTreeSet<usize> = import
             .flags
             .iter()
@@ -1662,7 +1662,7 @@ impl Rows {
     }
 
     /// The value of row `r` in its base unit.
-    fn value(&self, r: usize) -> f64 {
+    pub(crate) fn value(&self, r: usize) -> f64 {
         match self.quantity(r) {
             Some(Quantity::Duration(time)) => time.as_secs_f64(),
             #[allow(clippy::cast_precision_loss)] // Read from an f64, so exact in one.
@@ -1690,6 +1690,32 @@ impl Rows {
     fn check_against(&self, checks: &Checks, file: Option<&str>) -> Result<(), Failure> {
         let mut lines = Vec::new();
         self.repeated_reports(checks, file, &mut lines);
+        self.misfits(checks, file, &mut lines);
+        if lines.is_empty() {
+            Ok(())
+        } else {
+            Err(Failure::new(FailureClass::Invalid, lines))
+        }
+    }
+
+    /// The rows against the units and codes alone: what `check-data` refuses, which
+    /// reports two values for one span among its faults (ADR-0075 §2).
+    pub(crate) fn fit_the_checks(
+        &self,
+        checks: &Checks,
+        file: Option<&str>,
+    ) -> Result<(), Failure> {
+        let mut lines = Vec::new();
+        self.misfits(checks, file, &mut lines);
+        if lines.is_empty() {
+            Ok(())
+        } else {
+            Err(Failure::new(FailureClass::Invalid, lines))
+        }
+    }
+
+    /// A line for each row in a wrong unit or with a code no check names.
+    fn misfits(&self, checks: &Checks, file: Option<&str>, lines: &mut Vec<Diagnostic>) {
         for (c, check) in checks.list.iter().enumerate() {
             for &r in &self.series[c] {
                 if lines.len() >= MAX_ERRORS {
@@ -1762,11 +1788,6 @@ impl Rows {
                 line.line = Some(row.line);
                 lines.push(line);
             }
-        }
-        if lines.is_empty() {
-            Ok(())
-        } else {
-            Err(Failure::new(FailureClass::Invalid, lines))
         }
     }
 
@@ -2006,22 +2027,7 @@ impl Frame {
                     })
                     .collect();
                 if !listed.iter().any(|s| s.state == ShiftState::Compared) {
-                    return Err(Failure::one(
-                        FailureClass::Invalid,
-                        Diagnostic::error(
-                            "checks.periods",
-                            format!(
-                                "no whole shift of calendar {calendar} is left to compare: the run's window cuts or leaves out every one with a compared name; use a shorter warm-up, or fewer shifts in `except`"
-                            ),
-                        )
-                        .at("periods")
-                        .found(format!(
-                            "{} shifts with a compared name, none whole and compared",
-                            listed.len()
-                        ))
-                        .allowed("at least one whole shift of the run to compare")
-                        .example(format!("periods: {{calendar: {calendar}}}")),
-                    ));
+                    return Err(no_whole_shift(calendar, listed.len()));
                 }
                 FrameKind::Shifts(listed)
             }
@@ -2216,9 +2222,29 @@ impl Frame {
     }
 }
 
+/// `checks.periods` for a calendar of whose `named` shifts with a compared name none is
+/// left whole.
+pub(crate) fn no_whole_shift(calendar: &str, named: usize) -> Failure {
+    Failure::one(
+        FailureClass::Invalid,
+        Diagnostic::error(
+            "checks.periods",
+            format!(
+                "no whole shift of calendar {calendar} is left to compare: the run's window cuts or leaves out every one with a compared name; use a shorter warm-up, or fewer shifts in `except`"
+            ),
+        )
+        .at("periods")
+        .found(format!(
+            "{named} shifts with a compared name, none whole and compared"
+        ))
+        .allowed("at least one whole shift of the run to compare")
+        .example(format!("periods: {{calendar: {calendar}}}")),
+    )
+}
+
 /// A time of the periods as RFC 3339 in `offset`.
 #[allow(clippy::cast_possible_truncation)]
-fn instant_text(t: i128, offset: taktsim_adapters::observation::UtcOffset) -> String {
+pub(crate) fn instant_text(t: i128, offset: taktsim_adapters::observation::UtcOffset) -> String {
     // Periods end at most 10,000 × every after a start that fits i64.
     let nanos = t.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
     taktsim_adapters::observation::Timestamp::from_unix_nanos(nanos)
@@ -2341,7 +2367,7 @@ impl PeriodUndefined {
 }
 
 /// Nanoseconds from one instant to a later one, in seconds.
-fn secs(nanos: i128) -> f64 {
+pub(crate) fn secs(nanos: i128) -> f64 {
     // Instants are i64 nanoseconds and the earlier comes first, so it always fits.
     let nanos = u64::try_from(nanos.max(0)).unwrap_or(u64::MAX);
     SimDuration::from_nanos(nanos).as_secs_f64()

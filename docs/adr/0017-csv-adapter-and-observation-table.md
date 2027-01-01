@@ -2,8 +2,8 @@
 
 - Status: accepted (2026-10-26, PR #8), by the owner; condensed 2026-12-21
 - Changed since by ADR-0036 (the time types moved to `taktsim_units::instant`; answer 3), ADR-0037
-  (answer 3; times without an offset) and ADR-0050 (version numbers); the text below is what holds
-  now
+  (answer 3; times without an offset), ADR-0050 (version numbers) and ADR-0075 ("Not now"); the text
+  below is what holds now
 - Full text, with the options and measurements:
   `git show c6c70f4:docs/adr/0017-csv-adapter-and-observation-table.md`
 
@@ -59,8 +59,8 @@ For taktsim's own tests, hidden from the published interface; users have no CSV 
 
 ## Not now
 
-Judging a signal's meaning: counters that fall, gaps, duplicates, stuck values. They belong to the
-data-quality report of Calibrate, v0.6.
+Judging a signal's meaning: counters that fall, gaps, duplicates, stuck values. The reader keeps them
+as they are; `check-data` reports them (ADR-0075).
 
 ## Hard to reverse
 

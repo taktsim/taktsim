@@ -20,7 +20,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 35] = [
+const STEPS: [(Page, &str); 36] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Watch the line run"),
@@ -59,6 +59,7 @@ const STEPS: [(Page, &str); 35] = [
     (Page::More, "What to change first"),
     (Page::More, "Take a run with you"),
     (Page::More, "When was each order finished?"),
+    (Page::More, "What is wrong with the data"),
 ];
 
 #[test]
@@ -229,7 +230,7 @@ fn every_file_in_benchmarks_is_on_a_page() {
             linked += 1;
         }
     }
-    assert_eq!(linked, 5);
+    assert_eq!(linked, 6);
 }
 
 /// Every model of `benchmarks/try-it/` loads and runs to the end; a file named
@@ -270,7 +271,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 28);
+    assert_eq!(models, 29);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -1118,4 +1119,52 @@ fn state_share(walk: &pages::Walk, run: usize, id: &str, state: &str) -> Option<
 #[test]
 fn more_24_take_a_run_with_you() {
     walk(&Page::More.step(24));
+}
+
+/// Explore more, step 26: the report names the rows that are wrong in the page's file, the
+/// missing three quarters of an hour among them, and says nothing of the week it was made from.
+#[test]
+fn more_26_what_is_wrong_with_the_data() {
+    let walk = walk(&Page::More.step(26));
+    let checked = |data: &str| {
+        let args = ["check-data", "line.yaml", data];
+        let checks = ["--checks", "line.checks.yaml", "--format", "json"];
+        walk.dir.taktsim(&[&args[..], &checks].concat())
+    };
+    let report = checked("monday.csv");
+    assert_eq!(report.code, 5, "{}", report.stderr);
+    let report = report.json();
+    let counts: Vec<(&str, f64)> = report["counts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["kind"].as_str().unwrap(), c["count"].as_f64().unwrap()))
+        .collect();
+    assert_eq!(
+        counts,
+        [
+            ("missing_value", 1.0),
+            ("implausible", 1.0),
+            ("silence", 2.0),
+            ("repeated_row", 26.0)
+        ]
+    );
+    walk.dir
+        .write("week.csv", &file("measured-week", "week.csv"));
+    let week = checked("week.csv");
+    assert_eq!(week.code, 0, "{}", week.stdout);
+    assert_eq!(week.json()["faults"].as_array().unwrap().len(), 0);
+    // And the whole week, in which the welder broke down twice within half an hour.
+    let checks = file("measured-week", "line.checks.yaml");
+    walk.dir.write("week.checks.yaml", &checks);
+    let args = ["check-data", "line.yaml", "week.csv", "--checks"];
+    let week = walk
+        .dir
+        .taktsim(&[&args[..], &["week.checks.yaml"]].concat());
+    assert_eq!(week.code, 0, "{}", week.stdout);
+    assert!(
+        week.stdout.contains("nothing wrong found"),
+        "{}",
+        week.stdout
+    );
 }
