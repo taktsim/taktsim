@@ -1140,13 +1140,12 @@ The page hears of the warnings by a frame of its own (ADR-0063 §2).
 **Not in M41 to M44:** the ± over many runs and the jump to the worst run (v0.8),
 charts, and per-shift orders, which the result does not have either.
 
-**M45 Order times in `compare`.**
+**M45 Order times in `compare`.** Status: done (2027-01-02, PR #371).
 
 - A checks file can name the orders and the plant's list of when each was complete;
   `compare` judges the times as it judges other values, and names an order that only one
   side has.
-- With it, `compare` takes the shared times and conversions in place of its own ("Left
-  by the review of the architecture" below).
+- With it, `compare` takes the shared times and conversions in place of its own.
 - To settle first: which value of an order is judged, one by one or over all of them,
   and what an order counts that is not complete in the run.
 - Proof: a case calculated by hand, with an order that is late, one that is early, one
@@ -1404,8 +1403,6 @@ What stays of issue #162. None of it changes what a user gets today.
 
 - **With v0.6:** the reasons for "no interval" and the units of a metric as types,
   not text (M48); planned stops in `heavy_clay.yaml` (M49, which fits it).
-- **When `compare` is next changed** (M45): its own times and conversions replaced by
-  the shared ones.
 - **With M31's reasons:** the text view stops keeping its own list of states that a
   station may never reach.
 - **Before v1.0:** which internals the crates export, a rule for
