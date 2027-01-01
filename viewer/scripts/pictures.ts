@@ -197,8 +197,10 @@ async function take(browser: Browser, picture: Picture): Promise<Taken> {
     await page.addInitScript((kept) => {
       for (const [name, value] of Object.entries(kept)) localStorage.setItem(`taktsim.${name}`, value);
     }, settings);
+    // The clock of the page runs on until it is held, and it cannot be held at a moment that is over: a minute is enough
+    // for a machine that is busy, and it is skipped, not waited for.
     await page.clock.install({ time: 0 });
-    await page.clock.pauseAt(1000);
+    await page.clock.pauseAt(61_000);
     await page.goto(`${url}?measure`);
     const measured = page.locator('#measured');
     const drawn = async (): Promise<Work | null> => {
