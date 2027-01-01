@@ -1177,6 +1177,12 @@ To ask about one order, name it: `--metric "order_lateness()[order=W10-02]"`. A 
 Then watch the week: `taktsim view line.yaml`. Click `weld`: under "Cycle time" the panel names
 the time of a `large` part as well.
 
+Click the empty floor to see the whole line again, and look at "Orders at the end of the run". In
+this one run, with seed 1, 9 of 10 orders are on time. `W10-02` is late, by 6 h 58 min. Click it:
+the clock goes to Tuesday 3 March, 06:58:17, when its last part left the line. Under "On time" are
+the other nine, each with its own click. The list is about the whole week, whatever moment you
+are watching, and a page written with `--save` has it too.
+
 **Look for:** Could you plan with this list of late orders, and what is missing in it that
 you would want to know on a Monday morning?
 
