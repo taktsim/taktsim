@@ -268,6 +268,7 @@ Agents use the same `simcode` CLI that people use; there is no separate agent se
 | `run` | model, seed(s), horizon, observables, overrides (`--set <path>=<value>`) | run id, metrics each with its accuracy (ADR-0024 §4), event trace reference | multiple seeds run in parallel; an override runs a new version of the model, with its own hash (amended by ADR-0038 §7) |
 | `trace query` | run id, filter, limit, cursor | one page of records and the next cursor | never the whole trace at once; the filter names record fields, the cursor is opaque (amended by ADR-0033 §2, §3) |
 | `store list`, `store show`, `store remove` | none, or a run or experiment id; for `store remove` also a selection | the runs and experiments in the run store; one stored result; what was removed, or would be | removing is an explicit write; nothing is evicted on its own (amended by ADR-0033 §6) |
+| `check-data` | model, a CSV of observations, a checks file | what is wrong in the data, each fault with its row, and how much of them the checks can use | before a comparison or a calibration; runs nothing; exit 5 when too little can be used (added by ADR-0075) |
 | `compare` | run or experiment id, a CSV of observations, a checks file (the mapping from the data's names to the model, and a threshold per metric) | per value: the simulated value with its interval, the measured value, the gap with its interval, the threshold and the verdict; every unused observation with its reason | the accuracy report; exit 5 when a value differs or cannot be judged (amended by ADR-0036 §3, §7 to §11), and from v0.3 when there is too little data to judge it (the two rules of ADR-0052 §2); a run against another run is `what-if` (amended by ADR-0038 §1) |
 | `what-if` | two run or experiment ids, or one with a target; the values to judge, targets | the changes between the two models; per value: each side with its interval, the difference with its 95 % interval, and a verdict (higher, lower, no significant difference), corrected for the values judged at once; per target, the share of replications that reach it, with its interval | paired by seed (common random numbers); one comparison at a time; writes nothing (amended by ADR-0038) |
 | `sweep` | model, one value at 2 to 20 settings (`--vary <path>=<values>`), and what `run` takes | per setting its values, each with its accuracy; the difference of every two settings with its verdict, corrected for all of them at once; per value the best setting by these verdicts, those not significantly different from it and those not judged against it; a setting whose run fails, with the reason | each setting is the stored run or experiment that `run --set` makes (v0.5; added by ADR-0070) |
@@ -400,7 +401,7 @@ Adapters convert outside data into one internal observation format, so calibrati
 - Adapters are read-only toward production systems. The package contains no code path that writes to a controller.
 - Each adapter ships with a recorded fixture so its tests run without hardware.
 - Timestamps are stored in UTC with the source time zone kept as metadata.
-- Missing or implausible values (negative counters, gaps) are flagged in a data-quality report before calibration starts; calibration refuses data below a declared quality score.
+- Missing or implausible values (negative counters, gaps) are flagged in a data-quality report before calibration starts (`check-data`, ADR-0075); calibration refuses data below a declared quality score.
 
 ## 9. Non-functional requirements
 
@@ -435,7 +436,7 @@ simcode/
     simcode-share/       opt-in sharing client: preview, send, withdraw, receipts
     simcode-wasm/        WebAssembly build of the engine for the browser (not in v0.4: ADR-0061)
     simcode-run/         run a model into the run store, result document, typed errors: what every client shares (ADR-0024 §1)
-    simcode-cli/         `simcode describe | schema | validate | run | trace | store | compare | what-if | sweep | calibrate | optimize | experiment | explain | render | view | share` (the run store was listed here before ADR-0024 §1; `store` amended by ADR-0033 §6; `what-if` amended by ADR-0038 §1, written here 2026-12-08)
+    simcode-cli/         `simcode describe | schema | validate | run | trace | store | check-data | compare | what-if | sweep | calibrate | optimize | experiment | explain | render | view | share` (the run store was listed here before ADR-0024 §1; `store` amended by ADR-0033 §6; `what-if` amended by ADR-0038 §1, written here 2026-12-08)
   viewer/                TypeScript web app, component symbols, visual regression tests
   plugins/               the Claude Code plugin: two skills, instructions only
   benchmarks/            reference models, analytical cases, anonymized datasets

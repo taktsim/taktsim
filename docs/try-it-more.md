@@ -18,7 +18,7 @@ together (16), a line that changes over as one (17), a machine that stops for se
 reasons (19), one that waits for people (20), people who load machines or work by hand
 (21), or pallets that go round (22). In step 18 its machines get their own look. Step 23 asks
 what to change first, and works with any of them. Step 25 checks the times of orders against the
-plant's list.
+plant's list, and step 26 looks for mistakes in what was measured on your own line.
 
 ## 1. Run until the answer is precise enough
 
@@ -1929,3 +1929,96 @@ takes at least 19 of them, and 100 are better. To check one order, name it:
 
 **Look for:** Does your plant write down when an order is finished, and would you have found the
 swapped orders from this answer?
+
+## 26. What is wrong with the data
+
+You'll have taktsim look through a day measured on a line and name the rows that are wrong.
+
+Before you compare a model with your line, it is worth knowing whether the data are good. This is the
+Monday of the week in step 5 of the tour, with the mistakes that loggers make. In a new, empty folder,
+you need three files.
+
+`line.yaml` (or copy `benchmarks/try-it/check-data/line.yaml`) is the line of that step. It says when
+the shift begins and how long it is:
+
+```yaml
+format: "1.0"
+model: {name: first-line, seed: 1}
+experiment: {type: terminating, horizon: 8h, start: "2026-03-02T06:00:00+01:00"}
+components:
+  - {id: source, type: Source, interarrival: {dist: exponential, mean: 50s}}
+  - {id: cut, type: Machine, cycle_time: 40s}
+  - {id: buffer, type: Buffer, capacity: 5 parts}
+  - {id: weld, type: Machine, cycle_time: {dist: normal, mean: 45s, sd: 5s}, mtbf: {dist: exponential, mean: 2h}, mttr: 10min}
+  - {id: sink, type: Sink}
+flow:
+  - [source, cut, buffer, weld, sink]
+```
+
+`line.checks.yaml` (or copy `benchmarks/try-it/check-data/line.checks.yaml`) is that step's file for
+one day. It says which rows count as what:
+
+```yaml
+# What to compare between the model and monday.csv, and how close is close enough.
+format: taktsim-checks/1
+periods: {every: 24h, count: 1}
+checks:
+  - metric: throughput(sink)
+    data: {entity: Line 1, signal: good, kind: events}
+    threshold: {relative: 5%}
+  - metric: state_shares(weld)
+    data: {entity: Weld, signal: state, kind: held}
+    states: {"1": busy, "2": idle, "3": starved, "4": blocked, "5": down}
+    threshold: {absolute: 5%}
+  - metric: lead_time(sink)
+    data: {entity: Line 1, signal: lead_time, kind: events}
+    threshold: {relative: 20%}
+```
+
+`monday.csv` is the data: 2,206 rows, too long to show here. Download it into the folder: right-click
+[this link to
+`monday.csv`](https://raw.githubusercontent.com/taktsim/taktsim/main/benchmarks/try-it/check-data/monday.csv),
+choose the item that asks where to save ("Save Link As…", or "Download Linked File As…" in Safari),
+and keep the name `monday.csv`. Or copy `benchmarks/try-it/check-data/monday.csv` from a copy of the
+repository.
+
+```sh
+taktsim check-data line.yaml monday.csv --checks line.checks.yaml   # fails: exit code 5
+```
+
+```text
+Too little of the data can be used: of one value only 87 %, and 90 % is needed. The checks read 2206 rows.
+  throughput(sink): 87 % can be used (13 % of the time cannot be used)
+  lead_time(sink): 87 % can be used (13 % of the time cannot be used, 2 of 407 rows cannot be used)
+
+Wrong, or missing for a check:
+  row 205: Line 1 lead_time has no value
+    write the value, or take the row out
+  row 1035: Line 1 lead_time is -12 s, which cannot be
+    correct the value, or take the row out
+
+Look at these; they can be how the plant was:
+  row 1341: Line 1 good has no usable row from 2026-03-02T09:59:59+01:00 to 2026-03-02T11:00:00+01:00, for 1 h; the next longest such time is 2 min 24 s, and Weld worked on
+  row 1342: Line 1 lead_time has no usable row from 2026-03-02T09:59:59+01:00 to 2026-03-02T11:00:00+01:00, for 1 h; the next longest such time is 2 min 24 s, and Weld worked on
+    if nobody worked then, such as at night, give the model a ShiftCalendar; if rows are missing, add them, or leave the period out with `periods.except`
+  row 707: Line 1 good says the same as row 681
+  row 708: Line 1 lead_time says the same as row 682
+  row 709: Weld state says the same as row 683
+  row 710: Weld state says the same as row 684
+  row 711: Weld state says the same as row 685
+  and 21 more like these; `--format json` lists up to 100
+    if something was written twice, take one of the two rows out
+```
+
+Nothing was simulated: taktsim only read the files. Row 1 is the header, so the numbers are those your
+spreadsheet or editor shows.
+
+The first list is wrong for sure. The second could be true, and only somebody who knows the plant can
+say. Two equal rows can be two parts, so they cost nothing. The hour from 10:00 to 11:00 does: the
+welder went on reporting work in that time, so the line ran and its counter failed.
+
+The percentages say how much of the data is left for each value. Below 90 % the day is too poor to
+judge a model by. What to do stands under each kind: correct the file, or leave the day out.
+
+**Look for:** Try it with a file from your own line, if you have one: does it find what you knew was wrong, and
+does it complain about something that was right?

@@ -1113,6 +1113,16 @@ const CASES: &[Case] = &[
         args: &["render"],
     },
     Case {
+        name: "check-data without anything",
+        files: &[],
+        args: &["check-data"],
+    },
+    Case {
+        name: "check-data without checks",
+        files: &[],
+        args: &["check-data", "line.yaml", "week.csv"],
+    },
+    Case {
         name: "compare without anything",
         files: &[],
         args: &["compare"],
@@ -1894,6 +1904,22 @@ const CASES: &[Case] = &[
         )],
         args: &["compare", "{R0}", "week.csv", "--checks", "c.yaml"],
     },
+    Case {
+        name: "data for a model without a start",
+        files: &[(
+            "c.yaml",
+            checks!(
+                "  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n"
+            ),
+        )],
+        args: &[
+            "check-data",
+            "nostart.yaml",
+            "week.csv",
+            "--checks",
+            "c.yaml",
+        ],
+    },
     // A sweep (ADR-0070).
     Case {
         name: "a sweep of no syntax",
@@ -2387,6 +2413,7 @@ const REACHED: &[&str] = &[
     "args.unknown_argument",
     "args.unknown_command",
     "args.unknown_schema",
+    "check_data.no_start",
     "checks.bare_share",
     "checks.duplicate",
     "checks.metric_syntax",

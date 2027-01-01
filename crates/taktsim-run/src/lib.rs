@@ -46,6 +46,8 @@ mod compare_advice;
 mod comparison;
 mod counted;
 mod coverage;
+mod data_quality;
+mod data_quality_document;
 mod diagnostic;
 mod diagram;
 mod ending;
@@ -111,6 +113,11 @@ pub use comparison::{
     Counts, Coverage, CoverageCheck, CoverageWanted, DataEntry, ErrorRate, Gap, NextStep,
     NotCompared, ObservationsSummary, OrderNotCompared, PeriodEntry, RowEntry, ShiftValue,
     SideEntry, ThresholdEntry, Undefined, UnusedGroup, comparison_schema, observations_schema,
+};
+pub use data_quality::{CheckDataRequest, DATA_QUALITY_WANTED, check_data};
+pub use data_quality_document::{
+    CheckQuality, DATA_QUALITY_FORMAT, DataFault, DataFile, DataQualityDocument, FaultCount,
+    data_quality_schema,
 };
 pub use diagnostic::{Diagnostic, DiagnosticKind, Failure, FailureClass, FixLine};
 pub use diagram::{DIAGRAM_FORMAT, Diagram, diagram_schema, render, render_with};

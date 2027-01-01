@@ -30,9 +30,9 @@ use taktsim_run::{
 };
 
 use crate::args::{
-    Cli, Command, CompareArgs, ExplainArgs, Format, RunArgs, StoreCommand, StoreListArgs,
-    StoreRemoveArgs, StoreShowArgs, SweepArgs, TraceCommand, TraceQueryArgs, ViewArgs, ViewCommand,
-    WhatIfArgs,
+    CheckDataArgs, Cli, Command, CompareArgs, ExplainArgs, Format, RunArgs, StoreCommand,
+    StoreListArgs, StoreRemoveArgs, StoreShowArgs, SweepArgs, TraceCommand, TraceQueryArgs,
+    ViewArgs, ViewCommand, WhatIfArgs,
 };
 use crate::render::{exit_for_failure, exit_for_result};
 
@@ -137,6 +137,7 @@ fn run_command(cli: &Cli) -> u8 {
             // The parser asks for one of the three.
             (None, None, None) => INTERNAL,
         },
+        Command::CheckData(args) => check_data(args, cli.format),
         Command::Compare(args) => compare(args, cli.format),
         Command::Sweep(args) => sweep(args, cli.format),
         Command::Explain(args) => explain(args, cli.format),
@@ -251,6 +252,33 @@ fn render(model: &Path, set: &[String], format: Format) -> u8 {
             format,
         ),
         Err(failure) => fail(&failure, format),
+    }
+}
+
+/// Says what is wrong with measured data (ADR-0075): exit 0 when enough of them can be
+/// used, 5 when not, with the document on stdout either way.
+fn check_data(args: &CheckDataArgs, format: Format) -> u8 {
+    let registry = match registry(format) {
+        Ok(registry) => registry,
+        Err(code) => return code,
+    };
+    let request = taktsim_run::CheckDataRequest {
+        model: ModelSource::Path(&args.model),
+        observations: taktsim_run::ObservationSource::Path(&args.observations),
+        checks: ModelSource::Path(&args.checks),
+    };
+    let report = match taktsim_run::check_data(&registry, &request) {
+        Ok(report) => report,
+        Err(failure) => return fail(&failure, format),
+    };
+    let text = match format {
+        Format::Json | Format::JsonSummary => report.to_text(),
+        Format::Text => taktsim_run::text::data_quality(&report),
+    };
+    match print(&text, format) {
+        0 if report.passed => 0,
+        0 => CHECK_NOT_PASSED,
+        code => code,
     }
 }
 
