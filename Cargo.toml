@@ -7,6 +7,7 @@ members = [
     "crates/taktsim-model",
     "crates/taktsim-components",
     "crates/taktsim-stats",
+    "crates/taktsim-calibrate",
     "crates/taktsim-adapters",
     "crates/taktsim-run",
     "crates/taktsim-cli",
@@ -31,6 +32,7 @@ taktsim-trace = { path = "crates/taktsim-trace", version = "0.5.0" }
 taktsim-model = { path = "crates/taktsim-model", version = "0.5.0" }
 taktsim-components = { path = "crates/taktsim-components", version = "0.5.0" }
 taktsim-stats = { path = "crates/taktsim-stats", version = "0.5.0" }
+taktsim-calibrate = { path = "crates/taktsim-calibrate", version = "0.5.0" }
 taktsim-run = { path = "crates/taktsim-run", version = "0.5.0" }
 # Data adapters, each an opt-in feature; taktsim-run takes only `csv`
 # (ADR-0036 §2, ci/check-crates.sh).

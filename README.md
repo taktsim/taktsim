@@ -379,6 +379,7 @@ they may change in any release before 1.0.
 | [`taktsim-units`](crates/taktsim-units) | Unit newtypes and parsing |
 | [`taktsim-core`](crates/taktsim-core) | Event loop, random streams, trace records and invariants; no I/O |
 | [`taktsim-stats`](crates/taktsim-stats) | Confidence intervals, replication control, warm-up detection |
+| [`taktsim-calibrate`](crates/taktsim-calibrate) | The search that fits a model's numbers to measured data |
 | [`taktsim-model`](crates/taktsim-model) | Model types, the expression language, the loader and the JSON Schema |
 | [`taktsim-adapters`](crates/taktsim-adapters) | Data adapters, each behind a Cargo feature (`csv`, read by `compare`) |
 | [`taktsim-trace`](crates/taktsim-trace) | Trace writer, reader and replay |

@@ -13,7 +13,8 @@ version, and the placeholder crate `taktsim` (`packaging/taktsim/`), which
 reserves the project's name. `taktsim-adapters` is published from 0.2.0 on, since
 `taktsim compare` reads measured data with it (ADR-0036 §2); 0.1.0 published
 eight crates, all but `taktsim-adapters`. From 0.2.0 on, that is nine: the eight
-library crates and `taktsim-cli`. The placeholder stays at 0.0.0, so it is published once, with 0.1.0, and
+library crates and `taktsim-cli`. From 0.6.0 on it is ten, with `taktsim-calibrate`, the search
+of `taktsim calibrate` (ADR-0073 §7). The placeholder stays at 0.0.0, so it is published once, with 0.1.0, and
 every later run skips it.
 
 Only `taktsim-cli` is meant to be installed. The eight library crates are its
@@ -23,6 +24,9 @@ release before 1.0 (owner, 2026-12-08).
 
 **0.2.0 needed the token once more**, because `taktsim-adapters` was new on
 crates.io: see [Once, for 0.2.0](#once-for-020-the-new-crate-taktsim-adapters).
+**0.6.0 needs it once more** for `taktsim-calibrate`, done the same way: read 0.6.0 for 0.2.0 and
+`taktsim-calibrate` for `taktsim-adapters`. Nine crates exist already then, and the new one comes
+after `taktsim-stats`.
 
 ## Once, before 0.1.0
 
@@ -311,8 +315,8 @@ revoked when the job ends; start later releases with **auth: trusted**.
 
 A release that adds a crate which does not exist on crates.io yet cannot use
 trusted publishing for it: `verify` stops before asking you, saying "this crate
-is new on crates.io ... run with auth=token". 0.2.0 is such a release (below);
-any later one is done the same way, with its new crate's name.
+is new on crates.io ... run with auth=token". 0.2.0 is such a release (below), and
+0.6.0; any later one is done the same way, with its new crate's name.
 
 ## Once, for 0.2.0: the new crate `taktsim-adapters`
 

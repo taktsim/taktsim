@@ -151,8 +151,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: >-
           cargo doc --no-deps --locked
-          -p taktsim-units -p taktsim-core -p taktsim-stats -p taktsim-model
-          -p taktsim-trace -p taktsim-components -p taktsim-adapters -p taktsim-run
+          -p taktsim-units -p taktsim-core -p taktsim-stats -p taktsim-calibrate
+          -p taktsim-model -p taktsim-trace -p taktsim-components -p taktsim-adapters -p taktsim-run
         env:
           RUSTDOCFLAGS: -D warnings
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

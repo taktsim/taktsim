@@ -3,7 +3,8 @@
 # license, and declares forbid(unsafe_code) and deny(missing_docs) at its root
 # (spec §7 Layer 1). Workspace crates depend in one direction only, dev
 # dependencies included (ADR-0022 §2, ADR-0024 §1): units <- core <- model, trace
-# <- components <- run <- cli; units <- adapters <- run (ADR-0036 §2), and a
+# <- components <- run <- cli; units <- stats <- calibrate <- run (ADR-0073 §7);
+# units <- adapters <- run (ADR-0036 §2), and a
 # crate that uses adapters switches on only the features it is allowed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -77,12 +78,15 @@ allowed taktsim-units ""
 allowed taktsim-core "taktsim-units"
 # Pure numbers: core only as a dev-dependency, for seeded test data (ADR-0014, ADR-0025 §1).
 allowed taktsim-stats "taktsim-units taktsim-core"
+# The search of `calibrate`, pure numbers too: it knows neither models nor files
+# (ADR-0073 §7). Core only as a dev-dependency, for seeded test data.
+allowed taktsim-calibrate "taktsim-units taktsim-stats taktsim-core"
 allowed taktsim-model "taktsim-units taktsim-core"
 allowed taktsim-trace "taktsim-units taktsim-core"
 allowed taktsim-components "taktsim-units taktsim-core taktsim-model taktsim-trace"
 allowed taktsim-adapters "taktsim-units"
 # Adapters for CSV reading only, its `csv` feature (ADR-0036 §2, owner 2026-12-06).
-allowed taktsim-run "taktsim-units taktsim-core taktsim-model taktsim-trace taktsim-components taktsim-stats taktsim-adapters"
+allowed taktsim-run "taktsim-units taktsim-core taktsim-model taktsim-trace taktsim-components taktsim-stats taktsim-calibrate taktsim-adapters"
 features taktsim-run taktsim-adapters "csv"
 allowed taktsim-cli "taktsim-units taktsim-model taktsim-components taktsim-run"
 

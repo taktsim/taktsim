@@ -1034,6 +1034,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "taktsim-calibrate"
+version = "0.5.0"
+dependencies = [
+ "libm",
+ "proptest",
+ "taktsim-core",
+ "taktsim-stats",
+ "thiserror",
+]
+
+[[package]]
 name = "taktsim-cli"
 version = "0.5.0"
 dependencies = [
@@ -1097,6 +1108,7 @@ dependencies = [
  "rstest",
  "sha2",
  "taktsim-adapters",
+ "taktsim-calibrate",
  "taktsim-components",
  "taktsim-core",
  "taktsim-model",

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # The statistical tests: A1 (the analytical suite), A2 (coverage of the
 # confidence intervals), A3 (warm-up recovery), B5 (compare's error rate
-# and power, ADR-0036 §14, and its rule over shifts, ADR-0037 §10), and
+# and power, ADR-0036 §14, and its rule over shifts, ADR-0037 §10),
 # B11, B12 and the claim of §5 (the what-if's coverage and error rate,
-# ADR-0038 §14), each of which runs hundreds or thousands of seeded
+# ADR-0038 §14), and the search of `calibrate` on four generated lines
+# (ADR-0073 §8), each of which runs hundreds or thousands of seeded
 # experiments. ADR-0025 §7 and ADR-0027 §8 planned a
 # separate required job for them once they made the test jobs too slow; the
 # owner approved it on 2026-12-05.
@@ -55,6 +56,8 @@ list=$(tr -s ' \n' ' ' <<'EOF'
   | test(=b12_share_coverage_on_a_poisson_count)
   | test(=a_model_against_itself_is_rarely_called_different)
 ))
+| (binary_id(taktsim-run::calibrate_recovery)
+  & test(=calibrate_finds_four_lines_again))
 EOF
 )
 binaries=$(grep -o "binary_id($package::[^)]*)" <<<"$list" | sort -u)
