@@ -7,8 +7,9 @@
 # lines and wait for each other, so a test that runs replications in parallel
 # took as long on four cores as on one, and kept the other tests off those
 # cores. With one core per test, nextest still runs as many tests at a time as
-# there are cores. The number of threads reaches no result (ADR-0025 §8), and
-# the test jobs run the same tests on all cores.
+# there are cores. The number of threads reaches no result (ADR-0025 §8). That it
+# does not is tested in the test jobs, which use all cores: here a run with
+# `--threads 8` has one thread too.
 #
 # NEXTEST_TEST_GLOBAL_SLOT is a number from 0 that no other running test has
 # (https://nexte.st/docs/configuration/env-vars/). It is not set while nextest
