@@ -90,14 +90,14 @@ A pull request that changes only files no build or test reads (`docs/`,
 `website/`, the top-level Markdown files, licences, the site and PR
 workflows) skips lint, test, statistics, msrv, coverage, docs, the viewer's
 jobs, mutants and benchmarks; the `changes` job says why, and the skipped checks
-count as passed. Any other file runs them all, as do the documents that tests
-read and the colours and fonts in `website/theme/`, which the viewer's page is
-built from. A pull request that changes only the viewer (`viewer/`, its built
-page in `crates/taktsim-cli/viewer/`) or `docs/spec.md`, with or without such
+count as passed. A pull request that changes only the viewer (`viewer/`, its
+built page in `crates/taktsim-cli/viewer/`) or documents that tests read
+(README.md, the spec, the Try it pages and others), with or without such
 files, skips what they cannot affect: statistics, msrv, schemas, coverage, docs
 and benchmarks. After the merge, `main` runs these too, except benchmarks,
-which only pull requests have. The lists are in `ci/changes.sh`, their tests in
-`ci/changes-test.sh`.
+which only pull requests have. Any other file runs them all, as do the colours
+and fonts in `website/theme/`, which the viewer's page is built from. The lists
+are in `ci/changes.sh`, their tests in `ci/changes-test.sh`.
 
 **Windows.** Its tests run on `main` after the merge, not on the pull request,
 whose checks for it pass at once and say so. If your change could behave
