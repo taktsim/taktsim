@@ -37,6 +37,7 @@ The built page is committed, so that `cargo build` needs no Node. Run `npm run b
 | `src/labels.ts`, `src/panel.ts`    | the names and the panel                                                                       |
 | `src/amount.ts`                    | a value with its `±`, rounded as the program prints it                                        |
 | `src/first.ts`                     | what to change first, as `taktsim explain` tells it: which components get a number, in words  |
+| `src/result.ts`, `src/orders.ts`   | reads the run's result document, and the orders in it: due, late, open, and when complete     |
 | `src/names.ts`                     | where a name goes that would cover a plate                                                    |
 | `src/words.ts`, `src/words.de.ts`  | every text of the page, in English and in German                                              |
 | `src/settings.ts`                  | the language and the theme the person chose, kept by the browser                              |

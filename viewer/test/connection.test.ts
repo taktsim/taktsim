@@ -11,7 +11,7 @@ const frame = (kind: number, payload: string): number[] => {
 const logging = (log: string[]): Listener => ({
   start: (header) => log.push(`start ${JSON.stringify(header)}`),
   block: (bytes) => log.push(`block ${String(bytes.length)}`),
-  end: (errors) => log.push(`end ${String(errors.length)}`),
+  end: (errors, result) => log.push(`end ${String(errors.length)}${result === null ? '' : ' with a result'}`),
   errors: (file, errors) => log.push(`errors ${file} ${String(errors.length)}`),
   focus: (component, time) => log.push(`focus ${String(component)} ${String(time)}`),
   layout: ({ file, version }) => log.push(`layout ${file} ${version}`),

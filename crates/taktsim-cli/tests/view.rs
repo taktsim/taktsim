@@ -1218,8 +1218,17 @@ fn saved_frames(dir: &Dir, name: &str) -> Vec<(u8, Vec<u8>)> {
     frames
 }
 
-/// A saved page holds what the server would send, but names no file to follow and leaves
-/// out the result document, which the page doesn't read.
+/// What the page shows of the result, in the order of the document.
+const ORDER_METRICS: [&str; 5] = [
+    "order_completion()",
+    "order_lateness()",
+    "order_on_time()",
+    "order_on_time_in_full()",
+    "order_scrapped()",
+];
+
+/// A saved page holds what the server would send, but names no file to follow and keeps of the
+/// result document only what the page shows.
 #[test]
 fn a_saved_page_holds_what_the_server_sends() {
     let dir = dir();
@@ -1260,12 +1269,53 @@ fn a_saved_page_holds_what_the_server_sends() {
         } else if *kind == 2 {
             let mut there = json(&bytes).as_object().unwrap().clone();
             let result = there.remove("result").unwrap();
-            assert_ne!(result["metrics"], Json::Null);
-            assert_eq!(json(payload), Json::Object(there));
+            let of_orders: Vec<Json> = result["metrics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|m| ORDER_METRICS.iter().any(|name| m["name"] == *name))
+                .cloned()
+                .collect();
+            assert_ne!(of_orders, [] as [Json; 0]);
+            let mut here = json(payload).as_object().unwrap().clone();
+            assert_eq!(
+                here.remove("result").unwrap(),
+                Json::object([("metrics", Json::Array(of_orders))])
+            );
+            assert_eq!(here, there);
         } else {
             assert_eq!(*payload, bytes, "kind {kind}");
         }
     }
+}
+
+/// A saved page keeps of the result the orders, as `run` says them, and no shift's own metrics.
+#[test]
+fn a_saved_page_keeps_the_orders() {
+    let dir = dir();
+    dir.write(
+        "orders.yaml",
+        "format: \"1.0\"\nmodel: {name: m}\n\
+        experiment: {type: terminating, horizon: 2h, start: \"2026-03-02T06:00:00Z\"}\n\
+        orders:\n  - {id: a, quantity: 10 parts, release: \"2026-03-02\", due: \"2026-03-02T07:00\"}\n  \
+        - {id: b, quantity: 200 parts, release: \"2026-03-02\", due: \"2026-03-02T07:30\"}\n\
+        components: [{id: in, type: Source, releases: orders}, {id: cut, type: Machine, cycle_time: 1min}, \
+        {id: out, type: Sink}]\nflow: [[in, cut, out]]\n",
+    );
+    let said = dir.taktsim(&["view", "orders.yaml", "--save", "orders.html"]);
+    assert_eq!((said.code, said.stderr.as_str()), (0, ""));
+    let ran = dir.taktsim(&["run", "orders.yaml", "--store", "runs", "--format", "json"]);
+    let run = json(ran.stdout.as_bytes());
+    let shown: Vec<Json> = ORDER_METRICS
+        .iter()
+        .map(|name| {
+            let metrics = run["metrics"].as_array().unwrap();
+            metrics.iter().find(|m| m["name"] == *name).unwrap().clone()
+        })
+        .collect();
+    let (_, end) = saved_frames(&dir, "orders.html").pop().unwrap();
+    let expected = Json::object([("metrics", Json::Array(shown))]);
+    assert_eq!(json(&end)["result"], expected);
 }
 
 /// A run of the store is saved as it was; a program reads which file it is in.

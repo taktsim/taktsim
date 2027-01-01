@@ -220,6 +220,31 @@ export const german: Words = {
     failed: 'der Lauf ist gescheitert',
     noValue: 'kein Wert',
   },
+  orders: {
+    title: 'Aufträge am Ende des Laufs',
+    wholeRun:
+      'Über den ganzen Lauf, nicht bis zum gezeigten Moment. Ein Klick auf einen fertigen Auftrag führt zu dem Moment, in dem sein letztes Teil die Linie verlassen hat.',
+    onTime: 'Pünktlich',
+    inFull: 'Pünktlich und vollständig',
+    ofDue: (kept, due, share) => `${String(kept)} von ${String(due)} fälligen (${share})`,
+    noneDue: 'Keiner ist vor dem Ende des Laufs fällig.',
+    states: {
+      late: (count) => `Verspätet (${String(count)})`,
+      open: (count) => `Noch offen (${String(count)})`,
+      on_time: (count) => `Pünktlich (${String(count)})`,
+      not_due: (count) => `Noch nicht fällig (${String(count)})`,
+    },
+    lateBy: (time) => `${time} zu spät`,
+    lateSoFar: (time) => `bisher ${time} zu spät`,
+    earlyBy: (time) => `${time} vor Termin`,
+    due: (date) => `fällig ${date}`,
+    complete: (moment) => `fertig ${moment}`,
+    left: (parts) =>
+      `${parts === 1 ? '1 Teil fehlt' : `${String(parts)} Teile fehlen`} noch, in der Linie oder nicht freigegeben`,
+    nothingLeft: 'alle Teile waren Ausschuss',
+    scrapped: (parts) => (parts === 1 ? '1 Teil Ausschuss' : `${String(parts)} Teile Ausschuss`),
+    more: (orders) => `${String(orders)} weitere zeigen`,
+  },
   scrapped: 'bisher Ausschuss',
   parameters: {
     cycle_time: 'Bearbeitungszeit',
