@@ -890,6 +890,9 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "sweep.no_value",
         ],
         Command::Explain(_) => &[
+            "model.unused_calendar",
+            "model.stop_at_start",
+            "model.source_without_orders",
             "explain.not_judged",
             "run.large_traces",
             "run.no_signal_handler",
