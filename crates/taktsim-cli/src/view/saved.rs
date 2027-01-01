@@ -11,14 +11,17 @@ use std::time::Duration;
 
 use taktsim_components::{Flow, Registry};
 use taktsim_model::Model;
-use taktsim_run::{Diagnostic, Failure, FailureClass};
+use taktsim_run::{Diagnostic, Failure, FailureClass, model_warnings};
 use taktsim_units::SimDuration;
 
 use super::layout::LayoutFile;
 use super::say::Voice;
 use super::shapes::ShapesFile;
-use super::shown::Shown;
-use super::{MIB, Purpose, Recording, Stored, errors, file_name, focus, heed_signals, page};
+use super::shown::{Aside, Shown};
+use super::{
+    MIB, Purpose, Recording, Stored, errors, file_name, focus, heed_signals, page, placeless,
+    said_of,
+};
 use crate::args::Format;
 use crate::{exit_for_failure, print};
 
@@ -61,6 +64,7 @@ pub(super) fn of_model(
     let layout = LayoutFile::beside(path);
     shapes.look(shown, voice);
     layout.look(shown, voice);
+    saving.warn(model_warnings(model));
     // Nobody could mend them in the page.
     let ran = if shapes.loads() && layout.loads() {
         saving.recording.make(model)
@@ -83,6 +87,7 @@ pub(super) fn of_run(
         run,
     } = stored;
     let saving = Saving::start(target, name, registry, at, format)?;
+    saving.warn(placeless(model_warnings(run.model())));
     let ran = saving.recording.play(run);
     saving.finish(ran)
 }
@@ -132,6 +137,16 @@ impl<'a> Saving<'a> {
             recording,
             format,
         })
+    }
+
+    /// Says what the model warns of, here and in the page, which names no file.
+    fn warn(&self, warnings: Vec<Diagnostic>) {
+        let Recording {
+            name, shown, voice, ..
+        } = &self.recording;
+        voice.say(&warnings);
+        let payload = said_of(name, "warnings", &placeless(warnings));
+        shown.says(Aside::Warnings, &payload);
     }
 
     /// Writes the page if the run went well, and says so. The exit code.

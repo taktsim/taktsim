@@ -1,0 +1,14 @@
+format: "1.0"
+model: {name: source-without-orders, seed: 1}
+experiment: {type: terminating, horizon: 8h, start: "2026-03-02T06:00:00+01:00"}
+materials: [{id: bottle, unit: parts}, {id: lid, unit: parts}]
+products:
+  - {id: carton, bom: [{material: bottle, qty: 4 parts}, {material: lid, qty: 1 parts}]}
+orders:
+  - {id: a, product: carton, quantity: 5 parts, release: "2026-03-02", due: "2026-03-02T12:00"}
+components:
+  - {id: bottles, type: Source, material: bottle, releases: orders}
+  - {id: lids, type: Source, material: lid}
+  - {id: pack, type: Assembly, produces: carton, cycle_time: 1min}
+  - {id: sink, type: Sink}
+flow: [[bottles, pack, sink], [lids, pack]]

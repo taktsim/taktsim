@@ -297,7 +297,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.*`, `trace.format`, `trace.read`, `view.page_not_written`, `view.port`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `run.no_signal_handler`, `view.lines_left_out`.
+Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`, `run.no_signal_handler`, `view.lines_left_out`.
 
 Progress lines: `view.ready`, `view.saved`.
 

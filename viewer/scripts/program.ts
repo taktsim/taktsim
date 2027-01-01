@@ -13,6 +13,9 @@ const here = (path: string): string => fileURLToPath(new URL(path, import.meta.u
 
 export const MODELS = here('../../benchmarks/models');
 export const PICTURES = here('../pictures');
+/** A model for each warning that `taktsim validate` can give, and the same without its cause. */
+const WARNINGS = here('../../crates/taktsim-cli/tests/warnings');
+export const causing = (warning: string, mended = ''): string => join(WARNINGS, `${warning}${mended}.yaml`);
 /** `cargo build -p taktsim-cli`, or another build of it. */
 const PROGRAM = process.env['TAKTSIM'] ?? here('../../target/debug/taktsim');
 
@@ -65,10 +68,14 @@ export function load(): string {
 export const browse = async (): Promise<Browser> =>
   chromium.launch({ args: ['--font-render-hinting=none', '--disable-lcd-text'] });
 
+/** What the program prints as JSON for these arguments. */
+export const answer = (...args: string[]): unknown =>
+  JSON.parse(execFileSync(PROGRAM, [...args, '--format', 'json'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString());
+
 /** A reference model, or a model as text, with the shapes of its stations and units. */
 export type Shown = string | { readonly text: string; readonly shapes?: string };
 
-const fileOf = (name: string): string => join(MODELS, `${name}.yaml`);
+export const fileOf = (name: string): string => join(MODELS, `${name}.yaml`);
 
 /** The moment that is so far into the run of a model, in whole seconds. */
 export function moment(model: Shown, part: number): number {
@@ -77,12 +84,12 @@ export function moment(model: Shown, part: number): number {
   return Math.round(seconds(experiment.horizon) * part);
 }
 
-/** The page that `taktsim view --save` writes for a reference model, as an address on the disk. */
-export async function saved<T>(name: string, use: (url: string) => Promise<T>): Promise<T> {
+/** The page that `taktsim view --save` writes for a model, as an address on the disk. */
+export async function saved<T>(file: string, use: (url: string) => Promise<T>): Promise<T> {
   const folder = mkdtempSync(join(tmpdir(), 'taktsim-saved-'));
   try {
     const page = join(folder, 'line.html');
-    execFileSync(PROGRAM, ['view', fileOf(name), '--save', page], { stdio: ['ignore', 'ignore', 'inherit'] });
+    execFileSync(PROGRAM, ['view', file, '--save', page], { stdio: ['ignore', 'ignore', 'inherit'] });
     return await use(pathToFileURL(page).href);
   } finally {
     rmSync(folder, { recursive: true, maxRetries: 10 });

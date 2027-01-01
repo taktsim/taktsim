@@ -29,7 +29,8 @@ use taktsim_components::{Flow, Registry};
 use taktsim_model::{Encode, Json, Model, ModelHash};
 use taktsim_run::{
     Diagnostic, Failure, FailureClass, OpenedModel, Recorder, RecordingRequest, ResultDocument,
-    RunId, Store, StoredRun, UnstoredRequest, open_stored_run, read_model, run_unstored,
+    RunId, Store, StoredRun, UnstoredRequest, model_warnings, open_stored_run, read_model,
+    run_unstored,
 };
 use taktsim_units::SimDuration;
 
@@ -98,6 +99,7 @@ pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
         number: 0,
         broken: false,
         said: Vec::new(),
+        warned: None,
     };
     let mut shapes = ShapesFile::beside(model);
     shapes.look(&serving.shown, &serving.voice);
@@ -170,9 +172,14 @@ impl Stored {
             run,
         } = self;
         let serving = Serving::start(&name, place, None, args, format);
+        let warnings = placeless(model_warnings(run.model()));
         if let Some(document) = explained {
             serving.shown.says(Aside::Explained, document.as_bytes());
+        } else {
+            serving.voice.say(&warnings);
         }
+        let payload = said_of(&name, "warnings", &warnings);
+        serving.shown.says(Aside::Warnings, &payload);
         let cancel = Arc::new(AtomicBool::new(false));
         serving.shown.loaded(1, Arc::clone(&cancel));
         let recording = Recording {
@@ -192,6 +199,15 @@ impl Stored {
         })];
         serving.go_on(args, format, || !have_panicked(&mut threads))
     }
+}
+
+/// Warnings without the file, the line and the column they are in: of a page that names no
+/// file, as that of a stored run, whose model is kept in another form than it was written.
+fn placeless(mut warnings: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    for line in &mut warnings {
+        (line.file, line.line, line.column) = (None, None, None);
+    }
+    warnings
 }
 
 /// The errors of a stored run, at the argument that named it here.
@@ -402,6 +418,8 @@ struct Follower {
     broken: bool,
     /// The errors of the last version, if it did not load.
     said: Vec<Diagnostic>,
+    /// The warnings the pages were told of last; `None` before the first version.
+    warned: Option<Vec<Diagnostic>>,
 }
 
 /// The last version that loaded.
@@ -418,6 +436,7 @@ impl Follower {
         watch.after_reading(&opened.files, began);
         match opened.model {
             Ok(model) => {
+                self.warn(model_warnings(&model));
                 // One that cannot be run says so again: nothing of it is shown.
                 let same = self.newest.as_ref().is_some_and(|newest| {
                     newest.model == model.hash() && !newest.refused.load(Ordering::Relaxed)
@@ -436,9 +455,23 @@ impl Follower {
                     self.shown.broken(&errors(&self.file, &failure.diagnostics));
                     self.said = failure.diagnostics;
                 }
+                self.warn(Vec::new());
                 self.broken = true;
             }
         }
+    }
+
+    /// Says what the file warns of as it is now, if that is new: an edit can move a warning
+    /// to another line and change nothing else. One that does not load warns of nothing, as
+    /// for `validate`.
+    fn warn(&mut self, warnings: Vec<Diagnostic>) {
+        if self.warned.as_ref() == Some(&warnings) {
+            return;
+        }
+        self.voice.say(&warnings);
+        let payload = said_of(&self.file, "warnings", &warnings);
+        self.shown.says(Aside::Warnings, &payload);
+        self.warned = Some(warnings);
     }
 
     /// Starts a run of `model`, on a thread of its own. The one that is shown is cut once
@@ -472,10 +505,15 @@ impl Follower {
 
 /// The payload of an errors frame.
 fn errors(file: &str, errors: &[Diagnostic]) -> Vec<u8> {
-    let errors = errors.iter().map(Encode::encode).collect();
+    said_of(file, "errors", errors)
+}
+
+/// The payload of a frame that says these `lines` of `file`, under the name `what`.
+fn said_of(file: &str, what: &'static str, lines: &[Diagnostic]) -> Vec<u8> {
+    let lines = lines.iter().map(Encode::encode).collect();
     Json::object([])
         .with("file", &file)
-        .with("errors", &Encoded(Json::Array(errors)))
+        .with(what, &Encoded(Json::Array(lines)))
         .to_string()
         .into_bytes()
 }

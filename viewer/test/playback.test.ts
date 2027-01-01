@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { LoadError } from '../src/error.ts';
-import { noticeLines } from '../src/notice.ts';
+import { noticeLines, warningLines } from '../src/notice.ts';
 import { PATIENCE, Playback } from '../src/playback.ts';
 import type { Playable } from '../src/playback.ts';
+import { german } from '../src/words.de.ts';
 import { english } from '../src/words.ts';
 
 const FILE = 'line.yaml';
@@ -21,6 +22,36 @@ function watching(): { play: Playback<Playable>; lines: () => string[] } {
   play.play(true);
   return { play, lines: () => noticeLines(english, play) };
 }
+
+test('each warning about the model says where it is, what it is and what helps, in its own words', () => {
+  const warning: LoadError = {
+    type: 'model.unused_calendar',
+    message: 'no component follows the calendar `day`',
+    path: 'components[3]',
+    file: FILE,
+    line: 8,
+    found: 'day',
+    allowed: 'a calendar that is named',
+  };
+  const { file: _, line: __, ...bare } = warning;
+  assert.equal(warningLines(english, null), null);
+  assert.equal(warningLines(english, { file: FILE, warnings: [] }), null);
+  assert.deepEqual(warningLines(english, { file: FILE, warnings: [warning, { ...warning, file: 'hours.yaml' }] }), {
+    title: '2 warnings about the model',
+    lines: [
+      'line 8, components[3]: no component follows the calendar `day`',
+      'Allowed: a calendar that is named.',
+      'hours.yaml, line 8, components[3]: no component follows the calendar `day`',
+      'Allowed: a calendar that is named.',
+    ],
+  });
+  // A stored run and a saved page name no file.
+  const said = warningLines(german, { file: 'taktsim-core-1', warnings: [bare] })!;
+  assert.deepEqual(
+    [said.title, said.lines[0]],
+    ['1 Warnung zum Modell', 'components[3]: no component follows the calendar `day`'],
+  );
+});
 
 test('an edited version is shown once it holds the moment, which stays', () => {
   const { play, lines } = watching();

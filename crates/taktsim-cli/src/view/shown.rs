@@ -29,6 +29,8 @@ pub(super) enum Kind {
     Shapes = 7,
     /// What to change first in the stored run that is shown (ADR-0071 §7).
     Explained = 8,
+    /// What the model says and may not mean: the warnings of `validate`.
+    Warnings = 9,
 }
 
 /// What is said beside the recording, for every page, also one that opens later.
@@ -39,13 +41,19 @@ struct Beside {
     news: u32,
 }
 
-/// What is beside the recording: the files beside the model, and the answer of `explain`; in
-/// the order in which a page hears of them. The shapes say how much room a station needs.
+/// What is beside the recording: the files beside the model, the answer of `explain`, and
+/// what the model warns of; in the order in which a page hears of them. The shapes say how much room a station needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Aside {
     Shapes = 0,
     Layout = 1,
     Explained = 2,
+    Warnings = 3,
+}
+
+impl Aside {
+    /// How many there are.
+    const COUNT: usize = 4;
 }
 
 /// A frame: the length of what follows as a little-endian `u32`, the kind, the payload.
@@ -134,7 +142,7 @@ struct State {
     pages: BTreeSet<u64>,
     opened: u64,
     /// What is said beside the recording, by [`Aside`].
-    beside: [Beside; 3],
+    beside: [Beside; Aside::COUNT],
     /// Where the pages were last sent, and how often they were sent anywhere.
     focus: Option<Goal>,
     focuses: u32,
@@ -144,7 +152,7 @@ struct State {
 
 impl State {
     /// How often each of what is beside the recording was new.
-    fn news(&self) -> [u32; 3] {
+    fn news(&self) -> [u32; Aside::COUNT] {
         self.beside.each_ref().map(|beside| beside.news)
     }
 
@@ -188,7 +196,7 @@ pub(super) struct Place {
     focuses: u32,
     /// How often each of what is beside the recording was new as this page heard of it, during this
     /// recording.
-    beside: [u32; 3],
+    beside: [u32; Aside::COUNT],
 }
 
 /// An open page.
@@ -350,6 +358,7 @@ impl Shown {
             Aside::Shapes => Kind::Shapes,
             Aside::Layout => Kind::Layout,
             Aside::Explained => Kind::Explained,
+            Aside::Warnings => Kind::Warnings,
         };
         let mut state = self.lock();
         let beside = &mut state.beside[aside as usize];
@@ -478,7 +487,8 @@ impl Shown {
             return state.errors.clone();
         }
         if place.frames > 0
-            && let Some(one) = (0..3).find(|one| state.news()[*one] != place.beside[*one])
+            && let Some(one) =
+                (0..Aside::COUNT).find(|one| state.news()[*one] != place.beside[*one])
         {
             place.beside[one] = state.news()[one];
             return state.beside[one].said.clone();
@@ -606,6 +616,25 @@ mod tests {
             let whole = text(&[(0, "h"), (3, "well"), (8, "e"), (1, "b")]);
             assert_eq!(read(&shown, &mut Place::default()), whole);
         }
+    }
+
+    /// What the model warns of comes after each header, last of what is beside the recording,
+    /// and when an edit changes it.
+    #[test]
+    fn the_warnings_come_with_each_recording() {
+        let shown = Shown::new(b"well");
+        shown.says(Aside::Warnings, b"w1");
+        shown.says(Aside::Layout, b"l");
+        begin(&shown, 1, b"h");
+        shown.add(1, Kind::Block, b"b").unwrap();
+        let mut place = Place::default();
+        let whole = text(&[(0, "h"), (3, "well"), (5, "l"), (9, "w1"), (1, "b")]);
+        assert_eq!(read(&shown, &mut place), whole);
+        shown.says(Aside::Warnings, b"w2");
+        assert_eq!(read(&shown, &mut place), text(&[(9, "w2")]));
+        begin(&shown, 2, b"h2");
+        let whole = text(&[(0, "h2"), (3, "well"), (5, "l"), (9, "w2")]);
+        assert_eq!(read(&shown, &mut place), whole);
     }
 
     /// What waits for a page is dropped when an edit takes the station or the moment away.

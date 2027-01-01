@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-23, PR #266); §2, §3 and §6 extended by ADR-0064 (`view focus`, stored
   runs), §2 and §3 by ADR-0065 (the layout file), §2 by ADR-0066 (shapes) and ADR-0071 (what to change
-  first), §2 and §6 by ADR-0072 (`--save`)
+  first), §2 and §6 by ADR-0072 (`--save`), §2 and §6 by M41 (the model's warnings)
 - Changes: spec §12, §14 and §15 (async boundary); ADR-0019 §7, which gains `view`; the roadmap (M30, D7, M32)
 
 ## Context
@@ -39,6 +39,7 @@ endian, of what follows), a kind (one byte), and the payload.
 | 6 | where the page is to go (ADR-0064) |
 | 7 | the shapes a person gave to stations and units (ADR-0066) |
 | 8 | what to change first, for the page of `explain --view`: the document of `explain` (ADR-0071 §7) |
+| 9 | `{file, warnings}`: what the model says and may not mean, as `validate` warns of it; an empty list if nothing |
 | 4 | nothing; sent after 5 s of silence, so that both sides notice a lost connection |
 
 The payloads of 0 to 2 are ADR-0061's; the messages in 3 are the loader's, in English, under a
@@ -46,7 +47,10 @@ heading in the viewer's language (owner, 2026-12-23). A page that connects late 
 recording from its start. Right after each header it hears of the errors of the last edit, or that
 there are none, so a page that comes back to a long recording does not wait for that; why a run
 failed comes only after its end. Kind 8 comes before the first block; a recording that gets there
-without one has no answer, whatever the page showed before. A recording begins with its first block. So an edit that does not
+without one has no answer, whatever the page showed before. Kind 9 is about the file as it is now: it comes
+with each recording and when an edit changes it, also one that only moves a warning to another line.
+While the file does not load it is empty, as for `validate`. A stored run and a saved page name no file,
+so their warnings have no file, line or column. A recording begins with its first block. So an edit that does not
 load, or cannot be run (no seed, say), leaves the last one in place; one that changes nothing in the
 model, such as a comment, starts no new one. Like the recording, this is internal: page and program
 ship together, and it may change in any release.
@@ -103,7 +107,8 @@ which another client can call.
 `taktsim view <model> [--set <override>]... [--port <port>] [--no-open]` opens the browser and goes
 on until Ctrl+C, which is exit 0. As text it prints the address on stdout; with `--format json` the
 address is `url` in a progress line `view.ready` on stderr, and stdout stays empty. A model that
-does not load is an error line, and `view` waits for the next version; only one that is not there,
+does not load is an error line, and `view` waits for the next version; what the model warns of is a
+warning line, as for `run`; only one that is not there,
 or no model file, ends it. Lines on stderr that nobody reads in time are left out and counted
 (`view.lines_left_out`), but never the address. `describe` calls it long-running and states no
 budget: it ends when the person is done.

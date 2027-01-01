@@ -17,7 +17,8 @@ import type { Layout, Place } from './layout.ts';
 import { Measure } from './measure.ts';
 import type { Part } from './model.ts';
 import { copyText } from './copy.ts';
-import { layoutLines, noticeLines, shapesLines } from './notice.ts';
+import { layoutLines, noticeLines, shapesLines, warningLines } from './notice.ts';
+import type { Warned } from './notice.ts';
 import { Panel } from './panel.ts';
 import { Playback } from './playback.ts';
 import { ByHand, save } from './positions.ts';
@@ -85,6 +86,10 @@ export class App implements Listener {
   #shapes = NO_SHAPES;
   /** What the program said last of their file. */
   #shapesFile: ShapesFile | null = null;
+  /** What the model says and may not mean. */
+  #warned: Warned | null = null;
+  /** The warnings above the drawing: a person can fold them up, and then they stay so. */
+  readonly #warnings = this.#foldable();
   /** What to change first in a run, if `taktsim explain` shows it. */
   readonly #explained = new WeakMap<BlockRecording, Explained>();
   /** From the hand to the middle of the component it holds. */
@@ -204,6 +209,11 @@ export class App implements Listener {
 
   errors(file: string, errors: readonly LoadError[]): void {
     this.#playback.report(file, errors);
+    this.#wake();
+  }
+
+  warnings(file: string, warnings: readonly LoadError[]): void {
+    this.#warned = { file, warnings };
     this.#wake();
   }
 
@@ -604,6 +614,14 @@ export class App implements Listener {
     return line;
   }
 
+  /** What a person can fold up, which is open at first. */
+  #foldable(): HTMLDetailsElement {
+    const made = document.createElement('details');
+    made.open = true;
+    made.append(document.createElement('summary'));
+    return made;
+  }
+
   /** The words that follow from what plays: the lines above the drawing, and the button. */
   #say(): void {
     const lines = [
@@ -611,12 +629,15 @@ export class App implements Listener {
       ...shapesLines(this.#words, this.#shapesFile),
       ...layoutLines(this.#words, this.#byHand),
     ];
+    const warned = warningLines(this.#words, this.#warned);
     const button = this.#playback.playing ? this.#words.pause : this.#words.play;
     const said = [
       button,
       String(this.#playback.stale),
       this.#left === null ? '' : this.#words.movedBy(this.#pointedTo),
       ...lines,
+      // Apart from the errors: the same words can stand in either.
+      JSON.stringify(warned),
     ].join('\n');
     if (said === this.#said) return;
     this.#said = said;
@@ -632,13 +653,21 @@ export class App implements Listener {
     if (this.#left === null) moving.remove();
     else if (!moving.isConnected) notice.prepend(moving);
     for (const line of notice.querySelectorAll(':scope > p:not(.moving)')) line.remove();
-    notice.append(
-      ...lines.map((line) => {
-        const p = document.createElement('p');
-        p.textContent = line;
-        return p;
-      }),
-    );
+    const paragraph = (line: string): HTMLElement => {
+      const p = document.createElement('p');
+      p.textContent = line;
+      return p;
+    };
+    notice.append(...lines.map(paragraph));
+    // The warnings stand last. They move there only if they have to: an element that moves loses the focus.
+    const warnings = this.#warnings;
+    if (warned === null) warnings.remove();
+    else {
+      warnings.querySelector('summary')!.textContent = warned.title;
+      for (const line of warnings.querySelectorAll('p')) line.remove();
+      warnings.append(...warned.lines.map(paragraph));
+      if (!warnings.isConnected || lines.length > 0) notice.append(warnings);
+    }
     notice.hidden = notice.childElementCount === 0;
     if (this.#shown === null) byId('waiting').textContent = lines.length > 0 ? '' : this.#words.waitingForRun;
   }
@@ -1123,7 +1152,8 @@ export class App implements Listener {
       return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const onButton = event.target instanceof HTMLButtonElement;
+    // What unfolds the warnings is pressed like a button.
+    const onButton = event.target instanceof HTMLButtonElement || (event.target as Element).localName === 'summary';
     const nth = SPEEDS.findIndex((speed) => speed === this.#playback.speed);
     switch (event.key) {
       case ' ':
@@ -1144,7 +1174,7 @@ export class App implements Listener {
         this.#setSpeed(SPEEDS[Math.max(0, nth - 1)]!);
         break;
       case 'Enter':
-        if ((onButton && !event.target.matches('.label.selected')) || this.#selected < 0) return;
+        if ((onButton && !(event.target as Element).matches('.label.selected')) || this.#selected < 0) return;
         this.#goTo(this.#selected);
         break;
       case 'f':

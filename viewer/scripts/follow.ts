@@ -1,10 +1,12 @@
 // How soon the page shows an edited model, and that the view and the moment stay (spec §11, v0.4): `npm run follow`.
 // Then whether a page that `taktsim view --save` wrote plays from the disk (ADR-0072).
+// And whether the page shows what `taktsim validate` warns of, until an edit removes the cause.
 // With the real program, each reference model in turn, in a browser without a graphics card.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Browser, Page } from 'playwright';
-import { browse, MODELS, referenceModels, saved, view } from './program.ts';
+import type { LoadError } from '../src/error.ts';
+import { answer, browse, causing, fileOf, MODELS, referenceModels, saved, view } from './program.ts';
 
 /** From saving the file to the new drawing, in milliseconds. */
 const LIMIT = 1000;
@@ -100,7 +102,7 @@ async function follow(browser: Browser, name: string): Promise<{ took: number; w
 
 /** What is wrong with a saved page: it plays, asks nobody for anything, and its button changes how it looks. */
 async function alone(browser: Browser, name: string): Promise<string[]> {
-  return saved(name, async (url) => {
+  return saved(fileOf(name), async (url) => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const wrong: string[] = [];
     try {
@@ -128,6 +130,45 @@ async function alone(browser: Browser, name: string): Promise<string[]> {
     }
     return wrong;
   });
+}
+
+/** What `taktsim validate` warns of. */
+const warnings = (file: string): readonly LoadError[] =>
+  (answer('validate', file) as { warnings: readonly LoadError[] }).warnings;
+
+/** What is wrong with the warnings on a page: it has as many as `expected`, each with its words and its place. */
+async function warned(page: Page, expected: readonly LoadError[], placed: boolean): Promise<string[]> {
+  const title = expected.length === 0 ? null : new RegExp(`^${String(expected.length)} `);
+  const summary = page.locator('#notice summary');
+  await (title === null ? summary.waitFor({ state: 'detached' }) : summary.filter({ hasText: title }).waitFor());
+  const said = await page.locator('#notice details p').allTextContents();
+  return expected
+    .map(({ line, path, message }) => `${placed ? `line ${String(line)}, ` : ''}${path!}: ${message}`)
+    .filter((text) => !said.includes(text))
+    .map((text) => `the page does not say "${text}" but "${said.join('\n')}"`);
+}
+
+/** What is wrong with how the page warns of a model: while it is followed, and saved. */
+async function warns(browser: Browser, warning: string): Promise<string[]> {
+  const text = readFileSync(causing(warning), 'utf8');
+  const page = await browser.newPage({ locale: 'en', viewport: { width: 1280, height: 800 } });
+  try {
+    const wrong = await view({ text }, async (url, file) => {
+      await page.goto(url);
+      const found = await warned(page, warnings(file), true);
+      writeFileSync(file, readFileSync(causing(warning, '.mended'), 'utf8'));
+      return [...found, ...(await warned(page, warnings(file), true))];
+    });
+    const alone = await saved(causing(warning), async (url) => {
+      await page.goto(url);
+      return warned(page, warnings(causing(warning)), false);
+    });
+    return [...wrong, ...alone];
+  } catch (error) {
+    return [String(error)];
+  } finally {
+    await page.close();
+  }
 }
 
 /** Any model will do: what differs is the page, not the line. */
@@ -159,5 +200,15 @@ const wrong = await alone(browser, SAVED);
 console.log(`${SAVED.padEnd(28)} saved as a page: ${wrong.length === 0 ? 'it plays' : 'wrong'}`);
 for (const one of wrong) console.error(`  ${SAVED}, saved: ${one}`);
 failed.push(...wrong);
+// The list is the program's own: a new warning needs a model that causes it.
+const [validate] = (answer('describe', 'validate') as { commands: { warning_types: string[] }[] }).commands;
+await Promise.all(
+  validate!.warning_types.map(async (warning) => {
+    const wrongs = await warns(browser, warning);
+    console.log(`${warning.padEnd(28)} ${wrongs.length === 0 ? 'on the page' : 'wrong'}`);
+    for (const one of wrongs) console.error(`  ${warning}: ${one}`);
+    failed.push(...wrongs);
+  }),
+);
 await browser.close();
 if (failed.length > 0) process.exitCode = 1;

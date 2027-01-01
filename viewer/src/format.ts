@@ -58,15 +58,26 @@ export function parameter(value: unknown, words: Words): string {
   }
 }
 
-/** The parameters of a component that have a name for people, but for some keys: each with its name and its value. */
-export function parameters(component: object, words: Words, without: readonly string[] = []): [string, string][] {
+/** A name and its value; `part` if it belongs to the row above, such as one variant. */
+export type Row = readonly [name: string, value: string, part?: 'part'];
+
+/**
+ * The parameters of a component that have a name for people, but for some keys: each with its name and its value, and
+ * below it the variants that have a value of their own.
+ */
+export function parameters(component: object, words: Words, without: readonly string[] = []): Row[] {
   const values = component as Readonly<Record<string, unknown>>;
-  return Object.entries(words.parameters)
-    .filter(([key]) => values[key] !== undefined && !without.includes(key))
-    .map(([key, name]) => {
-      const value = values[key];
-      return [name, key.endsWith('_by') ? who(value as By, words) : parameter(value, words)];
-    });
+  return Object.entries(words.parameters).flatMap(([key, name]): Row[] => {
+    if (without.includes(key)) return [];
+    const value = values[key];
+    const variants = Object.entries(values[`${key}_by_variant`] ?? {}).map(([variant, own]): Row => [
+      words.variant(variant),
+      parameter(own, words),
+      'part',
+    ]);
+    if (value === undefined) return variants.length === 0 ? [] : [[name, words.perVariant], ...variants];
+    return [[name, key.endsWith('_by') ? who(value as By, words) : parameter(value, words)], ...variants];
+  });
 }
 
 /** Who does a task, such as `fitter or setter` or `2 of fitters`. */

@@ -4,6 +4,7 @@ import type { Happening } from './events.ts';
 import { badge, changeOf, evidenceOf, firstChanges, gainOf, goalOf, marksOf, sentenceOf } from './first.ts';
 import type { Explained } from './first.ts';
 import { clock, duration, parameter, parameters, percent, who } from './format.ts';
+import type { Row } from './format.ts';
 import { makeSign, setSign } from './icons.ts';
 import { isBuffer, isStation } from './layout.ts';
 import type { Part } from './model.ts';
@@ -82,15 +83,15 @@ class Rows {
     this.node.append(this.#title, this.#body);
   }
 
-  set(rows: readonly (readonly [string, string])[]): void {
-    const shown: readonly (readonly [string, string])[] =
-      rows.length === 0 && this.#empty !== '' ? [[this.#empty, '']] : rows;
+  set(rows: readonly Row[]): void {
+    const shown: readonly Row[] = rows.length === 0 && this.#empty !== '' ? [[this.#empty, '']] : rows;
     this.node.hidden = shown.length === 0;
     while (this.#body.childElementCount > shown.length) this.#body.lastElementChild!.remove();
     while (this.#body.childElementCount < shown.length)
       this.#body.append(element('div', 'row', element('span', ''), element('span', '')));
-    shown.forEach(([name, value], i) => {
+    shown.forEach(([name, value, part], i) => {
       const row = this.#body.children[i]!;
+      row.classList.toggle('part', part !== undefined);
       put(row.children[0] as HTMLElement, name);
       put(row.children[1] as HTMLElement, value);
     });
@@ -581,7 +582,7 @@ export class Panel {
     });
   }
 
-  #parameters(part: Part): [string, string][] {
+  #parameters(part: Part): Row[] {
     const rows = parameters(part.document, this.#words, isBuffer(part) ? ['capacity'] : []);
     if (part.takt > 0) rows.unshift([this.#words.takt, duration(part.takt)]);
     return rows;
