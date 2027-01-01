@@ -8,7 +8,7 @@ use super::Detail;
 use super::numbers::{duration_plain, trimmed};
 use super::run::columns;
 use super::sweep::printed;
-use super::what_if::{capitalized, kind_and_place, listed, named, push_new};
+use super::what_if::{capitalized, kind_and_place, listed, named, nominal_note};
 use super::words;
 use crate::diagnostic::Diagnostic;
 use crate::explain::ExplainResponse;
@@ -322,6 +322,7 @@ fn notes(document: &ExplainDocument) -> Vec<String> {
         notes.push(format!(
             "{what} together {level} % sure. Each ± is {level} % sure on its own."
         ));
+        notes.extend(less_sure(document, &level));
         if shown(document).iter().any(is_stricter) {
             notes.push(STRICTER.to_owned());
         }
@@ -342,14 +343,16 @@ fn notes(document: &ExplainDocument) -> Vec<String> {
             listed(&unjudged, "and")
         ));
     }
-    for change in &document.changes {
-        let reason = change
-            .gain
-            .as_ref()
-            .and_then(|gain| gain.claim_reason.as_deref());
-        if matches!(reason, Some("windows_differ" | "floor_not_applied")) {
-            push_new(&mut notes, "The runs kept no trace to count all changes from one time on, so a gain may still hold how the line filled up: explain without --no-traces, or give a longer warm-up.".to_owned());
-        }
+    let gains = || document.changes.iter().filter_map(|c| c.gain.as_ref());
+    let filling = || gains().filter(|gain| holds_the_filling(gain));
+    if filling().next().is_some() {
+        // As a what-if says it of a window it could not apply.
+        let less_sure = if filling().any(|gain| gain.verdict_interval.is_some()) {
+            ", and its verdict is less sure than it says"
+        } else {
+            ""
+        };
+        notes.push(format!("The runs kept no trace to count all changes from one time on, so a gain may still hold how the line filled up{less_sure}: explain without --no-traces, or give a longer warm-up."));
     }
     for left in &document.not_tried {
         let changes = count(left.count, "change", "changes");
@@ -370,6 +373,33 @@ fn notes(document: &ExplainDocument) -> Vec<String> {
         });
     }
     notes
+}
+
+/// Whether the change could not be counted from one time on with the run.
+fn holds_the_filling(gain: &ExplainGain) -> bool {
+    matches!(
+        gain.claim_reason.as_deref(),
+        Some("windows_differ" | "floor_not_applied")
+    )
+}
+
+/// How many of the gains may be less sure than they say, in the words of a what-if. Those of
+/// changes that could not be counted from one time on have a note of their own.
+fn less_sure(document: &ExplainDocument, level: &str) -> Option<String> {
+    let gains = document.changes.iter().filter_map(|c| c.gain.as_ref());
+    let judged: Vec<&ExplainGain> = gains.filter(|g| g.verdict_interval.is_some()).collect();
+    let nominal: Vec<Option<&str>> = judged
+        .iter()
+        .filter(|gain| gain.claim == "nominal" && !holds_the_filling(gain))
+        .map(|gain| gain.claim_reason.as_deref())
+        .collect();
+    nominal_note(
+        &format!("{level} %"),
+        u32::try_from(judged.len()).unwrap_or(u32::MAX),
+        u32::try_from(nominal.len()).unwrap_or(u32::MAX),
+        nominal,
+        ("gain", "gains"),
+    )
 }
 
 /// Whether a difference may be chance among all that were tried, although its own `±` leaves out 0.
