@@ -3,6 +3,7 @@
 import type { LoadError } from './error.ts';
 import type { Explained } from './first.ts';
 import type { LayoutFile } from './positions.ts';
+import type { Result } from './result.ts';
 import type { ShapesFile } from './shapes.ts';
 
 /** `lost`: nobody answers. `unreadable`: something came that this page cannot read. */
@@ -12,8 +13,8 @@ export interface Listener {
   /** A run starts: the header of its recording. */
   start(header: unknown): void;
   block(bytes: Uint8Array): void;
-  /** The run ended, with these errors if it failed. */
-  end(errors: readonly LoadError[]): void;
+  /** The run ended, with these errors if it failed, and else with its result. */
+  end(errors: readonly LoadError[], result: Result | null): void;
   /**
    * The file does not load, or its run failed: then these are the errors of `end` again. With an empty list, all is well.
    * It comes with every change, and on every connection once what has been recorded has been sent.
@@ -96,8 +97,10 @@ export function deliver(listener: Listener): (kind: number, payload: Uint8Array)
     else if (kind === EXPLAINED || kind === BLOCK || kind === END) awaited = false;
     if (kind === HEADER) listener.start(json(payload));
     else if (kind === BLOCK) listener.block(payload);
-    else if (kind === END) listener.end((json(payload) as { errors?: LoadError[] }).errors ?? []);
-    else if (kind === ERRORS) {
+    else if (kind === END) {
+      const { errors = [], result = null } = json(payload) as { errors?: LoadError[]; result?: Result | null };
+      listener.end(errors, result);
+    } else if (kind === ERRORS) {
       const { file, errors } = json(payload) as { file: string; errors: LoadError[] };
       listener.errors(file, errors);
     } else if (kind === LAYOUT) listener.layout(json(payload) as LayoutFile);

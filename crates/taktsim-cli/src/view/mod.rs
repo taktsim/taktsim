@@ -53,6 +53,14 @@ const LOOK: Duration = Duration::from_millis(100);
 /// The largest recording kept in memory. Six weeks of the brick line take 104 MB.
 const MAX_RECORDING: usize = 512 * MIB;
 const MIB: usize = 1024 * 1024;
+/// The metrics of a result that the page shows (`viewer/src/result.ts` reads them).
+const SHOWN: [&str; 5] = [
+    "order_on_time()",
+    "order_on_time_in_full()",
+    "order_lateness()",
+    "order_completion()",
+    "order_scrapped()",
+];
 
 /// Shows the model until a signal comes. A model with errors is shown as its errors; only
 /// one that cannot be read at all ends the command.
@@ -642,8 +650,10 @@ impl Recording {
         if self.purpose == Purpose::Saved
             && let Some(Json::Object(mut said)) = said
         {
-            // The page doesn't read the result, which can be many times as large as the run.
-            said.remove("result");
+            // The whole result can be many times as large as the run.
+            if let Some(result) = said.get_mut("result") {
+                *result = shown_part(result);
+            }
             end = Json::Object(said).to_string().into_bytes();
         }
         self.shown.end(self.number, &end, lasted.unwrap_or(0.0));
@@ -654,6 +664,15 @@ impl Recording {
         }
         outcome.map(drop).map_err(|failure| failure.class)
     }
+}
+
+/// What of a result the page shows, and a saved page keeps: the metrics named in [`SHOWN`], as
+/// they are, and not the same again for each shift.
+fn shown_part(result: &Json) -> Json {
+    let metrics = result["metrics"].as_array().into_iter().flatten();
+    let shown =
+        metrics.filter(|metric| metric["name"].as_str().is_some_and(|m| SHOWN.contains(&m)));
+    Json::object([("metrics", Json::Array(shown.cloned().collect()))])
 }
 
 fn recording_too_long(purpose: Purpose, limit: usize) -> Failure {

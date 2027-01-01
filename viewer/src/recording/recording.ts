@@ -87,6 +87,8 @@ export class BlockRecording implements Recording {
   readonly horizon: number;
   readonly file: string | null;
   readonly model: Model;
+  /** The model as the program wrote it. */
+  readonly document: ModelDocument;
   readonly names: Recording['names'];
   readonly overview: Overview;
   end = 0;
@@ -113,6 +115,7 @@ export class BlockRecording implements Recording {
     this.seed = header.seed;
     this.horizon = header.horizon;
     this.file = header.file;
+    this.document = header.doc;
     this.model = readModel(header.doc, header.materials);
     this.names = { material: header.materials, variant: header.variants, order: header.orders };
     this.#states = header.states;

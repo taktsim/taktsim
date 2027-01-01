@@ -40,6 +40,8 @@ const STOPS = { text: example('stops/line.yaml') };
 const PEOPLE = { text: example('people/line.yaml') };
 /** Four pallets that go round, and a gripper that two stations share. */
 const EQUIPMENT = { text: example('equipment/line.yaml') };
+/** An order of each state at the end of the run. */
+const ORDERS = { text: readFileSync(new URL('../test/four-orders.yaml', import.meta.url), 'utf8') };
 /** The file as it was before: other shapes, of another size, for fewer stations. */
 const BEFORE = `format: "0.1"
 shapes:
@@ -118,6 +120,19 @@ const ALL: readonly Picture[] = [
     at: 0.5521,
     settings: { theme: 'light', language: 'de' },
     does: press('text=pallets'),
+  },
+  // The orders at the end of the run, and the moment at which the late one was complete.
+  {
+    name: 'orders',
+    model: ORDERS,
+    at: 0.1,
+    settings: { theme: 'light', language: 'de' },
+    does: async (page) => {
+      await page.click('button.order');
+      await page.locator('.orders').evaluate((list) => {
+        list.scrollIntoView();
+      });
+    },
   },
   // What to change first, with its place in the line and beside it; and what the runs show of it (ADR-0071).
   { name: 'first', model: EQUIPMENT, explain: true, at: 0.5, does: stand },

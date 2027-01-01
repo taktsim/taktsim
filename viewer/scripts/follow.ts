@@ -2,14 +2,27 @@
 // Then whether a page that `taktsim view --save` wrote plays from the disk (ADR-0072).
 // And whether the page shows what `taktsim validate` warns of, until an edit removes the cause.
 // And whether its clock shows the weekday, date and time of each shift, in any time zone of the browser.
+// And whether its list of orders is the one of `taktsim run`, and a click on one leads to when it was complete.
 // With the real program, each reference model in turn, in a browser without a graphics card.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Browser, Page } from 'playwright';
 import { parse } from 'yaml';
+import { amount } from '../src/amount.ts';
+import { replay } from '../src/connection.ts';
 import type { LoadError } from '../src/error.ts';
 import type { ModelDocument } from '../src/generated/model.ts';
+import { moment } from '../src/format.ts';
+import { momentOf, readOrders } from '../src/orders.ts';
+import type { Orders } from '../src/orders.ts';
+import { BlockRecording } from '../src/recording/recording.ts';
+import type { Header } from '../src/recording/recording.ts';
+import { ORDER_STATES } from '../src/result.ts';
+import type { OrderState, Result } from '../src/result.ts';
+import { eachInside } from '../src/tracks.ts';
+import { english } from '../src/words.ts';
 import { answer, browse, causing, fileOf, MODELS, referenceModels, saved, view } from './program.ts';
 
 /** From saving the file to the new drawing, in milliseconds. */
@@ -225,6 +238,155 @@ async function dated(browser: Browser, timezoneId: string): Promise<string[]> {
   return wrong;
 }
 
+/** The state of each order as ADR-0056 §5 reads it from the result of a run. */
+function stateIn(result: Result, order: string): OrderState {
+  const of = (metric: string): number | null | undefined =>
+    result.metrics.find(({ name }) => name === metric)?.values.find(({ labels }) => labels?.['order'] === order)?.value;
+  const onTime = of('order_on_time()');
+  if (onTime === undefined) return 'not_due';
+  if (onTime === 1) return 'on_time';
+  return of('order_completion()') === undefined ? 'open' : 'late';
+}
+
+/** The run in a saved page, as the page reads it. */
+async function readSaved(url: string): Promise<{ recording: BlockRecording; orders: Orders }> {
+  const text = /id="recording">([^<]*)</.exec(readFileSync(fileURLToPath(url), 'utf8'))![1]!;
+  let recording: BlockRecording | null = null;
+  let orders: Orders | null = null;
+  const nothing = (): void => undefined;
+  await replay(text, {
+    start: (header) => (recording = new BlockRecording(header as Header)),
+    block: (bytes) => {
+      recording!.add(bytes);
+    },
+    end: (_, result) => (orders = readOrders(recording!.document, result!)),
+    errors: nothing,
+    focus: nothing,
+    layout: nothing,
+    shapes: nothing,
+    explained: nothing,
+    warnings: nothing,
+    link: nothing,
+  });
+  return { recording: recording!, orders: orders! };
+}
+
+/** How many units of an order are in the line at a moment. */
+function inLine(recording: BlockRecording, order: string, time: number): number {
+  const tracks = recording.at(time)!;
+  const number = recording.names.order.indexOf(order) + 1;
+  let count = 0;
+  for (const component of tracks.components)
+    eachInside(component, time, (visit) => {
+      if (tracks.units.orders[component.visits.unit[visit]!]!.includes(number)) count++;
+    });
+  return count;
+}
+
+/** What is wrong with the orders on an open page, against the model and the result of its run. */
+async function listed(page: Page, model: ModelDocument, result: Result): Promise<string[]> {
+  const wrong: string[] = [];
+  const same = (what: string, shows: unknown, expected: unknown): void => {
+    if (JSON.stringify(shows) !== JSON.stringify(expected))
+      wrong.push(`${what}: the page has ${JSON.stringify(shows)}, not ${JSON.stringify(expected)}`);
+  };
+  const values = (metric: string): Result['metrics'][number]['values'] =>
+    result.metrics.find(({ name }) => name === metric)?.values ?? [];
+  const list = page.locator('.orders');
+  await list.waitFor();
+  // What is folded up, such as the orders on time, has no text that can be seen.
+  await list.evaluate((host) => {
+    for (const group of host.querySelectorAll('details')) group.open = true;
+  });
+  const ordersOf = model.orders as Exclude<NonNullable<ModelDocument['orders']>, { from: string }>;
+  const [onTime, inFull] = ['order_on_time()', 'order_on_time_in_full()'].map((metric) => {
+    const share = values(metric).find(({ labels }) => labels === undefined)!.value!;
+    return amount(english, 'share', share, null);
+  });
+  const shares = await list.locator('.rows .row').allTextContents();
+  const shown = shares.map((text) => text.replace(/^(.*?)\d+ of .*\((.*)\)$/, '$1: $2'));
+  same('the shares', shown, [`On time: ${onTime!}`, `On time and in full: ${inFull!}`]);
+  const onPage = new Map<string, { group: string; late: string; dates: string; click: boolean }>();
+  for (const group of await list.locator('details').all()) {
+    const title = (await group.locator('summary').textContent())!;
+    for (const row of await group.locator('.order').all()) {
+      const [id, late, dates] = await row.locator(':scope > *').allTextContents();
+      const click = await row.evaluate((element) => element.localName === 'button');
+      onPage.set(id!, { group: title, late: late!, dates: dates!, click });
+    }
+  }
+  same('the orders', [...onPage.keys()].sort(), ordersOf.map(({ id }) => id).sort());
+  for (const { id, due } of ordersOf) {
+    const order = onPage.get(id);
+    if (order === undefined) continue;
+    const state = stateIn(result, id);
+    const count = values('order_status()').find(({ labels }) => labels!['status'] === state)!.value!;
+    same(`the state of ${id}`, order.group, english.orders.states[state](count));
+    const late = values('order_lateness()').find(({ labels }) => labels!['order'] === id)?.value;
+    const by = late === undefined ? '' : amount(english, 's', Math.abs(late!), null);
+    same(`how late ${id} is`, order.late.replace(/ (late|early|late so far)$/, ''), by);
+    // The day as the browser writes it, and the time as the model does.
+    const [date, time] = due.split('T');
+    const day = new Date(`${date!}T00:00:00Z`);
+    const [weekday, month] = [{ weekday: 'short' } as const, { month: 'short' } as const].map((what) =>
+      day.toLocaleString('en', { ...what, timeZone: 'UTC' }),
+    );
+    const expected = `due ${weekday!} ${String(day.getUTCDate())} ${month!}${time === undefined ? '' : `, ${time}`}`;
+    same(`the due date of ${id}`, order.dates.split(' · ')[0], expected);
+    const complete = values('order_completion()').find(({ labels }) => labels!['order'] === id)?.value;
+    same(`whether ${id} can be clicked`, order.click, complete !== undefined);
+  }
+  return wrong;
+}
+
+/** What is wrong with the orders of a model: in the page that follows it and in the saved one. */
+async function ordered(browser: Browser, text: string): Promise<string[]> {
+  const folder = mkdtempSync(join(tmpdir(), 'taktsim-orders-'));
+  const file = join(folder, 'line.yaml');
+  const page = await browser.newPage({ locale: 'en', viewport: { width: 1280, height: 800 } });
+  try {
+    writeFileSync(file, text);
+    const model = parse(text) as ModelDocument;
+    const result = answer('run', file, '--store', join(folder, 'runs')) as Result;
+    const wrong = await view({ text }, async (url) => {
+      await page.goto(url);
+      return listed(page, model, result);
+    });
+    const alone = await saved(file, async (url) => {
+      await page.goto(url);
+      const found = await listed(page, model, result);
+      const { recording, orders } = await readSaved(url);
+      for (const order of ORDER_STATES.flatMap((state) => orders.by[state])) {
+        const time = momentOf(order);
+        if (time === null) continue;
+        const left = [inLine(recording, order.id, order.complete! - 1e-3), inLine(recording, order.id, time)];
+        if (left[0] === 0 || left[1] !== 0)
+          found.push(`${order.id} has ${left.join(', then ')} units in the line when it is complete`);
+        const name = new RegExp(`^${order.id}$`);
+        await page
+          .locator('button.order')
+          .filter({ has: page.locator('b', { hasText: name }) })
+          .click();
+        const expected = moment(order.complete!, recording.model.local, english).replace(',', '');
+        await page
+          .waitForFunction((clock) => document.getElementById('clock')!.textContent === clock, expected, {
+            timeout: 5000,
+          })
+          .catch(async () => {
+            found.push(`a click on ${order.id} leads to ${(await standing(page)).clock}, not ${expected}`);
+          });
+      }
+      return found;
+    });
+    return [...wrong, ...alone];
+  } catch (error) {
+    return [String(error)];
+  } finally {
+    await page.close();
+    rmSync(folder, { recursive: true, maxRetries: 10 });
+  }
+}
+
 /** Any model will do: what differs is the page, not the line. */
 const SAVED = 'paced_line';
 
@@ -258,6 +420,15 @@ for (const zone of ['Europe/Berlin', 'America/New_York']) {
   const wrongs = await dated(browser, zone);
   console.log(`${CALENDAR.padEnd(28)} clock in ${zone}: ${wrongs.length === 0 ? 'the time of each shift' : 'wrong'}`);
   for (const one of wrongs) console.error(`  ${CALENDAR}, ${zone}: ${one}`);
+  failed.push(...wrongs);
+}
+for (const [name, file] of [
+  ['order_week', fileOf('order_week')],
+  ['four-orders', fileURLToPath(new URL('../test/four-orders.yaml', import.meta.url))],
+] as const) {
+  const wrongs = await ordered(browser, readFileSync(file, 'utf8'));
+  console.log(`${name.padEnd(28)} orders: ${wrongs.length === 0 ? 'as the run says them' : 'wrong'}`);
+  for (const one of wrongs) console.error(`  ${name}: ${one}`);
   failed.push(...wrongs);
 }
 // The list is the program's own: a new warning needs a model that causes it.

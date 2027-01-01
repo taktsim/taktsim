@@ -1,4 +1,5 @@
 // The texts the page shows (units and numbers are in format.ts), in one place, so that another language is another object of this type.
+import type { OrderState } from './result.ts';
 import type { CalendarState, LineState, PersonState, PieceState } from './run.ts';
 import type { Does } from './waits.ts';
 
@@ -124,6 +125,27 @@ export interface Words {
     readonly unjudged: (gain: string) => string;
     readonly failed: string;
     readonly noValue: string;
+  };
+  /** The orders at the end of the run. */
+  readonly orders: {
+    readonly title: string;
+    /** What the list is about, and what a click does. */
+    readonly wholeRun: string;
+    readonly onTime: string;
+    readonly inFull: string;
+    readonly ofDue: (kept: number, due: number, share: string) => string;
+    readonly noneDue: string;
+    readonly states: Readonly<Record<OrderState, (count: number) => string>>;
+    readonly lateBy: (time: string) => string;
+    readonly lateSoFar: (time: string) => string;
+    readonly earlyBy: (time: string) => string;
+    readonly due: (date: string) => string;
+    readonly complete: (moment: string) => string;
+    readonly left: (parts: number) => string;
+    /** All parts of an order were scrapped. */
+    readonly nothingLeft: string;
+    readonly scrapped: (parts: number) => string;
+    readonly more: (orders: number) => string;
   };
   readonly scrapped: string;
   readonly parameters: Readonly<Record<string, string>>;
@@ -410,6 +432,30 @@ export const english: Words = {
     unjudged: (gain) => `${gain}, not judged`,
     failed: 'its run failed',
     noValue: 'no value',
+  },
+  orders: {
+    title: 'Orders at the end of the run',
+    wholeRun:
+      'Over the whole run, not up to the moment shown. A click on a complete order goes to the moment its last part left the line.',
+    onTime: 'On time',
+    inFull: 'On time and in full',
+    ofDue: (kept, due, share) => `${String(kept)} of ${String(due)} due (${share})`,
+    noneDue: 'None is due before the run ends.',
+    states: {
+      late: (count) => `Late (${String(count)})`,
+      open: (count) => `Still open (${String(count)})`,
+      on_time: (count) => `On time (${String(count)})`,
+      not_due: (count) => `Not due yet (${String(count)})`,
+    },
+    lateBy: (time) => `${time} late`,
+    lateSoFar: (time) => `${time} late so far`,
+    earlyBy: (time) => `${time} early`,
+    due: (date) => `due ${date}`,
+    complete: (moment) => `complete ${moment}`,
+    left: (parts) => `${parts === 1 ? '1 part' : `${String(parts)} parts`} left, in the line or not yet released`,
+    nothingLeft: 'all its parts were scrapped',
+    scrapped: (parts) => (parts === 1 ? '1 part scrapped' : `${String(parts)} parts scrapped`),
+    more: (orders) => `Show ${String(orders)} more`,
   },
   scrapped: 'scrapped so far',
   parameters: {

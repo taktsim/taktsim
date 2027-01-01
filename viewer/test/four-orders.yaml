@@ -1,0 +1,21 @@
+# An order of each state at the end of the run, to compute by hand: a part a minute, order after order.
+#
+#   on-time  parts   1 to  10, complete at  10 min, 06:10, due 07:00: 50 min early
+#   late     parts  11 to  40, complete at  40 min, 06:40, due 06:20: 20 min late
+#   early    parts  41 to  45, complete at  45 min, 06:45, due the day after next: not due yet, and complete
+#   open     parts  46 to 145: 75 of them by 08:00, so that 25 are left; due 07:30: 30 min late so far
+#   later    parts 146 to 150: none by 08:00, due the next day: not due yet
+format: '1.0'
+model: { name: four-orders }
+experiment: { type: terminating, horizon: 2h, start: '2026-03-02T06:00:00+01:00' }
+orders:
+  - { id: on-time, quantity: 10 parts, release: '2026-03-02', due: '2026-03-02T07:00' }
+  - { id: late, quantity: 30 parts, release: '2026-03-02', due: '2026-03-02T06:20' }
+  - { id: early, quantity: 5 parts, release: '2026-03-02', due: '2026-03-04' }
+  - { id: open, quantity: 100 parts, release: '2026-03-02', due: '2026-03-02T07:30' }
+  - { id: later, quantity: 5 parts, release: '2026-03-02', due: '2026-03-03' }
+components:
+  - { id: source, type: Source, releases: orders }
+  - { id: cut, type: Machine, cycle_time: 1min }
+  - { id: sink, type: Sink }
+flow: [[source, cut, sink]]

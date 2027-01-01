@@ -1,4 +1,5 @@
 // The panel beside the drawing: the line in words, or the station or Buffer that is selected.
+import { amount } from './amount.ts';
 import { lastStops } from './events.ts';
 import type { Happening } from './events.ts';
 import { badge, changeOf, evidenceOf, firstChanges, gainOf, goalOf, marksOf, sentenceOf } from './first.ts';
@@ -9,6 +10,9 @@ import { makeSign, setSign } from './icons.ts';
 import { isBuffer, isStation } from './layout.ts';
 import { localAt } from './model.ts';
 import type { Part } from './model.ts';
+import { datesOf, latenessOf, momentOf } from './orders.ts';
+import type { Order, Orders } from './orders.ts';
+import { ORDER_STATES } from './result.ts';
 import { PERSON_STATES, PIECE_STATES, STATION_STATES } from './run.ts';
 import type { ComponentTrack, Recording, Tracks } from './run.ts';
 import { doingAt, lasted, sentence, taskName, whoWants } from './sentence.ts';
@@ -49,6 +53,9 @@ const COUNTS = ['calendar_time', 'running_time', 'cycles'] as const;
 
 /** So many people of a group, or pieces of equipment, are listed one by one. */
 const LISTED = 24;
+/** So many orders of a state are listed at first, and with each click on the button below them. */
+const ORDERS = 10;
+const MORE_ORDERS = 100;
 /** More than a high screen shows. */
 const ROWS_AT_ONCE = 32;
 /** Rows out of view that are brought up to date together, and the milliseconds to the next ones. */
@@ -111,6 +118,8 @@ export class Panel {
   readonly #actions: PanelActions;
   readonly #explained: Explained | null;
   readonly #line: View;
+  /** In the whole line: empty until the run has ended. */
+  readonly #orders = element('div', 'orders');
   #view: View;
 
   constructor(
@@ -150,6 +159,7 @@ export class Panel {
     const rate = element('small', '');
     const inside = element('b', '');
     const down = element('b', '');
+    this.#orders.hidden = true;
     const list = element('ul', '');
     const crews = element('ul', '');
     const groups = parts.filter((part) => part.people > 0);
@@ -223,6 +233,7 @@ export class Panel {
       ...this.#first(),
       element('div', 'big', total, element('small', '', words.delivered), rate),
       element('div', 'two', element('div', '', inside, words.onTheLine), element('div', '', down, words.brokenDown)),
+      this.#orders,
       element('div', '', element('h2', '', words.stations), list),
       ...(groups.length > 0 ? [element('div', '', element('h2', '', words.people), crews)] : []),
       ...(equipment.length > 0 ? [element('div', '', element('h2', '', words.equipment), gears)] : []),
@@ -249,6 +260,70 @@ export class Panel {
       followAll();
     };
     return { node, update };
+  }
+
+  /** The run has ended: shows its orders, each complete one a click from that moment. */
+  tellOrders({ by, due, onTime, inFull }: Orders): void {
+    const say = this.#words.orders;
+    const shares = new Rows(say.title);
+    const rows = [
+      [say.onTime, onTime],
+      [say.inFull, inFull],
+    ] as const;
+    shares.set(
+      rows.flatMap(([name, kept]) =>
+        kept === null ? [] : [[name, say.ofDue(kept.kept, due, amount(this.#words, 'share', kept.share, null))]],
+      ),
+    );
+    shares.node.hidden = false;
+    this.#orders.replaceChildren(
+      shares.node,
+      ...(due === 0 ? [element('p', '', say.noneDue)] : []),
+      ...ORDER_STATES.filter((state) => by[state].length > 0).map((state) => {
+        const group = element('details', '', element('summary', '', say.states[state](by[state].length)));
+        group.open = state === 'late' || state === 'open';
+        group.append(...this.#listOrders(by[state]));
+        return group;
+      }),
+      element('p', 'note', say.wholeRun),
+    );
+    this.#orders.hidden = false;
+  }
+
+  /** A list of orders, with a button for more of them: there can be 65,535. */
+  #listOrders(orders: readonly Order[]): HTMLElement[] {
+    const words = this.#words;
+    const { local } = this.#recording.model;
+    const list = element('ul', '');
+    const more = element('button', '');
+    const show = (count: number): void => {
+      const from = list.childElementCount;
+      for (const order of orders.slice(from, from + count)) {
+        const time = momentOf(order);
+        const row = element(
+          time === null ? 'div' : 'button',
+          'order',
+          element('b', '', order.id),
+          element('span', '', latenessOf(words, order)),
+          element('em', '', datesOf(words, local, order)),
+        );
+        if (time !== null)
+          row.addEventListener('click', () => {
+            this.#actions.seek(time);
+          });
+        list.append(element('li', '', row));
+      }
+      const rest = orders.length - list.childElementCount;
+      more.hidden = rest === 0;
+      more.textContent = words.orders.more(Math.min(rest, MORE_ORDERS));
+      // The button goes with the last of them, and the focus to the first of the new ones.
+      if (rest === 0 && from > 0) list.children[from]!.querySelector('button')?.focus();
+    };
+    more.addEventListener('click', () => {
+      show(MORE_ORDERS);
+    });
+    show(ORDERS);
+    return [list, more];
   }
 
   /** What to change first in the line: each a click from its station and from what the run shows of it. */
