@@ -56,6 +56,10 @@ German and English, in both themes, and readable without colour (spec §14).
 | `compare` | the model against the plant | v0.8 |
 | `run` with many seeds | the spread over the runs; the viewer plays one of them | v0.8 |
 
+What each stop of a day cost (v0.6) and what would overturn a change (v0.7) are new:
+each is a command first, whose result an agent can read, and then a view in the
+viewer, in the same version (owner, 2027-01-01).
+
 `validate`, `trace query`, `store`, `describe` and `schema` stay text, on
 purpose: an error with its place and its fix, exact events, housekeeping and
 reference gain nothing from a picture.
@@ -1096,6 +1100,21 @@ Calibrate, Optimize and Plant moved up one number each time, and this file, the 
   included file that brings its own materials and products, or earlier, when a
   user first splits such a model; what the same id in two files means is
   decided then.
+  Its last step (owner, 2027-01-01), about one milestone: **what each stop of a
+  day cost, and what no stop explains**. One gives the list of a day's stops
+  and its count. taktsim plays that day again, with these stops in place of
+  random ones, and then without each of them in turn: so many parts did this
+  stop cost. If the count is lower than the stops explain, it says how many
+  parts are missing. `explain` ranks changes for the average day; this is about
+  one day that was. It builds on the rest of v0.6: the observation format,
+  which the list of stops can be part of; the start from a stated fill, so that
+  a day begins where the one before ended; and the fit of the cycle times. That
+  fit is what it depends on: in a trial on simulated days, a cycle time 5 % too
+  short made it report missing parts on 38 of 40 days on which nothing was
+  missing. So it says nothing about a day until a check shows that the model
+  matches ordinary days. For its design: the model's input for a stop at a
+  stated time, which does not exist today; what happens to the stops after one
+  that is left out; and the people who cleared them.
 - **v0.7 Optimize.** First, special rules without Rust (owner, 2026-12-25;
   ADR-0050): conditions in the model that read the line, such as "start when
   30 parts wait, stop at 10". They answer five questions of a station: may I
@@ -1118,6 +1137,22 @@ Calibrate, Optimize and Plant moved up one number each time, and this file, the 
   with `what-if`: two versions of a line side by side, with the differences and
   verdicts that the command prints (owner, 2026-12-27). The comparison of two
   runs with common random numbers moved to M15b (owner, 2026-12-05).
+  Right after `optimize` (owner, 2027-01-01): **what would overturn a change**.
+  One names a change, such as a faster press, and the gain it must bring.
+  taktsim looks for what speaks against it: a simpler change that brings as
+  much, and how far each number of the model may be off, alone or all together,
+  before the change no longer brings that gain. `optimize` searches for the
+  best change; this tests one that somebody already wants. It builds on the
+  paired runs of `what-if` and `explain` and on the search of `optimize`, and
+  its place in the viewer is beside the view of two versions. Its weakness: it
+  only attacks what the model contains, so it says what it did not try and
+  whether the model was compared with the plant. What it tries, or names as not
+  tried, includes the shape of a distribution and not only its average: in a
+  trial, parts that arrived evenly, not at random, took away nearly all of the
+  gain. For its design: a simpler change may need a station or a buffer that
+  the model does not have, and `--set` cannot add one. When v0.8 brings costs,
+  it can compare money too. The version gets longer with it. If it gets too
+  long, the Conveyor could move to v0.8; that is not decided.
 - **v0.8 Plant.** Transport resources, planned maintenance by calendar, energy
   and cost, hierarchical models and scenarios, result charts, semantic zoom,
   GOVERNANCE. Added (owner, 2026-12-24): Store with replenishment, and release
