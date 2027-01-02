@@ -314,7 +314,7 @@ fn an_order_the_data_do_not_name_is_said() {
         "compare.orders_without_rows"
     );
     // The model does not finish C in time either, so its silence says nothing.
-    let without = "2 of the 3 orders have no row in the data and are not compared: B, C; the model finishes B before the run ends, so if the plant did not, the model may be too fast";
+    let without = "2 of the 3 orders have no row in the data and are not compared: B, C; most runs of the model finish B before they end, so if the plant did not, the model may be too fast";
     assert_eq!(response.warnings[0].message, without);
     // The orders of the plant that the model does not have are rows not used. One that was
     // finished during the run is said too.
@@ -626,19 +626,23 @@ fn a_right_model_is_refused_no_more_often_than_stated() {
             picked.swap(i, j);
         }
         let plant = picked[60];
-        let list: Vec<(Vec<Option<f64>>, f64)> = times
+        // As `compare` does: factor and judging use the orders that half of the runs finish,
+        // the factor also those that the plant did not.
+        let orders: Vec<(Vec<Option<f64>>, Option<f64>)> = times
             .iter()
-            .filter_map(|order| {
+            .map(|order| {
                 let runs = picked[..60].iter().map(|&i| order[i]).collect();
-                Some((runs, order[plant]?))
+                (runs, order[plant])
             })
+            .filter(|(runs, _): &(Vec<Option<f64>>, _)| runs.iter().flatten().count() >= 30)
             .collect();
-        let series: Vec<&[Option<f64>]> = list.iter().map(|(runs, _)| runs.as_slice()).collect();
+        let series: Vec<&[Option<f64>]> = orders.iter().map(|(runs, _)| runs.as_slice()).collect();
         let joint = JointFactor::of(&series, ConfidenceLevel::DEFAULT)
             .unwrap()
             .unwrap();
         let differs = |factor: f64| {
-            list.iter().any(|(runs, plant)| {
+            orders.iter().any(|(runs, plant)| {
+                let Some(plant) = plant else { return false };
                 let runs: Vec<f64> = runs.iter().flatten().copied().collect();
                 let judged = joint.judge(&runs, plant * factor, 0.0).unwrap();
                 judged.verdict() == Verdict::Differs
@@ -769,6 +773,10 @@ fn an_order_that_few_runs_finish_is_not_judged() {
         }
     }
     assert!(some > 0, "{said}");
+    assert!(
+        said.contains("let the model run longer (`experiment.horizon`)"),
+        "{said}"
+    );
     assert_eq!(response.result.error_rate.judged, 0);
 
     // At 8 h 30 min about five in six have.

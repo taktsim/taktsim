@@ -361,7 +361,7 @@ fn assumptions(checks: &Checks, frame: &Frame, judged: &[String], sequential: bo
             "an order is finished in the data at its last row with a value above 0, and in the model when its last unit has left; both within the time of the run (ADR-0036 §5)".to_owned(),
         );
         assumes.push(
-            "the times of all orders are judged together, as one of the values judged: the plant's list is like one more run of the model. The rate is close, not exact: in simulations of a right model 1 to 5 % of the lists were refused, and up to 7 % where single orders rarely slip by a whole night (ADR-0036 §7)".to_owned(),
+            "the times of all orders are judged together, as one of the values judged: the plant's list is like one more run of the model. The rate is close, not exact: in simulations of a right model mostly 1 to 5 % of the lists were refused. Where single orders rarely slip by a whole night and otherwise hardly vary, it was up to 13 % with a threshold near 0, and below 5 % with one of 15 minutes (ADR-0036 §7)".to_owned(),
         );
     }
     assumes.extend(oee_assumptions(checks));
@@ -553,7 +553,7 @@ fn no_order_in_data(
 }
 
 /// `compare.orders_without_rows`: the orders that the data do not name are not compared.
-/// Where the model finishes one in time, the silence may say that the plant did not.
+/// Where most runs finish one in time, the silence may say that the plant did not.
 fn orders_without_rows(without: &WithoutRows, metrics: &[Metric]) -> Diagnostic {
     let WithoutRows { orders, of } = without;
     let names: Vec<&str> = orders.iter().filter_map(Check::order).collect();
@@ -567,7 +567,7 @@ fn orders_without_rows(without: &WithoutRows, metrics: &[Metric]) -> Diagnostic 
         String::new()
     } else {
         format!(
-            "; the model finishes {} before the run ends, so if the plant did not, the model may be too fast",
+            "; most runs of the model finish {} before they end, so if the plant did not, the model may be too fast",
             if in_time.len() == names.len() {
                 it(&names).to_owned()
             } else {
