@@ -126,3 +126,4 @@
   - [0075 What is wrong in a plant's data](adr/0075-what-is-wrong-in-a-plants-data.md)
   - [0076 A run that starts with units in the line](adr/0076-a-run-that-starts-with-units.md)
   - [0077 What each stop of a day cost](adr/0077-what-each-stop-of-a-day-cost.md)
+  - [0078 How well a line fits, in the viewer](adr/0078-how-well-a-line-fits-in-the-viewer.md)

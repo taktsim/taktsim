@@ -565,6 +565,9 @@ const VIEW_EXITS: &[(u32, &[&str])] = &[
             "set.*",
             "store.unknown_id",
             "trace.not_kept",
+            "view.fit_format",
+            "view.fit_not_judged",
+            "view.fit_of_another_model",
             "view.page_exists",
             "view.past_the_end",
         ],
@@ -578,6 +581,7 @@ const VIEW_EXITS: &[(u32, &[&str])] = &[
             "store.*",
             "trace.format",
             "trace.read",
+            "view.fit_io",
             "view.page_not_written",
             "view.port",
         ],
@@ -790,7 +794,13 @@ fn view_facts(args: &ViewArgs) -> Facts {
             long_running: true,
             budget: None,
             needs_person: false,
-            input_schemas: &[("<model>", "taktsim schema model")],
+            input_schemas: &[
+                ("<model>", "taktsim schema model"),
+                (
+                    "--fit",
+                    "taktsim schema calibration, or taktsim schema comparison",
+                ),
+            ],
             results: Vec::new(),
             exits: VIEW_EXITS,
             example: "taktsim view line.yaml",
@@ -1239,6 +1249,7 @@ pub(crate) fn every_command() -> Vec<Command> {
             set: Vec::new(),
             port: None,
             no_open: false,
+            fit: None,
             save: None,
         }));
     }

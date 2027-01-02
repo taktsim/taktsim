@@ -1601,3 +1601,208 @@ fn a_warning_about_an_included_file_names_it() {
     assert_eq!(before, ["model.unused_calendar"]);
     assert_eq!(view.page().warned(), Json::Array(warnings));
 }
+
+/// A line with ten measured days, of which the last four went worse than the others. What it
+/// prints goes into `fit.json`, as a shell does it.
+#[allow(clippy::unwrap_used)] // test helper
+fn measured() -> Dir {
+    let dir = Dir::new();
+    for file in ["line.yaml", "later.csv", "line.checks.yaml"] {
+        let from = repo(&["crates", "taktsim-cli", "tests", "fit", file]);
+        std::fs::copy(from, dir.path().join(file)).unwrap();
+    }
+    dir
+}
+
+/// Runs the line of [`measured`] and compares it with the days: its run, and the document.
+#[allow(clippy::unwrap_used)] // test helper
+fn compared(dir: &Dir) -> (String, Json) {
+    let text = |json: &Json| json.as_str().unwrap().to_owned();
+    let ran = dir.taktsim(&["run", "line.yaml", "--seed", "1..3", "--format", "json"]);
+    let experiment = text(&ran.json()["experiment_id"]);
+    let args = [
+        "compare",
+        &experiment,
+        "later.csv",
+        "--checks",
+        "line.checks.yaml",
+        "--format",
+        "json",
+    ];
+    let compared = dir.taktsim(&args);
+    // A gap fails it, and too little data to tell does not.
+    assert!([0, 5].contains(&compared.code), "{}", compared.stderr);
+    dir.write("fit.json", &compared.stdout);
+    let one = dir.taktsim(&["run", "line.yaml", "--format", "json"]);
+    (text(&one.json()["runs"][0]["run_id"]), compared.json())
+}
+
+/// What a page gets of a comparison with some periods: each value as the document has it, but
+/// for its numbers of single runs and periods.
+#[allow(clippy::unwrap_used)] // test helper
+fn shown_part(document: &Json) -> Json {
+    let checks = document["checks"].as_array().unwrap().iter().map(|check| {
+        let mut check = check.as_object().unwrap().clone();
+        for side in ["simulated", "measured"] {
+            let side = check.get_mut(side).unwrap();
+            let mut values = side.as_object().unwrap().clone();
+            values.retain(|key, _| !["values", "undefined", "ignored"].contains(&key.as_str()));
+            *side = Json::Object(values);
+        }
+        check.remove("per_shift");
+        Json::Object(check)
+    });
+    let checks = Json::Array(checks.collect());
+    let of_fit = document["fit_periods"].as_object();
+    let which = of_fit.map_or_else(
+        || Json::from("compared"),
+        |periods| periods["judged"].clone(),
+    );
+    let periods = document["periods"].as_array().unwrap().len();
+    Json::object([
+        ("which", which),
+        ("periods", Json::from(u32::try_from(periods).unwrap())),
+        ("shifts", Json::from(false)),
+        ("runs", document["compared"]["replications"].clone()),
+        ("checks", checks),
+        ("notes", Json::Array(Vec::new())),
+    ])
+}
+
+/// What a page is told beside its next recording of how well the line fits.
+fn told_of_fit(page: &mut Page) -> Json {
+    let mut after_header = false;
+    loop {
+        match page.any() {
+            (0, _) => after_header = true,
+            (10, fit) => {
+                assert!(after_header, "it belongs to a recording");
+                return json(&fit);
+            }
+            (1 | 2, _) => assert!(!after_header, "nothing was told before the first block"),
+            _ => {}
+        }
+    }
+}
+
+/// A rejected calibration: the values, gaps and verdicts of its document, those of the periods
+/// that the fit did not see first. An edit of the line makes them another line's, until it is
+/// taken back; another seed does not.
+#[test]
+fn a_page_shows_how_well_the_line_fits() {
+    let dir = measured();
+    let fit = dir.taktsim(&[
+        "calibrate",
+        "line.yaml",
+        "later.csv",
+        "--checks",
+        "line.checks.yaml",
+        "--seed",
+        "1..5",
+        "--max-runs",
+        "400",
+        "--max-seconds",
+        "600",
+        "--out",
+        "fitted.yaml",
+        "--format",
+        "json-summary",
+    ]);
+    assert_eq!(fit.code, 5, "{}", fit.stderr);
+    dir.write("fit.json", &fit.stdout);
+    let document = fit.json();
+    let shown = ["fitted.yaml", "--fit", "fit.json"];
+    let (view, _) = View::showing(&dir, &shown, Duration::ZERO);
+    let mut page = view.page();
+    let told = told_of_fit(&mut page);
+    let expected = Json::object([
+        (
+            "parts",
+            Json::Array(vec![
+                shown_part(&document["held_out_periods"]),
+                shown_part(&document["fitted_periods"]),
+            ]),
+        ),
+        ("verdict", Json::from("rejected")),
+        ("reason", Json::from("differs")),
+        ("doubts", Json::from(0)),
+    ]);
+    assert_eq!(told, expected);
+    assert_ne!(told["parts"][0]["checks"][0]["gap"], Json::Null);
+
+    let text = std::fs::read_to_string(dir.path().join("fitted.yaml")).unwrap();
+    save(&dir, "fitted.yaml", &text.replace("35s", "36s"));
+    let other = Json::object([("other_line", Json::from(true))]);
+    assert_eq!(told_of_fit(&mut page), other);
+    save(&dir, "fitted.yaml", &text.replace("seed: 1", "seed: 2"));
+    assert_eq!(told_of_fit(&mut page), expected);
+}
+
+/// A comparison alone, beside a stored run and in a saved page, which says which periods it is
+/// of only if the checks file fits a model to some. Windows PowerShell writes what a
+/// program prints as UTF-16, which is read too.
+#[test]
+fn a_comparison_is_shown_beside_a_run_and_saved() {
+    let dir = measured();
+    let (_, document) = compared(&dir);
+    assert_eq!(shown_part(&document)["which"], "held_out");
+    let checks = std::fs::read_to_string(dir.path().join("line.checks.yaml")).unwrap();
+    dir.write("line.checks.yaml", checks.split_once("fit:").unwrap().0);
+    let (run, document) = compared(&dir);
+    assert_eq!(shown_part(&document)["which"], "compared");
+    let parts = Json::Array(vec![shown_part(&document)]);
+    let expected = Json::object([("parts", parts)]);
+    let (view, _) = View::showing(&dir, &["--run", &run, "--fit", "fit.json"], Duration::ZERO);
+    assert_eq!(told_of_fit(&mut view.page()), expected);
+    drop(view);
+
+    let text = std::fs::read_to_string(dir.path().join("fit.json")).unwrap();
+    let wide = format!("\u{feff}{}", text.replace('\n', "\r\n"));
+    let bytes: Vec<u8> = wide.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    std::fs::write(dir.path().join("wide.json"), bytes).unwrap();
+    for (from, page) in [("fit.json", "one.html"), ("wide.json", "other.html")] {
+        let said = dir.taktsim(&["view", "line.yaml", "--fit", from, "--save", page]);
+        assert_eq!((said.code, said.stderr.as_str()), (0, ""));
+        assert!(said.stdout.contains("what was measured"), "{}", said.stdout);
+        let frames = saved_frames(&dir, page);
+        let at = |kind| frames.iter().position(|(one, _)| *one == kind).unwrap();
+        assert!(at(0) < at(10) && at(10) < at(1), "before its first block");
+        assert_eq!(json(&frames[at(10)].1), expected);
+    }
+}
+
+/// A file that says nothing of how well this line fits is refused before a page opens.
+#[test]
+fn a_document_that_is_not_about_this_line_is_refused() {
+    let dir = measured();
+    let (_, document) = compared(&dir);
+    let mut ended = document.as_object().unwrap().clone();
+    ended.insert("checks".to_owned(), Json::from("none"));
+    dir.write("wrong.json", &Json::Object(ended).to_string());
+    dir.write("run.json", "{\"format\": \"taktsim-run/1\"}");
+    let other = ["--set", "components.saw.cycle_time=36s"];
+    for (fit, more, code, error, found) in [
+        ("none.json", &[][..], 7, "view.fit_io", ""),
+        ("later.csv", &[], 1, "view.fit_format", "no JSON"),
+        ("run.json", &[], 1, "view.fit_format", "`taktsim-run/1`"),
+        ("wrong.json", &[], 1, "view.fit_format", "checks: "),
+        (
+            "fit.json",
+            &other,
+            1,
+            "view.fit_of_another_model",
+            "the system hash ",
+        ),
+    ] {
+        let shown = ["view", "line.yaml", "--no-open", "--format", "json"];
+        let args = [&shown[..], &["--fit", fit], more].concat();
+        let outcome = dir.taktsim(&args);
+        assert_eq!(outcome.code, code, "{args:?}: {}", outcome.stderr);
+        let said = json(outcome.stderr.trim().as_bytes());
+        assert_eq!(said["type"], error);
+        assert_eq!(said["path"], "--fit");
+        let was = said["found"].as_str().unwrap();
+        assert!(was.contains(found), "{was}");
+        assert_eq!(outcome.stdout, "");
+    }
+}

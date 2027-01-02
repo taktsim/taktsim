@@ -1,0 +1,17 @@
+# What a plant thinks of its line. The ten days beside it are made up: in both files the welder takes
+# 50 s, not 60 s, and in later.csv it also breaks down more often from the seventh day on.
+format: "1.0"
+model: {name: saw-and-weld, seed: 1}
+experiment: {type: terminating, horizon: 8h, start: "2026-03-02T06:00:00Z"}
+components:
+  - {id: steel, type: Source}
+  - {id: saw, type: Machine, cycle_time: 35s}
+  - {id: rack, type: Buffer, capacity: 10 parts}
+  - id: weld
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 60s, sigma: 0.2}
+    mtbf: {dist: exponential, mean: 90min}
+    mttr: {dist: lognormal, mean: 6min, sigma: 0.5}
+  - {id: done, type: Sink}
+flow:
+  - [steel, saw, rack, weld, done]

@@ -31,6 +31,8 @@ pub(super) enum Kind {
     Explained = 8,
     /// What the model says and may not mean: the warnings of `validate`.
     Warnings = 9,
+    /// How well this line fits measured data (ADR-0078): part of each recording, after its header.
+    Fit = 10,
 }
 
 /// What is said beside the recording, for every page, also one that opens later.

@@ -243,6 +243,11 @@ pub(crate) struct ViewArgs {
     /// Only say the page's address, and open no browser.
     #[arg(long)]
     pub(crate) no_open: bool,
+    /// Also show how well this line fits measured data: a file with what `calibrate` or
+    /// `compare` printed with `--format json`. It must be about this line; of a model that was
+    /// fitted, that is the file `calibrate --out` wrote.
+    #[arg(long, value_name = "FILE")]
+    pub(crate) fit: Option<PathBuf>,
     /// Serve no page, but save the run once as one web page in this new file, such as
     /// `line.html`. It opens in any browser, also on a phone and without taktsim, and holds
     /// the whole model with this run.
@@ -263,9 +268,11 @@ impl ViewArgs {
             set,
             port,
             no_open,
+            fit,
             save,
         } = self;
-        let shows = model.is_some() || run.is_some() || at.is_some() || store.is_some();
+        let given = at.is_some() || store.is_some() || fit.is_some();
+        let shows = model.is_some() || run.is_some() || given;
         !shows && set.is_empty() && port.is_none() && !no_open && save.is_none()
     }
 }

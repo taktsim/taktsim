@@ -1,0 +1,14 @@
+format: taktsim-checks/1
+periods: {every: 24h, count: 10}
+checks:
+  - metric: throughput(done)
+    data: {entity: Line, signal: good, kind: events}
+    threshold: {relative: 7.5%}
+  - metric: state_shares(weld)
+    data: {entity: Weld, signal: running, kind: held}
+    states: {"1": [busy, idle, starved, blocked], "0": down}
+    threshold: {absolute: 5%}
+fit:
+  held_out: 4
+  values:
+    - {value: components.weld.cycle_time, within: [0.5, 2]}

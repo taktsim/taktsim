@@ -821,6 +821,16 @@
         },
         {
           "allowed": [],
+          "help": "Also show how well this line fits measured data: a file with what `calibrate` or `compare` printed with `--format json`. It must be about this line; of a model that was fitted, that is the file `calibrate --out` wrote",
+          "name": "--fit",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
           "help": "Serve no page, but save the run once as one web page in this new file, such as `line.html`. It opens in any browser, also on a phone and without taktsim, and holds the whole model with this run",
           "name": "--save",
           "positional": false,
@@ -867,6 +877,9 @@
             "set.*",
             "store.unknown_id",
             "trace.not_kept",
+            "view.fit_format",
+            "view.fit_not_judged",
+            "view.fit_of_another_model",
             "view.page_exists",
             "view.past_the_end"
           ]
@@ -886,6 +899,7 @@
             "store.*",
             "trace.format",
             "trace.read",
+            "view.fit_io",
             "view.page_not_written",
             "view.port"
           ]
@@ -901,6 +915,10 @@
         {
           "argument": "<model>",
           "schema_command": "taktsim schema model"
+        },
+        {
+          "argument": "--fit",
+          "schema_command": "taktsim schema calibration, or taktsim schema comparison"
         }
       ],
       "long_running": true,

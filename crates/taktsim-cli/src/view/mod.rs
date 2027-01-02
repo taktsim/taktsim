@@ -5,6 +5,7 @@
 //! Three kinds of thread: this one looks at the files and loads the model, one runs it,
 //! and one answers each connection. They meet in [`Shown`].
 
+mod fit;
 mod focus;
 mod focused;
 mod http;
@@ -35,6 +36,7 @@ use taktsim_run::{
 };
 use taktsim_units::SimDuration;
 
+use self::fit::Fit;
 use self::focus::past_the_end;
 use self::layout::LayoutFile;
 use self::say::Voice;
@@ -82,6 +84,10 @@ pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
         Ok(overrides) => overrides,
         Err(failure) => return fail(&failure, format),
     };
+    let fit = match Fit::read(args.fit.as_deref()) {
+        Ok(fit) => fit.map(Arc::new),
+        Err(failure) => return fail(&failure, format),
+    };
     let mut watch = Watch::default();
     let began = watch.before_reading();
     let opened = read_model(&registry, model, &overrides);
@@ -95,8 +101,13 @@ pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
     {
         return fail(&failure, format);
     }
+    if let (Some(fit), Ok(loaded)) = (&fit, &opened.model)
+        && let Err(failure) = fit.check(loaded, &file_name(model))
+    {
+        return fail(&failure, format);
+    }
     if let (Some(page), Ok(loaded)) = (&args.save, &opened.model) {
-        return saved::of_model(page, model, loaded, registry, args.at, format)
+        return saved::of_model(page, model, loaded, (registry, fit), args.at, format)
             .unwrap_or_else(|failure| fail(&failure, format));
     }
     let file = file_name(model);
@@ -107,6 +118,7 @@ pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
     };
     let mut follower = Follower {
         registry,
+        fit,
         file,
         shown: Arc::clone(&serving.shown),
         voice: serving.voice.clone(),
@@ -143,7 +155,8 @@ pub(crate) fn view_stored(id: &RunId, args: &ViewArgs, format: Format) -> u8 {
     let opened = open_store(args.store.as_deref())
         .and_then(|store| Stored::open(registry, &store, id))
         .map_err(at_run)
-        .and_then(|stored| within(args.at, stored.run.lasted()).map(|()| stored));
+        .and_then(|stored| within(args.at, stored.run.lasted()).map(|()| stored))
+        .and_then(|stored| stored.fitted(args.fit.as_deref()));
     let shown = opened.and_then(|stored| match &args.save {
         Some(page) => saved::of_run(page, stored, args.at, format),
         None => Ok(stored.show(Place::find(args.port)?, None, args, format)),
@@ -156,6 +169,8 @@ pub(crate) struct Stored {
     registry: Arc<Registry<Flow>>,
     name: String,
     run: StoredRun<Flow>,
+    /// How well its line fits measured data, if that was asked for.
+    fit: Option<Arc<Fit>>,
 }
 
 impl Stored {
@@ -171,7 +186,17 @@ impl Stored {
             registry,
             name: id.to_string(),
             run,
+            fit: None,
         })
+    }
+
+    /// With the document on its fit at `path`, if there is one.
+    fn fitted(mut self, path: Option<&Path>) -> Result<Self, Failure> {
+        if let Some(fit) = Fit::read(path)? {
+            fit.check(self.run.model(), &self.name)?;
+            self.fit = Some(Arc::new(fit));
+        }
+        Ok(self)
     }
 
     /// Shows it until a signal comes; with the document of `explain` if there is one, which
@@ -187,6 +212,7 @@ impl Stored {
             registry,
             name,
             run,
+            fit,
         } = self;
         let serving = Serving::start(&name, place, None, args, format);
         let warnings = placeless(model_warnings(run.model()));
@@ -203,6 +229,7 @@ impl Stored {
             registry,
             number: 1,
             name,
+            fit,
             purpose: Purpose::Stored,
             shown: Arc::clone(&serving.shown),
             cancel,
@@ -421,6 +448,8 @@ fn open_browser(url: &str) {
 /// Turns each version of the model into what the pages show.
 struct Follower {
     registry: Arc<Registry<Flow>>,
+    /// How well the line fits measured data, if that was asked for.
+    fit: Option<Arc<Fit>>,
     file: String,
     shown: Arc<Shown>,
     voice: Voice,
@@ -501,6 +530,7 @@ impl Follower {
             registry: Arc::clone(&self.registry),
             number: self.number,
             name: self.file.clone(),
+            fit: self.fit.clone(),
             purpose: Purpose::Follows,
             shown: Arc::clone(&self.shown),
             cancel: Arc::clone(&cancel),
@@ -561,6 +591,8 @@ struct Recording {
     number: u32,
     /// What is shown, for a person: the file's name, or the run's id.
     name: String,
+    /// How well a line fits measured data, if that was asked for.
+    fit: Option<Arc<Fit>>,
     purpose: Purpose,
     shown: Arc<Shown>,
     cancel: Arc<AtomicBool>,
@@ -618,6 +650,9 @@ impl Recording {
                     },
                 };
                 self.shown.begin(self.number, header, contents);
+                if let Some(fit) = &self.fit {
+                    self.shown.add(self.number, Kind::Fit, &fit.beside(model));
+                }
             }
         };
         let first = Once::new();
@@ -767,6 +802,7 @@ mod tests {
             registry,
             number: 1,
             name: "line.yaml".to_owned(),
+            fit: None,
             purpose: Purpose::Follows,
             shown: Arc::clone(&shown),
             cancel: Arc::new(AtomicBool::new(false)),
