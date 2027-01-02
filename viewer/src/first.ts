@@ -9,7 +9,7 @@ const MOST = 10;
 
 type Labels = Readonly<Record<string, string>>;
 
-interface Accuracy {
+export interface Accuracy {
   readonly interval?: { readonly half_width: number };
 }
 
@@ -44,18 +44,18 @@ export interface Explained {
   readonly changes: readonly Change[];
 }
 
-/** What to change first in each run that `taktsim explain` showed. */
-export class Answers {
-  readonly #known = new WeakMap<object, Explained>();
+/** What was found of each run: what to change first, as `taktsim explain` showed it, or how well it fits measured data. */
+export class Answers<T extends object> {
+  readonly #known = new WeakMap<object, T>();
 
   /** Keeps what was found of a run, null if nothing was; false if that changes nothing. */
-  tell(run: object, answer: Explained | null): boolean {
+  tell(run: object, answer: T | null): boolean {
     if (answer === null) return this.#known.delete(run);
     this.#known.set(run, answer);
     return true;
   }
 
-  of(run: object): Explained | null {
+  of(run: object): T | null {
     return this.#known.get(run) ?? null;
   }
 }
@@ -81,9 +81,12 @@ export function firstChanges({ answer, better, changes, replications }: Explaine
   return [...leading.slice(0, MOST), ...others.slice(0, Math.max(0, MARKED - leading.length))];
 }
 
-/** A number at a component: the place of its first change; `leads` if no change is better than that. */
+/**
+ * A mark at a component: the place of its first change as a number, `leads` if no change is better than that; or the
+ * sign of a verdict, lit if a value does not match.
+ */
 export interface Mark {
-  readonly place: number;
+  readonly place: number | string;
   readonly leads: boolean;
 }
 
@@ -95,7 +98,7 @@ export function marksOf(explained: Explained | null): ReadonlyMap<string, Mark> 
   return marks;
 }
 
-/** The mark as the page shows it: a step with a number, lit if nothing is better. */
+/** The mark as the page shows it: a step with a number or a sign, lit if it leads. */
 export function badge({ place, leads }: Mark): HTMLElement {
   const made = document.createElement('i');
   made.className = leads ? 'rank leads' : 'rank';
@@ -115,7 +118,7 @@ export function sentenceOf(words: Words, explained: Explained): string {
 }
 
 /** The half-width of an interval that was found, if any. */
-const halfOf = (accuracy: readonly Accuracy[]): number | null =>
+export const halfOf = (accuracy: readonly Accuracy[]): number | null =>
   accuracy.map(({ interval }) => interval?.half_width ?? 0).find((half) => half > 0) ?? null;
 
 /** What a change gains, with its sign and what is to be known of it. */

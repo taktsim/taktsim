@@ -9,12 +9,12 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Browser, Page } from 'playwright';
-import { browse, load, moment, PICTURES, referenceModels, view } from './program.ts';
+import { browse, calibrated, load, moment, PICTURES, referenceModels, view } from './program.ts';
 import type { Shown } from './program.ts';
 
 interface Picture {
   readonly name: string;
-  readonly model: Shown;
+  readonly model: Shown | (() => Shown);
   /** The part of the run at which it is taken; none for a model without a run. */
   readonly at: number | null;
   readonly width?: number;
@@ -44,6 +44,9 @@ const EQUIPMENT = { text: example('equipment/line.yaml') };
 const ORDERS = { text: readFileSync(new URL('../test/four-orders.yaml', import.meta.url), 'utf8') };
 /** Shifts, and a kind of stop that never came. */
 const RESULTS = { text: readFileSync(new URL('../test/results-by-hand.yaml', import.meta.url), 'utf8') };
+/** A line that was fitted to measured days, of which the last ones went worse: made when a picture needs it. */
+let fitted: Shown | null = null;
+const REJECTED = (): Shown => (fitted ??= calibrated('later'));
 /** The file as it was before: other shapes, of another size, for fewer stations. */
 const BEFORE = `format: "0.1"
 shapes:
@@ -184,6 +187,16 @@ const ALL: readonly Picture[] = [
       await page.click('.first .station');
     },
   },
+  // How well it fits what was measured: of the line with its marks, and of a station (ADR-0078).
+  { name: 'fit', model: REJECTED, at: 0.3, height: 800 },
+  {
+    name: 'fit_station',
+    model: REJECTED,
+    at: 0.3,
+    height: 800,
+    settings: { theme: 'light', language: 'de' },
+    does: press('.fit button.entry:has-text("weld")'),
+  },
   {
     name: 'broken',
     model: { text: 'format: "1.0"\nmodel: {name: broken, seed: 1}\ncomponents:\n  - {id: a, type: Machin}\n' },
@@ -288,7 +301,8 @@ async function take(browser: Browser, picture: Picture): Promise<Taken> {
     const cost = work === null ? '' : [work.calls, work.boxes, work.bytes, ...work.pixels].join(' ');
     return { webp: await smaller(browser, png), work: cost };
   };
-  return at === null ? view(picture.model, use) : view(picture.model, use, moment(picture.model, at), picture.explain);
+  const model = typeof picture.model === 'function' ? picture.model() : picture.model;
+  return at === null ? view(model, use) : view(model, use, moment(model, at), picture.explain);
 }
 
 /** The picture as the repository keeps it: a tenth of the size, and the same for the same picture. */

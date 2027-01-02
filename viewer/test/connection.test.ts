@@ -17,6 +17,7 @@ const logging = (log: string[]): Listener => ({
   layout: ({ file, version }) => log.push(`layout ${file} ${version}`),
   warnings: (file, { length }) => log.push(`warnings ${file} ${String(length)}`),
   explained: (told) => log.push(`explained ${String(told?.answer)}`),
+  fit: (fit) => log.push(`fit ${String(fit?.verdict)}`),
   shapes: ({ file, shapes }) => log.push(`shapes ${file} ${Object.keys(shapes).join()}`),
   link: (state) => log.push(state),
 });
@@ -39,18 +40,21 @@ test('frames are read however the network cuts them; unknown kinds are skipped',
     ...frame(5, '{"file":"line.layout.json","positions":{},"version":"a","errors":[]}'),
     ...frame(6, '{"component":"weld","time":null}'),
     ...frame(8, '{"answer":"one","changes":[]}'),
+    ...frame(10, '{"parts":[],"verdict":"rejected"}'),
     ...frame(9, '{"file":"line.yaml","warnings":[{"message":"no"}]}'),
     ...frame(7, '{"file":"line.shapes.yaml","errors":[],"shapes":{"press":{}},"stations":{},"units":{}}'),
   ]);
   const expected = [
     'start {"run":1}',
     'explained undefined',
+    'fit undefined',
     'block 300',
     'end 1',
     'errors line.yaml 1',
     'layout line.layout.json a',
     'focus weld null',
     'explained one',
+    'fit rejected',
     'warnings line.yaml 1',
     'shapes line.shapes.yaml press',
   ];
@@ -59,24 +63,27 @@ test('frames are read however the network cuts them; unknown kinds are skipped',
   assert.deepEqual(heard([bytes.subarray(0, 7), bytes.subarray(7, 200), bytes.subarray(200)]), expected);
 });
 
-test('a run without an answer says so before its first block, whatever was explained before', () => {
+test('a run that nothing was found of says so before its first block, whatever was found before', () => {
   const [header, block, end] = [frame(0, '{}'), frame(1, 'x'), frame(2, '{}')];
   const told = frame(8, '{"answer":"one","changes":[]}');
+  const fit = frame(10, '{"verdict":"calibrated"}');
   const said = (...frames: number[][]): string[] =>
     heard([new Uint8Array(frames.flat())]).map((line) => line.replace(/ [{\d].*/, ''));
-  assert.deepEqual(said(header, told, block, block, end, header, block, block, end), [
+  assert.deepEqual(said(header, told, fit, block, block, end, header, block, block, end), [
     'start',
     'explained one',
+    'fit calibrated',
     'block',
     'block',
     'end',
     'start',
     'explained undefined',
+    'fit undefined',
     'block',
     'block',
     'end',
   ]);
-  assert.deepEqual(said(header, end), ['start', 'explained undefined', 'end']);
+  assert.deepEqual(said(header, end), ['start', 'explained undefined', 'fit undefined', 'end']);
 });
 
 afterEach(() => {
@@ -127,6 +134,7 @@ test('a hidden page lets go of its answer, says nothing of it, and asks again wh
       layout: nothing,
       shapes: nothing,
       explained: nothing,
+      fit: nothing,
       warnings: nothing,
       link: (s) => links.push(s),
     },
@@ -186,6 +194,7 @@ test('an answer the page cannot read is closed, said, and not asked for again', 
       layout: nothing,
       shapes: nothing,
       explained: nothing,
+      fit: nothing,
       warnings: nothing,
       link: (s) => log.push(s),
     },
@@ -203,7 +212,14 @@ test('a saved page plays the frames it holds, however long they are', async () =
   const saved = Buffer.concat([Buffer.from(frame(0, '{"run":1}')), block, Buffer.from(frame(2, '{}'))]);
   const log: string[] = [];
   await replay(saved.toString('base64'), logging(log));
-  assert.deepEqual(log, ['connected', 'start {"run":1}', 'explained undefined', `block ${String(long)}`, 'end 0']);
+  assert.deepEqual(log, [
+    'connected',
+    'start {"run":1}',
+    'explained undefined',
+    'fit undefined',
+    `block ${String(long)}`,
+    'end 0',
+  ]);
 });
 
 test('a saved page that cannot be read says so', async () => {

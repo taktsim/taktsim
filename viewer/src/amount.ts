@@ -81,6 +81,26 @@ function duration(words: Words, seconds: number, error: number | null): string {
 const wholePercent = (percent: number): string =>
   percent > 0 && percent < 1 ? '<1' : percent > 99 && percent < 100 ? '>99' : String(roundTo(percent, 0));
 
+/** What `amount` says, without the error. */
+const alone = (text: string): string => text.replace(/ ± .*?(\u00a0%)?$/, '$1');
+
+/**
+ * A value alone, with the digits that an error as large as `half` leaves, such as how large a gap may be that is known
+ * that well. It keeps one digit at least.
+ */
+export function near(words: Words, unit: string, value: number, half: number | null): string {
+  const size = Math.min(half ?? 0, Math.abs(value));
+  return alone(amount(words, unit, value, size > 0 ? size : null));
+}
+
+/** A value that somebody wrote, with its own digits: up to three after the point. */
+export function stated(words: Words, unit: string, value: number): string {
+  const scale = unit.endsWith('/s') ? PER_HOUR : unit === 'share' ? 100 : 1;
+  const size = value * scale;
+  const places = [0, 1, 2].find((digits) => Math.abs(size - Number(size.toFixed(digits))) < 1e-9) ?? 3;
+  return alone(amount(words, unit, value, 5 / 10 ** places / scale));
+}
+
 /** A value in the unit people use, with half the width of its interval if one is known. */
 export function amount(words: Words, unit: string, value: number, half: number | null): string {
   if (unit.endsWith('/s')) return number(words, value * PER_HOUR, half === null ? null : half * PER_HOUR);

@@ -71,3 +71,9 @@ export type OrderState = (typeof ORDER_STATES)[number];
 /** The factors of the OEE, in the words of the label `factor` of `oee(…)`. */
 export const FACTORS = ['availability', 'performance', 'quality'] as const;
 export type Factor = (typeof FACTORS)[number];
+
+/** What a comparison with measured data says of a value, what needs work first, as the program prints them. */
+export const VERDICTS = ['differs', 'not_judged', 'cannot_tell_yet', 'agrees'] as const;
+export type Verdict = (typeof VERDICTS)[number];
+/** Which periods were compared: those kept back from a fit, those it was made from, or all without a fit. */
+export type Compared = 'held_out' | 'fitted' | 'compared';

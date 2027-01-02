@@ -1,5 +1,5 @@
 // The texts the page shows (units and numbers are in format.ts), in one place, so that another language is another object of this type.
-import type { Factor, OrderState } from './result.ts';
+import type { Compared, Factor, OrderState, Verdict } from './result.ts';
 import type { CalendarState, LineState, PersonState, PieceState } from './run.ts';
 import type { Does } from './waits.ts';
 
@@ -125,6 +125,45 @@ export interface Words {
     readonly unjudged: (gain: string) => string;
     readonly failed: string;
     readonly noValue: string;
+  };
+  /** How well the line fits measured data. */
+  readonly fit: {
+    readonly title: string;
+    /** After an edit. */
+    readonly otherLine: string;
+    readonly nothingHere: (component: string) => string;
+    readonly simulated: string;
+    readonly measured: string;
+    readonly gap: string;
+    readonly allowed: string;
+    /** What is allowed where nothing was measured, such as `5 %`. */
+    readonly ofMeasured: (share: string) => string;
+    /** Both values of a list of the line. */
+    readonly both: (simulated: string, measured: string) => string;
+    readonly verdicts: Readonly<Record<Verdict, string>>;
+    readonly gapTooLarge: string;
+    /** By the words of `reason` and `next_step.needs`. */
+    readonly reasons: Readonly<Record<string, string>>;
+    /** Between two states that one code stands for. */
+    readonly or: string;
+    /** When an order was finished, counted from the start of the run. */
+    readonly finished: (order: string) => string;
+    readonly data: (entity: string, signal: string) => string;
+    readonly parts: Readonly<Record<Compared, (periods: number, shifts: boolean) => string>>;
+    readonly misses: (misses: number, values: number) => string;
+    /** The answer of a calibration, by its verdict. */
+    readonly calibration: Readonly<Record<string, string>>;
+    readonly rejectedLater: string;
+    readonly reachesLimit: string;
+    /** The answer of a comparison. */
+    readonly differ: (values: number, all: number) => string;
+    readonly unchecked: (values: number, all: number) => string;
+    readonly untold: (values: number, all: number) => string;
+    readonly match: (all: number) => string;
+    readonly about: (runs: number) => string;
+    readonly marked: string;
+    readonly doubts: (faults: number) => string;
+    readonly madeWith: (version: string) => string;
   };
   /** The orders at the end of the run. */
   readonly orders: {
@@ -268,6 +307,8 @@ export interface Words {
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const counted = (n: number, what: string): string => (n === 1 ? `1 ${what}` : `${String(n)} ${what}s`);
+const periodsOf = (n: number, shifts: boolean): string => counted(n, shifts ? 'shift' : 'period');
 
 export const english: Words = {
   language: 'en',
@@ -486,6 +527,70 @@ export const english: Words = {
     unjudged: (gain) => `${gain}, not judged`,
     failed: 'its run failed',
     noValue: 'no value',
+  },
+  fit: {
+    title: 'Against the measured data',
+    otherLine:
+      'The values were those of the line before this edit, so they are not shown. Compare or calibrate the new line, and open its document.',
+    nothingHere: (component) => `No measured value of ${component} was compared.`,
+    simulated: 'Simulated',
+    measured: 'Measured',
+    gap: 'Gap',
+    allowed: 'Allowed gap',
+    ofMeasured: (share) => `${share} of the measured value`,
+    both: (simulated, measured) => `Simulated ${simulated}, measured ${measured}`,
+    verdicts: {
+      differs: 'doesn’t match',
+      not_judged: 'couldn’t check',
+      cannot_tell_yet: 'can’t tell yet',
+      agrees: 'matches',
+    },
+    gapTooLarge: 'gap over what is allowed',
+    reasons: {
+      no_spread: 'no spread to judge by: run more seeds, or compare more periods',
+      undefined_in_run: 'the model has no value in some runs',
+      no_measured_value: 'the data have no value in any period',
+      readings_fall_short: 'the data stop too early or start too late',
+      too_few_readings: 'too few readings',
+      too_few_runs: 'too few runs of the model to judge by',
+      matching_entity: 'the data have no row of its entity and signal',
+      matching_start: 'the data are of another time than the run',
+      longer_run: 'not finished before the run ends',
+      varying_times: 'no spread to judge by: the model’s times never vary',
+    },
+    or: ' or ',
+    finished: (order) => `order ${order} finished after`,
+    data: (entity, signal) => `data: ${entity} ${signal}`,
+    parts: {
+      held_out: (periods, shifts) => `Kept back from the fit, ${periodsOf(periods, shifts)}`,
+      fitted: (periods, shifts) => `Fitted to, ${periodsOf(periods, shifts)}`,
+      compared: (periods, shifts) => `Compared, ${periodsOf(periods, shifts)}`,
+    },
+    misses: (misses, values) => `${String(misses)} of ${String(values)} ${misses === 1 ? 'doesn’t' : 'don’t'} match`,
+    calibration: {
+      calibrated: 'Calibrated: the fitted model matches the data on every value, also where the fit did not see them.',
+      partially_calibrated:
+        'Partially calibrated: nothing in the data contradicts the fitted model, but they are too few to show that it matches on every value, so it can still be off.',
+      rejected:
+        'Rejected: the fitted model does not match the data. Other numbers for the fitted values are not enough to explain what was measured.',
+      cannot_tell_yet: 'Can’t tell yet: the data are too few to judge the fitted model on every value.',
+    },
+    rejectedLater:
+      'Rejected: the model fits the periods it was fitted to, but not the later ones. Did something change at the plant in between?',
+    reachesLimit:
+      'Partially calibrated: nothing in the data contradicts the fitted model, but a fitted value may lie beyond the limits it was given, so the model can still be off.',
+    differ: (values, all) => `The model does not match the data on ${String(values)} of ${counted(all, 'value')}.`,
+    unchecked: (values, all) => `${String(values)} of ${counted(all, 'value')} could not be checked.`,
+    untold: (values, all) =>
+      `Nothing in the data contradicts the model, but ${String(values)} of ${counted(all, 'value')} can’t be told yet.`,
+    match: (all) =>
+      `The model matches the data on ${all === 1 ? 'the one value' : `all ${String(all)} values`} checked.`,
+    about: (runs) =>
+      `Simulated is ${runs === 1 ? 'the value of one run' : `the average of ${String(runs)} runs`}, not of the run shown here. A value doesn’t match if its gap is larger than allowed by more than chance explains.`,
+    marked: 'In the drawing ≠ marks where a value doesn’t match.',
+    doubts: (faults) =>
+      `The data may have gaps or mistakes that only the plant can judge (${String(faults)}): taktsim check-data names each.`,
+    madeWith: (version) => `This was judged with taktsim ${version}, another version than the one that shows it.`,
   },
   orders: {
     title: 'Orders at the end of the run',

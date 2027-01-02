@@ -2,6 +2,9 @@
 import type { Words } from './words.ts';
 
 const DAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const werte = (n: number): string => (n === 1 ? '1 Wert' : `${String(n)} Werten`);
+const zeitraeume = (n: number, shifts: boolean): string =>
+  shifts ? (n === 1 ? '1 Schicht' : `${String(n)} Schichten`) : n === 1 ? '1 Zeitraum' : `${String(n)} Zeiträume`;
 const two = (x: number): string => String(x).padStart(2, '0');
 
 export const german: Words = {
@@ -222,6 +225,72 @@ export const german: Words = {
     unjudged: (gain) => `${gain}, nicht beurteilt`,
     failed: 'der Lauf ist gescheitert',
     noValue: 'kein Wert',
+  },
+  fit: {
+    title: 'Verglichen mit den Messdaten',
+    otherLine:
+      'Die Werte galten für die Linie vor dieser Änderung und werden deshalb nicht gezeigt. Vergleiche oder kalibriere die neue Linie und öffne sie mit deren Dokument.',
+    nothingHere: (component) => `Von ${component} wurde kein gemessener Wert verglichen.`,
+    simulated: 'Simuliert',
+    measured: 'Gemessen',
+    gap: 'Abweichung',
+    allowed: 'Erlaubte Abweichung',
+    ofMeasured: (share) => `${share} des Messwerts`,
+    both: (simulated, measured) => `Simuliert ${simulated}, gemessen ${measured}`,
+    verdicts: {
+      differs: 'passt nicht',
+      not_judged: 'nicht geprüft',
+      cannot_tell_yet: 'noch nicht zu sagen',
+      agrees: 'passt',
+    },
+    gapTooLarge: 'Abweichung größer als erlaubt',
+    reasons: {
+      no_spread: 'keine Streuung, an der man messen kann: mehr Seeds rechnen oder mehr Zeiträume vergleichen',
+      undefined_in_run: 'das Modell hat in manchen Läufen keinen Wert',
+      no_measured_value: 'die Daten haben in keinem Zeitraum einen Wert',
+      readings_fall_short: 'die Daten hören zu früh auf oder fangen zu spät an',
+      too_few_readings: 'zu wenige Messungen',
+      too_few_runs: 'zu wenige Läufe des Modells',
+      matching_entity: 'die Daten haben keine passende Zeile',
+      matching_start: 'die Daten sind aus einer anderen Zeit als der Lauf',
+      longer_run: 'nicht fertig, bevor der Lauf endet',
+      varying_times: 'keine Streuung, an der man messen kann: die Zeiten des Modells sind immer gleich',
+    },
+    or: ' oder ',
+    finished: (order) => `Auftrag ${order} fertig nach`,
+    data: (entity, signal) => `Daten: ${entity} ${signal}`,
+    parts: {
+      held_out: (periods, shifts) => `Für die Prüfung zurückgehalten, ${zeitraeume(periods, shifts)}`,
+      fitted: (periods, shifts) => `Daran angepasst, ${zeitraeume(periods, shifts)}`,
+      compared: (periods, shifts) => `Verglichen, ${zeitraeume(periods, shifts)}`,
+    },
+    misses: (misses, values) => `${String(misses)} von ${String(values)} ${misses === 1 ? 'passt' : 'passen'} nicht`,
+    calibration: {
+      calibrated:
+        'Kalibriert: Das angepasste Modell passt bei jedem Wert zu den Daten, auch zu denen, die es nicht kannte.',
+      partially_calibrated:
+        'Teilweise kalibriert: Nichts in den Daten widerspricht dem angepassten Modell, aber es sind zu wenige, um jeden Wert zu bestätigen. Es kann noch danebenliegen.',
+      rejected:
+        'Abgelehnt: Das angepasste Modell passt nicht zu den Daten. Andere Zahlen für die angepassten Werte reichen nicht, um das Gemessene zu erklären.',
+      cannot_tell_yet:
+        'Noch nicht zu sagen: Die Daten reichen nicht, um das angepasste Modell bei jedem Wert zu prüfen.',
+    },
+    rejectedLater:
+      'Abgelehnt: Das Modell passt zu den Zeiträumen, an die es angepasst wurde, aber nicht zu den späteren. Hat sich dazwischen in der Fabrik etwas geändert?',
+    reachesLimit:
+      'Teilweise kalibriert: Nichts in den Daten widerspricht dem angepassten Modell, aber ein angepasster Wert kann jenseits seiner Grenzen liegen. Es kann noch danebenliegen.',
+    differ: (values, all) => `Bei ${String(values)} von ${werte(all)} passt das Modell nicht zu den Daten.`,
+    unchecked: (values, all) => `${String(values)} von ${werte(all)} ließen sich nicht prüfen.`,
+    untold: (values, all) =>
+      `Nichts in den Daten widerspricht dem Modell, aber ${String(values)} von ${werte(all)} sind noch nicht zu beurteilen.`,
+    match: (all) =>
+      `Das Modell passt zu den Daten, bei ${all === 1 ? 'dem einen geprüften Wert' : `allen ${String(all)} geprüften Werten`}.`,
+    about: (runs) =>
+      `Simuliert ist ${runs === 1 ? 'der Wert aus einem Lauf' : `das Mittel aus ${String(runs)} Läufen`}, nicht aus dem gezeigten Lauf. Ein Wert passt nicht, wenn er stärker abweicht, als erlaubt ist und der Zufall erklärt.`,
+    marked: 'In der Zeichnung steht ≠, wo ein Wert nicht passt.',
+    doubts: (faults) =>
+      `Die Daten haben vielleicht Lücken oder Fehler, die nur die Fabrik beurteilen kann (${String(faults)}): taktsim check-data nennt jede Stelle.`,
+    madeWith: (version) => `Geprüft mit taktsim ${version}, einer anderen Version als der, die es zeigt.`,
   },
   orders: {
     title: 'Aufträge am Ende des Laufs',
