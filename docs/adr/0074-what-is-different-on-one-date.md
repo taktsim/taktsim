@@ -1,6 +1,6 @@
 # ADR-0074: What is different on one date
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2027-01-02, PR #376)
 - Blocks: M46
 - Amends: spec §4, §14; ADR-0020 §8; ADR-0037 §2, §3, §7; ADR-0068 §3, §6, §7
 
