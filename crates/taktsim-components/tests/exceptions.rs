@@ -486,6 +486,46 @@ fn a_task_over_the_change_of_shift() {
     );
 }
 
+/// Two fitters, one of them missing in Monday's early shift. The stop of `a` at 1 h needs
+/// both, so it waits until the late shift begins at 8 h. It does not hold back the one who
+/// is there: the stop of `b` at 2 h is served at once.
+#[test]
+fn a_task_that_waits_for_the_missing_holds_back_nobody() {
+    let stops = [
+        "every: {calendar_time: 1h}, duration: 1h",
+        "every: {calendar_time: 2h}, duration: 1h",
+    ];
+    let yaml = fitters(2, Some("finish"), stops, &[missing(2, "early", 1)]).replacen(
+        "by: fitters",
+        "by: {people: 2, of: fitters}",
+        1,
+    );
+    let r = run(&yaml, 1);
+    check_records(&r);
+    let first = |name: &str, n: usize| station(&r, name)[..n].to_vec();
+    assert_eq!(
+        first("a", 4),
+        ["0 busy", "1 unattended", "8 down", "9 busy"]
+    );
+    assert_eq!(first("b", 3), ["0 busy", "2 down", "3 busy"]);
+}
+
+/// A planned stop that is due as the run starts, at 10:00, is left out of the run and named;
+/// if an exception lets that date's shift begin at noon, it is not due at all.
+#[test]
+fn a_stop_before_the_changed_hours_is_not_due_at_the_start() {
+    let day = "pattern: [{shift: day, days: [mon], from: \"06:00\", to: \"16:00\", \
+               planned_stops: [{stop: handover, window: {from: \"10:00\", to: \"11:00\"}, \
+               after: 0s, duration: 5min}]}]";
+    let experiment = "start: \"2026-03-02T10:00:00+01:00\", horizon: 8h";
+    for (change, named) in [("to: \"15:00\"", 1), ("from: \"12:00\"", 0)] {
+        let exception = format!("date: \"2026-03-02\", calendar: cal, shift: day, {change}");
+        let model = load(&model(experiment, day, &[&exception]));
+        let skipped = taktsim_components::stops_due_at_the_start(model.document());
+        assert_eq!(skipped.len(), named, "{change}");
+    }
+}
+
 /// The order of the entries does not change the model. An exception changes the model, and
 /// not the system: another week is not another line (ADR-0020 §8).
 #[test]

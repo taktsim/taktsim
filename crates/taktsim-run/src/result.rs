@@ -830,7 +830,7 @@ impl Record for Provenance {
                 ),
                 (
                     "system_hash",
-                    "The SHA-256 of the line alone, without `model`, `experiment`, `observe` and `orders`: equal for two results of the same line, also with other orders.",
+                    "The SHA-256 of the line alone, without `model`, `experiment`, `observe`, `orders` and `exceptions`: equal for two results of the same line, also with other orders or exceptions.",
                 ),
                 (
                     "platform",
@@ -2699,7 +2699,7 @@ impl Record for ValidationReport {
                 ),
                 (
                     "system_hash",
-                    "The SHA-256 of the line alone, without `model`, `experiment`, `observe` and `orders`; absent if the model is not valid.",
+                    "The SHA-256 of the line alone, without `model`, `experiment`, `observe`, `orders` and `exceptions`; absent if the model is not valid.",
                 ),
                 (
                     "model",

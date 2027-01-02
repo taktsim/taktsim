@@ -104,5 +104,5 @@ night that repeats the hour it is the first 02:30. So an exception that writes t
 | `exceptions` and its keys | a breaking format change |
 | Not in the system hash | a new hash for every model with exceptions, and fitted models lose their link |
 | A shift belongs to its usual start date | the same file would mean another day |
-| State `missing` (code 4), tags 79 and 80 | a new trace format version |
+| State `missing` (code 4), tags 79 and 80 | a new message format |
 | Missing until the next shift starts | results of such models change |
