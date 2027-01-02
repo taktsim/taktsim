@@ -1,0 +1,29 @@
+# The stops of the packaging machine by alarm, over 20 stretches of 40 hours of work and
+# stops. The first 10 are fitted, the last 10 judge the fit.
+format: taktsim-checks/1
+observations: {naive_offset: "Z"}
+periods: {every: 40h, count: 20}
+checks:
+  - {metric: "stops(s-2)[stop=A-001]", data: {entity: s_2, signal: A_001, kind: events}, threshold: {relative: 20%}}
+  - {metric: "stops(s-2)[stop=A-101]", data: {entity: s_2, signal: A_101, kind: events}, threshold: {relative: 20%}}
+  - {metric: "stops(s-2)[stop=A-006]", data: {entity: s_2, signal: A_006, kind: events}, threshold: {relative: 20%}}
+  - {metric: "stops(s-2)[stop=A-010]", data: {entity: s_2, signal: A_010, kind: events}, threshold: {relative: 20%}}
+  - {metric: "stop_length(s-2)[stop=A-001]", data: {entity: s_2, signal: A_001, kind: events}, threshold: {relative: 20%}}
+  - {metric: "stop_length(s-2)[stop=A-101]", data: {entity: s_2, signal: A_101, kind: events}, threshold: {relative: 20%}}
+  - {metric: "stop_length(s-2)[stop=A-006]", data: {entity: s_2, signal: A_006, kind: events}, threshold: {relative: 20%}}
+  - {metric: "stop_length(s-2)[stop=A-010]", data: {entity: s_2, signal: A_010, kind: events}, threshold: {relative: 20%}}
+fit:
+  held_out: 10
+  values:
+    - {value: components.s-2.stops.A-001.every, within: [0.05, 20]}
+    - {value: components.s-2.stops.A-001.duration, within: [0.05, 20]}
+    - {value: components.s-2.stops.A-001.duration.sigma, within: [0.05, 20]}
+    - {value: components.s-2.stops.A-101.every, within: [0.05, 20]}
+    - {value: components.s-2.stops.A-101.duration, within: [0.05, 20]}
+    - {value: components.s-2.stops.A-101.duration.sigma, within: [0.05, 20]}
+    - {value: components.s-2.stops.A-006.every, within: [0.05, 20]}
+    - {value: components.s-2.stops.A-006.duration, within: [0.05, 20]}
+    - {value: components.s-2.stops.A-006.duration.sigma, within: [0.05, 20]}
+    - {value: components.s-2.stops.A-010.every, within: [0.05, 20]}
+    - {value: components.s-2.stops.A-010.duration, within: [0.05, 20]}
+    - {value: components.s-2.stops.A-010.duration.sigma, within: [0.05, 20]}

@@ -106,6 +106,10 @@ it. About 1 is what chance alone makes.
 a count that is missing, a value that cannot be or a counter that falls, and those to look at, such as
 rows that are there twice or a signal that stood still. Explore more, step 26, has a day with such mistakes.
 
+**And who finds the right numbers?** `taktsim calibrate` does: you say which times may change, and it
+fits them to some of the days and judges the model on the others. It says how sure each time is, and
+gives no model where the data cannot tell. Explore more, step 30, finds the welder's time that way.
+
 ## 6. Try a change, and see whether it really helps
 
 **The question:** "If we make the buffer bigger, or a machine faster, will the line

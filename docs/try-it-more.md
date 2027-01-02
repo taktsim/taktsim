@@ -19,8 +19,8 @@ reasons (19), one that waits for people (20), people who load machines or work b
 (21), pallets that go round (22), a week in which some days are different (27), or a shift that starts
 with parts in the line (29). In step 18 its
 machines get their own look. Step 23 asks what to change first, and works with any of them. Step 25
-checks the times of orders against the plant's list, and step 26 looks for mistakes in what was
-measured on your own line.
+checks the times of orders against the plant's list, step 26 looks for mistakes in what was
+measured on your own line, and step 30 fits a model to it.
 
 ## 1. Run until the answer is precise enough
 
@@ -2226,3 +2226,71 @@ Next Monday, change only the `fill`: the line stays the same one.
 
 **Look for:** Would somebody at your plant count what is in the line on a Monday at six? How long
 would it take, and what would they leave out?
+
+## 30. Let the data set the time
+
+You'll have taktsim find the welder's cycle time in a week of measurements, instead of trying numbers
+yourself.
+
+In step 5 of the tour you corrected that time by hand. Go back to its folder
+(`benchmarks/try-it/measured-week/`), with `line.yaml` and `week.csv` as they were: the welder takes
+45 seconds. Add `fit.checks.yaml` (or copy `benchmarks/try-it/measured-week/fit.checks.yaml`). It is
+the checks file of that step with `fit` at the end, which says what may change, how far, and how many
+days are kept back:
+
+```yaml
+# The checks of step 5, and what may change so that the model meets them.
+format: taktsim-checks/1
+periods: {every: 24h, count: 5}
+checks:
+  - metric: throughput(sink)
+    data: {entity: Line 1, signal: good, kind: events}
+    threshold: {relative: 5%}
+  - metric: state_shares(weld)
+    data: {entity: Weld, signal: state, kind: held}
+    states: {"1": busy, "2": idle, "3": starved, "4": blocked, "5": down}
+    threshold: {absolute: 5%}
+  - metric: lead_time(sink)
+    data: {entity: Line 1, signal: lead_time, kind: events}
+    threshold: {relative: 20%}
+fit:
+  held_out: 2    # the last two days judge the fit
+  values:
+    - {value: components.weld.cycle_time, within: [0.5, 2]}
+```
+
+```sh
+taktsim calibrate line.yaml week.csv --checks fit.checks.yaml --seed 1..20 --max-runs 2000 --max-seconds 300 --out line.fitted.yaml
+```
+
+```text
+Nothing in the data contradicts the fitted model, but the data are too few to show that it matches on every value, so it can still be off.
+
+  weld: cycle time  45 s → 55.82 s  between 52.63 s and 59.2 s
+
+On the 2 periods held out: Nothing in the data contradicts the model, but the data are too few to tell for 5 of 7 values.
+
+The fitted model is in line.fitted.yaml, and its certificate beside it in line.fitted.certificate.json.
+```
+
+The time was fitted to Monday, Tuesday and Wednesday. Thursday and Friday judge it: a model that fits
+only the days it was made from is worth little. Three days leave seven seconds of doubt, and
+two cannot prove a model right. With four weeks, both would be better.
+
+`line.fitted.yaml` is your file with that one number changed. `line.yaml` stays as it was. Run the new
+one:
+
+```sh
+taktsim run line.fitted.yaml
+```
+
+```text
+progress[run.certificate]: the model is partially calibrated: measured data that it was not fitted to do not contradict it, and it can still be off (…)
+```
+
+The certificate says how the model was fitted, on which day, and how far it is from the data. Change
+another number in `line.fitted.yaml` and run it again: taktsim warns that the certificate no longer
+holds.
+
+**Look for:** Would you trust this model more than one with a stopwatch's number in it? Which time of
+your own line would you have fitted first?
