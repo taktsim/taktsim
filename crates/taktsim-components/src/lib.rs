@@ -91,7 +91,7 @@ mod stops;
 
 pub use assembly::Assembly;
 pub use buffer::{Buffer, Discipline};
-pub use calendar::{ShiftCalendar, StopAtStart};
+pub use calendar::{PlannedStopTime, ShiftCalendar, StopAtStart};
 pub use dated::exceptions_outside_the_run;
 pub use equipment::Equipment;
 pub use equipment_message::{EquipmentMessage, PieceStateNote};

@@ -2474,6 +2474,39 @@ const CASES: &[Case] = &[
         ),
         []
     ),
+    Case {
+        name: "stop costs of data with a mistyped year",
+        files: &[
+            (
+                "d.yaml",
+                concat!(
+                    "format: \"1.0\"\nmodel: {name: stopped}\n",
+                    "experiment: {type: terminating, horizon: 1d, start: \"2026-03-02T00:00:00Z\"}\ncomponents:\n",
+                    "  - {id: day, type: ShiftCalendar, pattern: [{shift: day, days: [mon, tue], from: \"06:00\", to: \"08:00\"}]}\n",
+                    "  - {id: source, type: Source}\n",
+                    "  - {id: weld, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {cycles: 50}, duration: 5min}]}\n",
+                    "  - {id: sink, type: Sink}\n",
+                    "flow: [[source, weld, sink]]\n",
+                    "shifts: [{calendar: day, applies_to: [weld], work: pause, repairs: pause}]\n"
+                ),
+            ),
+            (
+                "d.csv",
+                "timestamp,entity,signal,value,unit\n\
+                 2026-03-02T06:59:00Z,Line,good,58,parts\n\
+                 2062-03-02T07:10:00Z,Weld,jam,10,min\n",
+            ),
+            (
+                "d.checks.yaml",
+                concat!(
+                    "format: taktsim-checks/1\nperiods: {calendar: day}\nchecks:\n",
+                    "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}\n",
+                    "  - {metric: \"stops(weld)[stop=jam]\", data: {entity: Weld, signal: jam, kind: events}, threshold: {relative: 50%}}\n"
+                ),
+            ),
+        ],
+        args: &["stop-costs", "d.yaml", "d.csv", "--checks", "d.checks.yaml"],
+    },
     // What-if (ADR-0038).
     Case {
         name: "a what-if metric of no syntax",
@@ -2757,6 +2790,11 @@ const BY_HAND: &[(&str, &str, &str)] = &[
         "stop costs with a reason for two kinds",
         "stop_costs.reason_twice",
         "the fix is to take the reason out of one of the two checks, as the example's list has it once",
+    ),
+    (
+        "stop costs of data with a mistyped year",
+        "stop_costs.far_row",
+        "the fix is the year in the data; the example is the flag that says which day is meant, and the test of `taktsim-run` asks with it",
     ),
     (
         "stop costs of a line that works between days",

@@ -168,9 +168,9 @@ pub use shapes::{
 };
 pub use stop_costs::{DEFAULT_STOPS, STOP_COSTS_SEEDS, StopCostsRequest, stop_costs};
 pub use stop_costs_document::{
-    CostIfWaiting, CountedParts, DayParts, LineDay, OrdinaryDays, ReplayedDay, STOP_COSTS_FORMAT,
-    StillDrawn, StopCost, StopCostsDocument, StopsNotTried, StopsTogether, UnusedName, UsualGap,
-    stop_costs_schema,
+    CarriedStop, CostIfWaiting, CountedParts, DayParts, LineDay, OrdinaryDays, ReplayedDay,
+    STOP_COSTS_FORMAT, StillDrawn, StopCost, StopCostsDocument, StopsNotTried, StopsTogether,
+    UnusedName, UsualGap, stop_costs_schema,
 };
 pub use store::Store;
 pub use stored::{StoredRun, open_stored_run};

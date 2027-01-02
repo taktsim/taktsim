@@ -11,7 +11,7 @@ use super::sweep::printed_with;
 use super::what_if::listed;
 use super::words::count;
 use crate::comparison::CheckEntry;
-use crate::stop_costs_document::{DayParts, StopCost, StopCostsDocument};
+use crate::stop_costs_document::{CarriedStop, DayParts, StopCost, StopCostsDocument};
 
 /// What a stop of a day cost, for people: it may change in any release.
 ///
@@ -53,7 +53,8 @@ fn part_or_parts(x: f64) -> &'static str {
 /// What was made, and what the model makes with the same stops.
 fn head(document: &StopCostsDocument) -> String {
     let stops = match document.stops.len() {
-        0 => "no stop is recorded".to_owned(),
+        0 if document.from_before.is_empty() => "no stop is recorded".to_owned(),
+        0 => "no stop began".to_owned(),
         n => format!("{} recorded", count(n, "stop is", "stops are")),
     };
     let mut text = match document.counted.parts {
@@ -155,6 +156,7 @@ fn cannot_tell(document: &StopCostsDocument) -> String {
             )
         }
         Some("no_count") => "Without a count, nothing can be missing.".to_owned(),
+        Some("no_orders") => "The orders of the model were all complete before this day, so it makes nothing on it. Add those of this day.".to_owned(),
         _ => "The time ran out before the day was run with its stops. Give it more with `--max-seconds`.".to_owned(),
     };
     format!("So far nothing can be said of what the stops cost. {why}\n")
@@ -299,9 +301,20 @@ fn why_not_the_sum(sum: f64, together: f64) -> String {
     }
 }
 
+/// A stop from before the day, which is played and not costed.
+fn from_before(stop: &CarriedStop) -> String {
+    format!(
+        "`{}` of `{}` began before this day, at {}, and went on into it (row {} of the data). It is played, and is in neither the costs nor their sum.",
+        stop.reason,
+        stop.station,
+        clock(&stop.from, ""),
+        stop.row
+    )
+}
+
 /// What the answer holds for.
 fn notes(document: &StopCostsDocument) -> Vec<String> {
-    let mut notes = Vec::new();
+    let mut notes: Vec<String> = document.from_before.iter().map(from_before).collect();
     if document.stops.iter().any(|stop| stop.cost.is_some()) {
         notes.push("A stop's cost is what the day makes more without it, with all others as recorded. It is too high: without the stop the line would have run longer and stopped more often.".to_owned());
         let has_interval = |stop: &StopCost| stop.cost.as_ref().is_some_and(|c| c.lower.is_some());

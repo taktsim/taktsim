@@ -8,7 +8,7 @@ use taktsim_model::{
     Segment, WarmUp, WorkRule,
 };
 
-use crate::calendar::{self, Plan, ShiftCalendar, StopAtStart};
+use crate::calendar::{self, Plan, PlannedStopTime, ShiftCalendar, StopAtStart};
 use crate::dated::{self, Absences, Dated, Usual};
 use crate::equipment::Equipment;
 use crate::flow::kit_keys;
@@ -520,12 +520,13 @@ pub(crate) fn prepare(document: &Document) -> Prepared {
 }
 
 /// When a station or a group of people works in a run, by its calendar: its shifts without
-/// their breaks. The planned stops of a calendar, which a run draws, are not left out.
+/// their breaks. The planned stops of a calendar, which a run draws, are not left out of them
+/// but beside them.
 ///
 /// ```
 /// use taktsim_components::WorkingTime;
 ///
-/// let early = WorkingTime { id: "cut".into(), spans: vec![(0, 60)], people_missing: false };
+/// let early = WorkingTime { id: "cut".into(), spans: vec![(0, 60)], planned_stops: vec![], people_missing: false };
 /// assert_eq!(early.spans.len(), 1);
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -534,6 +535,8 @@ pub struct WorkingTime {
     pub id: String,
     /// The stretches of it, as start and end in nanoseconds of simulation time, in order.
     pub spans: Vec<(u64, u64)>,
+    /// When each planned stop of its calendar may come, shift by shift.
+    pub planned_stops: Vec<PlannedStopTime>,
     /// Whether some of a group are missing at times.
     pub people_missing: bool,
 }
@@ -573,6 +576,14 @@ pub fn working_times(document: &Document) -> Vec<WorkingTime> {
             .filter(|(from, to)| from < to)
             .collect()
     };
+    let stops_of = |id: &str| {
+        let calendars = calendars(document);
+        let mut plans =
+            calendars.filter_map(|(c, params)| Some((prepared.plans.get(c.id())?, params)));
+        plans
+            .find(|(plan, _)| plan.followers.iter().any(|f| f == id))
+            .map_or_else(Vec::new, |(plan, params)| plan.planned_stops(params))
+    };
     let stations = crate::flow::stations(document);
     let works = |c: &&taktsim_model::Component| {
         c.params::<Operator>().is_some() || stations.iter().any(|s| s.id() == c.id())
@@ -582,6 +593,7 @@ pub fn working_times(document: &Document) -> Vec<WorkingTime> {
         .map(|c| WorkingTime {
             id: c.id().to_owned(),
             spans: of(c.id()),
+            planned_stops: stops_of(c.id()),
             people_missing: prepared.absences.contains_key(c.id()),
         })
         .collect()

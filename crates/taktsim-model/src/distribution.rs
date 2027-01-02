@@ -111,6 +111,30 @@ pub const DISTRIBUTIONS: [&str; 8] = [
 ];
 
 impl Distribution {
+    /// The shortest and the longest time that it gives; `None` for the longest of one that
+    /// has no end.
+    ///
+    /// ```
+    /// use taktsim_model::Distribution;
+    /// use taktsim_units::SimDuration;
+    ///
+    /// let setup = Distribution::Constant(SimDuration::from_nanos(5));
+    /// assert_eq!(setup.bounds().1, Some(SimDuration::from_nanos(5)));
+    /// ```
+    #[must_use]
+    pub const fn bounds(&self) -> (SimDuration, Option<SimDuration>) {
+        match self {
+            Self::Constant(time) => (*time, Some(*time)),
+            Self::Uniform { min, max } | Self::Triangular { min, max, .. } => (*min, Some(*max)),
+            Self::Exponential { .. }
+            | Self::Normal { .. }
+            | Self::LogNormal { .. }
+            | Self::Gamma { .. }
+            | Self::Erlang { .. }
+            | Self::Weibull { .. } => (SimDuration::ZERO, None),
+        }
+    }
+
     /// The `dist` name; `None` for a constant.
     ///
     /// ```

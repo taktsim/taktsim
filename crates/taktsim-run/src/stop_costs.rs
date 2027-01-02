@@ -7,12 +7,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use taktsim_adapters::csv::Import;
+use taktsim_adapters::observation::Observation;
 use taktsim_components::{
     CalendarShifts, Domain, Kpi, NO_KIND_NAME, Registry, RunOptions, StationTask, stations,
     stops_drawn,
 };
 use taktsim_core::NoTrace;
-use taktsim_model::{Document, Format, Json, Loader, Model};
+use taktsim_model::{Document, Format, Json, Loader, Model, RecordedStop};
 use taktsim_stats::{
     ConfidenceLevel, Probability, StudentT, chi_squared_upper_quantile, mean, variance,
 };
@@ -21,7 +22,7 @@ use taktsim_units::instant::Timestamp;
 
 use self::days::{AllDays, text, whole_horizon};
 use self::hours::{Hours, Span};
-use self::queue::{Turn, without};
+use self::queue::{Turn, queue_of, without};
 use crate::checks::{Check, Checks, Periods};
 use crate::compare::{
     DayRead, Days, ObservationSource, Rows, instant_text, internal, judge_days, read_checks,
@@ -32,12 +33,12 @@ use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::experiment::{Budget, shifts_of_runs};
 use crate::facts::Places;
 use crate::id::sha256_bytes_hex;
-use crate::metrics::{KpiSpec, Window, kpi_specs};
+use crate::metrics::{KpiSpec, STATISTIC, Window, kpi_specs};
 use crate::result::ResultDocument;
 use crate::seeds::{SeedSpec, expand_seeds};
 use crate::stop_costs_document::{
-    CostIfWaiting, CountedParts, DayParts, LineDay, OrdinaryDays, ReplayedDay, StillDrawn,
-    StopCost, StopCostsDocument, StopsNotTried, StopsTogether, UnusedName, UsualGap,
+    CarriedStop, CostIfWaiting, CountedParts, DayParts, LineDay, OrdinaryDays, ReplayedDay,
+    StillDrawn, StopCost, StopCostsDocument, StopsNotTried, StopsTogether, UnusedName, UsualGap,
 };
 use crate::unstored::{One, from_fold, once};
 use crate::{Finished, ModelSource, checked_ending, result_over, run_accuracy};
@@ -197,9 +198,10 @@ struct Stop {
     /// `None` for one of no kind.
     kind: Option<String>,
     reason: String,
-    /// Unix nanoseconds.
+    /// When it began, as the data say: Unix nanoseconds.
     at: i128,
-    /// When it began in the run, and how long it took, in nanoseconds.
+    /// When it is first played, which is later for one in the station's time off, and how
+    /// long it took, in nanoseconds of the run.
     from: u64,
     lasts: u64,
     row: u64,
@@ -276,9 +278,10 @@ impl Asked {
         let recorded: BTreeSet<String> = reasons.values().map(|(at, _)| at.clone()).collect();
         let rows = first_rows(&Rows::of(&import, &checks), &reasons);
         let drawn = drawn(document, &recorded, &rows, request.drawn)?;
-        let last = last_row(document, &import);
+        let (last, row) = last_row(document, &import, &checks.periods, request.day)?;
         let whole = whole_horizon(document, &checks.periods, last);
-        let whole = replay_model(registry, &json, whole, empty)?;
+        let whole = replay_model(registry, &json, whole, empty)
+            .map_err(|failure| too_far(failure, row, document))?;
         Ok(Self {
             model,
             json,
@@ -294,9 +297,9 @@ impl Asked {
         })
     }
 
-    /// The stops of the data that begin in the run before `end`, by time; and the rows of
-    /// stops there that say no length.
-    fn stops(&self, start: i128, end: u64) -> (Vec<Stop>, Vec<u64>) {
+    /// The stops of the data that are played in the run before `end`, by when they began; and
+    /// the rows of stops there that say no length.
+    fn stops(&self, hours: &Hours, start: i128, end: u64) -> (Vec<Stop>, Vec<u64>) {
         let rows = Rows::of(&self.import, &self.checks);
         let (mut stops, mut without_length) = (Vec::new(), Vec::new());
         for (r, row) in rows.all.iter().enumerate() {
@@ -307,12 +310,13 @@ impl Asked {
             let Some((station, kind)) = self.reasons.get(&name) else {
                 continue;
             };
-            let Ok(from) = u64::try_from(row.t - start) else {
+            let Ok(began) = u64::try_from(row.t - start) else {
                 continue;
             };
-            if from >= end {
+            let played = hours.first(station, began).filter(|from| *from < end);
+            let Some(from) = played else {
                 continue;
-            }
+            };
             let lasts = rows.nanos(r);
             if row.value.is_none() || row.implausible || lasts == 0 {
                 without_length.push(row.line);
@@ -328,7 +332,7 @@ impl Asked {
                 row: row.line,
             });
         }
-        stops.sort_by_key(|stop| (stop.from, stop.row));
+        stops.sort_by_key(|stop| (stop.at, stop.row));
         (stops, without_length)
     }
 
@@ -355,15 +359,27 @@ impl Asked {
         let end = all.calendar.shifts.get(day).map(|day| day.end);
         let end = end.and_then(|end| u64::try_from(end).ok());
         let end = end.ok_or_else(no_days)?;
-        let (stops, without_length) = self.stops(start, end);
+        let hours = Hours::of(self.whole.document());
+        let (stops, without_length) = self.stops(&hours, start, end);
         let of_day = all.calendar.shifts.get(day).map_or(0, |day| day.start);
         let of_day = u64::try_from(of_day).unwrap_or(0);
-        let first_stop = stops.partition_point(|stop| stop.from < of_day);
+        let places = |is: &dyn Fn(&Stop) -> bool| -> Vec<usize> {
+            let stops = stops.iter().enumerate();
+            stops
+                .filter(|(_, stop)| is(stop))
+                .map(|(at, _)| at)
+                .collect()
+        };
+        let on_the_day = places(&|stop| stop.from >= of_day);
+        let carried = places(&|stop| {
+            stop.from < of_day && hours.end(&stop.station, stop.from, stop.lasts) > of_day
+        });
         let line = Line {
             day,
             end,
             start,
-            first_stop,
+            on_the_day,
+            carried,
             without_length,
             read,
             all,
@@ -388,14 +404,95 @@ impl Asked {
     }
 }
 
-/// When the last row is, in nanoseconds from the start of the run; 0 before it.
-fn last_row(document: &Document, import: &Import) -> u64 {
+/// The last row of the data that the shifts of a calendar go on to, in nanoseconds from the
+/// start of the run, 0 before it, and the row.
+///
+/// Rows more than a year after the row before them are most often a mistyped date. They
+/// are refused, unless the day asked for lies before them, or is one of theirs.
+fn last_row<'i>(
+    document: &Document,
+    import: &'i Import,
+    periods: &Periods,
+    day: Option<&str>,
+) -> Result<(u64, Option<RowTime<'i>>), Failure> {
     let start = document.experiment().start();
     let start = start.map_or(0, |start| start.instant().as_unix_nanos());
-    let rows = import.table.iter();
-    let last = rows.map(|row| row.timestamp.as_unix_nanos()).max();
-    last.and_then(|last| u64::try_from(last.checked_sub(start)?).ok())
-        .unwrap_or(0)
+    let table = import.table.iter().zip(&import.rows);
+    let mut rows: Vec<RowTime<'i>> = table.map(|(row, line)| (row, *line)).collect();
+    rows.sort_by_key(|(row, _)| row.timestamp);
+    let time = |(row, _): &RowTime<'i>| row.timestamp.as_unix_nanos();
+    let is_far = |pair: &[RowTime<'i>]| time(&pair[1]).saturating_sub(time(&pair[0])) > A_YEAR;
+    let gap = match periods {
+        Periods::Calendar { .. } => rows.windows(2).position(is_far),
+        // The file says how many periods there are.
+        Periods::Every { .. } => None,
+    };
+    if let Some(before) = gap {
+        let (last, next) = (rows[before], rows[before + 1]);
+        match day.and_then(time_of_day) {
+            None => return Err(far_row(last, next)),
+            // What is asked for lies among the rows before the gap, or soon after them.
+            Some(asked) if asked <= time(&last).saturating_add(A_YEAR) => {
+                rows.truncate(before + 1);
+            }
+            Some(_) => {}
+        }
+    }
+    let last = rows.last().copied();
+    let after = last.and_then(|last| u64::try_from(time(&last).checked_sub(start)?).ok());
+    Ok((after.unwrap_or(0), last))
+}
+
+/// A row of the data, and its line.
+type RowTime<'i> = (Observation<'i>, u64);
+
+const A_YEAR: i64 = 366 * 86_400_000_000_000;
+
+/// What `--day` names, in Unix nanoseconds, to a day or two; `None` if it is no day.
+fn time_of_day(asked: &str) -> Option<i64> {
+    let time = Timestamp::parse_rfc3339(asked).map(|(time, _)| time);
+    let noon = || Timestamp::parse_rfc3339(&format!("{asked}T12:00:00Z")).map(|(time, _)| time);
+    time.or_else(|_| noon()).ok().map(Timestamp::as_unix_nanos)
+}
+
+fn far_row((last, _): RowTime<'_>, (next, line): RowTime<'_>) -> Failure {
+    invalid(
+        Diagnostic::error(
+            "stop_costs.far_row",
+            format!("row {line} of the data is more than a year after the row before it, so its year may be mistyped"),
+        )
+        .at(format!("observations[{line}].timestamp"))
+        .found(format!("{}, after {}", next.timestamp, last.timestamp))
+        .allowed("rows without a gap of a year; or `--day`, which says the day that is meant")
+        .example(format!("--day {}", last.timestamp)),
+    )
+}
+
+/// A calendar that has too many shifts up to the last row: the row is too far from the start,
+/// not the horizon, which this command chose.
+fn too_far(mut failure: Failure, row: Option<RowTime<'_>>, document: &Document) -> Failure {
+    let (Some((row, line)), Some(start)) = (row, document.experiment().start()) else {
+        return failure;
+    };
+    let horizon = document.experiment().horizon();
+    for one in &mut failure.diagnostics {
+        if one.type_name == "model.too_many_shifts" {
+            *one = Diagnostic::error(
+                "stop_costs.far_row",
+                format!(
+                    "up to row {line} of the data the calendar has more shifts than a run can have"
+                ),
+            )
+            .at(format!("observations[{line}].timestamp"))
+            .found(format!(
+                "{}, and a model whose run is {} long",
+                row.timestamp, horizon
+            ))
+            .allowed("rows nearer to `experiment.start`: check the year of both")
+            .example(start.to_string());
+        }
+    }
+    failure
 }
 
 /// Without a day there is no `experiment.start`, which was checked: a bug.
@@ -628,10 +725,11 @@ fn recorded(
         let of = stops.iter();
         let of = of.filter(|stop| stop.station == station && stop.kind.as_deref() == kind);
         let times = of.filter_map(|stop| {
-            let lasts = SimDuration::from_nanos(stop.lasts).to_string();
+            // A longer one is past the end of the run, and the model refuses it.
+            let lasts = SimDuration::from_nanos(stop.lasts).min(RecordedStop::LONGEST);
             Some(Json::object([
                 ("from", Json::from(instant_text(stop.at, offset?))),
-                ("lasts", Json::from(lasts)),
+                ("lasts", Json::from(lasts.to_string())),
             ]))
         });
         Json::Array(times.collect())
@@ -694,9 +792,12 @@ struct Line {
     start: i128,
     /// What the data say of each day.
     read: Vec<DayRead>,
-    /// The stops up to the end of the day; those of the day begin at `first_stop`.
+    /// The stops up to the end of the day.
     stops: Vec<Stop>,
-    first_stop: usize,
+    /// The places among them of those of the day: first played on it.
+    on_the_day: Vec<usize>,
+    /// The places of those that began in the working time before it and go on into it.
+    carried: Vec<usize>,
     without_length: Vec<u64>,
     /// The model with all of them.
     base: Model,
@@ -708,6 +809,9 @@ struct Base {
     result: ResultDocument,
     /// Per day, by its position, the parts of each run.
     parts: Vec<Vec<f64>>,
+    /// When the last of the model's orders was complete, in nanoseconds of the run that took
+    /// longest; `None` if one stayed open, or if it has none.
+    orders_done: Option<u64>,
 }
 
 /// What the ordinary days say.
@@ -743,6 +847,16 @@ impl Line {
         let ordinary = self.ordinary(&hours);
         document.ordinary_days.days = self.line_days(&base, &hours, &ordinary);
         let reason = self.judge(&base, &ordinary, &mut document)?;
+        let (begins, ends) = self.window(self.day);
+        let done = base.orders_done.filter(|done| *done < ends);
+        document
+            .warnings
+            .extend(done.map(|done| self.orders_done(done)));
+        let nothing = of_day.iter().all(|parts| *parts <= 0.0);
+        let reason = match done {
+            Some(done) if done <= begins && nothing => Some("no_orders"),
+            Some(_) | None => reason,
+        };
         if let Some(reason) = reason {
             reason.clone_into(document.reason.get_or_insert_default());
             let stops = document.stops.iter().map(|stop| stop.number).collect();
@@ -768,13 +882,13 @@ impl Line {
         day.map_or((0, 0), |day| (bound(day.start), bound(day.end)))
     }
 
-    /// The stops of the day, as they are in the list.
-    fn of_day(&self) -> &[Stop] {
-        self.stops.get(self.first_stop..).unwrap_or_default()
+    /// The stops at these places of the list.
+    fn at_places<'l>(&'l self, places: &'l [usize]) -> impl Iterator<Item = &'l Stop> {
+        places.iter().filter_map(|at| self.stops.get(*at))
     }
 
     fn check_without(&self, numbers: &[u32]) -> Result<(), Failure> {
-        let most = self.of_day().len();
+        let most = self.on_the_day.len();
         let is_there = |number: &&u32| usize::try_from(**number).is_ok_and(|n| n >= 1 && n <= most);
         let Some(wrong) = numbers.iter().find(|number| !is_there(number)) else {
             return Ok(());
@@ -798,6 +912,15 @@ impl Line {
         }))
     }
 
+    /// A time, in Unix nanoseconds, as the clocks at the line show it then: they may change
+    /// during the run.
+    fn local(&self, at: i128) -> String {
+        let local = self.asked.model.document().experiment().local_time();
+        let unix = i64::try_from(at).ok().map(Timestamp::from_unix_nanos);
+        let offset = local.as_ref().zip(unix).map(|(l, t)| l.offset_at(t));
+        offset.map_or_else(String::new, |offset| instant_text(at, offset))
+    }
+
     /// The document before anything is run.
     fn document<D: Domain>(&self, hours: &Hours, seeds: &[Option<u64>]) -> StopCostsDocument {
         let asked = &self.asked;
@@ -807,18 +930,9 @@ impl Line {
         let number = day.map_or(0, |day| day.number);
         let read = self.read.iter().find(|read| read.number == number);
         let value = read.map_or_else(|| Err(String::new()), |read| read.value.clone());
-        let experiment = asked.model.document().experiment();
-        let start = experiment.start();
-        let local = experiment.local_time();
-        // In the local time of the stop itself: the clocks may change during the run.
-        let begun = |at: i128| {
-            let unix = i64::try_from(at).ok().map(Timestamp::from_unix_nanos);
-            let offset = local.as_ref().zip(unix).map(|(l, t)| l.offset_at(t));
-            offset.map_or_else(String::new, |offset| instant_text(at, offset))
-        };
+        let start = asked.model.document().experiment().start();
         let mut stops: Vec<StopCost> = self
-            .of_day()
-            .iter()
+            .at_places(&self.on_the_day)
             .zip(1..)
             .map(|(stop, number)| StopCost {
                 number,
@@ -826,7 +940,7 @@ impl Line {
                 station: stop.station.clone(),
                 stop: stop.kind.clone(),
                 reason: stop.reason.clone(),
-                from: begun(stop.at),
+                from: self.local(stop.at),
                 lasts: SimDuration::from_nanos(stop.lasts).as_secs_f64(),
                 cost: None,
                 if_waiting: None,
@@ -834,6 +948,14 @@ impl Line {
             })
             .collect();
         stops.sort_by(|a, b| b.lasts.total_cmp(&a.lasts));
+        let carried = self.at_places(&self.carried).map(|stop| CarriedStop {
+            row: stop.row,
+            station: stop.station.clone(),
+            stop: stop.kind.clone(),
+            reason: stop.reason.clone(),
+            from: self.local(stop.at),
+            lasts: SimDuration::from_nanos(stop.lasts).as_secs_f64(),
+        });
         let still_drawn = stops_drawn(self.base.document()).into_iter();
         StopCostsDocument {
             day: day.map_or_else(String::new, |day| day.date.to_string()),
@@ -865,6 +987,7 @@ impl Line {
                 checks: Vec::new(),
             },
             stops,
+            from_before: carried.collect(),
             all_together: None,
             without: None,
             still_drawn: still_drawn
@@ -929,6 +1052,18 @@ impl Line {
         )
     }
 
+    /// The model's orders were all complete at `done`, before the end of the day.
+    fn orders_done(&self, done: u64) -> Diagnostic {
+        let at = self.local(self.start + i128::from(done));
+        Diagnostic::warning(
+            "stop_costs.orders_done",
+            "the model has no order left before the day ends, and what it makes without one is not what the line made",
+        )
+        .at("orders")
+        .found(format!("the last one complete at {at}"))
+        .allowed("orders that last to the end of the day")
+    }
+
     fn out_of_time(document: &mut StopCostsDocument) {
         document.complete = false;
         "budget_exhausted".clone_into(&mut document.stop_reason);
@@ -965,6 +1100,9 @@ impl Line {
         let parts = (0..days)
             .map(|day| found.iter().map(|run| per_run(run, day)).collect())
             .collect();
+        let orders_done = found.iter().map(orders_done);
+        let orders_done = orders_done.collect::<Option<Vec<u64>>>();
+        let orders_done = orders_done.and_then(|done| done.into_iter().max());
         let Some(mut result) = found.first().cloned() else {
             return Ok(None);
         };
@@ -972,7 +1110,11 @@ impl Line {
             result.provenance.seeds = runs.seeds.iter().copied().flatten().collect();
             result.shifts = Some(shifts_of_runs(runs.registry, self.base.document(), found)?);
         }
-        Ok(Some(Base { result, parts }))
+        Ok(Some(Base {
+            result,
+            parts,
+            orders_done,
+        }))
     }
 
     /// The positions of the ordinary days (ADR-0077 §3): before the day asked for, not left
@@ -1261,14 +1403,16 @@ impl Line {
 
     /// The position in the list of the stop with this number, and back.
     fn at(&self, number: u32) -> usize {
-        self.first_stop
-            + usize::try_from(number)
-                .unwrap_or(usize::MAX)
-                .saturating_sub(1)
+        let place = usize::try_from(number).ok().and_then(|n| n.checked_sub(1));
+        let at = place.and_then(|place| self.on_the_day.get(place));
+        at.copied().unwrap_or(usize::MAX)
     }
 
     fn number(&self, at: usize) -> u32 {
-        u32::try_from((at + 1).saturating_sub(self.first_stop)).unwrap_or(u32::MAX)
+        let place = self.on_the_day.iter().position(|one| *one == at);
+        place
+            .and_then(|place| u32::try_from(place + 1).ok())
+            .unwrap_or(u32::MAX)
     }
 
     /// The list without the stops of these numbers.
@@ -1427,6 +1571,23 @@ fn assumes(document: &StopCostsDocument) -> Vec<String> {
     assumes
 }
 
+/// When the last order of a run was complete, in nanoseconds; `None` if one stayed open.
+fn orders_done(run: &ResultDocument) -> Option<u64> {
+    let metric = run
+        .metrics
+        .iter()
+        .find(|m| m.name == "order_completion()")?;
+    let is_last = |labels: &BTreeMap<String, String>| {
+        labels
+            .get(STATISTIC)
+            .is_some_and(|statistic| statistic == "max")
+    };
+    let mut values = metric.values.iter();
+    let last = values.find(|value| value.labels.as_ref().is_some_and(is_last))?;
+    let seconds = last.value.as_f64()?;
+    Some(SimDuration::from_secs_f64(seconds).ok()?.as_nanos())
+}
+
 fn uneven_days(gap: &UsualGap) -> Diagnostic {
     Diagnostic::warning(
         "stop_costs.uneven_days",
@@ -1462,6 +1623,8 @@ fn uneven_hours(stations: &[(&str, f64, f64)]) -> Diagnostic {
 struct Group<'l> {
     people: usize,
     turns: Vec<Turn>,
+    /// The same, each to the latest end that it can have, with the planned stops of calendars.
+    latest: Vec<Turn>,
     /// The word for why its queue says nothing.
     why_not: Option<&'static str>,
     id: &'l str,
@@ -1519,6 +1682,7 @@ impl<'l> Queues<'l> {
                             .and_then(|people| usize::try_from(people).ok())
                             .unwrap_or(1),
                         turns: Vec::new(),
+                        latest: Vec::new(),
                         why_not: None,
                         id: entry.id(),
                     });
@@ -1548,12 +1712,23 @@ impl<'l> Queues<'l> {
             if let Some(Ok(id)) = who.get(&key)
                 && let Some(group) = groups.get_mut(id)
             {
-                group.turns.push(Turn {
+                let turn = |end| Turn {
                     stop: at,
                     from: stop.from,
-                    end: hours.end(&stop.station, stop.from, stop.lasts),
-                });
+                    end,
+                };
+                let (from, lasts) = (stop.from, stop.lasts);
+                group
+                    .turns
+                    .push(turn(hours.end(&stop.station, from, lasts)));
+                let latest = hours.latest_end(&stop.station, from, lasts);
+                group.latest.push(turn(latest));
             }
+        }
+        for group in groups.values_mut() {
+            // One in time off is played later than it was listed.
+            group.turns.sort_by_key(|turn| turn.from);
+            group.latest.sort_by_key(|turn| turn.from);
         }
         Self {
             line,
@@ -1573,21 +1748,25 @@ impl<'l> Queues<'l> {
         if let Some(why_not) = group.why_not {
             return Err(why_not);
         }
-        let found = without(&group.turns, group.people, at);
-        if found.queue.len() <= group.people {
+        let queue = queue_of(&group.latest, at);
+        if queue.len() <= group.people {
             return Err("nobody_waited");
         }
-        let from = found.queue.iter().map(|turn| turn.from).min().unwrap_or(0);
-        let end = found.queue.iter().map(|turn| turn.end).max().unwrap_or(0);
+        let from = queue.iter().map(|turn| turn.from).min().unwrap_or(0);
+        let end = queue.iter().map(|turn| turn.end).max().unwrap_or(0);
         let window = (from, end.min(self.line.end));
+        let is_there =
+            |id: &str| self.hours.is_there(id, window) && !self.hours.may_stop(id, window);
         let station = |turn: &Turn| {
             let stop = self.line.stops.get(turn.stop);
-            stop.is_some_and(|stop| self.hours.is_there(&stop.station, window))
+            stop.is_some_and(|stop| is_there(&stop.station))
         };
-        if !self.hours.is_there(group.id, window) || !found.queue.iter().all(station) {
+        if !is_there(group.id) || !queue.iter().all(station) {
             return Err("time_off");
         }
-        let pairs = found.queue.windows(2);
+        // Without a planned stop, the latest ends are the ends.
+        let found = without(&group.turns, group.people, at);
+        let pairs = queue.windows(2);
         if pairs.into_iter().any(|pair| pair[0].from == pair[1].from) {
             return Err("same_start");
         }

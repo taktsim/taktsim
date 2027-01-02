@@ -33,10 +33,10 @@ recorded:
 - `lasts` is as in the plant's list (ADR-0067 §7): without time off, with the wait for people. **The stop ends
   when the list says,** `down`, or `stopped` if planned. It holds the people of its `by`, once free, to its
   end, and never waits.
-- Of two that overlap, the second goes on to its own end only. One in time off begins after it.
+- Of two that overlap, the second goes on to its own end only.
 - Breaks and planned stops of the calendar are played too; their reasons stay out of the checks.
-- Refused: an unknown station or kind, two entries for the same, a length of zero. Times outside the run are
-  not played; `model.recorded_outside_run` warns if all are.
+- Refused: an unknown station or kind, two entries for the same, a length of zero or over 36500 days.
+  Times outside the run are not played; `model.recorded_outside_run` warns if all are.
 - Setting or fitting a value of stops that are not drawn is refused: `model.stop_not_drawn`, with its path.
 
 ### 2. The command
@@ -44,12 +44,14 @@ recorded:
 - It writes the section from data and checks: an entry for each station with a check of stops. Kinds come
   from the checks; a reason that only `stops(<id>)` names is of no kind. `--drawn weld.short` leaves a kind
   drawn, and is refused if the data have rows of it.
-- **The answer names stations and kinds still drawn.** `compare` cannot check `mtbf`;
-  written as `stops` it can.
+- **The answer names stations and kinds still drawn.**
 - The count is the one `throughput` check of a Sink, or that of `--metric`. `periods` says what a day is;
   `--day` takes its date, or a time in it; without it, the last with rows.
 - **The replay runs from `experiment.start` to the end of that day,** through the days before, so the line
-  starts as the evening left it. `fill` is for the first. A calendar's shifts go on as far as the data, whatever the horizon.
+  starts as the evening left it. `fill` is for the first. A calendar's shifts go on as far as the data; a row
+  more than a year after the one before is refused, unless `--day` says which day is meant.
+- **A stop logged in time off is of the day on which it is first played.** One from the working time before the
+  day is played and named, without a cost.
 - `--seed` (1..20), `--max-stops` (20, the longest; others are named), `--max-seconds`.
 - Exit 5 when §3 gives no answer, 3 when time ran out, else as `compare`.
 
@@ -60,8 +62,9 @@ recorded:
 - For each check but those of stops, and of the states `down`, `stopped` and `unattended` at stations of §1,
   which are given, the mean of the daily gaps to the plant is judged by `compare`'s rule.
 - **Unless every check is shown within its threshold, there are neither costs nor missing parts,** but
-  `cannot_tell_yet` with the reason (`differs`, `not_shown_within`, `too_few_days`) and the value.
-- At least 10 such days. No certificate replaces them.
+  `cannot_tell_yet` with the reason (`differs`, `not_shown_within`, `too_few_days`) and the value. So too if
+  the model's orders ran out before the day.
+- At least 10 such days.
 
 ### 4. Missing parts
 
@@ -70,8 +73,7 @@ recorded:
   worked another share of them than usual.
 - Its 95 % interval: that of one more day, t · s · √(1 + 1/p). In the spread s, what each of the p
   ordinary days strays counts times H/h or √(H/h), the larger one, with h its own hours.
-- The answer is `missing` above zero, `more_than_explained` below, else `explained`: "19 more than usual;
-  usually 3".
+- The answer is `missing` above zero, `more_than_explained` below, else `explained`.
 - **The runs alone must not judge it:** with a cycle time 1 % too short they found
   some on 41 % of good days, this rule on 3 %.
 - **An incomplete list looks like missing parts:** with a tenth of the stops not listed, on 13 % of days. So an
@@ -83,32 +85,29 @@ recorded:
 
 - **The parts the day makes more without it, all others as recorded,** to the end of that day.
 - Later stops stay at their times, though the line would jam more. So the cost is too high, by 10 to 44 % in
-  trials, most where stops are frequent. The result says so.
+  trials.
 - Its people are free from its start, for work that is not recorded.
 - **A second cost, `if_waiting`, stands beside it where others may have waited for the same people:** "4
   parts, or 7 if the jam at the saw was waiting for them". One waited if it began while the whole group was at
   earlier stops and ended after the first of them was free. The rest of it is its work. Without the stop, the
   group does the same work in the same order.
-- Only for a group whose tasks are all recorded stops, none
-  `drawn`, each for one person of this group alone; and if in that queue nobody has time off and no two
-  begin at once. Else a word says why not. The stops are sorted by the larger of their two costs; all else goes by the first.
+- Only for a group whose tasks are all recorded stops, none `drawn`, each for one person of this group alone;
+  and if in that queue nobody can have time off or a planned stop, and no two begin at once. Else a word says
+  why not. The stops are sorted by the larger of their two costs; all else goes by the first.
 - **Each has a 95 % interval for that day,** not for the average: t · s · √(1 + 1/n) over n seeds, each by
   itself, if the model is right and, for the first, no other waited.
 
 ### 6. The sum
 
-The costs need not add up. Beside the sum stands what all cost together, from runs without any, and why: in
-a smaller sum one stop hid behind another, in a larger one parts are won twice. `--without 3,5` plays
-the day without both.
+Beside the sum stands what all cost together, from runs without any, and why: in a smaller sum one stop hid
+behind another, in a larger one parts are won twice. `--without 3,5` plays the day without both.
 
 ### 7. Trace, results and document
 
 - A stop of no kind is kind 65,535 in tag 55, without a name in tag 54. Older traces stay valid.
 - `stops`, `stop_length` and `stop_share` exist for each station in `recorded`. A stop of no kind counts in
   the totals and in a row `stop: (none)`, which no kind can be called.
-- `taktsim-stop-costs/1`, an open record: `counted`, `replayed`, `answer`, `reason`, `missing`, `usual_gap`,
-  `ordinary_days` with each check's gaps, `stops` with row, cost and `if_waiting`, `all_together`,
-  `one_by_one`, `without`, `still_drawn`, `not_tried`, names that no check uses, hashes.
+- `taktsim-stop-costs/1`, an open record; its schema lists the fields.
 
 ### 8. In the viewer
 
