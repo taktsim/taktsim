@@ -1196,18 +1196,13 @@ charts, and per-shift orders, which the result does not have either.
   clean file about which it says nothing; each score on a case calculated by hand. Every
   result document stays as it was.
 
-**M49 `calibrate`.** Its design comes first, in an ADR, and may begin beside M41 and
-M45. Three pull requests: the fitting; the report, with the part of the data held out;
-the certificate.
+**M49 `calibrate`.** Status: designed in ADR-0073 (2027-01-02, PR #373). Three pull
+requests: the fitting; the report, with the part of the data held out; the certificate.
 
 - One names a model, the data, the numbers that may change with their bounds, and a
   budget. Out come a new model file, never a changed one, and a report: each number
   before and after, the error of each value before and after, and a verdict (spec §6).
 - Data below the stated quality score are refused (M48).
-- To settle first: the method, in Rust and without a large dependency, and its effect on
-  reproducibility (spec §15); what may be fitted; what makes a certificate stale; and how
-  the score of spec §6 and the verdicts of `compare` fit together, so that a poor fit
-  cannot pass only because both say the same.
 - Proof, in place of the public benchmark set, which does not exist (owner, 2027-01-01):
   - on generated lines whose true times are known, `calibrate` finds them again;
   - on two of the public logs used so far, the brick plant and the packaging machine, it is
