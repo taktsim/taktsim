@@ -82,6 +82,7 @@ pub(crate) struct RawFit {
     held_out_at: Option<Location>,
     values: Vec<RawFitted>,
     quality: Option<Ratio>,
+    quality_at: Option<Location>,
 }
 
 impl Record for RawFit {
@@ -93,15 +94,17 @@ impl Record for RawFit {
         let held_out_at = at(fields, "held_out");
         let held_out = fields.required("held_out");
         let values = fields.required("values");
+        let quality_at = at(fields, "quality");
         let quality = fields.optional("quality");
         fields.describe_key("held_out", "How many of the last periods are kept back from the fit and judge it, at least 2; at least 2 others must be left to fit. `compare` then compares only these.");
         fields.describe_key("values", "The values that may change.");
-        fields.describe_key("quality", "How much of the data must be usable, by the score of `taktsim check-data`; less is refused. 98% when left out. Of parts that a counter missed, a fit makes a longer cycle time, and no check can notice.");
+        fields.describe_key("quality", "How much of the data must be usable, by the score of `taktsim check-data`; less is refused. When left out, 98% where every row counts or divides the time (parts as `events`, stops, `state_shares`), and 90% for the other checks. Of parts that a counter missed, a fit makes a longer cycle time, and no check can notice.");
         Some(Self {
             held_out: held_out?,
             held_out_at,
             values: values?,
             quality: quality?,
+            quality_at,
         })
     }
 }
@@ -209,6 +212,20 @@ pub(crate) fn resolve<D: Domain>(
                 .example("periods: {every: 24h, count: 20}"),
         );
         return None;
+    }
+    if let Some(quality) = raw.quality.filter(|share| share.as_percent() > 100.0) {
+        errors.push(
+            place
+                .error(
+                    "checks.fit_quality",
+                    "no data are more than whole, so none would ever be good enough".to_owned(),
+                    "fit.quality",
+                    raw.quality_at.or(fit_at),
+                )
+                .found(quality.to_string())
+                .allowed("a share up to 100%; without it, what `taktsim check-data` wants")
+                .example("quality: 95%"),
+        );
     }
     let numbers = compared::<D>(document, periods);
     let held_out = usize::try_from(raw.held_out).unwrap_or(usize::MAX);

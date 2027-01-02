@@ -2,6 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "A model fitted to measured data: what was changed and how sure each value is, and how the fitted model compares with the periods it was fitted to and with those held out. Readers ignore unknown keys.",
   "properties": {
+    "budget_spent": {
+      "description": "If the budget ended it, which part was used up: `runs` (`--max-runs`, less the 200 that judge) or `seconds` (`--max-seconds`, less the time that those are expected to take). An open word.",
+      "type": "string"
+    },
     "checks": {
       "description": "What each check says before and after, on the seeds of the search.",
       "items": {
@@ -120,7 +124,7 @@
                 "type": "string"
               },
               "kind": {
-                "description": "`missing_value`, `implausible`, `ambiguous_local_time`, `overlapping_interval`, `counter_decreased`, `no_rows`, `gap`, `no_reading_at_bound`, `no_reported_value` or `unknown_at_start`; or `quiet_period`, `silence`, `unchanged`, `repeated_row`, `order_without_rows`, `order_not_finished` or `order_not_in_model`, which can also be true of the plant. An open word.",
+                "description": "`missing_value`, `implausible`, `ambiguous_local_time`, `overlapping_interval`, `counter_decreased`, `no_rows`, `gap`, `no_reading_at_bound`, `no_reported_value` or `unknown_at_start`; or `lengths_missing`, `quiet_period`, `silence`, `unchanged`, `repeated_row`, `order_without_rows`, `order_not_finished` or `order_not_in_model`, which can also be true of the plant. An open word.",
                 "type": "string"
               },
               "message": {
@@ -178,7 +182,7 @@
           "type": "number"
         },
         "wanted": {
-          "description": "The least that is enough: `fit.quality`, or 0.98.",
+          "description": "The least that is enough: `fit.quality`, or the `wanted` of that check in `taktsim check-data`.",
           "type": "number"
         }
       },
@@ -236,34 +240,29 @@
       "type": "object"
     },
     "periods": {
-      "description": "How many periods were fitted and how many held out; `judged` says which of them decide, `held_out`.",
+      "description": "How many periods were fitted and how many held out. The fitted model is judged on both.",
       "properties": {
         "fitted": {
-          "description": "How many periods a fit uses: the first ones, without those in `except`.",
+          "description": "The periods that the values were fitted to, the first ones.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "held_out": {
-          "description": "How many it does not: the last ones.",
+          "description": "The last ones, kept back. The fitted model is judged on both parts.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
-        },
-        "judged": {
-          "description": "Which of them were compared: `held_out`, or `fitted` in the part of a calibration that looks at the periods it was fitted to.",
-          "type": "string"
         }
       },
       "required": [
         "fitted",
-        "held_out",
-        "judged"
+        "held_out"
       ],
       "type": "object"
     },
     "reason": {
-      "description": "Why it is not `calibrated`, the first that applies: `not_told_apart` (the data do not tell a value), `budget` (`--max-runs` or `--max-seconds` ended it), `cancelled`, `not_settled` (the search still moved after its 50 rounds), `differs`, `not_judged`, `too_few_readings`, `readings_fall_short`, `at_bound` (an interval reaches a limit of `within`), `not_shown_within`. With the first four nothing was judged and no model is written. An open word.",
+      "description": "Why it is not `calibrated`, the first that applies: `not_told_apart` (the data do not tell a value), `budget` (`--max-runs` or `--max-seconds` ended it), `cancelled`, `not_settled` (the search still moved after its 50 rounds), `differs`, `not_judged`, `too_few_readings`, `readings_fall_short`, `reaches_limit` (an interval reaches a limit of `within`), `not_shown_within`. With the first four nothing was judged and no model is written. An open word.",
       "type": "string"
     },
     "runs": {
@@ -277,12 +276,6 @@
         },
         "judging": {
           "description": "The runs that judged the fitted model; 0 if it was not judged.",
-          "maximum": 4294967295,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "rounds_of_runs": {
-          "description": "With how many sets of values the model was run.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
@@ -301,11 +294,17 @@
             "type": "integer"
           },
           "type": "array"
+        },
+        "sets_of_values": {
+          "description": "With how many sets of values the model was run.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
         "seeds",
-        "rounds_of_runs",
+        "sets_of_values",
         "search",
         "judging"
       ],
@@ -409,7 +408,7 @@
             "type": "boolean"
           },
           "told": {
-            "description": "Whether the data tell it. If not, `factor` is a guess, those of the others may be too, and no model is written.",
+            "description": "Whether the data tell it. If not, `factor` is a guess, those of the others may be too, and no model is written. Absent if the search ended before that was known.",
             "type": "boolean"
           },
           "told_by": {
@@ -474,7 +473,7 @@
             "type": "array"
           },
           "would_tell": {
-            "description": "For a value that is not told: a metric that, checked too, would tell it from the others, by what it did in the runs made here.",
+            "description": "For a value that is not told: the `metric` of a check, as a checks file writes it, that would tell it from the others, by what it did in the runs made here.",
             "type": "string"
           }
         },
@@ -482,7 +481,6 @@
           "places",
           "factor",
           "within",
-          "told",
           "reaches_limit"
         ],
         "type": "object"

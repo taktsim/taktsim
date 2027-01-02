@@ -1,6 +1,6 @@
 //! The search for the factors (ADR-0073 §2).
 
-use libm::{exp, log};
+use libm::{exp, log, round};
 
 use crate::certainty::{Estimate, Seen};
 use crate::linear::{normal, solve};
@@ -424,13 +424,12 @@ impl<F> Asked<'_, F> {
         let mut slopes = vec![vec![0.0; here.at.len()]; here.checks.len()];
         let mut seen = vec![None; here.at.len()];
         for factor in 0..here.at.len() {
-            for to in trials(here.at[factor], self.bounds[factor]) {
+            for (to, moved) in trials(here.at[factor], self.bounds[factor]) {
                 let mut at = here.at.clone();
                 at[factor] = to;
                 let evaluation = self.evaluations;
                 match self.at(&at)? {
                     Answer::Checks(there) => {
-                        let moved = to - here.at[factor];
                         seen[factor] = Some(Seen {
                             from: here.evaluation,
                             to: evaluation,
@@ -540,23 +539,37 @@ impl<F> Asked<'_, F> {
     }
 }
 
-/// Where to look what a factor does: a tenth up, or else a tenth down; within narrower bounds
+/// Where to look what a factor does, and how far that is: a tenth up, or else a tenth down; within narrower bounds
 /// as far as they go, the farther one first. With room for a tenth it is always up, and not
 /// what the last bit of two equal distances says: two factors that do the same have to be
-/// tried the same way, or they look told apart.
-fn trials(at: f64, bounds: Bounds) -> Vec<f64> {
+/// tried the same way, or they look told apart. Of a whole number it is at least one more or
+/// one less.
+fn trials(at: f64, bounds: Bounds) -> Vec<(f64, f64)> {
     let (lower, upper) = bounds.logs();
     let tenth = log(TRIAL);
-    let up = (at + tenth).min(upper);
-    let down = (at - tenth).max(lower);
-    let mut to = if at + tenth <= upper || up - at >= at - down {
-        vec![up, down]
-    } else {
-        vec![down, up]
+    // The whole number that a factor makes, as the model rounds it.
+    let number = |at: f64| bounds.whole().map(|whole| round(whole * exp(at)).max(1.0));
+    let one_off = |by: f64| match (bounds.whole(), number(at)) {
+        (Some(whole), Some(number)) => log((number + by).max(1.0) / whole) - at,
+        _ => 0.0,
     };
-    // Bounds that are met leave no room on their side.
-    to.retain(|&to| (to - at).abs() > 0.0);
-    to
+    let (more, less) = (tenth.max(one_off(1.0)), tenth.max(-one_off(-1.0)));
+    let up = (at + more).min(upper);
+    let down = (at - less).max(lower);
+    let to = if at + more <= upper || up - at >= at - down {
+        [up, down]
+    } else {
+        [down, up]
+    };
+    let moved = |to: f64| match (number(at), number(to)) {
+        (Some(from), Some(to)) => log(to / from),
+        _ => to - at,
+    };
+    // Bounds that are met leave no room on their side, and nor does a number that stays.
+    to.into_iter()
+        .map(|to| (to, moved(to)))
+        .filter(|(_, moved)| moved.abs() > 0.0)
+        .collect()
 }
 
 /// The step that makes the squares of the gaps smallest if the slopes stay as they are. What

@@ -25,9 +25,10 @@ pub fn data_quality(document: &DataQualityDocument) -> String {
     for check in document.checks.iter().filter(|check| check.score < 1.0) {
         let _ = writeln!(
             text,
-            "  {}: {} can be used{}",
+            "  {}: {} can be used, {} is needed{}",
             check.metric,
-            left(check.score, document.wanted),
+            share_below(check.score, check.wanted),
+            percent_rounded(check.wanted),
             reason(check)
         );
     }
@@ -57,8 +58,12 @@ pub fn data_quality(document: &DataQualityDocument) -> String {
                     all - SHOWN
                 );
             }
-            if let Some(first) = of_kind.first() {
-                let _ = writeln!(text, "    {}", first.fix);
+            let mut fixes: Vec<&str> = Vec::new();
+            for fault in of_kind.iter().take(SHOWN) {
+                if !fixes.contains(&fault.fix.as_str()) {
+                    fixes.push(&fault.fix);
+                    let _ = writeln!(text, "    {}", fault.fix);
+                }
             }
         }
     }
@@ -68,8 +73,6 @@ pub fn data_quality(document: &DataQualityDocument) -> String {
 fn answer(document: &DataQualityDocument) -> String {
     let rows = usize::try_from(document.observations.rows_checked).unwrap_or(usize::MAX);
     let rows = count(rows, "row", "rows");
-    let share = left(document.score, document.wanted);
-    let wanted = percent_rounded(document.wanted);
     if document.faults.is_empty() {
         return format!(
             "The data can be used: nothing wrong found in the {rows} that the checks read.\n"
@@ -77,24 +80,22 @@ fn answer(document: &DataQualityDocument) -> String {
     }
     if !document.passed {
         return format!(
-            "Too little of the data can be used: of one value only {share}, and {wanted} is needed. The checks read {rows}.\n"
+            "Too little of the data can be used: of one value only {}, and {} is needed. The checks read {rows}.\n",
+            share_below(document.score, document.wanted),
+            percent_rounded(document.wanted)
         );
     }
-    let least = match share.strip_prefix('>') {
-        Some(share) => format!("more than {share}"),
-        None => format!("at least {share}"),
-    };
     let whole = document.checks.iter().all(|check| check.score >= 1.0);
     match (perhaps_missing(&document.faults), whole) {
         (None, true) => format!("The data can be used. The checks read {rows}.\n"),
         (None, false) => format!(
-            "The data can be used: of every value {least}, and {wanted} is enough. The checks read {rows}.\n"
+            "The data can be used: enough is left of every value. The checks read {rows}.\n"
         ),
         (Some(times), true) => {
             format!("The data can be used if nothing is missing {times} The checks read {rows}.\n")
         }
         (Some(times), false) => format!(
-            "The data can be used if nothing is missing {times} Of every value {least} is left, and {wanted} is enough. The checks read {rows}.\n"
+            "The data can be used if nothing is missing {times} Enough is left of every value. The checks read {rows}.\n"
         ),
     }
 }
@@ -102,7 +103,7 @@ fn answer(document: &DataQualityDocument) -> String {
 /// The longest time that can be a hole and that no share counts, and how many more there
 /// are: whoever reads only the first line must not miss it.
 fn perhaps_missing(faults: &[DataFault]) -> Option<String> {
-    let (longest, more) = longest_hole(faults)?;
+    let (_, longest, more) = longest_hole(faults)?;
     let (more, these) = match more {
         0 => (String::new(), "this time"),
         more => (format!(", and {more} more below"), "these times"),
@@ -112,8 +113,8 @@ fn perhaps_missing(faults: &[DataFault]) -> Option<String> {
     ))
 }
 
-/// That time in words, `Weld state has no usable row from … to …`, and the number of others.
-pub(super) fn longest_hole(faults: &[DataFault]) -> Option<(String, usize)> {
+/// That time, in words `Weld state has no usable row from … to …`, and the number of others.
+pub(super) fn longest_hole(faults: &[DataFault]) -> Option<(&DataFault, String, usize)> {
     let times = || {
         faults.iter().filter_map(|fault| {
             let what = match fault.kind.as_str() {
@@ -134,7 +135,7 @@ pub(super) fn longest_hole(faults: &[DataFault]) -> Option<(String, usize)> {
         to_the_second(from),
         to_the_second(to)
     );
-    Some((words, times().count() - 1))
+    Some((fault, words, times().count() - 1))
 }
 
 /// An instant of the document without the fraction of its second, as the faults name it.
@@ -183,7 +184,7 @@ fn line(fault: &DataFault) -> String {
 
 /// The share that is left: with the decimals that show it where it is below the one
 /// `wanted` and would round to it.
-fn left(share: f64, wanted: f64) -> String {
+pub(crate) fn share_below(share: f64, wanted: f64) -> String {
     let rounded = percent_rounded(share);
     if share >= wanted || rounded != percent_rounded(wanted) {
         return rounded;

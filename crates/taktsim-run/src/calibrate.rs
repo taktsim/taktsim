@@ -6,7 +6,7 @@
 //! experiment of the model with other values, in a store of its own that is dropped at once, so
 //! that the user's store holds no run of the search. The one that judges is kept there.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{ErrorKind, Write as _};
 use std::num::{NonZeroU32, NonZeroU64};
@@ -16,21 +16,22 @@ use std::time::{Duration, Instant};
 
 use taktsim_calibrate as fitting;
 use taktsim_calibrate::{Answer, CalibrateError, Ended as SearchEnded, Seen};
-use taktsim_components::{Domain, Registry};
+use taktsim_components::{Domain, Kpi, Registry};
 use taktsim_core::ENGINE_VERSION;
-use taktsim_model::{Model, WarmUp, parse_overrides};
+use taktsim_model::{Format, Model, WarmUp, parse_overrides};
 use taktsim_stats::{mean, root_mean_square, variance};
 
 use crate::calibration_document::{
     CalibratedCheck, CalibratedValue, CalibrationData, CalibrationDocument, CalibrationInputs,
-    CalibrationRuns, ToldBy,
+    CalibrationPeriods, CalibrationRuns, ToldBy,
 };
-use crate::checks::{is_comparable, metric_call};
+use crate::checks::{Checks, Periods, metric_call, metric_to_check, selector};
 use crate::compare::{
     COMPARE, FEWEST_READINGS, ObservationSource, Part, Plant, Steering, read_stored,
 };
-use crate::comparison::{ComparisonDocument, HeldOut, RowEntry};
-use crate::data_quality::{CheckDataRequest, DATA_QUALITY_WANTED, check_data};
+use crate::comparison::{ComparisonDocument, RowEntry};
+use crate::data_quality::{CheckDataRequest, check_data, worst};
+use crate::data_quality_document::{DataFault, DataQualityDocument};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::experiment::{Budget, Ended};
 use crate::explain::left;
@@ -40,6 +41,8 @@ use crate::result::ResultDocument;
 use crate::seeds::{self, Mode};
 use crate::store::Store;
 use crate::sweep::stored_id;
+use crate::text::numbers::percent_rounded;
+use crate::text::share_below;
 use crate::what_if::{row_name, rows_of};
 use crate::{ModelSource, RunRequest, run_with_early_warnings};
 
@@ -49,6 +52,9 @@ use crate::{ModelSource, RunRequest, run_with_early_warnings};
 /// assert_eq!(taktsim_run::JUDGING_SEEDS, 200);
 /// ```
 pub const JUDGING_SEEDS: u32 = 200;
+
+/// How many periods without a row a refusal names.
+const QUIET_NAMED: usize = 5;
 
 /// The command in examples.
 const EXAMPLE: &str = "taktsim calibrate line.yaml week.csv --checks line.checks.yaml --seed 1..20 --max-runs 5000 --max-seconds 600 --out line.fitted.yaml";
@@ -101,7 +107,13 @@ pub struct CalibrateResponse {
     pub model: Option<String>,
     /// The file it was written to.
     pub written: Option<PathBuf>,
-    /// What the caller should know.
+    /// Why it could not be written to `out`, if so: nothing else is lost.
+    pub not_written: Option<Failure>,
+    /// The command that shows all of the comparison with the periods kept back; `None` if
+    /// nothing was judged, or the data or the checks were no files.
+    pub compare: Option<String>,
+    /// What the caller should know: `calibrate.written_anew` if the file is not the text that
+    /// was given with other numbers.
     pub warnings: Vec<Diagnostic>,
     /// How it ended. A budget that ran out after the search still leaves no verdict.
     pub ended: Ended,
@@ -155,7 +167,7 @@ impl From<Trouble> for Failure {
 /// observations that [`compare`](crate::compare) or [`check_data`] would refuse; `run.no_budget`
 /// without both budgets; `calibrate.no_fit`, `calibrate.warm_up_detected`,
 /// `calibrate.precision`, `calibrate.too_few_seeds`, `calibrate.budget_too_small`,
-/// `calibrate.data_quality` and `calibrate.out`. After the first runs `calibrate.nothing_told`
+/// `calibrate.data_quality`, `calibrate.quiet_periods` and `calibrate.out`. After the first runs `calibrate.nothing_told`
 /// if no check has a value on both sides, and `calibrate.too_few_stops` for a shape. And what
 /// running the model that was given fails with.
 ///
@@ -208,6 +220,11 @@ pub fn calibrate<D: Domain>(
     say: &dyn Fn(&Diagnostic),
 ) -> Result<CalibrateResponse, Failure> {
     let started = Instant::now();
+    // Read once: a file saved while the search runs must not get into it.
+    let text = match request.model {
+        ModelSource::Path(path) => std::fs::read_to_string(path).ok(),
+        ModelSource::Text(text, _) => Some(text.to_owned()),
+    };
     let model = request
         .model
         .load(registry, &[])
@@ -217,6 +234,9 @@ pub fn calibrate<D: Domain>(
         return Err(Failure::new(FailureClass::Invalid, missing));
     }
     let seeds = seeds_of(registry, &model, (request.model, &request.run))?;
+    if let Some(last) = seeds.last() {
+        judging_seeds(*last)?;
+    }
     if let Some(out) = request.out {
         check_out(out)?;
     }
@@ -224,27 +244,34 @@ pub fn calibrate<D: Domain>(
     let quality = check_data(
         registry,
         &CheckDataRequest {
-            model: request.model,
+            model: ModelSource::Text(model.canonical_json(), Format::Json),
             observations: request.observations,
             checks: request.checks,
         },
-    )?;
+    )
+    .map_err(|mut failure| {
+        for line in &mut failure.diagnostics {
+            if line.type_name == "check_data.no_start" {
+                line.file = file_of(request.model);
+            }
+        }
+        failure
+    })?;
     let plant = Plant::read(registry, &model, request.observations, request.checks)?;
     let Some(fit) = plant.checks.fit.clone() else {
         return Err(no_fit(request.checks));
     };
     let searched = fit.values.iter().filter(|value| value.lengths.is_none());
     let max_runs = enough_runs(request.run.budget, seeds.len(), searched.count())?;
-    let wanted = fit.quality.unwrap_or(DATA_QUALITY_WANTED);
-    if quality.score < wanted {
-        return Err(poor_data(quality.score, wanted));
-    }
+    let enough = enough_data(&quality, fit.quality)?;
+    no_quiet_periods(&quality, &plant.checks, request.checks)?;
 
     let mut runs = Runs {
         registry,
         request,
         store,
         model: &model,
+        given: text.as_deref().map(|text| (text, format_of(request.model))),
         plant: &plant,
         seeds: &seeds,
         most: max_runs,
@@ -263,20 +290,43 @@ pub fn calibrate<D: Domain>(
         Some(_) => None,
         None => runs.judge(&found.changes.overrides(&found.factors, true))?,
     };
-    respond(
+    Ok(respond(
         &runs,
         &found,
         judged.as_ref(),
         CalibrationData {
-            score: quality.score,
-            wanted,
+            score: enough.0,
+            wanted: enough.1,
             perhaps_wrong: quality
                 .faults
                 .into_iter()
                 .filter(|fault| !fault.certain && fault.worked_on.is_none())
                 .collect(),
         },
-    )
+    ))
+}
+
+/// How the model is written: as the name of its file says, or else as YAML.
+fn format_of(source: ModelSource<'_>) -> Format {
+    match source {
+        ModelSource::Path(path) => Format::from_path(path).unwrap_or(Format::Yaml),
+        ModelSource::Text(_, format) => format,
+    }
+}
+
+/// The seeds that judge the fitted model: those after `last`, the highest of the search.
+fn judging_seeds(last: u64) -> Result<Vec<u64>, Failure> {
+    let last_new = last.saturating_add(u64::from(JUDGING_SEEDS));
+    seeds::check_seed(last_new).map_err(|mut failure| {
+        for line in &mut failure.diagnostics {
+            line.message = format!(
+                "{}; the {JUDGING_SEEDS} seeds after the highest judge the fitted model",
+                line.message
+            );
+        }
+        failure
+    })?;
+    Ok((last + 1..=last_new).collect())
 }
 
 /// The seeds of the search, in order; none for a model that draws nothing.
@@ -386,22 +436,84 @@ fn file_of(source: ModelSource<'_>) -> Option<String> {
     }
 }
 
-fn poor_data(score: f64, wanted: f64) -> Failure {
-    let percent = |share: f64| format!("{:.1}%", share * 100.0);
-    refuse(
+/// The score of the data and the least that is enough, of the check that lacks the most;
+/// an error if it is not enough.
+fn enough_data(data: &DataQualityDocument, quality: Option<f64>) -> Result<(f64, f64), Failure> {
+    let Some(check) = worst(&data.checks, quality) else {
+        return Ok((data.score, data.wanted));
+    };
+    let (score, wanted) = (check.score, quality.unwrap_or(check.wanted));
+    if score >= wanted {
+        return Ok((score, wanted));
+    }
+    let (left, needed) = (share_below(score, wanted), percent_rounded(wanted));
+    Err(refuse(
         Diagnostic::error(
             "calibrate.data_quality",
             format!(
-                "only {} of the data can be used, and {} are wanted: the model would be fitted to their faults; `taktsim check-data` names each one",
-                percent(score),
-                percent(wanted)
+                "only {left} of the data of {} can be used, and {needed} is needed: the model would be fitted to their faults; `taktsim check-data` names each one",
+                check.metric
             ),
         )
         .at("fit.quality")
-        .found(percent(score))
-        .allowed(format!("at least {}", percent(wanted)))
+        .found(left)
+        .allowed(format!("at least {needed}"))
         .example("taktsim check-data line.yaml week.csv --checks line.checks.yaml"),
+    ))
+}
+
+/// Refuses periods without any row where stops are counted. `compare` leaves them out, as it
+/// does a holiday, so a day that was good because nothing stopped would be missing, and the
+/// model would be given too many stops.
+fn no_quiet_periods(
+    data: &DataQualityDocument,
+    checks: &Checks,
+    source: ModelSource<'_>,
+) -> Result<(), Failure> {
+    let quiet: Vec<&DataFault> = data
+        .faults
+        .iter()
+        .filter(|fault| fault.kind == "quiet_period")
+        .collect();
+    if quiet.is_empty() || !checks.list.iter().any(|check| check.kpi == Kpi::Stops) {
+        return Ok(());
+    }
+    let mut named: Vec<String> = quiet
+        .iter()
+        .take(QUIET_NAMED)
+        .filter_map(|fault| Some(format!("{} (from {})", fault.period?, fault.from.as_ref()?)))
+        .collect();
+    let counted = data.counts.iter().find(|one| one.kind == "quiet_period");
+    let all = counted.map_or(quiet.len(), |one| {
+        usize::try_from(one.count).unwrap_or(usize::MAX)
+    });
+    if all > named.len() {
+        named.push(format!("and {} more", all - named.len()));
+    }
+    let named = named.join(", ");
+    let mut line = Diagnostic::error(
+        "calibrate.quiet_periods",
+        format!(
+            "no check has a row in period {named}: a day without a stop looks like a holiday there, and leaving it out makes the stops too frequent"
+        ),
     )
+    .at("periods.except")
+    .found(format!("no row in period {named}"))
+    .allowed(
+        "a row in every period: add the count of parts of those days and a check of it, or leave the periods out if the line did not run",
+    );
+    if all == quiet.len() {
+        let (Periods::Every { except, .. } | Periods::Calendar { except, .. }) = &checks.periods;
+        let out: BTreeSet<u32> = quiet
+            .iter()
+            .filter_map(|fault| fault.period)
+            .chain(except.iter().copied())
+            .collect();
+        let out: Vec<String> = out.iter().map(u32::to_string).collect();
+        line = line.example(format!("except: [{}]", out.join(", ")));
+    }
+    line.file = file_of(source);
+    Err(refuse(line))
 }
 
 /// Refuses a file that exists, or cannot be written, before any run.
@@ -429,7 +541,20 @@ fn check_out(out: &Path) -> Result<(), Failure> {
                 .example("--out line.fitted.yaml"),
         ));
     }
-    Ok(())
+    // A search can take hours: better to know now that nothing can be written there.
+    let tried = File::options().write(true).create_new(true).open(out);
+    tried
+        .and_then(|file| {
+            drop(file);
+            std::fs::remove_file(out)
+        })
+        .map_err(|error| {
+            refuse(
+                line(format!("it cannot be written: {error}"))
+                    .allowed("a file in a folder that may be written to")
+                    .example("--out line.fitted.yaml"),
+            )
+        })
 }
 
 fn out_exists(out: &Path) -> Diagnostic {
@@ -451,19 +576,48 @@ fn write_out(out: &Path, text: &str) -> Result<(), Failure> {
         if error.kind() == ErrorKind::AlreadyExists {
             return refuse(out_exists(out));
         }
-        crate::store::io_failure("calibrate.write", out, &error)
+        let mut line = Diagnostic::error(
+            "calibrate.write",
+            format!("the fitted model was not written: {error}"),
+        )
+        .at("--out")
+        .found(error.kind().to_string())
+        .allowed("a file in a folder that may be written to, with room for it");
+        line.file = Some(out.display().to_string());
+        Failure::one(FailureClass::Io, line)
     })
 }
 
 /// Why a search was stopped from here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stopped {
-    Budget,
+    /// The runs of the budget are used up, but for those that judge.
+    Runs,
+    /// So is its time.
+    Time,
     Cancelled,
 }
 
-/// The mean and the variance of every row of some metrics, over the runs of one set of values.
-type Rows = BTreeMap<(String, String), (f64, f64)>;
+/// Every row of some metrics that a check could read, run by run, with one set of values: by the
+/// `metric` of that check and the name of the row.
+type Rows = BTreeMap<(String, String), Vec<f64>>;
+
+/// How many of its standard errors a row has to move between two sets of values, run by run on
+/// the same seeds, before it counts as moved by them.
+const REACTS: f64 = 2.0;
+
+/// How far a row moved from one set of values to another: the mean over the runs, and 0 where
+/// chance could have done it.
+fn reaction(from: &[f64], to: &[f64]) -> Option<f64> {
+    let each: Vec<f64> = from.iter().zip(to).map(|(from, to)| to - from).collect();
+    let (moved, count) = (mean(&each)?, u32::try_from(each.len()).ok()?);
+    let error = (variance(&each).unwrap_or(0.0) / f64::from(count)).sqrt();
+    Some(if moved.abs() > REACTS * error {
+        moved
+    } else {
+        0.0
+    })
+}
 
 /// The runs of a calibration.
 struct Runs<'a, D: Domain> {
@@ -471,6 +625,8 @@ struct Runs<'a, D: Domain> {
     request: &'a CalibrateRequest<'a>,
     store: &'a Store,
     model: &'a Model,
+    /// The text of the model's file.
+    given: Option<(&'a str, Format)>,
     plant: &'a Plant,
     seeds: &'a [u64],
     /// The most runs of the search.
@@ -515,12 +671,17 @@ impl<D: Domain> Runs<'_, D> {
             .budget
             .max_seconds
             .map_or(0, NonZeroU64::get);
-        let enough = self.made.saturating_add(self.per_round()) <= self.most
-            && self.started.elapsed().saturating_add(needed) < Duration::from_secs(seconds);
-        if !enough {
-            self.stopped = Some(Stopped::Budget);
+        if self.made.saturating_add(self.per_round()) > self.most {
+            self.stopped = Some(Stopped::Runs);
+        } else if self.started.elapsed().saturating_add(needed) >= Duration::from_secs(seconds) {
+            self.stopped = Some(Stopped::Time);
         }
-        enough
+        self.stopped.is_none()
+    }
+
+    /// The model as it was read, which each run changes with its overrides.
+    fn source(&self) -> ModelSource<'_> {
+        ModelSource::Text(self.model.canonical_json(), Format::Json)
     }
 
     /// Runs the model with `overrides` on the seeds of the search. `None` if it was stopped, in
@@ -531,7 +692,7 @@ impl<D: Domain> Runs<'_, D> {
         }
         let overrides = parse_overrides(overrides).map_err(|e| Failure::from_load(&e))?;
         let Some(budget) = left(self.request.run.budget, self.started) else {
-            self.stopped = Some(Stopped::Budget);
+            self.stopped = Some(Stopped::Time);
             return Ok(None);
         };
         let since = Instant::now();
@@ -547,17 +708,19 @@ impl<D: Domain> Runs<'_, D> {
             no_traces: true,
             ..RunRequest::new()
         };
-        let ran =
-            run_with_early_warnings(self.registry, self.request.model, &run, &scratch, &|_| {})?;
-        self.made = self.made.saturating_add(self.per_round());
-        self.rounds = self.rounds.saturating_add(1);
+        let ran = run_with_early_warnings(self.registry, self.source(), &run, &scratch, &|_| {})?;
         self.longest = self.longest.max(since.elapsed());
         self.stopped = match ran.ended {
             Ended::Complete => None,
-            Ended::BudgetExhausted | Ended::EventLimit => Some(Stopped::Budget),
+            Ended::BudgetExhausted | Ended::EventLimit => Some(Stopped::Time),
             Ended::Cancelled => Some(Stopped::Cancelled),
         };
-        Ok(self.stopped.is_none().then_some(ran.result))
+        if self.stopped.is_some() {
+            return Ok(None);
+        }
+        self.made = self.made.saturating_add(self.per_round());
+        self.rounds = self.rounds.saturating_add(1);
+        Ok(Some(ran.result))
     }
 
     fn steering(&self, result: &ResultDocument) -> Result<Vec<Steering>, Failure> {
@@ -571,7 +734,7 @@ impl<D: Domain> Runs<'_, D> {
         self.first = values
             .into_iter()
             .filter_map(|value| {
-                let check = fitting::Check::new(&value.simulated, &value.measured).ok()?;
+                let check = check_of(&value)?;
                 Some((value, check))
             })
             .collect();
@@ -599,7 +762,7 @@ impl<D: Domain> Runs<'_, D> {
         let values = self.steering(result)?;
         let of = |(check, row): &(usize, RowEntry)| {
             let value = values.iter().find(|v| v.check == *check && v.row == *row)?;
-            fitting::Check::new(&value.simulated, &value.measured).ok()
+            check_of(value)
         };
         Ok(self.rows.iter().flatten().map(of).collect())
     }
@@ -647,26 +810,25 @@ impl<D: Domain> Runs<'_, D> {
 
     /// The rows of `components` that data could check and no check does.
     fn other_rows(&self, result: &ResultDocument, components: &[&str]) -> Rows {
-        let checked = |name: &str| self.plant.checks.list.iter().any(|c| c.metric == name);
-        let wanted = |name: &str| {
-            !checked(name)
-                && metric_call(name).is_some_and(|(kpi, of)| {
-                    of.iter().any(|id| components.contains(&id.as_str()))
-                        && self
-                            .registry
-                            .kpis()
-                            .any(|(name, _, k)| name == kpi && is_comparable(k))
-                })
+        let checked: BTreeSet<String> = self.plant.checks.list.iter().map(selector).collect();
+        let document = self.model.document();
+        let of_them = |name: &str| {
+            let (_, of) = metric_call(name)?;
+            let one = of.iter().any(|id| components.contains(&id.as_str()));
+            one.then_some(())
         };
         rows_of(&result.metrics)
             .iter()
-            .filter(|row| wanted(&row.metric.name))
             .filter_map(|row| {
+                of_them(&row.metric.name)?;
+                let named = (row.metric.name.as_str(), &row.labels);
+                let metric = metric_to_check(self.registry, document, named)?;
+                if checked.contains(&metric) {
+                    return None;
+                }
                 let values: Option<Vec<f64>> = row.values().ok()?.into_iter().collect();
-                let values = values?;
-                let spread = variance(&values).unwrap_or(0.0);
-                let key = (row.metric.name.clone(), row_name(row));
-                Some((key, (mean(&values)?, spread)))
+                let key = (metric, row_name(row));
+                Some((key, values?))
             })
             .collect()
     }
@@ -676,15 +838,11 @@ impl<D: Domain> Runs<'_, D> {
     fn judge(&mut self, overrides: &[String]) -> Result<Option<Judged>, Failure> {
         let parsed = parse_overrides(overrides).map_err(|e| Failure::from_load(&e))?;
         let Some(budget) = left(self.request.run.budget, self.started) else {
-            self.stopped = Some(Stopped::Budget);
+            self.stopped = Some(Stopped::Time);
             return Ok(None);
         };
-        let seeds: Vec<u64> = match self.seeds.last() {
-            Some(last) => {
-                let last_new = last.saturating_add(u64::from(JUDGING_SEEDS));
-                seeds::check_seed(last_new)?;
-                (last + 1..=last_new).collect()
-            }
+        let seeds = match self.seeds.last() {
+            Some(last) => judging_seeds(*last)?,
             None => Vec::new(),
         };
         let run = RunRequest {
@@ -697,16 +855,11 @@ impl<D: Domain> Runs<'_, D> {
             no_traces: true,
             ..RunRequest::new()
         };
-        let ran = run_with_early_warnings(
-            self.registry,
-            self.request.model,
-            &run,
-            self.store,
-            self.say,
-        )?;
+        let ran =
+            run_with_early_warnings(self.registry, self.source(), &run, self.store, self.say)?;
         self.stopped = match ran.ended {
             Ended::Complete => None,
-            Ended::BudgetExhausted | Ended::EventLimit => Some(Stopped::Budget),
+            Ended::BudgetExhausted | Ended::EventLimit => Some(Stopped::Time),
             Ended::Cancelled => Some(Stopped::Cancelled),
         };
         let Some(id) = stored_id(&ran.result).filter(|_| self.stopped.is_none()) else {
@@ -744,7 +897,8 @@ struct Found {
     shapes: BTreeMap<usize, Shape>,
     /// Which value each factor of the search is.
     searched: Vec<usize>,
-    search: fitting::Fitted,
+    /// `None` if it was stopped before the model as it is had been run.
+    search: Option<fitting::Fitted>,
 }
 
 impl Found {
@@ -755,7 +909,14 @@ impl Found {
         if fit.values.iter().any(|value| value.lengths.is_some()) {
             // The model as it is, which also says where its periods are.
             let Some(result) = runs.result(&[])? else {
-                return Err(stopped_at_once());
+                return Ok(Self {
+                    fit: fit.clone(),
+                    changes,
+                    searched: (0..fit.values.len()).collect(),
+                    factors,
+                    shapes,
+                    search: None,
+                });
             };
             runs.start(&result)?;
             for (i, value) in fit.values.iter().enumerate() {
@@ -785,11 +946,16 @@ impl Found {
             runs.answer(&changes.overrides(&factors, false), &components)
         });
         let search = match search {
-            Ok(search) => search,
-            Err(Trouble::Search(CalibrateError::NoStart)) => return Err(stopped_at_once()),
+            Ok(search) => Some(search),
+            // The model as it is has a value, or `answer` fails: the caller was told to stop.
+            Err(Trouble::Search(CalibrateError::NoStart)) => None,
             Err(trouble) => return Err(trouble.into()),
         };
-        for (&i, &factor) in searched.iter().zip(search.factors()) {
+        let found = search.as_ref().map_or(&[][..], fitting::Fitted::factors);
+        for &i in &searched {
+            factors[i] = 1.0;
+        }
+        for (&i, &factor) in searched.iter().zip(found) {
             factors[i] = factor;
         }
         Ok(Self {
@@ -804,20 +970,31 @@ impl Found {
 
     /// How the search ended, in a word of the document.
     fn ended(&self, stopped: Option<Stopped>) -> &'static str {
-        match (self.search.ended(), stopped) {
-            (SearchEnded::Settled, _) => "settled",
-            (SearchEnded::NoBetterStep, _) => "no_better_step",
-            (SearchEnded::Stopped, Some(Stopped::Budget)) => "budget",
-            (SearchEnded::Stopped, Some(Stopped::Cancelled)) => "cancelled",
-            (SearchEnded::Stopped, None) => "not_settled",
+        let ended = self.search.as_ref().map(fitting::Fitted::ended);
+        match (ended, stopped) {
+            (Some(SearchEnded::Settled), _) => "settled",
+            (Some(SearchEnded::NoBetterStep), _) => "no_better_step",
+            (Some(SearchEnded::Stopped) | None, Some(Stopped::Runs | Stopped::Time)) => "budget",
+            (Some(SearchEnded::Stopped) | None, Some(Stopped::Cancelled)) => "cancelled",
+            (Some(SearchEnded::Stopped) | None, None) => "not_settled",
         }
+    }
+
+    /// How sure the factors are; `None` if the search ended before that was known.
+    fn certainty(&self) -> Option<&fitting::Certainty> {
+        self.search.as_ref()?.certainty()
+    }
+
+    /// The factors of the search that the data do not tell, by their place in it.
+    fn not_told(&self) -> &[usize] {
+        self.search.as_ref().map_or(&[], fitting::Fitted::not_told)
     }
 
     /// Why nothing can be judged, if so.
     fn refused(&self, stopped: Option<Stopped>) -> Option<&'static str> {
         match self.ended(stopped) {
             word @ ("budget" | "cancelled" | "not_settled") => Some(word),
-            _ => (!self.search.not_told().is_empty()).then_some("not_told_apart"),
+            _ => (!self.not_told().is_empty()).then_some("not_told_apart"),
         }
     }
 
@@ -825,7 +1002,7 @@ impl Found {
     /// tells most of them, and that one best.
     fn would_tell(&self, seen: &[Rows], periods: f64, seeds: f64) -> Vec<Option<String>> {
         let none = vec![None; self.searched.len()];
-        let Some(sure) = self.search.certainty() else {
+        let Some(sure) = self.certainty() else {
             return none;
         };
         let untold: Vec<usize> = (0..self.searched.len())
@@ -841,12 +1018,13 @@ impl Found {
         // One more check per row: how it changes with each factor, in its standard errors, if the
         // plant varied as the model does.
         let mut metrics: BTreeMap<&str, Vec<Vec<f64>>> = BTreeMap::new();
-        for (key, &(value, spread)) in here {
+        for (key, values) in here {
+            let spread = variance(values).unwrap_or(0.0);
             let error = (spread * (1.0 / seeds + 1.0 / periods)).sqrt();
             let change = |seen: &Option<Seen>| -> Option<f64> {
                 let seen = (*seen)?;
-                let (there, _) = at(seen.to)?.get(key)?;
-                Some((there - value) / seen.moved / error)
+                let there = at(seen.to)?.get(key)?;
+                Some(reaction(values, there)? / seen.moved / error)
             };
             let row: Option<Vec<f64>> = sure.seen().iter().map(change).collect();
             if let Some(row) = row.filter(|row| error > 0.0 && row.iter().all(|x| x.is_finite())) {
@@ -883,7 +1061,11 @@ impl Found {
 
     /// What each check says before and after.
     fn checks<D: Domain>(&self, runs: &Runs<'_, D>) -> Vec<CalibratedCheck> {
-        let checks = runs.first.iter().zip(self.search.checks());
+        let after = self
+            .search
+            .as_ref()
+            .map_or(&[][..], fitting::Fitted::checks);
+        let checks = runs.first.iter().zip(after);
         checks
             .map(|((value, before), after)| {
                 let simulated = value
@@ -902,9 +1084,9 @@ impl Found {
                     unit: value.unit.clone(),
                     measured,
                     before: before_mean,
-                    score_before: before.score_in_compare(),
+                    score_before: before.score_shown(),
                     after: measured + after.gap(),
-                    score_after: after.score_in_compare(),
+                    score_after: after.score_shown(),
                 }
             })
             .collect()
@@ -929,7 +1111,7 @@ impl Found {
                     factor,
                     within,
                     interval: Some(vec![from, to]),
-                    told: true,
+                    told: Some(true),
                     reaches_limit: from <= fitted.within.0 || to >= fitted.within.1,
                     growth: None,
                     told_by: steering.map(|(value, _)| told_by(check, value.row.clone())),
@@ -939,7 +1121,7 @@ impl Found {
             }
             let s = self.searched.iter().position(|&of| of == i);
             let s = s.unwrap_or_default();
-            let sure = self.search.certainty();
+            let sure = self.certainty();
             let interval = sure
                 .map(|sure| sure.intervals()[s])
                 .filter(|(from, to)| *from > 0.0 && to.is_finite());
@@ -948,8 +1130,11 @@ impl Found {
                 factor,
                 within,
                 interval: interval.map(|(from, to)| vec![from, to]),
-                told: !self.search.not_told().contains(&s),
-                reaches_limit: self.search.at_bound()[s],
+                told: sure.map(|_| !self.not_told().contains(&s)),
+                reaches_limit: self
+                    .search
+                    .as_ref()
+                    .is_some_and(|search| search.at_bound()[s]),
                 growth: sure
                     .map(|sure| sure.growth()[s])
                     .filter(|growth| growth.is_finite()),
@@ -970,18 +1155,41 @@ fn score(scores: impl Iterator<Item = Option<f64>>) -> Option<f64> {
     root_mean_square(&scores.flatten().collect::<Vec<f64>>())
 }
 
-/// The model as it is was not run to its end: nothing at all is known.
-fn stopped_at_once() -> Failure {
-    refuse(
-        Diagnostic::error(
-            "calibrate.budget_too_small",
-            "the model as it is was not run to the end in the time there was, so nothing could be compared",
-        )
-        .at("--max-seconds")
-        .found("less than one round of runs takes")
-        .allowed("time for the runs of some ten rounds; `taktsim run` shows how long one takes")
-        .example("--max-seconds 600"),
-    )
+/// A value as the search reads it; `None` without one on both sides.
+fn check_of(value: &Steering) -> Option<fitting::Check> {
+    let check = fitting::Check::new(&value.simulated, &value.measured).ok()?;
+    Some(check.showing(value.score))
+}
+
+/// The command that shows all of the comparison with the periods kept back.
+fn compare_command(request: &CalibrateRequest<'_>, store: &Store, id: &str) -> Option<String> {
+    let (ObservationSource::Path(observations), ModelSource::Path(checks)) =
+        (request.observations, request.checks)
+    else {
+        return None;
+    };
+    let quoted = |path: &Path| {
+        let text = path.display().to_string();
+        let plain = |c: char| c.is_alphanumeric() || "./\\:_-".contains(c);
+        if text.chars().all(plain) {
+            text
+        } else {
+            format!("\"{text}\"")
+        }
+    };
+    let found = std::env::current_dir()
+        .ok()
+        .and_then(|here| Store::discover(&here).ok());
+    let place = if found.is_some_and(|found| found.root() == store.root()) {
+        String::new()
+    } else {
+        format!(" --store {}", quoted(store.root()))
+    };
+    Some(format!(
+        "taktsim compare {id} {} --checks {}{place} --details",
+        quoted(observations),
+        quoted(checks)
+    ))
 }
 
 /// The verdict and its reason (ADR-0073 §4), once the fitted model is compared.
@@ -1003,7 +1211,7 @@ fn verdict(judged: &Judged, values: &[CalibratedValue]) -> (&'static str, Option
         return ("cannot_tell_yet", Some(other.clone()));
     }
     if values.iter().any(|value| value.reaches_limit) {
-        return ("partially_calibrated", Some("at_bound".to_owned()));
+        return ("partially_calibrated", Some("reaches_limit".to_owned()));
     }
     if both
         .iter()
@@ -1014,12 +1222,24 @@ fn verdict(judged: &Judged, values: &[CalibratedValue]) -> (&'static str, Option
     ("calibrated", None)
 }
 
+/// `calibrate.written_anew`.
+fn written_anew(why: &str) -> Diagnostic {
+    Diagnostic::warning(
+        "calibrate.written_anew",
+        format!("the whole model was written anew, as JSON and without comments: {why}"),
+    )
+    .at("--out")
+    .found(why)
+    .allowed("a fitted model in the format of the one given, with each fitted number in that file")
+    .example("--out line.fitted.yaml")
+}
+
 fn respond<D: Domain>(
     runs: &Runs<'_, D>,
     found: &Found,
     judged: Option<&Judged>,
     data: CalibrationData,
-) -> Result<CalibrateResponse, Failure> {
+) -> CalibrateResponse {
     let request = runs.request;
     let values = found.values(runs);
     let refused = found.refused(runs.stopped);
@@ -1029,49 +1249,54 @@ fn respond<D: Domain>(
         (None, None) => {
             let reason = match runs.stopped {
                 Some(Stopped::Cancelled) => "cancelled",
-                Some(Stopped::Budget) | None => "budget",
+                Some(Stopped::Runs | Stopped::Time) | None => "budget",
             };
             ("cannot_tell_yet", Some(reason.to_owned()))
         }
     };
-    let model = match judged {
-        Some(judged) => {
-            let fitted = FittedModel {
-                given: request.model,
-                out: request.out,
-                changes: &found.changes,
-                factors: &found.factors,
-                judged: &judged.model,
-            };
-            Some(fitted.text(runs.registry)?)
+    let model = judged.map(|judged| {
+        let fitted = FittedModel {
+            given: runs.given,
+            out: request.out,
+            changes: &found.changes,
+            factors: &found.factors,
+            judged: &judged.model,
+        };
+        fitted.text(runs.registry)
+    });
+    let (mut written, mut not_written, mut warnings) = (None, None, Vec::new());
+    if let (Some(out), Some(model)) = (request.out, &model) {
+        match write_out(out, &model.text) {
+            Ok(()) => written = Some(out.to_owned()),
+            Err(failure) => not_written = Some(failure),
         }
-        None => None,
-    };
-    let mut written = None;
-    if let (Some(out), Some(text)) = (request.out, &model) {
-        write_out(out, text)?;
-        written = Some(out.to_owned());
+        warnings.extend(model.anew.filter(|_| written.is_some()).map(written_anew));
     }
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     let checks = found.checks(runs);
+    let budget_spent = match (reason.as_deref(), runs.stopped) {
+        (Some("budget"), Some(Stopped::Runs)) => Some("runs".to_owned()),
+        (Some("budget"), _) => Some("seconds".to_owned()),
+        _ => None,
+    };
     let result = CalibrationDocument {
         verdict: word.to_owned(),
         reason,
         search_ended: found.ended(runs.stopped).to_owned(),
+        budget_spent,
         values,
         score_before: score(checks.iter().map(|check| check.score_before)),
         score_after: score(checks.iter().map(|check| check.score_after)),
         checks,
-        periods: HeldOut {
+        periods: CalibrationPeriods {
             fitted: count(found.fit.fitted.len()),
             held_out: count(found.fit.held_out.len()),
-            judged: "held_out".to_owned(),
         },
         experiment: judged.map(|judged| judged.id.clone()),
         data,
         runs: CalibrationRuns {
             seeds: runs.seeds.to_vec(),
-            rounds_of_runs: runs.rounds,
+            sets_of_values: runs.rounds,
             search: runs.made,
             judging: judged.map_or(0, |judged| judged.runs),
             first_judging_seed: judged.and_then(|judged| judged.first_seed),
@@ -1087,7 +1312,7 @@ fn respond<D: Domain>(
         fitted_periods: judged.map(|judged| judged.fitted.clone()),
         held_out_periods: judged.map(|judged| judged.held_out.clone()),
     };
-    Ok(CalibrateResponse {
+    CalibrateResponse {
         model_name: runs.model.document().model().name().to_owned(),
         text: result.to_text(),
         ended: match result.reason.as_deref() {
@@ -1095,9 +1320,48 @@ fn respond<D: Domain>(
             Some("cancelled") => Ended::Cancelled,
             _ => Ended::Complete,
         },
+        compare: judged.and_then(|judged| compare_command(request, runs.store, &judged.id)),
         result,
-        model,
+        model: model.map(|model| model.text),
         written,
-        warnings: Vec::new(),
-    })
+        not_written,
+        warnings,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A search that creeps on to the end of its rounds has found nothing to judge.
+    #[test]
+    fn a_search_that_does_not_settle_gives_no_model() {
+        let bounds = [fitting::Bounds::new(0.01, 100.0).unwrap()];
+        let mut gap = 1_000.0;
+        let search = fitting::search(&bounds, |_| {
+            gap *= 0.99;
+            let check = fitting::Check::new(&[Some(gap - 1.0), Some(gap + 1.0)], &[Some(0.0); 2])?;
+            Ok::<_, CalibrateError>(Answer::Checks(vec![check]))
+        });
+        let fit = Fit {
+            fitted: BTreeSet::new(),
+            held_out: BTreeSet::new(),
+            values: Vec::new(),
+            quality: None,
+        };
+        let found = Found {
+            changes: Changes::of(&fit),
+            fit,
+            factors: vec![1.0],
+            shapes: BTreeMap::new(),
+            searched: vec![0],
+            search: Some(search.unwrap()),
+        };
+        assert!(found.search.as_ref().unwrap().evaluations() >= 100);
+        assert_eq!(found.ended(None), "not_settled");
+        assert_eq!(found.refused(None), Some("not_settled"));
+        assert_eq!(found.refused(Some(Stopped::Cancelled)), Some("cancelled"));
+        assert_eq!(found.refused(Some(Stopped::Time)), Some("budget"));
+        assert_eq!(found.refused(Some(Stopped::Runs)), Some("budget"));
+    }
 }

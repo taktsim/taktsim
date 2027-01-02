@@ -20,6 +20,8 @@ use crate::CalibrateError;
 pub struct Bounds {
     lower: f64,
     upper: f64,
+    /// The whole number that the factor multiplies.
+    whole: Option<f64>,
 }
 
 impl Bounds {
@@ -42,10 +44,42 @@ impl Bounds {
             && upper.is_finite()
             && lower < upper;
         if right {
-            Ok(Self { lower, upper })
+            Ok(Self {
+                lower,
+                upper,
+                whole: None,
+            })
         } else {
             Err(CalibrateError::Bounds { lower, upper })
         }
+    }
+
+    /// The same bounds for a factor of the whole number `count`, such as the cycles between two
+    /// stops: the model rounds the product, so a tenth more of 3 changes nothing, and the
+    /// search tries one more instead. 0 is taken as no number.
+    ///
+    /// ```
+    /// use taktsim_calibrate::{Answer, Bounds, CalibrateError, Check, search};
+    ///
+    /// let fitted = search(&[Bounds::new(0.5, 3.0)?.of_whole(3)], |f| {
+    ///     let cycles = (3.0 * f[0]).round();
+    ///     let check = Check::new(&[Some(cycles)], &[Some(4.9), Some(5.0), Some(5.1)])?;
+    ///     Ok::<_, CalibrateError>(Answer::Checks(vec![check]))
+    /// })?;
+    /// assert_eq!((3.0 * fitted.factors()[0]).round(), 5.0);
+    /// # Ok::<(), CalibrateError>(())
+    /// ```
+    #[must_use]
+    pub fn of_whole(self, count: u32) -> Self {
+        Self {
+            whole: (count > 0).then_some(f64::from(count)),
+            ..self
+        }
+    }
+
+    /// The whole number that the factor multiplies.
+    pub(crate) const fn whole(self) -> Option<f64> {
+        self.whole
     }
 
     /// The smallest factor.

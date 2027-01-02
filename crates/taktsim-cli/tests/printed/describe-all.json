@@ -1528,7 +1528,8 @@
         "model.unused_calendar",
         "model.stop_at_start",
         "model.source_without_orders",
-        "run.no_signal_handler"
+        "run.no_signal_handler",
+        "calibrate.written_anew"
       ],
       "writes": "the fitted model to `--out`, and the runs that judge it to the run store"
     },

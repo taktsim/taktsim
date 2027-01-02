@@ -1019,6 +1019,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "model.stop_at_start",
             "model.source_without_orders",
             "run.no_signal_handler",
+            "calibrate.written_anew",
         ],
         Command::Explain(_) => &[
             "model.unused_calendar",

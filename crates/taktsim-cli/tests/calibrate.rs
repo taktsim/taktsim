@@ -161,9 +161,9 @@ fn a_rejected_model_exits_5() {
     let outcome = calibrate(&dir(&rows, CYCLE), &RUNS);
     assert_eq!(outcome.code, 5, "{}", outcome.stderr);
     assert!(
-        outcome
-            .stdout
-            .starts_with("The fitted model does not match the data"),
+        outcome.stdout.starts_with(
+            "The model fits the 6 periods it was fitted to, but not the 4 later ones."
+        ),
         "{}",
         outcome.stdout
     );
@@ -176,7 +176,9 @@ fn a_spent_budget_exits_3() {
     let outcome = calibrate(&dir, &["--max-runs", "220", "--out", "line.fitted.yaml"]);
     assert_eq!(outcome.code, 3, "{}", outcome.stderr);
     assert!(
-        outcome.stdout.starts_with("No verdict: the budget ended"),
+        outcome.stdout.starts_with(
+            "No verdict: the search was not done when the runs of `--max-runs` ran out"
+        ),
         "{}",
         outcome.stdout
     );
@@ -218,4 +220,31 @@ fn a_silence_is_named_beside_the_verdict() {
         "{}",
         outcome.stdout
     );
+}
+
+/// A model in two files is written as one, and stderr says so, as JSON for an agent and not
+/// beside the text, which says it itself.
+#[test]
+fn a_model_written_anew_is_a_warning() {
+    let dir = dir(&parts(0..10, 17), CYCLE);
+    let sink = "  - {id: sink, type: Sink}\n";
+    dir.write("rest.yaml", &format!("components:\n{sink}"));
+    let main = MODEL.replace(sink, "");
+    let main = main.replace("components:\n", "include: [rest.yaml]\ncomponents:\n");
+    dir.write("line.yaml", &main);
+    let out = |file: &str, format: &str| {
+        let more = ["--out", file, "--format", format];
+        let outcome = calibrate(&dir, &[&RUNS[..], &more].concat());
+        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+        outcome
+    };
+    let json = out("one.yaml", "json-summary");
+    assert!(
+        json.stderr.contains("calibrate.written_anew"),
+        "{}",
+        json.stderr
+    );
+    let text = out("two.yaml", "text");
+    assert!(!text.stderr.contains("written_anew"), "{}", text.stderr);
+    assert!(text.stdout.contains("written anew"), "{}", text.stdout);
 }

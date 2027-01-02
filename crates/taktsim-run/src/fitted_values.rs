@@ -1,19 +1,16 @@
 //! The values of a model that a fit changes (ADR-0073): with other factors as overrides, as
 //! the document states them, and in the text of the model's file.
 
-use std::fs;
-
 use taktsim_calibrate::{Bounds, CalibrateError};
 use taktsim_components::{Domain, FitNumber, FitPart, FitShape, FitStep, Registry};
 use taktsim_model::{Format, Json, Loader, Location, Model, Node, Value, parse};
 use taktsim_stats::{ShapeEstimate, gamma_cv, lognormal_sigma, weibull_shape};
 use taktsim_units::SimDuration;
 
-use crate::ModelSource;
 use crate::calibration_document::{FittedPlaceEntry, FittedSize};
-use crate::diagnostic::{Diagnostic, Failure};
+use crate::diagnostic::Diagnostic;
 use crate::fit::{Fit, Fitted, FittedPlace};
-use crate::store::io_failure;
+use crate::text::count;
 
 /// The fewest lengths of stops that give a shape: with ten, `sigma` is known to within half of
 /// it at best.
@@ -53,12 +50,16 @@ pub(crate) fn shape_of(value: &Fitted, lengths: &[f64]) -> Result<Shape, Box<Dia
         return Err(Box::new(Diagnostic::error(
             "calibrate.too_few_stops",
             format!(
-                "{path} is read from the lengths of the stops, and the fitted periods have {} that differ or too few",
-                lengths.len()
+                "{path} is read from the lengths of the stops, and the fitted periods have {}; at least {FEWEST_LENGTHS} of different length are needed",
+                if lengths.len() < FEWEST_LENGTHS {
+                    format!("only {}", count(lengths.len(), "stop", "stops"))
+                } else {
+                    format!("{} stops of one length", lengths.len())
+                }
             ),
         )
         .at("fit.values")
-        .found(format!("{} stops", lengths.len()))
+        .found(count(lengths.len(), "stop", "stops"))
         .allowed(format!("at least {FEWEST_LENGTHS} stops, not all of one length"))
         .example("fit more periods, or leave this entry out")));
     };
@@ -101,7 +102,16 @@ impl Changes {
             FitNumber::Share(share) => most.min(100.0 / share.as_percent()),
             FitNumber::Time(_) | FitNumber::Count(_) | FitNumber::Plain(_) => most,
         });
-        Bounds::new(least, most)
+        // Of several numbers the smallest: what moves it by one moves the others too.
+        let counts = self.values[i].places.iter().flat_map(|p| &p.value.parts);
+        let fewest = counts
+            .filter_map(|part| match part.number {
+                FitNumber::Count(count) => Some(count),
+                FitNumber::Time(_) | FitNumber::Share(_) | FitNumber::Plain(_) => None,
+            })
+            .min();
+        let fewest = fewest.map_or(0, |count| u32::try_from(count).unwrap_or(u32::MAX));
+        Ok(Bounds::new(least, most)?.of_whole(fewest))
     }
 
     /// The overrides that multiply each entry by its factor, `rounded` to four significant
@@ -290,9 +300,17 @@ fn inside<'a>(value: &'a mut Json, path: &[FitStep]) -> Option<&'a mut Json> {
     Some(at)
 }
 
+/// The text of a fitted model.
+pub(crate) struct FittedText {
+    pub(crate) text: String,
+    /// Why it is not the text that was given with other numbers, but the whole model anew.
+    pub(crate) anew: Option<&'static str>,
+}
+
 /// The fitted model as a file.
 pub(crate) struct FittedModel<'a> {
-    pub(crate) given: ModelSource<'a>,
+    /// The text that was given, if it could be read.
+    pub(crate) given: Option<(&'a str, Format)>,
     /// The file it is for, whose name says the format.
     pub(crate) out: Option<&'a std::path::Path>,
     pub(crate) changes: &'a Changes,
@@ -304,33 +322,33 @@ pub(crate) struct FittedModel<'a> {
 impl FittedModel<'_> {
     /// The text that was given with only the fitted numbers replaced; or the whole model, in
     /// one file, where that is not the same model: with an include, or in another format.
-    pub(crate) fn text<D: Domain>(&self, registry: &Registry<D>) -> Result<String, Failure> {
-        let read;
-        let (text, format) = match self.given {
-            ModelSource::Text(text, format) => (text, format),
-            ModelSource::Path(path) => {
-                read = fs::read_to_string(path)
-                    .map_err(|error| io_failure("calibrate.read", path, &error))?;
-                (
-                    read.as_str(),
-                    Format::from_path(path).unwrap_or(Format::Yaml),
-                )
-            }
-        };
-        let wanted = self.out.and_then(Format::from_path).unwrap_or(format);
-        if wanted == format
+    pub(crate) fn text<D: Domain>(&self, registry: &Registry<D>) -> FittedText {
+        let wanted = self.out.and_then(Format::from_path);
+        let same_format = |format: &Format| wanted.is_none_or(|wanted| wanted == *format);
+        let given = self.given.filter(|(_, format)| same_format(format));
+        if let Some((text, format)) = given
             && let Some(edited) = self.edited(text, format)
         {
             let loaded = Loader::new(registry.catalog()).load_str(&edited, format);
             if loaded.is_ok_and(|model| model.hash() == self.judged.hash()) {
-                return Ok(edited);
+                return FittedText {
+                    text: edited,
+                    anew: None,
+                };
             }
         }
         let whole = self.judged.canonical_json();
         let mut text = parse(whole, Format::Json)
             .map_or_else(|_| whole.to_owned(), |node| node.to_json().to_pretty());
         text.push('\n');
-        Ok(text)
+        FittedText {
+            text,
+            anew: Some(if given.is_some() {
+                "the one given is in several files"
+            } else {
+                "the new file has another format"
+            }),
+        }
     }
 
     /// `text` with other numbers, if each of them stands in it.
@@ -431,5 +449,21 @@ impl<'a> Lines<'a> {
         let line = self.text.get(start..)?;
         let bytes: usize = line.chars().take(before).map(char::len_utf8).sum();
         Some(start + bytes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A column counts characters, and some of them have three bytes.
+    #[test]
+    fn a_number_is_found_behind_any_letters() {
+        let text = "{\"first\": 1,\n \"Säge 鋸\": 2, \"b\": \"60s\"}";
+        let root = parse(text, Format::Json).unwrap();
+        let number = entry(&root, "b").unwrap();
+        let lines = Lines::of(text);
+        let (from, to) = (lines.offset(number.start()), lines.offset(number.end()));
+        assert_eq!(&text[from.unwrap()..to.unwrap()], "\"60s\"");
     }
 }
