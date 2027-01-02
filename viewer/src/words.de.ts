@@ -237,6 +237,7 @@ export const german: Words = {
     lateBy: (time) => `${time} zu spät`,
     lateSoFar: (time) => `bisher ${time} zu spät`,
     earlyBy: (time) => `${time} vor Termin`,
+    justOnTime: 'pünktlich',
     due: (date) => `fällig ${date}`,
     complete: (moment) => `fertig ${moment}`,
     left: (parts) =>

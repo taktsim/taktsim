@@ -4,6 +4,7 @@
 // And whether its clock shows the weekday, date and time of each shift, in any time zone of the browser.
 // And whether its list of orders is the one of `taktsim run`, and a click on one leads to when it was complete.
 // And whether the results of each station, each kind of stop and each shift are those that `taktsim run` prints.
+// And whether a long list stays unfolded in another language.
 // With the real program, each reference model in turn, in a browser without a graphics card.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -340,6 +341,53 @@ async function listed(page: Page, model: ModelDocument, result: Result): Promise
   return wrong;
 }
 
+/** What is wrong with a long list: its button keeps the focus in it, and it stays as it is in another language. */
+async function unfolded(browser: Browser): Promise<string[]> {
+  const count = 25;
+  const orders = Array.from(
+    { length: count },
+    (_, i) => `  - {id: o${String(i)}, quantity: 90 parts, release: "2026-03-02", due: "2026-03-02T06:30"}`,
+  );
+  const text = [
+    'format: "1.0"',
+    'model: {name: many-orders}',
+    'experiment: {type: terminating, horizon: 1h, start: "2026-03-02T06:00:00Z"}',
+    'orders:',
+    ...orders,
+    'components: [{id: in, type: Source, releases: orders}, {id: cut, type: Machine, cycle_time: 1min}, {id: out, type: Sink}]',
+    'flow: [[in, cut, out]]',
+  ].join('\n');
+  const page = await browser.newPage({ locale: 'en', viewport: { width: 1280, height: 800 } });
+  const wrong: string[] = [];
+  try {
+    await view({ text }, async (url) => {
+      await page.goto(url);
+      const open = page.locator('.orders details');
+      await open.getByRole('button', { name: 'Show 15 more' }).click();
+      const focused = await page.evaluate(() => document.activeElement?.querySelector('b')?.textContent);
+      if (focused !== 'o10') wrong.push(`after the last "Show more" the focus is at ${String(focused)}, not at o10`);
+      await page.locator('.results summary').first().click();
+      await page.click('#language');
+      await page.locator('.orders', { hasText: 'Noch offen' }).waitFor();
+      const rows = await open.locator('li').count();
+      if (rows !== count)
+        wrong.push(`in the other language the list shows ${String(rows)} orders, not ${String(count)}`);
+      if (
+        await page
+          .locator('.results details')
+          .first()
+          .evaluate((list) => (list as HTMLDetailsElement).open)
+      )
+        wrong.push('in the other language a list that was folded up is open');
+    });
+  } catch (error) {
+    wrong.push(String(error));
+  } finally {
+    await page.close();
+  }
+  return wrong;
+}
+
 /** What is wrong with the orders of a model: in the page that follows it and in the saved one. */
 async function ordered(browser: Browser, text: string): Promise<string[]> {
   const folder = mkdtempSync(join(tmpdir(), 'taktsim-orders-'));
@@ -601,6 +649,10 @@ await Promise.all(
     }
   }),
 );
+const unfolds = await unfolded(browser);
+console.log(`${'many-orders'.padEnd(28)} a long list: ${unfolds.length === 0 ? 'stays unfolded' : 'wrong'}`);
+for (const one of unfolds) console.error(`  many-orders: ${one}`);
+failed.push(...unfolds);
 const byHand = await finished(browser, fileURLToPath(new URL('../test/results-by-hand.yaml', import.meta.url)));
 console.log(`${'results-by-hand'.padEnd(28)} results: ${byHand.length === 0 ? 'as the run prints them' : 'wrong'}`);
 for (const one of byHand) console.error(`  results-by-hand: ${one}`);

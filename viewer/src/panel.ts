@@ -128,7 +128,7 @@ export class Panel {
   /** In the whole line: empty until the run has ended. */
   readonly #orders = element('div', 'lists orders');
   #results: Results | null = null;
-  readonly folds: Folds = new Map();
+  readonly folds: Folds;
   #view: View;
 
   constructor(
@@ -137,7 +137,9 @@ export class Panel {
     words: Words,
     actions: PanelActions,
     explained: Explained | null,
+    folds: Folds = new Map(),
   ) {
+    this.folds = folds;
     this.#explained = explained;
     this.#host = host;
     this.#recording = recording;
@@ -436,8 +438,14 @@ export class Panel {
       more.textContent = this.#words.more(Math.min(rest, MORE_ROWS));
     };
     more.addEventListener('click', () => {
-      kept.rows = list.childElementCount + MORE_ROWS;
+      const from = list.childElementCount;
+      kept.rows = from + MORE_ROWS;
       fill();
+      if (!more.hidden) return;
+      // The button goes with the last of them, and the focus to the first of the new ones, also if it is no button.
+      const first = list.children[from]!.firstElementChild as HTMLElement;
+      if (first.localName !== 'button') first.tabIndex = -1;
+      first.focus();
     });
     fill();
     const group = element('details', '', element('summary', '', title), list, more);

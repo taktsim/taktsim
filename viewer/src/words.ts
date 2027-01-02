@@ -139,6 +139,8 @@ export interface Words {
     readonly lateBy: (time: string) => string;
     readonly lateSoFar: (time: string) => string;
     readonly earlyBy: (time: string) => string;
+    /** Complete just when it was due. */
+    readonly justOnTime: string;
     readonly due: (date: string) => string;
     readonly complete: (moment: string) => string;
     readonly left: (parts: number) => string;
@@ -496,6 +498,7 @@ export const english: Words = {
     lateBy: (time) => `${time} late`,
     lateSoFar: (time) => `${time} late so far`,
     earlyBy: (time) => `${time} early`,
+    justOnTime: 'on time',
     due: (date) => `due ${date}`,
     complete: (moment) => `complete ${moment}`,
     left: (parts) => `${parts === 1 ? '1 part' : `${String(parts)} parts`} left, in the line or not yet released`,
