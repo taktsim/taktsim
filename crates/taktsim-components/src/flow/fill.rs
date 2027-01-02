@@ -93,7 +93,7 @@ struct Room<'a> {
     /// How many units are there, and how many parts beside them.
     units: u64,
     parts: BTreeMap<&'a str, u64>,
-    /// The variant of the first entry.
+    /// The variant of the first unit in a cycle; parts that lie beside are in none.
     first: Option<String>,
 }
 
@@ -125,6 +125,12 @@ impl<'a> Room<'a> {
             parts: BTreeMap::new(),
             first: None,
         })
+    }
+
+    /// Whether the units of an entry are parts that lie beside an Assembly.
+    fn is_beside(&self, entry: &Filled) -> bool {
+        let material = entry.material().map(ComponentRef::id);
+        material.is_some_and(|material| self.beside.contains_key(material))
     }
 }
 
@@ -177,7 +183,9 @@ pub(super) fn check<'a>(
         {
             check_room(entry, room, findings);
             check_left(entry, room, &variant, findings);
-            room.first.get_or_insert(variant);
+            if !room.is_beside(entry) {
+                room.first.get_or_insert(variant);
+            }
         }
     }
     if findings.is_empty() {
@@ -397,8 +405,7 @@ fn check_left(entry: &Filled, room: &Room<'_>, variant: &str, findings: &mut Fin
             "`left` only for the units of a station: in a Buffer nothing is worked on",
         );
     }
-    let material = entry.material().map(ComponentRef::id);
-    if material.is_some_and(|material| room.beside.contains_key(material)) {
+    if room.is_beside(entry) {
         return refuse(
             format!("`left` of parts that lie beside `{id}`"),
             "`left` only for the unit in the cycle of an Assembly, which is of its product",

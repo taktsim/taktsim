@@ -1814,6 +1814,22 @@ fn outside_shifts_rows_are_unused() {
     assert_eq!(numbers, [1]);
 }
 
+/// What the claim over shifts says of the start of the run: an empty line takes its first
+/// shifts to fill, and one with a `fill` (ADR-0076) starts as the line did.
+#[test]
+fn a_filled_run_is_not_said_to_start_empty() {
+    let filled = format!("{CALENDAR}fill: [{{at: buf, quantity: 3 parts}}]\n");
+    for (model, says, never) in [
+        (CALENDAR, "the run starts empty", "`fill`"),
+        (&filled, "with the units of its `fill`", "empty"),
+    ] {
+        let periods = checks("periods: {calendar: plan}\n", THROUGHPUT);
+        let document = compared_with(model, TWO_SHIFTS_BY_HAND, &periods).0;
+        let first = &document.error_rate.assumes[0];
+        assert!(first.contains(says) && !first.contains(never), "{first}");
+    }
+}
+
 /// A plant's break code maps to `off` for a machine on a calendar, and its time is
 /// compared: early holds busy 75 min, off 15 min and idle 30 min of 120, late busy and
 /// idle an hour each, so the means are 0.5625, 0.375 and 0.0625. For a machine on no
