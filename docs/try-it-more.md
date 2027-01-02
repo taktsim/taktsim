@@ -16,12 +16,14 @@ id that the run just before it printed on its last line. Take the steps in any o
 bench (6), parts joined (13) or cut (14), a week of orders (15), stations that all move on
 together (16), a line that changes over as one (17), a machine that stops for several
 reasons (19), one that waits for people (20), people who load machines or work by hand
-(21), pallets that go round (22), a week in which some days are different (27), or a shift that starts
-with parts in the line (29). In step 18 its
-machines get their own look. Step 23 asks what to change first, and works with any of them. Step 25
-checks the times of orders against the plant's list, step 26 looks for mistakes in what was
-measured on your own line, step 30 fits a model to it, step 31 shows at which station a model
-doesn't match the plant, and step 32 says what each stop of yesterday cost.
+(21), pallets that go round (22), a week in which some days are different (25), people who are
+missing now and then (26), or a shift that starts with parts in the line (27). In step 18 its
+machines get their own look. Step 23 asks what to change first, and works with any of them.
+
+**If you have measurements from your line,** start with step 5 of the tour. Then step 28 looks for
+mistakes in what was measured, step 29 checks when orders were finished against the plant's list,
+step 30 fits a model to the data, step 31 shows at which station a model doesn't match the plant,
+and step 32 says what each stop of yesterday cost.
 
 ## 1. Run until the answer is precise enough
 
@@ -1176,7 +1178,7 @@ that has started is finished first, however urgent the next one is. If a station
 parts, the run also says how many orders were on time and in full.
 
 To ask about one order, name it: `--metric "order_lateness()[order=W10-02]"`. A run with
-`--details` lists every order. Step 25 checks such times against a plant's own list.
+`--details` lists every order. Step 29 checks such times against a plant's own list.
 
 Then watch the week: `taktsim view line.yaml`. Click `weld`: under "Cycle time" the panel names
 the time of a `large` part as well.
@@ -1837,103 +1839,204 @@ replaces no file.
 **Look for:** Does it open on your phone, and is the line large enough there? Who would you send such a
 page to, and would you mind that the whole model is in it?
 
-## 25. When was each order finished?
+## 25. A Friday that ends at noon
 
-You'll see the times at which the model finishes its orders checked against the plant's own list,
-and the two orders that the plant made in another sequence.
+You'll see what a week brings in which some days are different: a shift that ends early, one that
+doesn't take place, and a person who is missing.
 
-In a new, empty folder, save the line as `line.yaml` (or copy
-`benchmarks/try-it/order-times/line.yaml`):
+The two presses of step 20 work in two shifts now, with two fitters. In this week one fitter is
+missing on Wednesday morning, and on Friday the plant closes at twelve. In a new, empty folder, save
+this as `line.yaml` (or copy `benchmarks/try-it/exceptions/line.yaml`):
 
 ```yaml
 format: "1.0"
-model: {name: day-line, seed: 1}
-experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 8h}
-orders: {from: jobs.csv}
+model: {name: two-presses-week, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 5d}
 components:
-  - {id: source, type: Source, releases: orders}
-  - {id: cut, type: Machine, cycle_time: 40s}
-  - {id: buffer, type: Buffer, capacity: 20 parts}
-  - id: weld
+  - id: two-shift
+    type: ShiftCalendar
+    pattern:
+      - {shift: early, days: [mon, tue, wed, thu, fri], from: "06:00", to: "14:00", breaks: [{from: "09:00", to: "09:30"}]}
+      - {shift: late, days: [mon, tue, wed, thu, fri], from: "14:00", to: "22:00", breaks: [{from: "18:00", to: "18:30"}]}
+  - {id: fitters, type: Operator, people: 2, walking_time: 1min}
+  - {id: coil-a, type: Source}
+  - {id: coil-b, type: Source}
+  - id: press-a
     type: Machine
-    cycle_time: {dist: normal, mean: 70s, sd: 15s}
-    cycle_time_by_variant: {large: {dist: normal, mean: 100s, sd: 20s}}
-    setup: {per_variant: {dist: uniform, min: 8min, max: 14min}}
-  - {id: sink, type: Sink}
+    cycle_time: 30s
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 15min}}, duration: {dist: lognormal, mean: 4min, sigma: 0.6}, by: fitters}
+  - id: press-b
+    type: Machine
+    cycle_time: 30s
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 15min}}, duration: {dist: lognormal, mean: 4min, sigma: 0.6}, by: fitters}
+  - {id: boxes, type: Sink}
 flow:
-  - [source, cut, buffer, weld, sink]
+  - [coil-a, press-a, boxes]
+  - [coil-b, press-b, boxes]
+shifts:
+  - {calendar: two-shift, applies_to: [press-a, press-b, fitters], work: pause, repairs: pause}
+exceptions:
+  - {date: "2026-03-04", group: fitters, shift: early, missing: 1}
+  - {date: "2026-03-06", calendar: two-shift, shift: early, to: "12:00"}
+  - {date: "2026-03-06", calendar: two-shift, shift: late, closed: true}
 ```
 
-Save the orders of the day beside it as `jobs.csv` (or copy
-`benchmarks/try-it/order-times/jobs.csv`):
-
-```csv
-id,variant,quantity,release,due
-J-01,small,40,2026-03-02T06:00,2026-03-02
-J-02,large,30,2026-03-02T06:00,2026-03-02
-J-03,small,60,2026-03-02T07:00,2026-03-02
-J-04,large,50,2026-03-02T08:00,2026-03-02
-J-05,small,30,2026-03-02T09:00,2026-03-02
-J-06,small,45,2026-03-02T10:00,2026-03-02
-```
-
-At the end of the day the plant has a list of its own: when each order was finished. Save it as
-`finished.csv` (or copy `benchmarks/try-it/order-times/finished.csv`). The `entity` is the
-number of the order:
-
-```csv
-timestamp,entity,signal,value,unit
-2026-03-02T06:45:00+01:00,J-01,finished,40,parts
-2026-03-02T07:52:00+01:00,J-02,finished,30,parts
-2026-03-02T09:05:00+01:00,J-03,finished,60,parts
-2026-03-02T09:46:00+01:00,J-05,finished,30,parts
-2026-03-02T11:24:00+01:00,J-04,finished,50,parts
-2026-03-02T12:55:00+01:00,J-07,finished,25,parts
-```
-
-And what to check, as `finished.checks.yaml` (or copy
-`benchmarks/try-it/order-times/finished.checks.yaml`). One check covers every order of the model,
-here to within a quarter of an hour:
-
-```yaml
-format: taktsim-checks/1
-checks:
-  - metric: order_completion()
-    data: {signal: finished, kind: events}
-    threshold: {absolute: 15min}
-```
+The calendar says how every week goes. `exceptions` say what is different on a date: `from`, `to` and
+`breaks` are other hours of a shift, `closed: true` takes it out, and `extra: true` adds it on a day
+without it, such as a Saturday. What you don't write stays as usual. `missing` is how many people
+of a group are not there, from the start of that shift to the start of the next.
 
 ```sh
 taktsim run line.yaml --seed 1..100
-taktsim compare <experiment-id> finished.csv --checks finished.checks.yaml   # fails: exit code 5
 ```
 
 ```text
-The model does not match the data on 2 of 5 values.
+In 120 h, two-presses-week made 11720 ± 30 parts, 97.6 ± 0.3 parts per hour. That is the average of 100 runs, 95 % sure to within the ±.
 
-Doesn't match
-  line   order J-04 finished after   model 4 h 43 min        measured 5 h 24 min
-  line   order J-05 finished after   model 5 h 30 min        measured 3 h 46 min
+Where the time went
+  fitters    working 11 % · walking 3 % · free 38 % · missing 3 % · planned time off 45 %
 
-Matches
-…
-1 of the 6 orders has no row in the data and is not compared: J-06; most runs of the model finish it before they end, so if the plant did not, the model may be too fast.
-1 name in the data is no order of the model and is not compared: J-07.
+Shifts of two-shift
+#  shift  date        boxes parts per hour
+3  late   2026-03-03                   168
+4  early  2026-03-04                   160
+5  late   2026-03-04                   168
+6  early  2026-03-05                   168
+7  late   2026-03-05                   169
+8  early  2026-03-06                   165
+```
+
+The early shift on Wednesday is the slowest of the week: one fitter alone for two presses. Friday
+has one shift, and the hours it lacks are planned time off, so the OEE doesn't suffer from them.
+
+Then see it: `taktsim view line.yaml --at 50h`. That is Wednesday morning. Click the fitters: the
+panel says how many are there and how many are missing. On the strip below, Friday ends at noon.
+
+**Look for:** How often is a week at your plant like the plan? Could you write down what was different
+in the last one?
+
+## 26. When somebody is ill
+
+You'll see what it costs a line that people are missing on days that nobody knows beforehand.
+
+Step 25 said on which date a fitter is missing. For the weeks to come you know only how often: say
+15 % of the shifts in a bad winter. Stay in the folder of step 25 (or go to a copy of
+`benchmarks/try-it/exceptions/`), and run:
+
+```sh
+taktsim sweep line.yaml --vary components.fitters.missing=0%,15% --seed 1..100
+```
+
+```text
+Fitters missing at 2 settings, 100 runs each.
+
+  fitters missing  boxes parts per hour  boxes time from start to finish
+  0%               97.6 ± 0.3            1 min 2.68 s ± 0.16 s
+  15%              95.5 ± 0.8            1 min 4.2 s ± 0.6 s
+
+Boxes parts per hour is highest at 0%, and at every other setting it is lower.
+```
+
+One fitter can do for two presses, and that costs little. But there are shifts in which both are
+missing, and then every jam waits for the next shift. Each fitter is drawn as a shift
+begins. Wednesday morning stays as the file says, one fitter missing: a date you state goes before the
+draw.
+
+Somebody who is ill is rarely back after one shift. Say how many shifts of the calendar they stay away
+on average:
+
+```sh
+taktsim run line.yaml --seed 1..100 --set "components.fitters.missing={share: 15%, shifts: 5}"
+```
+
+```text
+In 120 h, two-presses-week made 11400 ± 200 parts, 95.3 ± 1.6 parts per hour. That is the average of 100 runs, 95 % sure to within the ±.
+```
+
+The average week is like the one at 15 % before, as just as many are missing. But its ± is twice as
+wide with as many runs, because the weeks differ more from one another: in most of them nearly everybody
+is there, and in a few both fitters are ill for days. In your own file, write it with the group: `{id: fitters, type: Operator, people: 2, missing: {share: 6%, shifts: 5}}`.
+
+**Look for:** Do you know the share for your plant, and how long somebody is away? How many people would
+you need so that a winter like that costs you nothing?
+
+## 27. A Monday that starts with parts in the line
+
+You'll see how much a shift makes when the line isn't empty at its start.
+
+On Monday at six there are 20 painted parts in the buffer before packing, one in the paint shop with
+90 s left, and one at the packer. How many parts go on the truck by ten? In a new, empty folder, save
+this as `line.yaml` (or copy `benchmarks/try-it/monday/line.yaml`):
+
+```yaml
+format: "1.0"
+model: {name: monday-morning, seed: 1}
+experiment: {type: terminating, horizon: 4h}
+fill:
+  - {at: painted, variant: light, quantity: 14 parts}
+  - {at: painted, variant: heavy, quantity: 6 parts}
+  - {at: paint, variant: heavy, left: 90s}
+  - {at: pack, variant: light}
+components:
+  - {id: parts, type: Source, variants: {light: 60%, heavy: 40%}}
+  - {id: cut, type: Machine, cycle_time: {dist: lognormal, mean: 2min, sigma: 0.3}}
+  - {id: cut-parts, type: Buffer, capacity: 10 parts}
+  - {id: paint, type: Machine, cycle_time: 2min, mtbf: {dist: exponential, mean: 1h}, mttr: {dist: exponential, mean: 12min}}
+  - {id: painted, type: Buffer, capacity: 30 parts}
+  - {id: pack, type: Machine, cycle_time: 90s}
+  - {id: truck, type: Sink}
+flow:
+  - [parts, cut, cut-parts, paint, painted, pack, truck]
+```
+
+`fill` says which units are where when the run starts. The entries of a buffer are in the order in
+which the parts came, so the 14 light ones go first. `left` is how much of its cycle a part at a
+station still needs; without it, as for the packer here, a whole cycle begins with the run.
+
+Save the same model without its `fill` as `empty.yaml` (or copy `benchmarks/try-it/monday/empty.yaml`),
+and run both:
+
+```yaml
+format: "1.0"
+model: {name: empty-line, seed: 1}
+experiment: {type: terminating, horizon: 4h}
+components:
+  - {id: parts, type: Source, variants: {light: 60%, heavy: 40%}}
+  - {id: cut, type: Machine, cycle_time: {dist: lognormal, mean: 2min, sigma: 0.3}}
+  - {id: cut-parts, type: Buffer, capacity: 10 parts}
+  - {id: paint, type: Machine, cycle_time: 2min, mtbf: {dist: exponential, mean: 1h}, mttr: {dist: exponential, mean: 12min}}
+  - {id: painted, type: Buffer, capacity: 30 parts}
+  - {id: pack, type: Machine, cycle_time: 90s}
+  - {id: truck, type: Sink}
+flow:
+  - [parts, cut, cut-parts, paint, painted, pack, truck]
+```
+
+```sh
+taktsim run empty.yaml --seed 1..100
+taktsim run line.yaml --seed 1..100
+```
+
+```text
+In 4 h, monday-morning made 118 ± 2 parts, 29.6 ± 0.6 parts per hour. That is the average of 100 runs, 95 % sure to within the ±.
+
+At the start               22 parts in the line, as the model says; the time from start to finish leaves them out
 …
 ```
 
-`J-05` was finished before `J-04`: the plant made the small order first, and the large one had to
-wait. The model makes them in the order of the list. `J-06` is in the model alone and `J-07` in the
-plant's list alone, a rush job perhaps; they are named, and fail nothing.
+The empty line makes 96. The difference is the 22 parts that were there: the packer is faster than
+the paint shop, so it works them off during the morning. Nobody knows when they came, so the time
+from start to finish is that of the others.
 
-An order is finished only once, so it is the runs that say how far one day may be from another. That
-takes at least 19 of them, and 100 are better. To check one order, name it:
-`metric: order_completion()[order=J-04]`.
+Then see it: `taktsim view line.yaml --at 0s`. Before you press play, the 20 parts are already there.
+Next Monday, change only the `fill`: the line stays the same one.
 
-**Look for:** Does your plant write down when an order is finished, and would you have found the
-swapped orders from this answer?
+**Look for:** Would somebody at your plant count what is in the line on a Monday at six? How long
+would it take, and what would they leave out?
 
-## 26. What is wrong with the data
+## 28. What is wrong with the data
 
 You'll have taktsim look through a day measured on a line and name the rows that are wrong.
 
@@ -2031,202 +2134,101 @@ states of a station show that it worked on, so check the states of a station too
 **Look for:** Try it with a file from your own line, if you have one: does it find what you knew was wrong, and
 does it complain about something that was right?
 
-## 27. A Friday that ends at noon
+## 29. When was each order finished?
 
-You'll see what a week brings in which some days are different: a shift that ends early, one that
-doesn't take place, and a person who is missing.
+You'll see the times at which the model finishes its orders checked against the plant's own list,
+and the two orders that the plant made in another sequence.
 
-The two presses of step 20 work in two shifts now, with two fitters. In this week one fitter is
-missing on Wednesday morning, and on Friday the plant closes at twelve. In a new, empty folder, save
-this as `line.yaml` (or copy `benchmarks/try-it/exceptions/line.yaml`):
+In a new, empty folder, save the line as `line.yaml` (or copy
+`benchmarks/try-it/order-times/line.yaml`):
 
 ```yaml
 format: "1.0"
-model: {name: two-presses-week, seed: 1}
-experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 5d}
+model: {name: day-line, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 8h}
+orders: {from: jobs.csv}
 components:
-  - id: two-shift
-    type: ShiftCalendar
-    pattern:
-      - {shift: early, days: [mon, tue, wed, thu, fri], from: "06:00", to: "14:00", breaks: [{from: "09:00", to: "09:30"}]}
-      - {shift: late, days: [mon, tue, wed, thu, fri], from: "14:00", to: "22:00", breaks: [{from: "18:00", to: "18:30"}]}
-  - {id: fitters, type: Operator, people: 2, walking_time: 1min}
-  - {id: coil-a, type: Source}
-  - {id: coil-b, type: Source}
-  - id: press-a
+  - {id: source, type: Source, releases: orders}
+  - {id: cut, type: Machine, cycle_time: 40s}
+  - {id: buffer, type: Buffer, capacity: 20 parts}
+  - id: weld
     type: Machine
-    cycle_time: 30s
-    stops:
-      - {stop: jam, every: {running_time: {dist: exponential, mean: 15min}}, duration: {dist: lognormal, mean: 4min, sigma: 0.6}, by: fitters}
-  - id: press-b
-    type: Machine
-    cycle_time: 30s
-    stops:
-      - {stop: jam, every: {running_time: {dist: exponential, mean: 15min}}, duration: {dist: lognormal, mean: 4min, sigma: 0.6}, by: fitters}
-  - {id: boxes, type: Sink}
+    cycle_time: {dist: normal, mean: 70s, sd: 15s}
+    cycle_time_by_variant: {large: {dist: normal, mean: 100s, sd: 20s}}
+    setup: {per_variant: {dist: uniform, min: 8min, max: 14min}}
+  - {id: sink, type: Sink}
 flow:
-  - [coil-a, press-a, boxes]
-  - [coil-b, press-b, boxes]
-shifts:
-  - {calendar: two-shift, applies_to: [press-a, press-b, fitters], work: pause, repairs: pause}
-exceptions:
-  - {date: "2026-03-04", group: fitters, shift: early, missing: 1}
-  - {date: "2026-03-06", calendar: two-shift, shift: early, to: "12:00"}
-  - {date: "2026-03-06", calendar: two-shift, shift: late, closed: true}
+  - [source, cut, buffer, weld, sink]
 ```
 
-The calendar says how every week goes. `exceptions` say what is different on a date: `from`, `to` and
-`breaks` are other hours of a shift, `closed: true` takes it out, and `extra: true` adds it on a day
-without it, such as a Saturday. What you don't write stays as usual. `missing` is how many people
-of a group are not there, from the start of that shift to the start of the next.
+Save the orders of the day beside it as `jobs.csv` (or copy
+`benchmarks/try-it/order-times/jobs.csv`):
+
+```csv
+id,variant,quantity,release,due
+J-01,small,40,2026-03-02T06:00,2026-03-02
+J-02,large,30,2026-03-02T06:00,2026-03-02
+J-03,small,60,2026-03-02T07:00,2026-03-02
+J-04,large,50,2026-03-02T08:00,2026-03-02
+J-05,small,30,2026-03-02T09:00,2026-03-02
+J-06,small,45,2026-03-02T10:00,2026-03-02
+```
+
+At the end of the day the plant has a list of its own: when each order was finished. Save it as
+`finished.csv` (or copy `benchmarks/try-it/order-times/finished.csv`). The `entity` is the
+number of the order:
+
+```csv
+timestamp,entity,signal,value,unit
+2026-03-02T06:45:00+01:00,J-01,finished,40,parts
+2026-03-02T07:52:00+01:00,J-02,finished,30,parts
+2026-03-02T09:05:00+01:00,J-03,finished,60,parts
+2026-03-02T09:46:00+01:00,J-05,finished,30,parts
+2026-03-02T11:24:00+01:00,J-04,finished,50,parts
+2026-03-02T12:55:00+01:00,J-07,finished,25,parts
+```
+
+And what to check, as `finished.checks.yaml` (or copy
+`benchmarks/try-it/order-times/finished.checks.yaml`). One check covers every order of the model,
+here to within a quarter of an hour:
+
+```yaml
+format: taktsim-checks/1
+checks:
+  - metric: order_completion()
+    data: {signal: finished, kind: events}
+    threshold: {absolute: 15min}
+```
 
 ```sh
 taktsim run line.yaml --seed 1..100
+taktsim compare <experiment-id> finished.csv --checks finished.checks.yaml   # fails: exit code 5
 ```
 
 ```text
-In 120 h, two-presses-week made 11720 ± 30 parts, 97.6 ± 0.3 parts per hour. That is the average of 100 runs, 95 % sure to within the ±.
+The model does not match the data on 2 of 5 values.
 
-Where the time went
-  fitters    working 11 % · walking 3 % · free 38 % · missing 3 % · planned time off 45 %
+Doesn't match
+  line   order J-04 finished after   model 4 h 43 min        measured 5 h 24 min
+  line   order J-05 finished after   model 5 h 30 min        measured 3 h 46 min
 
-Shifts of two-shift
-#  shift  date        boxes parts per hour
-3  late   2026-03-03                   168
-4  early  2026-03-04                   160
-5  late   2026-03-04                   168
-6  early  2026-03-05                   168
-7  late   2026-03-05                   169
-8  early  2026-03-06                   165
-```
-
-The early shift on Wednesday is the slowest of the week: one fitter alone for two presses. Friday
-has one shift, and the hours it lacks are planned time off, so the OEE doesn't suffer from them.
-
-Then see it: `taktsim view line.yaml --at 50h`. That is Wednesday morning. Click the fitters: the
-panel says how many are there and how many are missing. On the strip below, Friday ends at noon.
-
-**Look for:** How often is a week at your plant like the plan? Could you write down what was different
-in the last one?
-
-## 28. When somebody is ill
-
-You'll see what it costs a line that people are missing on days that nobody knows beforehand.
-
-Step 27 said on which date a fitter is missing. For the weeks to come you know only how often: say
-15 % of the shifts in a bad winter. Stay in the folder of step 27 (or go to a copy of
-`benchmarks/try-it/exceptions/`), and run:
-
-```sh
-taktsim sweep line.yaml --vary components.fitters.missing=0%,15% --seed 1..100
-```
-
-```text
-Fitters missing at 2 settings, 100 runs each.
-
-  fitters missing  boxes parts per hour  boxes time from start to finish
-  0%               97.6 ± 0.3            1 min 2.68 s ± 0.16 s
-  15%              95.5 ± 0.8            1 min 4.2 s ± 0.6 s
-
-Boxes parts per hour is highest at 0%, and at every other setting it is lower.
-```
-
-One fitter can do for two presses, and that costs little. But there are shifts in which both are
-missing, and then every jam waits for the next shift. Each fitter is drawn as a shift
-begins. Wednesday morning stays as the file says, one fitter missing: a date you state goes before the
-draw.
-
-Somebody who is ill is rarely back after one shift. Say how many shifts of the calendar they stay away
-on average:
-
-```sh
-taktsim run line.yaml --seed 1..100 --set "components.fitters.missing={share: 15%, shifts: 5}"
-```
-
-```text
-In 120 h, two-presses-week made 11400 ± 200 parts, 95.3 ± 1.6 parts per hour. That is the average of 100 runs, 95 % sure to within the ±.
-```
-
-The average week is like the one at 15 % before, as just as many are missing. But its ± is twice as
-wide with as many runs, because the weeks differ more from one another: in most of them nearly everybody
-is there, and in a few both fitters are ill for days. In your own file, write it with the group: `{id: fitters, type: Operator, people: 2, missing: {share: 6%, shifts: 5}}`.
-
-**Look for:** Do you know the share for your plant, and how long somebody is away? How many people would
-you need so that a winter like that costs you nothing?
-
-## 29. A Monday that starts with parts in the line
-
-You'll see how much a shift makes when the line isn't empty at its start.
-
-On Monday at six there are 20 painted parts in the buffer before packing, one in the paint shop with
-90 s left, and one at the packer. How many parts go on the truck by ten? In a new, empty folder, save
-this as `line.yaml` (or copy `benchmarks/try-it/monday/line.yaml`):
-
-```yaml
-format: "1.0"
-model: {name: monday-morning, seed: 1}
-experiment: {type: terminating, horizon: 4h}
-fill:
-  - {at: painted, variant: light, quantity: 14 parts}
-  - {at: painted, variant: heavy, quantity: 6 parts}
-  - {at: paint, variant: heavy, left: 90s}
-  - {at: pack, variant: light}
-components:
-  - {id: parts, type: Source, variants: {light: 60%, heavy: 40%}}
-  - {id: cut, type: Machine, cycle_time: {dist: lognormal, mean: 2min, sigma: 0.3}}
-  - {id: cut-parts, type: Buffer, capacity: 10 parts}
-  - {id: paint, type: Machine, cycle_time: 2min, mtbf: {dist: exponential, mean: 1h}, mttr: {dist: exponential, mean: 12min}}
-  - {id: painted, type: Buffer, capacity: 30 parts}
-  - {id: pack, type: Machine, cycle_time: 90s}
-  - {id: truck, type: Sink}
-flow:
-  - [parts, cut, cut-parts, paint, painted, pack, truck]
-```
-
-`fill` says which units are where when the run starts. The entries of a buffer are in the order in
-which the parts came, so the 14 light ones go first. `left` is how much of its cycle a part at a
-station still needs; without it, as for the packer here, a whole cycle begins with the run.
-
-Save the same model without its `fill` as `empty.yaml` (or copy `benchmarks/try-it/monday/empty.yaml`),
-and run both:
-
-```yaml
-format: "1.0"
-model: {name: empty-line, seed: 1}
-experiment: {type: terminating, horizon: 4h}
-components:
-  - {id: parts, type: Source, variants: {light: 60%, heavy: 40%}}
-  - {id: cut, type: Machine, cycle_time: {dist: lognormal, mean: 2min, sigma: 0.3}}
-  - {id: cut-parts, type: Buffer, capacity: 10 parts}
-  - {id: paint, type: Machine, cycle_time: 2min, mtbf: {dist: exponential, mean: 1h}, mttr: {dist: exponential, mean: 12min}}
-  - {id: painted, type: Buffer, capacity: 30 parts}
-  - {id: pack, type: Machine, cycle_time: 90s}
-  - {id: truck, type: Sink}
-flow:
-  - [parts, cut, cut-parts, paint, painted, pack, truck]
-```
-
-```sh
-taktsim run empty.yaml --seed 1..100
-taktsim run line.yaml --seed 1..100
-```
-
-```text
-In 4 h, monday-morning made 118 ± 2 parts, 29.6 ± 0.6 parts per hour. That is the average of 100 runs, 95 % sure to within the ±.
-
-At the start               22 parts in the line, as the model says; the time from start to finish leaves them out
+Matches
+…
+1 of the 6 orders has no row in the data and is not compared: J-06; most runs of the model finish it before they end, so if the plant did not, the model may be too fast.
+1 name in the data is no order of the model and is not compared: J-07.
 …
 ```
 
-The empty line makes 96. The difference is the 22 parts that were there: the packer is faster than
-the paint shop, so it works them off during the morning. Nobody knows when they came, so the time
-from start to finish is that of the others.
+`J-05` was finished before `J-04`: the plant made the small order first, and the large one had to
+wait. The model makes them in the order of the list. `J-06` is in the model alone and `J-07` in the
+plant's list alone, a rush job perhaps; they are named, and fail nothing.
 
-Then see it: `taktsim view line.yaml --at 0s`. Before you press play, the 20 parts are already there.
-Next Monday, change only the `fill`: the line stays the same one.
+An order is finished only once, so it is the runs that say how far one day may be from another. That
+takes at least 19 of them, and 100 are better. To check one order, name it:
+`metric: order_completion()[order=J-04]`.
 
-**Look for:** Would somebody at your plant count what is in the line on a Monday at six? How long
-would it take, and what would they leave out?
+**Look for:** Does your plant write down when an order is finished, and would you have found the
+swapped orders from this answer?
 
 ## 30. Let the data set the time
 

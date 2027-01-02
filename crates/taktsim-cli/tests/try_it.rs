@@ -58,11 +58,11 @@ const STEPS: [(Page, &str); 42] = [
     (Page::More, "How many pallets?"),
     (Page::More, "What to change first"),
     (Page::More, "Take a run with you"),
-    (Page::More, "When was each order finished?"),
-    (Page::More, "What is wrong with the data"),
     (Page::More, "A Friday that ends at noon"),
     (Page::More, "When somebody is ill"),
     (Page::More, "A Monday that starts with parts in the line"),
+    (Page::More, "What is wrong with the data"),
+    (Page::More, "When was each order finished?"),
     (Page::More, "Let the data set the time"),
     (Page::More, "See where the model and the plant differ"),
     (Page::More, "What each stop of yesterday cost"),
@@ -850,11 +850,11 @@ fn more_15_a_week_of_orders() {
     }
 }
 
-/// Explore more, step 25: the two orders the plant made in another sequence are the ones
+/// Explore more, step 29: the two orders the plant made in another sequence are the ones
 /// found, and the orders only one side has are named.
 #[test]
-fn more_25_when_was_each_order_finished() {
-    let walk = walk(&Page::More.step(25));
+fn more_29_when_was_each_order_finished() {
+    let walk = walk(&Page::More.step(29));
     let id = walk.experiments[0].as_str();
     let compared = walk.dir.taktsim(&[
         "compare",
@@ -1127,11 +1127,11 @@ fn more_24_take_a_run_with_you() {
     walk(&Page::More.step(24));
 }
 
-/// Explore more, step 26: the report names the rows that are wrong in the page's file, the
+/// Explore more, step 28: the report names the rows that are wrong in the page's file, the
 /// missing hour among them, and says nothing of the week it was made from.
 #[test]
-fn more_26_what_is_wrong_with_the_data() {
-    let walk = walk(&Page::More.step(26));
+fn more_28_what_is_wrong_with_the_data() {
+    let walk = walk(&Page::More.step(28));
     let checked = |data: &str| {
         let args = ["check-data", "line.yaml", data];
         let checks = ["--checks", "line.checks.yaml", "--format", "json"];
@@ -1175,11 +1175,11 @@ fn more_26_what_is_wrong_with_the_data() {
     );
 }
 
-/// Explore more, step 27: Wednesday's early shift, with one fitter of two, is the slowest,
+/// Explore more, step 25: Wednesday's early shift, with one fitter of two, is the slowest,
 /// Friday has one shift of six hours, and half a shift of 120 h of two people is missing.
 #[test]
-fn more_27_a_friday_that_ends_at_noon() {
-    let walk = walk(&Page::More.step(27));
+fn more_25_a_friday_that_ends_at_noon() {
+    let walk = walk(&Page::More.step(25));
     let missing = state_share(&walk, 0, "fitters", "missing").unwrap();
     // One of two from 06:00 to 14:00, without the break, which is time off for both.
     assert!((missing - 7.5 / 240.0).abs() < 1e-9, "{missing}");
@@ -1203,23 +1203,23 @@ fn more_27_a_friday_that_ends_at_noon() {
     assert!(last["to"].as_str().unwrap().contains("T12:00:00"), "{last}");
 }
 
-/// Explore more, step 28: 15 % are missing on top of Wednesday morning's one of two. By hand, 65.5
+/// Explore more, step 26: 15 % are missing on top of Wednesday morning's one of two. By hand, 65.5
 /// hours of each fitter's week are working time, and of these 131 the draws decide 116. In 100
 /// weeks, two people with some 2 stretches of 5 shifts each are about 400 draws, whose share
 /// is 15 ± 2 %, so the state is within 3 × 0.01 of what it is by hand.
 #[test]
-fn more_28_when_somebody_is_ill() {
-    let walk = walk(&Page::More.step(28));
+fn more_26_when_somebody_is_ill() {
+    let walk = walk(&Page::More.step(26));
     let missing = state_share(&walk, 0, "fitters", "missing").unwrap();
     let by_hand = (7.5 + 0.15 * 116.0) / 240.0;
     assert!((missing - by_hand).abs() < 0.03, "{missing} {by_hand}");
 }
 
-/// Explore more, step 29: the 22 parts that were in the line come off it by ten, and the
+/// Explore more, step 27: the 22 parts that were in the line come off it by ten, and the
 /// result says that they were there.
 #[test]
-fn more_29_a_monday_that_starts_with_parts_in_the_line() {
-    let walk = walk(&Page::More.step(29));
+fn more_27_a_monday_that_starts_with_parts_in_the_line() {
+    let walk = walk(&Page::More.step(27));
     let value = |run: usize, name: &str| {
         let shown = walk.ok(&["store", "show", &walk.experiments[run], "--format", "json"]);
         let shown = shown.json();
