@@ -105,7 +105,7 @@ it. About 1 is what chance alone makes.
 
 **And are the data themselves right?** `taktsim check-data` names the rows that are wrong, such as
 a count that is missing, a value that cannot be or a counter that falls, and those to look at, such as
-rows that are there twice or a signal that stood still. Explore more, step 26, has a day with such mistakes.
+rows that are there twice or a signal that stood still. Explore more, step 28, has a day with such mistakes.
 
 **And who finds the right numbers?** `taktsim calibrate` does: you say which times may change, and it
 fits them to some of the days and judges the model on the others. It says how sure each time is, and
@@ -194,6 +194,12 @@ each with a small line of its own:
 - **"What should we change first?"** taktsim tries a small improvement of each thing in the line
   and puts them in order of what they bring. In the example that is one more pallet, and not a
   faster press, although the presses work most of the time (step 23).
+- **"What does a week bring in which Friday ends at noon and a fitter is ill?"** A model can say
+  what is different on one date, and how often people are missing on days that nobody knows
+  beforehand (steps 25 and 26).
+- **"How many parts go on the truck by ten?"** A run can start with the parts that are in the
+  line. In the example 22 parts are there at six, and the shift makes 118 by ten and not 96
+  (step 27).
 - **"Bigger lots, or a faster changeover?"** The whole line runs empty and changes over
   as one (step 17).
 
@@ -206,8 +212,9 @@ of 499 machines.
   follows it. `taktsim render` gives the line's flow as a diagram for a document.
 - **The picture shows one run,** so its numbers have no range. `taktsim run` with many
   seeds gives that.
-- **It does not find the right values for you.** When the model doesn't match, you
-  (or an agent) change a value and compare again, as in step 5.
+- **It does not repair a model by itself.** `calibrate` fits the numbers that you name, within
+  limits that you set. If something is missing in the model, such as a kind of stop, you (or an
+  agent) have to add it.
 - **It does not search for the best settings of several values together,** such as buffers and
   people. You try one value at up to 20 settings.
 - **It does not know what a change costs.** It says what each one brings.

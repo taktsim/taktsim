@@ -29,10 +29,14 @@ When you have done the tour, [Explore more](try-it-more.md) has the rest: a week
 orders and which finish late, parts joined into a product, a panel cut into boards, a
 repair bench, a car line whose stations move on together, and more.
 
-**Did the tour with an earlier version?** New in 0.5 are steps 19 to 24 of
-[Explore more](try-it-more.md): kinds of stop, people, pallets, what to change first, and a run
-as one web page. New in 0.4 were step 3 here, the line running in your browser, and step 18 there,
-machines that look like yours.
+**Did the tour with an earlier version?** New in 0.6 are steps 25 to 32 of
+[Explore more](try-it-more.md): days that are different, people who are missing, a line that
+starts with parts in it, mistakes in your data, when orders were finished, a model fitted to
+your data, how well it fits, shown on the line, and what each stop of a day cost. The viewer also shows more at the end of
+step 7 here, and of steps 7, 15 and 19 there: warnings, date and time, late orders, and the results
+of the run. New in 0.5 were steps 19 to 24 there: kinds of stop, people, pallets, what to change first,
+and a run as one web page. New in 0.4 were step 3 here, the line running in your browser, and step 18
+there, machines that look like yours.
 
 ## 1. Install
 
@@ -338,6 +342,9 @@ data could show not to match. Nothing contradicts the model now, but the data ca
 prove it right either. Add `--details` to see, for each value, how much more data
 would decide it, and a score of how far the model is off: with 45 seconds it is 5.9,
 with 55 seconds 1. About 1 is what chance alone makes.
+
+Here you tried the 55 seconds by hand. In [Explore more](try-it-more.md), step 28 looks for mistakes in
+such data first, step 30 lets taktsim find the time, and step 31 shows the gaps on the line.
 
 Why: [From model to reality](concepts/14-model-to-reality.md).
 
