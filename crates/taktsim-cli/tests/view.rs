@@ -854,12 +854,7 @@ fn focus_needs_a_running_view() {
             stream.write_all(answer.as_bytes()).unwrap();
         }
     });
-    for found in [
-        "another program, or another version",
-        "another program, or another version",
-        "no answer",
-        "connection refused",
-    ] {
+    let ask = |found: &str| {
         let args = ["view", "focus", "cut", "--port", &port, "--format", "json"];
         let said = dir.taktsim(&args);
         let error = json(said.stderr.as_bytes());
@@ -868,8 +863,13 @@ fn focus_needs_a_running_view() {
             (7, Some("view.not_running"))
         );
         assert_eq!(error["found"], found);
-    }
+    };
+    ask("another program, or another version");
+    ask("another program, or another version");
+    ask("no answer");
+    // Until the thread is over, its port still takes connections.
     answering.join().unwrap();
+    ask("connection refused");
 }
 
 /// `focus` is a command of `view`, not the name of a model.
