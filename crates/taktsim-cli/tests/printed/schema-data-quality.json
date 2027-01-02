@@ -162,12 +162,20 @@
             "minimum": 0,
             "type": "integer"
           },
+          "seconds": {
+            "description": "How long it is; in a model with shift calendars, only the working time in it.",
+            "type": "number"
+          },
           "signal": {
             "description": "Which signal.",
             "type": "string"
           },
           "to": {
             "description": "Its end.",
+            "type": "string"
+          },
+          "worked_on": {
+            "description": "The station whose states say that it worked on in this time. Only then does a `silence` or an `unchanged` lower the score.",
             "type": "string"
           }
         },
@@ -217,7 +225,7 @@
       "type": "object"
     },
     "passed": {
-      "description": "Whether `score` is at least `wanted`: exit 0, otherwise 5.",
+      "description": "Whether `score` is at least `wanted`: exit 0, otherwise 5. A `silence` or `unchanged` among `faults` can still be a hole: it lowers the score only if a station's states show that it worked on.",
       "type": "boolean"
     },
     "score": {

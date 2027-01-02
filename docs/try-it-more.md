@@ -2020,5 +2020,8 @@ welder went on reporting work in that time, so the line ran and its counter fail
 The percentages say how much of the data is left for each value. Below 90 % the day is too poor to
 judge a model by. What to do stands under each kind: correct the file, or leave the day out.
 
+Read the second list also when the data pass. A time without rows lowers the percentage only if the
+states of a station show that it worked on, so check the states of a station too.
+
 **Look for:** Try it with a file from your own line, if you have one: does it find what you knew was wrong, and
 does it complain about something that was right?
