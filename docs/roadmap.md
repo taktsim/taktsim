@@ -1183,7 +1183,8 @@ charts, and per-shift orders, which the result does not have either.
   units than places, is refused at load with its path. Every reference model without a
   fill keeps its trace, byte for byte.
 
-**M48 Judge the plant's data.** Status: first part done (2027-01-02, PR #369).
+**M48 Judge the plant's data.** Status: two of three parts done (2027-01-02, PR #369 and
+PR #375).
 
 - A report on the measured data before anything is fitted to them: gaps, counters that
   fall, duplicates, values that do not change (ADR-0017 left these for here), each with

@@ -88,6 +88,7 @@ measurements.
 | [0071](0071-what-to-change-first.md) | `explain` tries one small step of each thing a plant can work on and says which brings most | accepted | M38 |
 | [0072](0072-a-run-as-one-web-page.md) | `view --save` writes a run as one web page, for a phone or for somebody without taktsim | accepted | v0.5 |
 | [0073](0073-fitting-a-model-to-measured-data.md) | Gauss-Newton steps fit a model's times to measured data; later periods judge it, and a certificate says so | accepted | M49 |
+| [0075](0075-what-is-wrong-in-a-plants-data.md) | `check-data` names each fault in measured data with its row, and says how much of them can be used | accepted | M48 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters; roadmap,
