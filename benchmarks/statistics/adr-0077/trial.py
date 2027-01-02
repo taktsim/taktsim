@@ -3,13 +3,20 @@ of eight hours and one that is judged, ten times over with other days. `results-
 
 The plant is the line with its true times, run by taktsim with a list of stops drawn here, so
 the truth is known: the same run again with one of them left out, or with the slowest station
-10 % slower. The model is the line as a fit would leave it: each cycle time up to 1 % off, and
-its own stops, which are not drawn. That stands for `calibrate`, which is not in this version.
+10 % slower. The model has its own stops, which are not drawn, and the cycle times of
 
-Needs `taktsim` on the PATH and nothing else:
+- `fitted`: `fitted.csv`, what the search of `calibrate` finds on each line, from 20 days as in
+  ADR-0073 §8: the values that `calibrate_finds_200_lines_again` prints of the first 20 lines
+  (crates/taktsim-run/tests/calibrate_recovery.rs). No day of this trial was fitted;
+- `near`: the true ones, each up to 1 % off.
 
-    python3 -I trial.py missing 10   # lines × 10 judged days, each as it is and 10 % slower; about 20 minutes on 4 cores
-    python3 -I trial.py costs 1      # the 20 longest stops of one day of each line; about 25 minutes
+The twenty ordinary days are `shared` by the ten judged ones of a line, each played right after them,
+as §9 has it, or each judged day has its `own`.
+
+Needs `taktsim` on the PATH and nothing else. On 4 cores the first takes a few minutes, the second about 20:
+
+    python3 -I trial.py missing 10 fitted shared
+    python3 -I trial.py costs 1 fitted shared   # the 20 longest stops of one day of each line
 """
 import concurrent.futures, csv, datetime, json, os, random, statistics, subprocess, sys, tempfile
 
@@ -19,8 +26,9 @@ DAYS = 22  # The first starts empty, twenty are ordinary, the last one is judged
 STOPS = 20  # The command's own limit: it tries the longest ones.
 
 
-def lines():
-    with open(os.path.join(HERE, "..", "adr-0073", "lines.csv")) as file:
+def lines(path=("..", "adr-0073", "lines.csv")):
+    """The cycle time, the work between two stops and the length of one, of each station of 20 lines."""
+    with open(os.path.join(HERE, *path)) as file:
         rows = [[float(x) for x in row] for row in list(csv.reader(file))[1:]]
     return [[row[2:5] for row in rows if row[0] == i] for i in range(20)]
 
@@ -93,46 +101,65 @@ def ask(folder, counts, stops, count, *more):
     return taktsim(folder, "stop-costs", "line.yaml", "data.csv", "--checks", "checks.yaml", *more)
 
 
-def cases(judged, some=None):
-    for i, times in enumerate(lines()):
-        if some is not None and i != some:
-            continue
-        off = random.Random(7700 + i)
-        fitted = [[cycle * off.uniform(0.99, 1.01), every, lasts] for cycle, every, lasts in times]
-        for j in range(judged):
-            rng = random.Random(77_000 + 100 * i + j)
-            with tempfile.TemporaryDirectory() as folder:
-                with open(os.path.join(folder, "line.yaml"), "w") as file:
-                    file.write(model("line", fitted))
-                yield i, folder, times, draw(times, rng), 500_000 + 100 * i + j
+def near(i, times):
+    off = random.Random(7700 + i)
+    return [[cycle * off.uniform(0.99, 1.01), every, lasts] for cycle, every, lasts in times]
 
 
-def missing(judged):
-    found = {"as it is": [], "10 % slower": []}
-    for i, folder, times, stops, seed in cases(judged):
+def case(i, j, source, days, folder):
+    """Writes the model; the true times, the stops and the seed of judged day j of line i."""
+    times = lines()[i]
+    with open(os.path.join(folder, "line.yaml"), "w") as file:
+        file.write(model("line", lines(("fitted.csv",))[i] if source == "fitted" else near(i, times)))
+    drawn = lambda j: draw(times, random.Random(77_000 + 100 * i + j))
+    stops, seed = drawn(j), 500_000 + 100 * i + j
+    if days == "shared":
+        # The same stops and the same seed make the same ordinary days.
+        stops = [stop for stop in drawn(0) if stop[0] < DAYS - 1] + [stop for stop in stops if stop[0] == DAYS - 1]
+        seed = 500_000 + 100 * i
+    return times, stops, seed
+
+
+def missing_on(i, j, source, days):
+    with tempfile.TemporaryDirectory() as folder:
+        times, stops, seed = case(i, j, source, days, folder)
         normal = made(folder, times, stops, seed)
         worst = max(range(len(times)), key=lambda m: times[m][0] * (1 + times[m][2] / times[m][1]))
         slow = [[cycle * (1.1 if m == worst else 1), *rest] for m, (cycle, *rest) in enumerate(times)]
         # The days before are as they were; only the last one is slower.
         slower = normal[:-1] + made(folder, slow, stops, seed)[-1:]
-        for name, counts in (("as it is", normal), ("10 % slower", slower)):
+        rows = []
+        for counts in (normal, slower):
             said = ask(folder, counts, stops, len(times), "--max-stops", "0")
             lost = normal[-1] - counts[-1]
             gap = said.get("missing")
             held = gap is not None and gap["lower"] <= lost <= gap["upper"]
-            found[name].append((i, said["answer"], held, lost, gap and gap["upper"] - gap["value"], any(w["type"] == "stop_costs.uneven_days" for w in said["warnings"])))
-    for name, rows in found.items():
+            rows.append((i, said["answer"], held, lost, gap and gap["upper"] - gap["value"], any(w["type"] == "stop_costs.uneven_days" for w in said["warnings"]), said.get("reason")))
+        return rows
+
+
+def pooled(job, asked):
+    with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("JOBS", os.cpu_count()))) as pool:
+        return list(pool.map(lambda args: job(*args), asked))
+
+
+def missing(judged, source, days):
+    both = pooled(missing_on, [(i, j, source, days) for i in range(20) for j in range(judged)])
+    for name, rows in (("as it is", [one[0] for one in both]), ("10 % slower", [one[1] for one in both])):
         told = [row for row in rows if row[1] != "cannot_tell_yet"]
         count = lambda word: sum(row[1] == word for row in rows)
         print(f"{name}: {len(rows)} days, {len(told)} with an answer on {len({row[0] for row in told})} lines; missing {count('missing')}, "
               f"more_than_explained {count('more_than_explained')}; the interval holds the true loss on {sum(row[2] for row in told)}; "
               f"lost {statistics.mean(row[3] for row in rows):.1f} parts on average, +/- {statistics.mean(row[4] for row in told):.1f}; uneven_days on {sum(row[5] for row in told)}")
+        for row in sorted({(row[0], row[6]) for row in rows if row[1] == "cannot_tell_yet"}):
+            print(f"  no answer on line {row[0]}: {row[1]}")
 
 
-def costs_on(line, judged):
-    """(held, said, true) of each stop of the judged days of one line."""
+def costs_on(i, j, source, days):
+    """(line, held, said, true) of each stop of a judged day."""
     rows = []
-    for _, folder, times, stops, seed in cases(judged, line):
+    with tempfile.TemporaryDirectory() as folder:
+        times, stops, seed = case(i, j, source, days, folder)
         normal = made(folder, times, stops, seed)
         said = ask(folder, normal, stops, len(times), "--max-stops", str(STOPS))
         day = [k for k, stop in enumerate(stops) if stop[0] == DAYS - 1]
@@ -144,21 +171,19 @@ def costs_on(line, judged):
             cost = stop["cost"]
             # A cost that is the same in every run has no interval: then it is the value, to a part.
             lower, upper = cost.get("lower", cost["value"] - 0.5), cost.get("upper", cost["value"] + 0.5)
-            rows.append((lower <= truth <= upper, cost["value"], truth))
+            rows.append((i, lower <= truth <= upper, cost["value"], truth))
     return rows
 
 
-def costs(judged):
-    rows = []
-    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
-        for line, found in enumerate(pool.map(lambda line: costs_on(line, judged), range(20))):
-            rows += found
-            if found:
-                print(f"line {line}: {len(found)} stops, the interval holds {sum(row[0] for row in found)}", flush=True)
-    held = sum(row[0] for row in rows)
-    print(f"costs: {len(rows)} stops, {statistics.mean(row[1] for row in rows):.2f} parts on average, truly {statistics.mean(row[2] for row in rows):.2f}; "
-          f"off by {statistics.mean(abs(row[1] - row[2]) for row in rows):.2f}; the interval holds {held} ({100 * held / len(rows):.1f} %)")
+def costs(judged, source, days):
+    rows = sum(pooled(costs_on, [(i, j, source, days) for i in range(20) for j in range(judged)]), [])
+    for i in range(20):
+        of = [row[1] for row in rows if row[0] == i]
+        print(f"line {i}: {len(of)} stops, the interval holds {sum(of)}")
+    held = sum(row[1] for row in rows)
+    print(f"costs: {len(rows)} stops, {statistics.mean(row[2] for row in rows):.2f} parts on average, truly {statistics.mean(row[3] for row in rows):.2f}; "
+          f"off by {statistics.mean(abs(row[2] - row[3]) for row in rows):.2f}; the interval holds {held} ({100 * held / len(rows):.1f} %)")
 
 
 if __name__ == "__main__":
-    {"missing": missing, "costs": costs}[sys.argv[1]](int(sys.argv[2]))
+    {"missing": missing, "costs": costs}[sys.argv[1]](int(sys.argv[2]), *sys.argv[3:5])
