@@ -1662,6 +1662,9 @@ fn a_page_has_every_warning_about_the_model() {
         save(&dir, "line.yaml", &mended);
         assert_eq!(page.warned(), Json::Array(Vec::new()), "{name}");
         assert_eq!(validated(&dir, "line.yaml"), Vec::<Json>::new());
+        // Until the new run is there, a page that comes gets the one before, cut short. Its header
+        // can come before the warnings, its end cannot.
+        while page.next().0 != 2 {}
         // A page that comes now hears of none, so one that comes back forgets those it had.
         let mut late = view.page();
         late.recording();
