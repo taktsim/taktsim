@@ -14,6 +14,7 @@
             "view focus",
             "check-data",
             "compare",
+            "calibrate",
             "sweep",
             "explain",
             "what-if",
@@ -78,7 +79,7 @@
       "long_running": false,
       "name": "describe",
       "needs_person": false,
-      "purpose": "Print the list of commands and the exit codes, or all about one command, as one JSON document",
+      "purpose": "Print the commands and the exit codes, or all about one command, as one JSON document",
       "result_schemas": [
         {
           "document": "taktsim-describe/2",
@@ -112,6 +113,7 @@
             "what-if",
             "sweep",
             "explain",
+            "calibration",
             "result-summary",
             "comparison-summary",
             "what-if-summary",
@@ -194,7 +196,7 @@
       "long_running": false,
       "name": "schema",
       "needs_person": false,
-      "purpose": "Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
+      "purpose": "Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `calibration`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
       "result_schemas": [
         {
           "document": "https://json-schema.org/draft/2020-12/schema",
@@ -279,7 +281,7 @@
       "long_running": false,
       "name": "validate",
       "needs_person": false,
-      "purpose": "Check a model without running it; with `--set`, return the new version",
+      "purpose": "Check a model without running it",
       "result_schemas": [
         {
           "document": "taktsim-validation/1",
@@ -644,7 +646,7 @@
       "long_running": false,
       "name": "render",
       "needs_person": false,
-      "purpose": "Draw a model's flow as a Mermaid diagram, for a person to check that it is their line",
+      "purpose": "Draw a model's flow as a Mermaid diagram, for a person to check",
       "result_schemas": [
         {
           "document": "taktsim-diagram/1",
@@ -724,7 +726,7 @@
       "long_running": false,
       "name": "shapes",
       "needs_person": false,
-      "purpose": "Check the shapes of a model's stations and units, in `line.shapes.yaml` beside `line.yaml`, which `view` draws; it is a trial, which any version may change",
+      "purpose": "Check the shapes that `view` draws of stations and units, in `line.shapes.yaml` beside `line.yaml`; a trial that any version may change",
       "result_schemas": [
         {
           "document": "taktsim-shapes-check/0",
@@ -903,7 +905,7 @@
         "view.ready",
         "view.saved"
       ],
-      "purpose": "Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C",
+      "purpose": "Show a model in the browser, moving, and follow its files while they are edited, until Ctrl+C",
       "result_schemas": [],
       "warning_types": [
         "model.unused_calendar",
@@ -1280,6 +1282,260 @@
       "arguments": [
         {
           "allowed": [],
+          "help": "The model file, `.yaml`, `.yml` or `.json`. It is never changed",
+          "name": "<model>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "The measured data: an observation CSV (`taktsim schema observations`)",
+          "name": "<observations>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "The checks file (`taktsim schema checks`); its key `fit` says which values may change, how far, and how many periods are kept back to judge the result",
+          "name": "--checks",
+          "positional": false,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "The seeds of every model tried: two or more, at best `1..20`. New ones judge the result",
+          "name": "--seed",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "seeds"
+        },
+        {
+          "allowed": [],
+          "help": "The most runs in all. 200 of them are kept to judge the fitted model",
+          "name": "--max-runs",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The most seconds of wall-clock time in all",
+          "name": "--max-seconds",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "A new file for the fitted model, `.yaml`, `.yml` or `.json`: the model as it is written, with other numbers. Without it the model is only described",
+          "name": "--out",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "The most replications at once; otherwise as many as there are cores",
+          "name": "--threads",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The memory replications at once may take, in MiB; 2048 otherwise",
+          "name": "--max-memory-mib",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The run store, which gets the runs that judge the fitted model; otherwise the nearest `.taktsim/` upward, else one here",
+          "name": "--store",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "As text, also how the search went, every check before and after, and what each value rests on. `--format json` holds all of it either way",
+          "name": "--details",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "budget": {
+        "flags": [
+          "--max-runs",
+          "--max-seconds"
+        ],
+        "required": "both; 200 of `--max-runs` judge the fitted model"
+      },
+      "example": "taktsim calibrate line.yaml measured.csv --checks line.checks.yaml --seed 1..20 --max-runs 5000 --max-seconds 600 --out line.fitted.yaml --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "model.*",
+            "checks.*",
+            "observations.*",
+            "calibrate.*",
+            "check_data.no_start",
+            "compare.unit_mismatch",
+            "compare.unmapped_state",
+            "run.build",
+            "run.budget_too_large",
+            "run.budget_too_small",
+            "run.duplicate_seed",
+            "run.no_budget",
+            "run.no_seed",
+            "run.seed_out_of_range"
+          ]
+        },
+        {
+          "code": 2,
+          "error_types": [
+            "run.component_failed",
+            "run.invariant_violated",
+            "run.conservation_violated",
+            "run.item_not_received",
+            "run.engine",
+            "run.failed",
+            "run.metrics_differ",
+            "run.stalled",
+            "run.standstill",
+            "run.clock_stopped",
+            "run.too_many_items",
+            "run.no_draw_claim_false",
+            "run.store_differs",
+            "run.stored_run_differs",
+            "run.trace_format",
+            "run.replay_differs",
+            "run.kpi_conservation",
+            "run.kpi_undeclared_state",
+            "run.kpi_no_end",
+            "run.windows_differ",
+            "run.thread_pool"
+          ]
+        },
+        {
+          "code": 3,
+          "error_types": []
+        },
+        {
+          "code": 4,
+          "error_types": []
+        },
+        {
+          "code": 5,
+          "error_types": []
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "model.io",
+            "checks.io",
+            "observations.io",
+            "calibrate.read",
+            "calibrate.write",
+            "store.*"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [
+        {
+          "argument": "<model>",
+          "schema_command": "taktsim schema model"
+        },
+        {
+          "argument": "<observations>",
+          "schema_command": "taktsim schema observations"
+        },
+        {
+          "argument": "--checks",
+          "schema_command": "taktsim schema checks"
+        }
+      ],
+      "long_running": true,
+      "name": "calibrate",
+      "needs_person": false,
+      "progress_types": [
+        "calibrate.runs"
+      ],
+      "purpose": "Fit values of a model to measured data, and judge it by data kept back",
+      "result_schemas": [
+        {
+          "document": "taktsim-calibration/1",
+          "format": "json",
+          "schema_command": "taktsim schema calibration"
+        }
+      ],
+      "warning_types": [
+        "model.unused_calendar",
+        "model.stop_at_start",
+        "model.source_without_orders",
+        "run.no_signal_handler"
+      ],
+      "writes": "the fitted model to `--out`, and the runs that judge it to the run store"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
           "help": "The value to vary and its settings: `<PATH>=<VALUE>,<VALUE>,…` or, for whole numbers, `<PATH>=<FIRST>..<LAST>`, such as `components.pallets.count=2..6`; 2 to 20 settings. The path is one `--set` takes, and each setting is the run that `run` makes with it",
           "name": "--vary",
           "positional": false,
@@ -1545,7 +1801,7 @@
       "progress_types": [
         "sweep.setting"
       ],
-      "purpose": "Run a model with one value at several settings and compare them side by side: each setting's values with their accuracy, and which setting is best or cannot be told from the best",
+      "purpose": "Run a model with one value at several settings and compare them side by side, each with its accuracy: which is best, or cannot be told from the best",
       "result_schemas": [
         {
           "document": "taktsim-sweep/1",
@@ -1779,7 +2035,7 @@
         "explain.change",
         "view.ready"
       ],
-      "purpose": "Say which change brings most in a model that was run: try a small improvement of each station, person, buffer and equipment, and rank them by what each gains, with its accuracy and what the run shows of it; no model file is changed",
+      "purpose": "Say which change brings most in a model that was run: try a small improvement of each part of it and rank them by what each gains",
       "result_schemas": [
         {
           "document": "taktsim-explain/1",
@@ -1922,7 +2178,7 @@
       "long_running": false,
       "name": "what-if",
       "needs_person": false,
-      "purpose": "Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target",
+      "purpose": "Compare two stored runs or experiments, paired by seed: each value's difference with its interval and verdict, and the share of replications that reach a target",
       "result_schemas": [
         {
           "document": "taktsim-what-if/1",
@@ -2125,7 +2381,7 @@
       "long_running": false,
       "name": "store list",
       "needs_person": false,
-      "purpose": "List the experiments and the runs that belong to no experiment, with what removing each would free",
+      "purpose": "List the experiments, and the runs outside them, with what removing each would free",
       "result_schemas": [
         {
           "document": "taktsim-store-listing/1",
@@ -2326,7 +2582,7 @@
       "long_running": false,
       "name": "store remove",
       "needs_person": false,
-      "purpose": "Remove runs and experiments, by id or by selection, with their runs that no other experiment needs; all or nothing",
+      "purpose": "Remove runs and experiments, with their runs that no other experiment needs; all or nothing",
       "result_schemas": [
         {
           "document": "taktsim-removal/1",

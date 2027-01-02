@@ -1989,7 +1989,7 @@ taktsim check-data line.yaml monday.csv --checks line.checks.yaml   # fails: exi
 ```
 
 ```text
-Too little of the data can be used: of one value only 87 %, and 90 % is needed. The checks read 2206 rows.
+Too little of the data can be used: of one value only 87 %, and 98 % is needed. The checks read 2206 rows.
   throughput(sink): 87 % can be used (13 % of the time cannot be used)
   lead_time(sink): 87 % can be used (13 % of the time cannot be used, 2 of 407 rows cannot be used)
 
@@ -2019,7 +2019,7 @@ The first list is wrong for sure. The second could be true, and only somebody wh
 say. Two equal rows can be two parts, so they cost nothing. The hour from 10:00 to 11:00 does: the
 welder went on reporting work in that time, so the line ran and its counter failed.
 
-The percentages say how much of the data is left for each value. Below 90 % the day is too poor to
+The percentages say how much of the data is left for each value. Below 98 % the day is too poor to
 judge a model by. What to do stands under each kind: correct the file, or leave the day out.
 
 Read the second list also when the data pass. A time without rows lowers the percentage only if the

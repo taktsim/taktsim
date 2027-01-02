@@ -1,0 +1,18 @@
+---
+source: crates/taktsim-cli/tests/calibrate.rs
+expression: dir.masked(&said)
+---
+exit: 0
+--- stdout ---
+The fitted model matches the data on every value, on the 6 periods it was fitted to and the 4 held out.
+
+  weld: cycle time  60 s → 51.27 s  between 51 s and 51.55 s
+
+On the 4 periods held out: The model matches the data on the one value checked.
+
+Matches
+  sink   parts per hour   model 70.1   measured 69.6
+
+The fitted model is in line.fitted.yaml.
+`taktsim compare <experiment id>` with the same data and checks file shows every interval on the periods held out: --details
+--- stderr ---

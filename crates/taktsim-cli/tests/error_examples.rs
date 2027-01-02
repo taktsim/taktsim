@@ -1059,6 +1059,21 @@ macro_rules! checks {
 /// A compare of the first stored run with `week.csv` under `c.yaml`.
 const COMPARE: &[&str] = &["compare", "{R1}", "week.csv", "--checks", "c.yaml"];
 
+/// A fit of `line.yaml` to `week.csv` under `c.yaml`, with few runs.
+const CALIBRATE: &[&str] = &[
+    "calibrate",
+    "line.yaml",
+    "week.csv",
+    "--checks",
+    "c.yaml",
+    "--seed",
+    "1..2",
+    "--max-runs",
+    "240",
+    "--max-seconds",
+    "60",
+];
+
 /// The cases beside the corpora of malformed models.
 const CASES: &[Case] = &[
     // Arguments, for every command (ADR-0019 item 3).
@@ -1920,6 +1935,254 @@ const CASES: &[Case] = &[
             "c.yaml",
         ],
     },
+    // A fit (ADR-0073).
+    Case {
+        name: "calibrate without anything",
+        files: &[],
+        args: &["calibrate"],
+    },
+    Case {
+        name: "calibrate without checks",
+        files: &[],
+        args: &["calibrate", "line.yaml", "week.csv"],
+    },
+    Case {
+        name: "calibrate without a budget",
+        files: &[],
+        args: &["calibrate", "line.yaml", "week.csv", "--checks", "c.yaml"],
+    },
+    Case {
+        name: "a fit of no value that is",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\nfit: {held_out: 3, values: [{value: components.weld.cycle, within: [0.5, 2]}]}\n",
+        )],
+        args: CALIBRATE,
+    },
+    Case {
+        name: "a fit of a value that is no number to fit",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\nfit: {held_out: 3, values: [{value: components.buffer.capacity, within: [0.5, 2]}]}\n",
+        )],
+        args: CALIBRATE,
+    },
+    Case {
+        name: "a fit within limits the wrong way round",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\nfit: {held_out: 3, values: [{value: components.weld.cycle_time, within: [2, 0.5]}]}\n",
+        )],
+        args: CALIBRATE,
+    },
+    Case {
+        name: "a fit that holds no period out",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\nfit: {held_out: 0, values: [{value: components.weld.cycle_time, within: [0.5, 2]}]}\n",
+        )],
+        args: CALIBRATE,
+    },
+    Case {
+        name: "a fit of too few periods",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 24h, count: 3}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\nfit: {held_out: 3, values: [{value: components.weld.cycle_time, within: [0.5, 2]}]}\n",
+        )],
+        args: CALIBRATE,
+    },
+    Case {
+        name: "calibrate without what may change",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\n",
+        )],
+        args: CALIBRATE,
+    },
+    Case {
+        name: "a fit with one seed",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\nfit: {held_out: 3, values: [{value: components.weld.cycle_time, within: [0.5, 2]}]}\n",
+        )],
+        args: &[
+            "calibrate",
+            "line.yaml",
+            "week.csv",
+            "--checks",
+            "c.yaml",
+            "--seed",
+            "1",
+            "--max-runs",
+            "240",
+            "--max-seconds",
+            "60",
+        ],
+    },
+    Case {
+        name: "a fit with too few runs",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\nfit: {held_out: 3, values: [{value: components.weld.cycle_time, within: [0.5, 2]}]}\n",
+        )],
+        args: &[
+            "calibrate",
+            "line.yaml",
+            "week.csv",
+            "--checks",
+            "c.yaml",
+            "--seed",
+            "1..2",
+            "--max-runs",
+            "100",
+            "--max-seconds",
+            "60",
+        ],
+    },
+    Case {
+        name: "a fit to data with holes",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\nfit: {held_out: 3, values: [{value: components.weld.cycle_time, within: [0.5, 2]}]}\n",
+        )],
+        args: CALIBRATE,
+    },
+    Case {
+        name: "a fitted model over a file",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\nfit: {held_out: 3, values: [{value: components.weld.cycle_time, within: [0.5, 2]}]}\n",
+        )],
+        args: &[
+            "calibrate",
+            "line.yaml",
+            "week.csv",
+            "--checks",
+            "c.yaml",
+            "--seed",
+            "1..2",
+            "--max-runs",
+            "240",
+            "--max-seconds",
+            "60",
+            "--out",
+            "line2.yaml",
+        ],
+    },
+    Case {
+        name: "a fitted model of no format",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\nfit: {held_out: 3, values: [{value: components.weld.cycle_time, within: [0.5, 2]}]}\n",
+        )],
+        args: &[
+            "calibrate",
+            "line.yaml",
+            "week.csv",
+            "--checks",
+            "c.yaml",
+            "--seed",
+            "1..2",
+            "--max-runs",
+            "240",
+            "--max-seconds",
+            "60",
+            "--out",
+            "fitted.txt",
+        ],
+    },
+    Case {
+        name: "a fit of a shape without the lengths of stops",
+        files: &[
+            (
+                "m.yaml",
+                "format: \"1.0\"\nmodel: {name: m, seed: 1}\nexperiment: {type: terminating, horizon: 1d, start: \"2026-03-02T06:00:00+01:00\"}\ncomponents:\n  - {id: source, type: Source}\n  - {id: cut, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {running_time: {dist: exponential, mean: 20min}}, duration: {dist: lognormal, mean: 2min, sigma: 0.5}}]}\n  - {id: sink, type: Sink}\nflow: [[source, cut, sink]]\n",
+            ),
+            (
+                "c.yaml",
+                "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\nfit: {held_out: 3, values: [{value: components.cut.stops.jam.duration.sigma, within: [0.5, 2]}]}\n",
+            ),
+        ],
+        args: &[
+            "calibrate",
+            "m.yaml",
+            "week.csv",
+            "--checks",
+            "c.yaml",
+            "--seed",
+            "1..2",
+            "--max-runs",
+            "240",
+            "--max-seconds",
+            "60",
+        ],
+    },
+    Case {
+        name: "a fit of a model with a detected warm-up",
+        files: &[
+            (
+                "m.yaml",
+                "format: \"1.0\"\nmodel: {name: m, seed: 1}\nexperiment: {type: steady_state, horizon: 1d, warm_up: {detect: mser5}, start: \"2026-03-02T06:00:00+01:00\"}\ncomponents:\n  - {id: source, type: Source}\n  - {id: cut, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {running_time: {dist: exponential, mean: 20min}}, duration: {dist: lognormal, mean: 2min, sigma: 0.5}}]}\n  - {id: sink, type: Sink}\nflow: [[source, cut, sink]]\n",
+            ),
+            (
+                "c.yaml",
+                "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\nfit: {held_out: 3, values: [{value: components.cut.cycle_time, within: [0.5, 2]}]}\n",
+            ),
+        ],
+        args: &[
+            "calibrate",
+            "m.yaml",
+            "week.csv",
+            "--checks",
+            "c.yaml",
+            "--seed",
+            "1..2",
+            "--max-runs",
+            "240",
+            "--max-seconds",
+            "60",
+        ],
+    },
+    Case {
+        name: "a fit of a model with a precision",
+        files: &[
+            (
+                "m.yaml",
+                "format: \"1.0\"\nmodel: {name: m, seed: 1}\nexperiment: {type: terminating, horizon: 1d, precision: {throughput(sink): 1%}, start: \"2026-03-02T06:00:00+01:00\"}\ncomponents:\n  - {id: source, type: Source}\n  - {id: cut, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {running_time: {dist: exponential, mean: 20min}}, duration: {dist: lognormal, mean: 2min, sigma: 0.5}}]}\n  - {id: sink, type: Sink}\nflow: [[source, cut, sink]]\n",
+            ),
+            (
+                "c.yaml",
+                "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\nfit: {held_out: 3, values: [{value: components.cut.cycle_time, within: [0.5, 2]}]}\n",
+            ),
+        ],
+        args: &[
+            "calibrate",
+            "m.yaml",
+            "week.csv",
+            "--checks",
+            "c.yaml",
+            "--seed",
+            "1..2",
+            "--max-runs",
+            "240",
+            "--max-seconds",
+            "60",
+        ],
+    },
+    Case {
+        name: "a fit beside a list of orders",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 24h, count: 1}\nchecks:\n  - {metric: order_completion(), data: {signal: finished, kind: events}, threshold: {absolute: 30min}}\nfit: {held_out: 2, values: [{value: components.cut.cycle_time, within: [0.5, 2]}]}\n",
+        )],
+        args: &[
+            "check-data",
+            "orders.yaml",
+            "week.csv",
+            "--checks",
+            "c.yaml",
+        ],
+    },
     // A sweep (ADR-0070).
     Case {
         name: "a sweep of no syntax",
@@ -2222,6 +2485,17 @@ const CASES: &[Case] = &[
 /// instead: `(case, error type, reason)`. The case must still give the error.
 const BY_HAND: &[(&str, &str, &str)] = &[
     (
+        "a fit beside a list of orders",
+        "checks.fit_orders",
+        "the fix is a second checks file; the example is the `periods` of the one with `fit`",
+    ),
+    (
+        "a fit of a model with a precision",
+        "calibrate.precision",
+        "the fix is to take `precision` out of the model; the example is the flag that then \
+         says how many runs",
+    ),
+    (
         "a metric twice",
         "checks.duplicate",
         "the fix is to remove one of the two entries, so no value at `checks[1].metric` is \
@@ -2413,9 +2687,18 @@ const REACHED: &[&str] = &[
     "args.unknown_argument",
     "args.unknown_command",
     "args.unknown_schema",
+    "calibrate.budget_too_small",
+    "calibrate.data_quality",
+    "calibrate.no_fit",
+    "calibrate.out",
+    "calibrate.too_few_seeds",
+    "calibrate.warm_up_detected",
     "check_data.no_start",
     "checks.bare_share",
     "checks.duplicate",
+    "checks.fit_periods",
+    "checks.fit_value",
+    "checks.fit_within",
     "checks.metric_syntax",
     "checks.missing_field",
     "checks.not_accepted",

@@ -611,6 +611,33 @@
       "minimum": 0,
       "type": "integer"
     },
+    "held_out": {
+      "description": "With `fit` in the checks file: which part of the periods was compared. The model is judged by periods that it was not fitted to.",
+      "properties": {
+        "fitted": {
+          "description": "How many periods a fit uses: the first ones, without those in `except`.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "held_out": {
+          "description": "How many it does not: the last ones.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "judged": {
+          "description": "Which of them were compared: `held_out`, or `fitted` in the part of a calibration that looks at the periods it was fitted to.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fitted",
+        "held_out",
+        "judged"
+      ],
+      "type": "object"
+    },
     "not_compared": {
       "description": "States of a compared component that no code of the checks file names.",
       "items": {

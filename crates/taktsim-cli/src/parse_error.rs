@@ -204,6 +204,7 @@ fn example_for(command: Option<&clap::Command>) -> String {
             "taktsim compare {} measured.csv --checks line.checks.yaml",
             <taktsim_run::ExperimentId as taktsim_model::Decode>::EXAMPLE
         ),
+        "calibrate" => "taktsim calibrate line.yaml measured.csv --checks line.checks.yaml --seed 1..20 --max-runs 5000 --max-seconds 600 --out line.fitted.yaml".to_owned(),
         "view" => "taktsim view line.yaml".to_owned(),
         "focus" => "taktsim view focus weld --at 2h".to_owned(),
         "sweep" => {

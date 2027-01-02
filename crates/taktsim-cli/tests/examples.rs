@@ -48,7 +48,7 @@ fn every_example_in_describe_runs() {
     let dir = Dir::new().with_line();
     let description = dir.taktsim(&["describe", "all"]).json();
     let commands = description["commands"].as_array().unwrap();
-    assert_eq!(commands.len(), 17);
+    assert_eq!(commands.len(), 18);
     // A run id and an experiment id are known only after the run: the examples'
     // stand for these.
     let ran = dir
@@ -88,6 +88,25 @@ fn every_example_in_describe_runs() {
         "format: taktsim-checks/1\nperiods: {every: 24h, count: 3}\n\
          checks: [{metric: throughput(sink), data: {entity: Line, signal: good, kind: interval_counts, interval: 8h, stamped: end}, threshold: {relative: 50%}}]\n",
     );
+    // `calibrate`'s: six days of eight hours, two of them held out.
+    let mut csv = "timestamp,entity,signal,value,unit\n".to_owned();
+    for day in 2..8 {
+        for hour in 7..15 {
+            let count = 50 + (day * hour) % 5;
+            writeln!(
+                csv,
+                "2026-03-{day:02}T{hour:02}:00:00+01:00,Line,good,{count},parts"
+            )
+            .unwrap();
+        }
+    }
+    dir.write("days.csv", &csv);
+    dir.write(
+        "fit.checks.yaml",
+        "format: taktsim-checks/1\nperiods: {every: 24h, count: 6}\n\
+         checks: [{metric: throughput(sink), data: {entity: Line, signal: good, kind: interval_counts, interval: 1h, stamped: end}, threshold: {relative: 50%}}]\n\
+         fit: {held_out: 2, values: [{value: components.cut.cycle_time, within: [0.5, 2]}]}\n",
+    );
     let experiment_placeholder = format!("exp-{}", "0".repeat(64));
     // `what-if`'s second experiment.
     let second = dir
@@ -112,6 +131,11 @@ fn every_example_in_describe_runs() {
         // `check-data` needs a model with a start, and the names of the checks file.
         let example = if example.starts_with("taktsim check-data") {
             example.replace("line.yaml", "compare.yaml")
+        } else if example.starts_with("taktsim calibrate") {
+            example
+                .replace("line.yaml", "compare.yaml")
+                .replace("measured.csv", "days.csv")
+                .replace("line.checks.yaml", "fit.checks.yaml")
         } else {
             example
         };
