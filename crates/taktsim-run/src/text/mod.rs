@@ -5,6 +5,7 @@
 //! lines only with [`Detail::Full`]. The JSON documents are not touched: they keep
 //! every digit and every internal name.
 
+mod calibrate;
 mod compare;
 mod data_quality;
 mod explain;
@@ -17,6 +18,7 @@ mod views;
 mod what_if;
 pub mod words;
 
+pub use calibrate::calibrate;
 pub use compare::{comparison, comparison_says};
 pub use data_quality::data_quality;
 pub use explain::{explain, explain_says};

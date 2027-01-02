@@ -653,7 +653,7 @@ fn own_run<'a>(base: &Run<'_>, seeds: &'a [u64], run: RunRequest<'a>) -> RunRequ
 }
 
 /// What is left of the budget; `None` if nothing is.
-fn left(budget: Budget, started: Instant) -> Option<Budget> {
+pub(crate) fn left(budget: Budget, started: Instant) -> Option<Budget> {
     let Some(seconds) = budget.max_seconds else {
         return Some(budget);
     };

@@ -13,7 +13,7 @@ use taktsim_adapters::observation::{
     Measurement, Name, Quantity, SourceOffset, Timestamp, TimestampError, Unit,
 };
 use taktsim_components::{CalendarShifts, Domain, Kpi, Registry};
-use taktsim_model::{Format, Json, Model, Value, parse, suggest_part};
+use taktsim_model::{Document, Format, Json, Model, Start, Value, parse, suggest_part};
 use taktsim_stats::{
     Basis, ConfidenceInterval, ConfidenceLevel, JointFactor, Judgement, LeadTimes, Method,
     NotJudged, Probability, ShiftSpread, Shifts, Side, StatsError, Verdict, basis,
@@ -25,7 +25,7 @@ use crate::checks::{Check, Checks, DataKind, Periods, Threshold, first_names, lo
 use crate::compare_advice::{self, SeedsRun};
 use crate::comparison::{
     Against, CheckEntry, CheckRef, ChecksFileHash, Compared, ComparisonDocument, Counts, Coverage,
-    CoverageCheck, CoverageWanted, DataEntry, ErrorRate, Gap, LEVEL, NotCompared,
+    CoverageCheck, CoverageWanted, DataEntry, ErrorRate, Gap, HeldOut, LEVEL, NotCompared,
     ObservationsSummary, OrderNotCompared, PeriodEntry, RowEntry, ShiftValue, SideEntry,
     ThresholdEntry, Undefined, UnusedGroup, per_value,
 };
@@ -177,103 +177,267 @@ pub fn compare<D: Domain>(
     request: &CompareRequest<'_>,
 ) -> Result<CompareResponse, Failure> {
     let stored = read_stored(registry, store, request.id, &COMPARE)?;
-    let document = stored.model.document();
-    let Some(start) = document.experiment().start() else {
+    if stored.model.document().experiment().start().is_none() {
         return Err(no_start(request.id));
-    };
-    let mut checks = read_checks(registry, &stored.model, request.checks)?;
-    let (bytes, file, import) = read_csv(request.observations, &checks)?;
-    let checks_file = file_name(request.checks);
-    let files = (checks_file.as_deref(), file.as_deref());
-    let without_rows = drop_orders_without_rows(&mut checks, &import, files)?;
-    let rows = Rows::of(&import, &checks);
-    rows.check_against(&checks, file.as_deref())?;
-    let frame = Frame::of(
-        &checks.periods,
-        i128::from(start.instant().as_unix_nanos()),
-        i128::from(document.experiment().horizon().as_nanos()),
-        &stored.result,
-        &D::calendars(document),
+    }
+    let plant = Plant::read(
+        registry,
+        &stored.model,
+        request.observations,
+        request.checks,
     )?;
-    let windows = windows_of(&checks, &stored.result, &frame);
-    let Evidence {
-        measure,
-        measured,
-        coverage,
-        readings,
-        original,
-    } = Evidence::of(&rows, &frame, &checks, &windows, start.offset());
-    let unused = measure.unused_groups();
-    let seeds = SeedsRun::of_model(document, !stored.result.provenance.seeds.is_empty());
-    let wanted = frame.wanted(start.offset());
-    let judged = judge_all(
-        &checks,
-        &without_rows,
-        &Data {
-            measured: &measured,
-            original: original.as_deref(),
+    // A checks file that fits a model keeps periods back from it, and they are its judges.
+    let part = match plant.checks.fit {
+        Some(_) => Part::HeldOut,
+        None => Part::Whole,
+    };
+    plant.compare::<D>(&stored, request.id, part)
+}
+
+/// Which of the periods are compared (ADR-0073 §1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// All of them: nothing is fitted.
+    Whole,
+    /// Those that `fit` fits the model to.
+    Fitted,
+    /// Those that it keeps back.
+    HeldOut,
+}
+
+/// The measured side of a comparison: the checks file and the data, read, and checked
+/// against each other and the model.
+pub(crate) struct Plant {
+    pub(crate) checks: Checks,
+    without_rows: Vec<WithoutRows>,
+    bytes: Vec<u8>,
+    import: Import,
+    rows: Rows,
+}
+
+/// One value of a check as a search reads it.
+pub(crate) struct Steering {
+    /// The position of its check among [`Checks::list`].
+    pub(crate) check: usize,
+    pub(crate) row: RowEntry,
+    pub(crate) unit: MetricUnit,
+    /// One per run.
+    pub(crate) simulated: Vec<Option<f64>>,
+    /// One per period.
+    pub(crate) measured: Vec<Option<f64>>,
+}
+
+impl Plant {
+    /// Reads both files for `model`, which states `experiment.start`.
+    pub(crate) fn read<D: Domain>(
+        registry: &Registry<D>,
+        model: &Model,
+        observations: ObservationSource<'_>,
+        checks_source: ModelSource<'_>,
+    ) -> Result<Self, Failure> {
+        let mut checks = read_checks(registry, model, checks_source)?;
+        let (bytes, file, import) = read_csv(observations, &checks)?;
+        let checks_file = file_name(checks_source);
+        let files = (checks_file.as_deref(), file.as_deref());
+        let without_rows = drop_orders_without_rows(&mut checks, &import, files)?;
+        let rows = Rows::of(&import, &checks);
+        rows.check_against(&checks, file.as_deref())?;
+        Ok(Self {
+            checks,
+            without_rows,
+            bytes,
+            import,
+            rows,
+        })
+    }
+
+    /// The SHA-256 of the checks file.
+    pub(crate) fn checks_sha256(&self) -> String {
+        sha256_bytes_hex(&self.checks.bytes)
+    }
+
+    /// The SHA-256 of the data.
+    pub(crate) fn data_sha256(&self) -> String {
+        sha256_bytes_hex(&self.bytes)
+    }
+
+    fn frame<D: Domain>(
+        &self,
+        document: &Document,
+        start: Start,
+        result: &ResultDocument,
+        part: Part,
+    ) -> Result<Frame, Failure> {
+        Frame::of(
+            (&self.checks, part),
+            i128::from(start.instant().as_unix_nanos()),
+            i128::from(document.experiment().horizon().as_nanos()),
+            result,
+            &D::calendars(document),
+        )
+    }
+
+    /// Every value that can be compared with the periods of `part`, run by run and period by
+    /// period; with the shifts of a calendar, each shift as far from the mean of all as it is
+    /// from the same shift of the model.
+    pub(crate) fn steering<D: Domain>(
+        &self,
+        document: &Document,
+        result: &ResultDocument,
+        part: Part,
+    ) -> Result<Vec<Steering>, Failure> {
+        let Some(start) = document.experiment().start() else {
+            return Ok(Vec::new());
+        };
+        let checks = &self.checks;
+        let frame = self.frame::<D>(document, start, result, part)?;
+        let windows = windows_of(checks, result, &frame);
+        let found = Evidence::of(&self.rows, &frame, checks, &windows, start.offset());
+        let values = values_of(checks, &found.measured, result, &frame);
+        let few = found.readings.is_some_and(|n| n < FEWEST_READINGS);
+        Ok(values
+            .into_iter()
+            .filter(|value| !(few && reads_silence(&checks.list[value.check])))
+            .map(Value_::steering)
+            .filter(|value| value.measured.iter().any(Option::is_some))
+            .collect())
+    }
+
+    /// The lengths of the stops that `check` reads, in the periods of `part`, in seconds.
+    pub(crate) fn stop_lengths<D: Domain>(
+        &self,
+        check: usize,
+        document: &Document,
+        result: &ResultDocument,
+        part: Part,
+    ) -> Result<Vec<f64>, Failure> {
+        let Some(start) = document.experiment().start() else {
+            return Ok(Vec::new());
+        };
+        let frame = self.frame::<D>(document, start, result, part)?;
+        let windows = windows_of(&self.checks, result, &frame);
+        let measure = Measure::new(&self.rows, &frame, &self.checks, &windows);
+        let series = &self.rows.series[check];
+        Ok(frame
+            .compared()
+            .into_iter()
+            .flat_map(|i| measure.ended_stops(series, measure.window(check, i), i))
+            .map(|r| self.rows.value(r))
+            .collect())
+    }
+
+    /// Compares the periods of `part` with `stored`, whose id is `id`.
+    pub(crate) fn compare<D: Domain>(
+        &self,
+        stored: &Stored,
+        id: &StoredId,
+        part: Part,
+    ) -> Result<CompareResponse, Failure> {
+        let Self {
+            checks,
+            without_rows,
+            bytes,
+            import,
+            rows,
+        } = self;
+        let document = stored.model.document();
+        let Some(start) = document.experiment().start() else {
+            return Err(no_start(id));
+        };
+        let frame = self.frame::<D>(document, start, &stored.result, part)?;
+        let windows = windows_of(checks, &stored.result, &frame);
+        let Evidence {
+            measure,
+            measured,
+            coverage,
             readings,
-            incomplete: coverage.is_some() || !measure.no_rows.is_empty(),
-            misplaced: &rows.misplaced(&checks, &frame),
-        },
-        &stored.result,
-        &frame,
-        &Steps { seeds, wanted },
-    )?;
-    let observations = observed(&bytes, &import, &rows, &measure, readings);
-    let periods = frame.entries(start.offset(), &measure.period_rows);
-    let failed_because = judged.failed_because();
-    let passed = failed_because.is_empty();
-    let mut warnings = judged.warnings(seeds);
-    warnings.extend(unequal_totals(&checks, &measured, &stored.result, &frame));
-    warnings.extend(reasons_without_rows(&checks, &rows));
-    let without = without_rows.iter();
-    warnings.extend(without.map(|w| orders_without_rows(w, &stored.result.metrics)));
-    warnings.extend(orders_not_in_model(&checks, &rows, &frame));
-    warnings.extend(coverage.map(beyond_readings_warning));
-    let k = judged.k;
-    let assumes = assumptions(&checks, &frame, &judged.assumes, &stored);
-    let result = ComparisonDocument {
-        passed,
-        failed_because,
-        compared: Compared {
-            id: request.id.to_string(),
-            complete: stored.result.complete,
-            stop_reason: stored.result.stop_reason.clone(),
-            replications: stored.replications,
-            start: start.to_string(),
-            horizon: document.experiment().horizon(),
-            provenance: stored.result.provenance.clone(),
-        },
-        against: Against { observations },
-        checks_file: ChecksFileHash {
-            sha256: sha256_bytes_hex(&checks.bytes),
-        },
-        periods,
-        error_rate: ErrorRate {
-            stated: LEVEL.alpha(),
-            judged: k,
-            per_value: per_value(k).map_err(|e| internal(&e))?,
-            correction: "bonferroni".to_owned(),
-            assumes,
-        },
-        counts: judged.counts(),
-        gaps_beyond_threshold: Some(judged.gaps_beyond_threshold()),
-        score: judged.score(),
-        checks: judged.entries,
-        not_compared: not_compared(&checks),
-        orders_not_compared: orders_not_compared(&without_rows),
-        unused,
-        taktsim_version: D::PACKAGE_VERSION.to_owned(),
-        warnings: warnings.clone(),
-    };
-    let text = result.to_text();
-    Ok(CompareResponse {
-        result,
-        text,
-        passed,
-        warnings,
-    })
+            original,
+        } = Evidence::of(rows, &frame, checks, &windows, start.offset());
+        let unused = measure.unused_groups();
+        let seeds = SeedsRun::of_model(document, !stored.result.provenance.seeds.is_empty());
+        let wanted = frame.wanted(start.offset());
+        let judged = judge_all(
+            checks,
+            without_rows,
+            &Data {
+                measured: &measured,
+                original: original.as_deref(),
+                readings,
+                incomplete: coverage.is_some() || !measure.no_rows.is_empty(),
+                misplaced: &rows.misplaced(checks, &frame),
+            },
+            &stored.result,
+            &frame,
+            &Steps { seeds, wanted },
+        )?;
+        let observations = observed(bytes, import, rows, &measure, readings);
+        let periods = frame.entries(start.offset(), &measure.period_rows);
+        let failed_because = judged.failed_because();
+        let passed = failed_because.is_empty();
+        let mut warnings = judged.warnings(seeds);
+        warnings.extend(unequal_totals(checks, &measured, &stored.result, &frame));
+        warnings.extend(reasons_without_rows(checks, rows));
+        let without = without_rows.iter();
+        warnings.extend(without.map(|w| orders_without_rows(w, &stored.result.metrics)));
+        warnings.extend(orders_not_in_model(checks, rows, &frame));
+        warnings.extend(coverage.map(beyond_readings_warning));
+        let k = judged.k;
+        let assumes = assumptions(checks, &frame, &judged.assumes, stored);
+        let result = ComparisonDocument {
+            passed,
+            failed_because,
+            compared: Compared {
+                id: id.to_string(),
+                complete: stored.result.complete,
+                stop_reason: stored.result.stop_reason.clone(),
+                replications: stored.replications,
+                start: start.to_string(),
+                horizon: document.experiment().horizon(),
+                provenance: stored.result.provenance.clone(),
+            },
+            against: Against { observations },
+            checks_file: ChecksFileHash {
+                sha256: sha256_bytes_hex(&checks.bytes),
+            },
+            periods,
+            error_rate: ErrorRate {
+                stated: LEVEL.alpha(),
+                judged: k,
+                per_value: per_value(k).map_err(|e| internal(&e))?,
+                correction: "bonferroni".to_owned(),
+                assumes,
+            },
+            counts: judged.counts(),
+            gaps_beyond_threshold: Some(judged.gaps_beyond_threshold()),
+            score: judged.score(),
+            checks: judged.entries,
+            not_compared: not_compared(checks),
+            orders_not_compared: orders_not_compared(without_rows),
+            unused,
+            held_out: checks.fit.as_ref().map(|fit| HeldOut {
+                fitted: number(fit.fitted.len()),
+                held_out: number(fit.held_out.len()),
+                judged: match part {
+                    Part::Whole | Part::HeldOut => "held_out",
+                    Part::Fitted => "fitted",
+                }
+                .to_owned(),
+            }),
+            taktsim_version: D::PACKAGE_VERSION.to_owned(),
+            warnings: warnings.clone(),
+        };
+        let text = result.to_text();
+        Ok(CompareResponse {
+            result,
+            text,
+            passed,
+            warnings,
+        })
+    }
+}
+
+fn number(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
 }
 
 /// The name of the checks file; none for a text.
@@ -1215,7 +1379,7 @@ pub(crate) struct Reader {
 
 /// `compare`'s reading of its `<ID>`: it takes a result whose model states
 /// `experiment.start`.
-const COMPARE: Reader = Reader {
+pub(crate) const COMPARE: Reader = Reader {
     namespace: "compare",
     argument: "<id>",
     takes: |stored| stored.model.document().experiment().start().is_some(),
@@ -1894,6 +2058,10 @@ struct Frame {
     /// excepted: cut by the run's window, of a name not compared, or before it, where a
     /// `reported` row is `outside_shifts` (ADR-0039 §10).
     not_compared: Vec<(i128, i128)>,
+    /// The periods of the other part, if a fit divides them (ADR-0073 §1).
+    other_part: BTreeSet<u32>,
+    /// Which part is compared.
+    part: Part,
 }
 
 /// Where the span of a `reported` row lies (ADR-0039 §10).
@@ -1938,6 +2106,8 @@ enum ShiftState {
     Compared,
     /// Left out by `except`.
     Excepted,
+    /// Of the other part, if a fit divides the shifts.
+    OtherPart,
     /// Cut by the run's window, `whole: false`: neither compared nor excepted.
     Cut,
 }
@@ -1956,14 +2126,19 @@ impl Frame {
     /// result's shifts of it with a compared name; one of them at least is compared,
     /// whole and not excepted.
     fn of(
-        periods: &Periods,
+        (checks, part): (&Checks, Part),
         start: i128,
         horizon: i128,
         result: &ResultDocument,
         calendars: &[CalendarShifts],
     ) -> Result<Self, Failure> {
+        let other_part = match (&checks.fit, part) {
+            (None, _) | (Some(_), Part::Whole) => BTreeSet::new(),
+            (Some(fit), Part::Fitted) => fit.held_out.clone(),
+            (Some(fit), Part::HeldOut) => fit.fitted.clone(),
+        };
         let mut not_compared = Vec::new();
-        let kind = match periods {
+        let kind = match &checks.periods {
             Periods::Every {
                 every,
                 count,
@@ -1998,6 +2173,8 @@ impl Frame {
                     };
                     let state = if except.contains(&shift.number) {
                         ShiftState::Excepted
+                    } else if other_part.contains(&shift.number) {
+                        ShiftState::OtherPart
                     } else if shift.whole {
                         ShiftState::Compared
                     } else {
@@ -2042,6 +2219,8 @@ impl Frame {
             horizon,
             kind,
             not_compared,
+            other_part,
+            part,
         })
     }
 
@@ -2104,20 +2283,28 @@ impl Frame {
         }
     }
 
-    fn is_excepted(&self, i: u32) -> bool {
-        match &self.kind {
+    /// Why period `i` is not compared, if it is not.
+    fn left_out(&self, i: u32) -> Option<Reason> {
+        if self.other_part.contains(&i) {
+            return Some(match self.part {
+                Part::Whole | Part::HeldOut => Reason::FittedPeriod,
+                Part::Fitted => Reason::HeldOutPeriod,
+            });
+        }
+        let excepted = match &self.kind {
             FrameKind::Every { except, .. } => except.contains(&i),
             FrameKind::Shifts(_) => self
                 .shift(i)
                 .is_some_and(|s| s.state == ShiftState::Excepted),
-        }
+        };
+        excepted.then_some(Reason::ExceptedPeriod)
     }
 
     fn compared(&self) -> Vec<u32> {
         match &self.kind {
-            FrameKind::Every { count, except, .. } => {
-                (0..*count).filter(|i| !except.contains(i)).collect()
-            }
+            FrameKind::Every { count, except, .. } => (0..*count)
+                .filter(|i| !except.contains(i) && !self.other_part.contains(i))
+                .collect(),
             FrameKind::Shifts(shifts) => shifts
                 .iter()
                 .filter(|s| s.state == ShiftState::Compared)
@@ -2296,6 +2483,8 @@ enum Reason {
     BeforeStart,
     AfterEnd,
     ExceptedPeriod,
+    FittedPeriod,
+    HeldOutPeriod,
     BetweenPeriods,
     OutsideShifts,
     InWarmUp,
@@ -2315,6 +2504,8 @@ impl Reason {
             Self::BeforeStart => "before_start",
             Self::AfterEnd => "after_end",
             Self::ExceptedPeriod => "excepted_period",
+            Self::FittedPeriod => "fitted_period",
+            Self::HeldOutPeriod => "held_out_period",
             Self::BetweenPeriods => "between_periods",
             Self::OutsideShifts => "outside_shifts",
             Self::InWarmUp => "in_warm_up",
@@ -2791,8 +2982,9 @@ impl<'a> Measure<'a> {
         if let Some(c) = reported_check(self.rows, self.checks, r) {
             let span = self.checks.list[c].kind.span(row.t);
             let reason = match span.map(|s| self.frame.span_place(self.windows[c], s)) {
-                Some(SpanPlace::Period(i)) if self.frame.is_excepted(i) => Reason::ExceptedPeriod,
-                Some(SpanPlace::Period(_)) => Reason::PeriodUndefined,
+                Some(SpanPlace::Period(i)) => {
+                    self.frame.left_out(i).unwrap_or(Reason::PeriodUndefined)
+                }
                 Some(SpanPlace::NotCompared) => Reason::OutsideShifts,
                 Some(SpanPlace::Mismatch) | None => Reason::SpanMismatch,
             };
@@ -2808,10 +3000,12 @@ impl<'a> Measure<'a> {
                 };
                 return (reason, None);
             }
-            Placement::In(i) if self.frame.is_excepted(i) => {
-                return (Reason::ExceptedPeriod, None);
+            Placement::In(i) => {
+                if let Some(reason) = self.frame.left_out(i) {
+                    return (reason, None);
+                }
+                i
             }
-            Placement::In(i) => i,
         };
         let s = self.frame.period_start(i);
         let mut straddles = false;
@@ -3610,6 +3804,36 @@ impl Value_ {
             self.simulated.values.iter().flatten().copied().collect(),
             self.measured.iter().flatten().copied().collect(),
         )
+    }
+
+    /// The value as a search reads it. Over shifts each measured one has the model's own
+    /// difference of that shift from the others taken out, which no fit is to explain: an
+    /// early shift may make fewer parts than a late one in both.
+    fn steering(self) -> Steering {
+        let (mut simulated, mut measured) = (self.simulated.values, self.measured);
+        if let Some(table) = self.shifts {
+            let of_shift = |j: usize| match &table.exact {
+                Some(exact) => exact.get(j).copied(),
+                None => mean(&table.rows.iter().map(|row| row[j]).collect::<Vec<f64>>()),
+            };
+            let of_model: Option<Vec<f64>> = (0..table.plant.len()).map(of_shift).collect();
+            let all = of_model.as_deref().and_then(mean);
+            if let (Some(of_model), Some(all)) = (of_model, all) {
+                let plant = table.plant.iter().zip(of_model);
+                measured = plant.map(|(y, x)| Some(y - x + all)).collect();
+            }
+        }
+        if self.simulated.exact {
+            // One run is every run.
+            simulated = vec![simulated.first().copied().flatten(); 2];
+        }
+        Steering {
+            check: self.check,
+            row: self.row,
+            unit: self.simulated.unit,
+            simulated,
+            measured,
+        }
     }
 
     /// The simulated side for the rule: exact, or the values.

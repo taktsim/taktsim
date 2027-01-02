@@ -142,7 +142,7 @@ fn faults(report: &DataQualityDocument) -> Vec<(&str, u64, u64)> {
 fn assert_score(report: &DataQualityDocument, expected: f64) {
     let score = report.score;
     assert!((score - expected).abs() < 1e-12, "{score}, not {expected}");
-    assert_eq!(report.passed, expected >= 0.9);
+    assert_eq!(report.passed, expected >= 0.98);
 }
 
 #[test]
@@ -440,7 +440,7 @@ fn the_first_line_names_what_may_be_missing() {
         "{said}"
     );
     assert!(
-        said.contains("Z, and 1 more below. taktsim cannot tell, and the percentages leave it out. Of every value at least 98 % is left, and 90 % is enough. The checks read 199 rows.\n"),
+        said.contains("Z, and 1 more below. taktsim cannot tell, and the percentages leave it out. Of every value at least 98 % is left, and 98 % is enough. The checks read 199 rows.\n"),
         "{said}"
     );
     // A level that stays the same does not change.
@@ -791,7 +791,7 @@ fn a_file_full_of_faults_is_counted_whole() {
     assert_score(&report, 0.0);
     let said = text::data_quality(&report);
     assert!(
-        said.starts_with("Too little of the data can be used: of one value only 0 %, and 90 % is needed. The checks read 120 rows.\n"),
+        said.starts_with("Too little of the data can be used: of one value only 0 %, and 98 % is needed. The checks read 120 rows.\n"),
         "{said}"
     );
     assert!(said.contains("  and 115 more like these; `--format json` lists up to 100\n"));
@@ -804,7 +804,7 @@ fn the_text_names_each_row_and_what_to_do() {
     let said = text::data_quality(&report(&rows, &[GOOD, STATE]));
     assert_eq!(
         said,
-        "Too little of the data can be used: of one value only 83 %, and 90 % is needed. The checks read 342 rows.\n  \
+        "Too little of the data can be used: of one value only 83 %, and 98 % is needed. The checks read 342 rows.\n  \
          throughput(sink): 83 % can be used (16 % of the time cannot be used, 1 of 102 rows cannot be used)\n\
          \nWrong, or missing for a check:\n  \
          row 5: Line good has no value\n    \
@@ -878,26 +878,26 @@ fn a_share_just_below_the_limit() {
         .iter_mut()
         .filter(|row| row.2 == "good")
         .step_by(9)
-        .take(13)
+        .take(4)
     {
         row.3 = String::new();
     }
     let report = report(&rows, &[GOOD]);
-    // 13 of 120 rows are 89.2 %; 25 of 240 are 89.6 %.
-    assert!(text::data_quality(&report).contains("only 89 %, and 90 % is needed"));
+    // Without 4 of 120 rows 96.7 % are left; without 5 of 240, 97.9 %.
+    assert!(text::data_quality(&report).contains("only 97 %, and 98 % is needed"));
     let mut rows = clean(8);
     for row in rows
         .iter_mut()
         .filter(|row| row.2 == "good")
         .step_by(9)
-        .take(25)
+        .take(5)
     {
         row.3 = String::new();
     }
     let said = text::data_quality(&report_over(2, &rows, &[GOOD]));
-    assert!(said.contains("only 89.6 %, and 90 % is needed"), "{said}");
+    assert!(said.contains("only 97.9 %, and 98 % is needed"), "{said}");
     assert!(
-        said.contains("throughput(sink): 89.6 % can be used"),
+        said.contains("throughput(sink): 97.9 % can be used"),
         "{said}"
     );
 }
@@ -918,7 +918,7 @@ fn rows_without_a_value_count_once() {
     let empty = report(&empty, &[GOOD, STATE]);
     assert_eq!(empty.checks[0].faulty_rows, 0);
     assert_eq!(empty.counts[0].kind, "missing_value");
-    assert!(absent.score < 0.9 && !absent.passed);
+    assert!(absent.score < 0.98 && !absent.passed);
     assert_score(&empty, absent.score);
 
     // An empty reading at the end of a period takes the period, and nothing more.

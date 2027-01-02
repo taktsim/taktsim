@@ -83,29 +83,19 @@ const NONE: &str = "–";
 #[must_use]
 pub fn comparison(document: &ComparisonDocument, detail: Detail) -> String {
     let mut text = answer(document);
+    if let Some(parts) = &document.held_out {
+        let _ = writeln!(
+            text,
+            "Compared with the last {} {} only: the checks file keeps them back from a fit to the other {}.",
+            parts.held_out,
+            compare_advice::periods_word(document),
+            parts.fitted
+        );
+    }
     if let Some(statement) = beyond_readings(document) {
         let _ = write!(text, "\n{statement}\n");
     }
-    let lines: Vec<(Verdict, [String; 5])> = document
-        .checks
-        .iter()
-        .map(|e| (verdict(e), cells(e, &document.checks)))
-        .collect();
-    let widths = widths(lines.iter().map(|(_, cells)| cells));
-    for wanted in Verdict::ALL {
-        let mut section = lines.iter().filter(|(v, _)| *v == wanted).peekable();
-        if section.peek().is_none() {
-            continue;
-        }
-        let cause = match wanted {
-            Verdict::CannotTellYet => cannot_tell_cause(document),
-            Verdict::DoesNotMatch | Verdict::CouldNotCheck | Verdict::Matches => "",
-        };
-        let _ = write!(text, "\n{}{cause}\n", wanted.heading());
-        for (_, cells) in section {
-            text.push_str(&row(cells, &widths));
-        }
-    }
+    text.push_str(&sections(document, &Verdict::ALL));
     let notes = notes(document);
     if !notes.is_empty() {
         text.push('\n');
@@ -122,6 +112,32 @@ pub fn comparison(document: &ComparisonDocument, detail: Detail) -> String {
         Detail::Full => {
             text.push_str("\nDetails\n");
             text.push_str(&details(document));
+        }
+    }
+    text
+}
+
+/// The values with each of these verdicts, under its heading.
+pub(super) fn sections(document: &ComparisonDocument, verdicts: &[Verdict]) -> String {
+    let mut text = String::new();
+    let lines: Vec<(Verdict, [String; 5])> = document
+        .checks
+        .iter()
+        .map(|e| (verdict(e), cells(e, &document.checks)))
+        .collect();
+    let widths = widths(lines.iter().map(|(_, cells)| cells));
+    for wanted in verdicts.iter().copied() {
+        let mut section = lines.iter().filter(|(v, _)| *v == wanted).peekable();
+        if section.peek().is_none() {
+            continue;
+        }
+        let cause = match wanted {
+            Verdict::CannotTellYet => cannot_tell_cause(document),
+            Verdict::DoesNotMatch | Verdict::CouldNotCheck | Verdict::Matches => "",
+        };
+        let _ = write!(text, "\n{}{cause}\n", wanted.heading());
+        for (_, cells) in section {
+            text.push_str(&row(cells, &widths));
         }
     }
     text
@@ -182,7 +198,7 @@ fn cannot_tell_cause(document: &ComparisonDocument) -> &'static str {
 }
 
 /// The answer, from the document's verdicts: one sentence, then a blank line.
-fn answer(document: &ComparisonDocument) -> String {
+pub(super) fn answer(document: &ComparisonDocument) -> String {
     let c = &document.counts;
     let total = to_usize(c.agrees + c.cannot_tell_yet + c.differs + c.not_judged);
     let (differs, not_judged, cannot_tell) = (
@@ -738,7 +754,7 @@ fn row(cells: &[String; 5], widths: &[usize; 4]) -> String {
 /// The notes a person needs to read the values: an ideal time taken from the model's
 /// own mean, each warning of the comparison in plain words, how much data was not
 /// used, and what more data would do for the values that cannot tell yet.
-fn notes(document: &ComparisonDocument) -> Vec<String> {
+pub(super) fn notes(document: &ComparisonDocument) -> Vec<String> {
     let mut notes = Vec::new();
     let mut ideal: Vec<&str> = Vec::new();
     for entry in &document.checks {
@@ -763,10 +779,17 @@ fn notes(document: &ComparisonDocument) -> Vec<String> {
         }
     }
     let o = &document.against.observations;
-    if o.unused > 0 {
+    // The rows of the periods that a fit leaves out are no surprise.
+    let other_part = ["fitted_period", "held_out_period"];
+    let other_part = document
+        .unused
+        .iter()
+        .filter(|group| other_part.contains(&group.reason.as_str()));
+    let unused = o.unused - other_part.map(|group| group.count).sum::<u64>();
+    if unused > 0 {
         notes.push(format!(
-            "{} of {} rows of the data were not used.",
-            o.unused, o.rows
+            "{unused} of {} rows of the data were not used.",
+            o.rows
         ));
     }
     let few = document
