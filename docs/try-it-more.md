@@ -1503,7 +1503,7 @@ taktsim compare <experiment-id> stops.csv --checks stops.checks.yaml   # fails: 
 The model does not match the data on 1 of 4 values.
 
 Doesn't match
-  press   stops: jam                              model 16.4 stops   measured 32 stops
+  press   stops: jam                              model 16 stops     measured 32 stops
 
 Matches
   press   average length of a stop: jam           model 2 min        measured 2 min 10 s
