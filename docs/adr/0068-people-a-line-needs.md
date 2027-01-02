@@ -1,7 +1,7 @@
 # ADR-0068: The people a line needs
 
 - Status: accepted (2026-12-27, PRs #325 and #327)
-- Changed since by ADR-0069 (§5, who gives out equipment; §6, the priority of `PeopleDue`), ADR-0074 (§1, §3, §6, §7, people who are missing)
+- Changed since by ADR-0069 (§5, who gives out equipment; §6, the priority of `PeopleDue`), ADR-0074 (§1, §3, §6, §7, people who are missing) and ADR-0077 (§4, recorded stops)
 - Blocks: M36, M37
 - Amends: spec §4, §14; ADR-0022 §5, §8; ADR-0033 §2; ADR-0037 §5; ADR-0061 §3; ADR-0067 §1, §4
 
@@ -73,6 +73,7 @@ components:
   or `setup`, which begin when the work on it does. It is inside planned time and lowers availability.
 - **A stop still begins when it falls due.** `stops`, `stop_length` and `stop_share` include the wait.
 - To its Line, a station that waits with a stop is stopped by it.
+- A recorded stop is never `unattended`: its length has the wait in it, and nothing says how much (ADR-0077 §1).
 
 ### 5. One mechanism for people and shared equipment
 

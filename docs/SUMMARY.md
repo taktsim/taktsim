@@ -124,3 +124,4 @@
   - [0074 What is different on one date](adr/0074-what-is-different-on-one-date.md)
   - [0075 What is wrong in a plant's data](adr/0075-what-is-wrong-in-a-plants-data.md)
   - [0076 A run that starts with units in the line](adr/0076-a-run-that-starts-with-units.md)
+  - [0077 What each stop of a day cost](adr/0077-what-each-stop-of-a-day-cost.md)
