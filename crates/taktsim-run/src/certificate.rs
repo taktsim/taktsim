@@ -2,8 +2,8 @@
 //! model that says how it was fitted and judged, what `run` reads in it, and whether a value
 //! has drifted since the fit before.
 
-use std::fs;
-use std::io::ErrorKind;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
 
 use taktsim_components::{Domain, Registry};
@@ -12,6 +12,7 @@ use taktsim_model::{
     Encode, Fields, Format, Json, Model, Override, Record, decode_str, record_schema,
 };
 use taktsim_trace::{RECORD_FORMAT, TraceMessage};
+use taktsim_units::instant::Date;
 
 use crate::ModelSource;
 use crate::calibration_document::{CalibratedValue, CalibrationDocument, CalibrationPeriods};
@@ -32,6 +33,12 @@ format_word!(CertificateFormat, CERTIFICATE_FORMAT);
 /// A value that is further apart between two fits than this has drifted, if the checks file does
 /// not say otherwise (ADR-0073 §6).
 pub(crate) const DRIFT: f64 = 0.1;
+
+/// No certificate is larger: one of a hundred values and a thousand checks has 300 kB.
+const MOST_BYTES: u64 = 16 * 1024 * 1024;
+
+/// The verdicts a certificate can have.
+const VERDICTS: [&str; 2] = ["calibrated", "partially_calibrated"];
 
 record! {
     /// What a model's results depend on beside the model: the versions in a run's id.
@@ -175,16 +182,52 @@ impl Certificate {
             line.file = Some(file.display().to_string());
             Box::new(line)
         };
-        let text = match fs::read_to_string(&file) {
+        let text = match text_of(&file) {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(unreadable(error.to_string())),
         };
-        decode_str(&text, Format::Json).map(Some).map_err(|errors| {
+        let read: Self = decode_str(&text, Format::Json).map_err(|errors| {
             let first = errors.iter().next().map(ToString::to_string);
             unreadable(first.unwrap_or_default())
-        })
+        })?;
+        match read.fault() {
+            Some(fault) => Err(unreadable(fault.to_owned())),
+            None => Ok(Some(read)),
+        }
     }
+
+    /// What is wrong with the words that `run` prints from it. Who shares a model shares its
+    /// certificate, and nothing else in it may reach a terminal.
+    fn fault(&self) -> Option<&'static str> {
+        let version = &self.versions.package_version;
+        let plain = |c: char| c.is_ascii_alphanumeric() || ".-+".contains(c);
+        if !VERDICTS.contains(&self.verdict.as_str()) {
+            Some("its `verdict` is neither `calibrated` nor `partially_calibrated`")
+        } else if Date::parse(&self.date).is_none() {
+            Some("its `date` is no day such as 2027-01-02")
+        } else if !version.chars().all(plain) {
+            Some("its `versions.package_version` is no version such as 0.6.0")
+        } else {
+            None
+        }
+    }
+}
+
+/// The text of the file, if it is one: a run is not to wait for a pipe, nor to read for ever.
+fn text_of(file: &Path) -> std::io::Result<String> {
+    let too = |why: &str| std::io::Error::new(ErrorKind::InvalidData, why);
+    if !fs::metadata(file)?.is_file() {
+        return Err(too("it is no file"));
+    }
+    let mut text = String::new();
+    File::open(file)?
+        .take(MOST_BYTES + 1)
+        .read_to_string(&mut text)?;
+    if text.len() as u64 > MOST_BYTES {
+        return Err(too("it is larger than any certificate"));
+    }
+    Ok(text)
 }
 
 impl Encode for Certificate {
@@ -375,22 +418,21 @@ fn said(
         line
     };
     if certificate.system_hash != model.system_hash().to_string() {
-        return stale("the model was changed after it was fitted".to_owned());
+        return stale(
+            "this is not the model that was fitted: it was changed since, or is another one"
+                .to_owned(),
+        );
     }
     if &certificate.versions != here {
         return stale(format!(
-            "it was fitted with {} {}, and this is {}",
-            certificate.versions.package,
-            certificate.versions.package_version,
-            here.package_version
+            "it was fitted with taktsim {}, and this is {}",
+            certificate.versions.package_version, here.package_version
         ));
     }
-    let words = match certificate.verdict.as_str() {
-        "calibrated" => "calibrated: it matches measured data that it was not fitted to",
-        "partially_calibrated" => {
-            "partially calibrated: measured data that it was not fitted to do not contradict it, and it can still be off"
-        }
-        other => other,
+    let words = if certificate.verdict == "calibrated" {
+        "calibrated: it matches measured data that it was not fitted to"
+    } else {
+        "partially calibrated: nothing in the data kept back to check it speaks against it, but that does not prove it right"
     };
     let set = if changed {
         ". That holds for the file: `--set` changed the model that ran"
@@ -399,7 +441,7 @@ fn said(
     };
     Diagnostic::progress(
         "run.certificate",
-        format!("the model is {words} ({date}){set}"),
+        format!("the model is {words} (fitted on {date}){set}"),
     )
 }
 
@@ -422,9 +464,9 @@ pub(crate) fn drifted(
             };
             let was = before.values.iter().find(|was| paths(was) == paths(value))?;
             // Both as shares of the value in the model, which the fit before made.
-            let was_within = was.interval.as_deref().and_then(ends).filter(|_| was.told == Some(true))?;
-            let (from, to) = (was_within.0 / was.factor, was_within.1 / was.factor);
-            let (now_from, now_to) = value.interval.as_deref().and_then(ends).filter(|_| value.told == Some(true))?;
+            let (from, to) = ends(was)?;
+            let (from, to) = (from / was.factor, to / was.factor);
+            let (now_from, now_to) = ends(value)?;
             let apart = (now_from / to).max(from / now_to);
             (apart > 1.0 + drift).then(|| {
                 let place = value.places.first();
@@ -437,7 +479,7 @@ pub(crate) fn drifted(
                 Diagnostic::warning(
                     "calibrate.drifted",
                     format!(
-                        "{path} has drifted since the fit of {}: {change}, and even the intervals of both are more than {:.0} % apart, so the plant may have changed",
+                        "the value of `{path}` has drifted since the fit of {}: {change}, and even the intervals of both are more than {:.0} % apart, so the plant may have changed",
                         before.date,
                         drift * 100.0
                     ),
@@ -448,9 +490,21 @@ pub(crate) fn drifted(
         .collect()
 }
 
-fn ends(interval: &[f64]) -> Option<(f64, f64)> {
-    match interval {
-        [from, to] => Some((*from, *to)),
-        _ => None,
-    }
+/// The ends of the interval of a value that the data tell. At a limit of `within` the search
+/// stopped, and the truth may lie anywhere beyond: that end is open.
+fn ends(value: &CalibratedValue) -> Option<(f64, f64)> {
+    let ([from, to], [least, most]) = (value.interval.as_deref()?, value.within.as_slice()) else {
+        return None;
+    };
+    (value.told == Some(true)).then(|| {
+        let open = value.reaches_limit;
+        (
+            if open && from <= least { 0.0 } else { *from },
+            if open && to >= most {
+                f64::INFINITY
+            } else {
+                *to
+            },
+        )
+    })
 }

@@ -582,9 +582,7 @@ fn the_store_is_found_upward_and_stated() {
         .into_iter()
         .filter(|l| l["kind"] == "progress")
         .collect();
-    // The second says that the model has no certificate (ADR-0073 §6).
-    assert_eq!(progress.len(), 2, "{}", out.stderr);
-    assert_eq!(progress[1]["type"], "run.no_certificate");
+    assert_eq!(progress.len(), 1, "{}", out.stderr);
     assert_eq!(progress[0]["reused"], false);
     assert!(progress[0]["store"].as_str().unwrap().ends_with(".taktsim"));
 

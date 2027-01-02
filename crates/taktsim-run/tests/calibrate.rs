@@ -1302,7 +1302,16 @@ fn the_certificate_lies_beside_the_model() {
     assert_eq!(certificate.verdict, response.result.verdict);
     assert_eq!(certificate.values, response.result.values);
     let held_out = response.result.held_out_periods.unwrap();
-    assert_eq!(certificate.checks.len(), held_out.checks.len());
+    let certified_gaps = certificate.checks.iter().map(|check| check.gap);
+    let gaps = held_out.checks.iter().map(|check| check.gap.as_ref());
+    let gaps: Vec<Option<f64>> = gaps.map(|gap| gap.map(|gap| gap.value)).collect();
+    assert_eq!(certified_gaps.collect::<Vec<_>>(), gaps);
+    let fitted = response.result.fitted_periods.unwrap();
+    assert_ne!(gaps[0], fitted.checks[0].gap.as_ref().map(|gap| gap.value));
+    let inputs = &response.result.inputs;
+    assert_eq!(certificate.observations, inputs.observations);
+    assert_eq!(certificate.checks_file, inputs.checks_file);
+    assert_ne!(certificate.observations, certificate.checks_file);
     assert_eq!(certificate.experiment, response.result.experiment.unwrap());
 
     let later = certified(&other, "2026-04-02")
@@ -1333,7 +1342,7 @@ fn a_run_says_what_the_certificate_says() {
     let (name, message) = says(&[]);
     assert_eq!(name, "run.certificate");
     assert!(
-        message.contains("calibrated") && message.contains("(2026-04-01)"),
+        message.contains("calibrated") && message.contains("(fitted on 2026-04-01)"),
         "{message}"
     );
     assert!(!message.contains("--set"));
@@ -1364,16 +1373,78 @@ fn a_run_says_what_the_certificate_says() {
     std::fs::write(&model, fitted.replace("mean: 20min", "mean: 30min")).unwrap();
     let (name, message) = says(&[]);
     assert_eq!(name, "run.certificate_stale");
-    assert!(message.contains("changed after it was fitted"), "{message}");
+    assert!(
+        message.contains("not the model that was fitted"),
+        "{message}"
+    );
 
+    // What is not of `calibrate` is not repeated.
+    let verdict = format!("\"verdict\": \"{}\"", certificate.verdict);
+    for (found, other) in [
+        (verdict.as_str(), "\"verdict\": \"rejected\""),
+        ("2026-04-01", "\\u001b[2J"),
+        (version.as_str(), "\"package_version\": \"\\u0007\""),
+    ] {
+        assert!(text.contains(found), "{found}");
+        std::fs::write(&file, text.replace(found, other)).unwrap();
+        let (name, message) = says(&[]);
+        assert_eq!(name, "run.certificate_unreadable", "{message}");
+        assert!(!message.contains(char::is_control), "{message:?}");
+    }
     std::fs::write(&file, "{").unwrap();
     assert_eq!(says(&[]).0, "run.certificate_unreadable");
+    std::fs::write(&file, " ".repeat(16 * 1024 * 1024) + &text).unwrap();
+    assert!(says(&[]).1.contains("larger than any certificate"));
     std::fs::remove_file(&file).unwrap();
     assert_eq!(says(&[]).0, "run.no_certificate");
+    std::fs::create_dir(&file).unwrap();
+    assert_eq!(says(&[]).0, "run.certificate_unreadable");
 }
 
-/// A fitted model is fitted again, months later: the same plant drifts nowhere, a slower one
-/// does, unless the checks file allows as much.
+/// A model that the days held out reject gets no certificate, and one that exists is found
+/// before any run.
+#[test]
+fn a_certificate_is_for_a_model_that_passed_and_replaces_none() {
+    let dir = TempDir::new();
+    let slower = days([70, 72, 71, 73, 71, 52, 50, 53]);
+    let strict = checks(&RATE.replace("20%", "10%"), CYCLE);
+    let source = ModelSource::Text(LINE, Format::Yaml);
+    let response = asked_on(
+        "2026-04-01",
+        &dir,
+        source,
+        (&slower, &strict),
+        Some("f.yaml"),
+    );
+    assert_eq!(response.result.verdict, "rejected");
+    assert!(response.certificate.is_none() && response.certificate_written.is_none());
+    assert!(!dir.path().join("f.certificate.json").exists());
+
+    std::fs::write(dir.path().join("g.certificate.json"), "{}").unwrap();
+    let runs = AtomicU32::new(0);
+    let run = RunRequest {
+        seeds: &[1, 2, 3, 4, 5],
+        ..within((1_000, 600))
+    };
+    let refused = asked_with(
+        &dir,
+        LINE,
+        &days(STEADY),
+        &checks(RATE, CYCLE),
+        (run, Some("g.yaml")),
+        &|_| {
+            runs.fetch_add(1, Ordering::Relaxed);
+        },
+    );
+    let failure = refused.unwrap_err();
+    assert_eq!(failure.diagnostics[0].type_name, "calibrate.out");
+    let found = failure.diagnostics[0].found.as_deref().unwrap();
+    assert!(found.ends_with("g.certificate.json"), "{found}");
+    assert_eq!(runs.load(Ordering::Relaxed), 0);
+}
+
+/// A fitted model is fitted again, months later: the same plant drifts nowhere, a slower or a
+/// faster one does, unless the checks file allows as much.
 #[test]
 fn a_value_that_drifted_is_named() {
     let dir = TempDir::new();
@@ -1393,6 +1464,9 @@ fn a_value_that_drifted_is_named() {
     assert_eq!(drifted.type_name, "calibrate.drifted");
     assert_eq!(drifted.path.as_deref(), Some("components.cut.cycle_time"));
     assert!(drifted.message.contains("2026-04-01"), "{drifted:?}");
+    let faster = again(STEADY.map(|parts| parts + 20), CYCLE);
+    assert_eq!(faster.len(), 1, "{faster:?}");
+    assert_eq!(faster[0].type_name, "calibrate.drifted");
     let patient = CYCLE.replace("held_out: 3", "held_out: 3, drift: 50%");
     assert_eq!(again(slower, &patient), []);
 
@@ -1400,4 +1474,27 @@ fn a_value_that_drifted_is_named() {
     let text = std::fs::read_to_string(&model).unwrap();
     std::fs::write(&model, text.replace("mean: 20min", "mean: 21min")).unwrap();
     assert_eq!(again(slower, CYCLE), []);
+}
+
+/// A fit that stopped at a limit of `within` did not say where the value is: with a wider one
+/// the same data find it, and nothing has drifted.
+#[test]
+fn a_value_found_beyond_an_old_limit_has_not_drifted() {
+    let dir = TempDir::new();
+    let (csv, narrow) = (days(STEADY), CYCLE.replace("[0.5, 2]", "[0.95, 2]"));
+    let rate = RATE.replace("20%", "60%");
+    let (first, second) = (checks(&rate, &narrow), checks(&rate, CYCLE));
+    let source = ModelSource::Text(LINE, Format::Yaml);
+    let stopped = asked_on("2026-04-01", &dir, source, (&csv, &first), Some("f.yaml"));
+    assert!(stopped.result.values[0].reaches_limit);
+    let interval = stopped.result.values[0].interval.clone().unwrap();
+    assert!(stopped.certificate_written.is_some());
+    let model = dir.path().join("f.yaml");
+    let source = ModelSource::Path(&model);
+    let found = asked_on("2026-04-02", &dir, source, (&csv, &second), None);
+    // The case it is about: the two intervals are more than 10 % apart.
+    let value = &found.result.values[0];
+    let most = value.interval.as_ref().unwrap()[1] * stopped.result.values[0].factor;
+    assert!(interval[0] / most > 1.1, "{interval:?} {most}");
+    assert_eq!(found.warnings, []);
 }

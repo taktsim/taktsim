@@ -2277,20 +2277,20 @@ The time was fitted to Monday, Tuesday and Wednesday. Thursday and Friday judge 
 only the days it was made from is worth little. Three days leave seven seconds of doubt, and
 two cannot prove a model right. With four weeks, both would be better.
 
-`line.fitted.yaml` is your file with that one number changed. `line.yaml` stays as it was. Run the new
-one:
+`line.fitted.yaml` is your file with the welder's time changed: its average, and its spread in the same
+proportion. `line.yaml` stays as it was. Run the new one:
 
 ```sh
 taktsim run line.fitted.yaml
 ```
 
 ```text
-progress[run.certificate]: the model is partially calibrated: measured data that it was not fitted to do not contradict it, and it can still be off (…)
+progress[run.certificate]: the model is partially calibrated: nothing in the data kept back to check it speaks against it, but that does not prove it right (fitted on …)
 ```
 
 The certificate says how the model was fitted, on which day, and how far it is from the data. Change
-another number in `line.fitted.yaml` and run it again: taktsim warns that the certificate no longer
-holds.
+the time of another station in `line.fitted.yaml`, such as the 40 seconds of `cut`, and run it again:
+taktsim warns that the certificate no longer holds.
 
 **Look for:** Would you trust this model more than one with a stopwatch's number in it? Which time of
 your own line would you have fitted first?

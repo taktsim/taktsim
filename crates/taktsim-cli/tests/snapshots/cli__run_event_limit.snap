@@ -678,4 +678,3 @@ exit: 3
 --- stderr ---
 {"kind":"progress","message":"ran, and nothing is kept in the store <tmp>/.taktsim: only a run that reaches its end is stored","reused":false,"runs_kept":0,"runs_reused":0,"store":"<tmp>/.taktsim","type":"run.store"}
 {"kind":"progress","message":"1 run counted; a run reached --max-events","type":"run.ended"}
-{"kind":"progress","message":"the model has no certificate: nothing says that it was fitted to measured data","type":"run.no_certificate"}

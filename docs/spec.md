@@ -314,7 +314,7 @@ The system closes two loops on its own: one that fits a model to reality, one th
 
 **Guard rails**
 
-- A model gains a calibration certificate (data hash, engine version, accuracy, date) that is checked on each run; a stale or missing certificate is reported. It is stale when the system hash or a version is another (ADR-0073 §6).
+- A model gains a calibration certificate (data hash, engine version, accuracy, date) that is checked on each run; a stale certificate is reported, a missing one with `--details`. It is stale when the system hash or a version is another (ADR-0073 §6).
 - Overfitting check: the last periods of the observed data are held out of the fit, and the fitted model is compared with them. Where it differs, the verdict is `rejected`; where a value is not yet shown to be within its threshold, `partially_calibrated` (amended by ADR-0073 §4).
 - Parameter drift is tracked across calibrations; a drift beyond a declared bound raises a warning that the physical system may have changed.
 - The calibration report justifies each fitted parameter with the metric that says most about it (amended by ADR-0073 §5).

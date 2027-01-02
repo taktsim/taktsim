@@ -14,8 +14,8 @@ The models, the data and the commands are in
   show that it is right, and one alarm came more often than the model says.
 - **The brick plant: it doesn't fit.** `rejected`. The model meets the weeks it was fitted to. In the
   five weeks after them, a mechanical failure lasted 10 minutes on average, and the model says 19.
-- **That is not the search's fault.** In both, the fitted numbers are closer to the fitted weeks than
-  those fitted by hand. Rates and lengths of stops change over the weeks, and no single number can
+- **That is not the search's fault.** On the seeds of the search, the fitted numbers of both are
+  closer to the fitted weeks than those fitted by hand. Rates and lengths of stops change over the weeks, and no single number can
   follow that.
 
 ## 1. The packaging machine
@@ -83,7 +83,12 @@ reach on the fitted weeks of these logs:
 | --- | --- | --- |
 | No value further off than its threshold, on the seeds of the search | yes | yes |
 | The same on 200 new seeds | yes | no: 9 of 10 values, not the length of a mechanical failure |
-| A score no higher than with the numbers fitted by hand | yes, 0.01 against 0.8 | yes, 0.0 against 0.8 |
+| A score no higher than with the numbers fitted by hand, on the seeds of the search | yes, 0.01 against 0.8 | yes, 0.0 against 0.8 |
+| The same on 200 new seeds | no: 0.88 against 0.46 | yes, 0.61 against 0.97 |
+
+Chance alone makes a score of about 1, so on new seeds all four are as close as the data allow to
+tell. The brick plant's numbers by hand come from seven weeks, with the two that have a holiday;
+`calibrate` had five.
 
 ## 4. What follows for a fit of your own
 

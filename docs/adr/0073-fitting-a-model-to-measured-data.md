@@ -52,12 +52,12 @@ fit:
 - **The model judged has the fitted values rounded to four significant digits.** The same inputs give
   the same bytes on every platform, unless time ends the search.
 - `--max-runs` and `--max-seconds` are required (ADR-0019 §4). The search stores no runs.
-  `precision` and `mser5` are refused: seeds and warm-up must stay.
+  `precision` and `mser5` are refused.
 
 ### 3. How sure a fitted value is
 
 - **Each has a 95 % interval:** each fitted period's and run's distance from the mean, carried through
-  the last step's equations; Student's t with the fitted periods in which its main check has a value,
+  the last equations; Student's t with the fitted periods in which its main check has a value,
   less one. It held 694 of 720 true values.
 - **Each value is also run at both limits of `within`.** If the equations read the change of the gaps
   there as no more than the half-width, or as less than a quarter of the way towards it, or if the model
@@ -94,7 +94,7 @@ held-out periods. The first row that applies holds:
 
 - **`partially_calibrated`, exit 0, can hide a model that is off.** With a station 10 % slower after the
   fit and 20 held-out days, 37 of 60 were `rejected`, none `calibrated`.
-- A right model was `calibrated` in 34 of 60 cases with 20 held-out days, 54 with 40.
+- A right model was `calibrated` in 34 of 60 with 20 held-out days, 54 with 40.
 
 ### 5. What comes out
 
@@ -102,8 +102,8 @@ held-out periods. The first row that applies holds:
   its interval and main check; each check's gap before and after; both comparisons; seeds, runs,
   hashes.
 - `--out` writes the input's text with only the fitted numbers replaced, or, where that cannot be done,
-  the whole model in one file, with the warning `calibrate.written_anew`. A file that exists is refused
-  before any run, and never replaced: if it came meanwhile, the document is printed and the exit is 1.
+  the whole model in one file (`calibrate.written_anew`). An existing file is refused before any run,
+  and never replaced: if it came meanwhile, the document is printed, exit 1.
 - A `rejected` model gets no certificate; where nothing was judged, nothing is written.
 
 ### 6. The certificate
@@ -115,10 +115,10 @@ held-out periods. The first row that applies holds:
   release ends it.
 - **What holds for one date stays out of it** (M46, M47).
 - `run` says on stderr which verdict the model has and whether `--set` changed it; that it has no
-  certificate only with `--details` or as JSON. Warnings: `run.certificate_stale`,
+  certificate only with `--details`. Warnings: `run.certificate_stale`,
   `run.certificate_unreadable`.
-- **Drift:** if a value's interval and the one in the input's certificate are more than `fit.drift`
-  (10 %) apart, `calibrate` warns with `calibrate.drifted`.
+- **Drift:** `calibrate.drifted` warns if a value's interval and the one in the input's certificate
+  are more than `fit.drift` (10 %) apart. An end at a limit of `within` is open.
 
 ### 7. The crates
 
@@ -129,13 +129,14 @@ held-out periods. The first row that applies holds:
 
 Fixed before the code:
 
-- **On the first 20 of the 200 lines in `lines.csv`** (two to five stations), 20
+- **On the first 20 of the 200 lines in `lines.csv`**, 20
   days fitted and 80 held out: on at least 16, cycle times within 2 % and times of stops within 30 % of
   the true ones, and `calibrated`, in 5,000 runs.
 - **On all 200:** the intervals hold at least 90 % of the true values, for each kind of value.
 - **On the fitted weeks of the two public logs:** no value further off than its threshold, and a score
   no higher than with v0.5's hand-fitted values.
-  With new seeds 1 of 18 is off (`docs/reality-check-v0.6.md`).
+  Both hold on the search's seeds. Both are missed on 200 new ones: 1 of 18 values is off, and the
+  packaging score is higher (`docs/reality-check-v0.6.md`).
 - **No model** where two values cannot be told apart (`poor`, `same`); the fast station above (`idle`)
   never `calibrated`.
 
