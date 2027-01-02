@@ -107,6 +107,9 @@ struct Player {
     voice: Voice,
     number: u32,
     struck: Option<Vec<u32>>,
+    /// Set once the day is played with other stops. The recording has a flag of its own, which
+    /// its limit sets too, and the costs do not depend on that.
+    replaced: Arc<AtomicBool>,
     threads: Vec<std::thread::JoinHandle<()>>,
 }
 
@@ -123,6 +126,9 @@ impl Player {
         let waits = known.is_none() && !struck.is_empty() && self.day.document().has_an_answer();
         self.number += 1;
         let cancel = Arc::new(AtomicBool::new(false));
+        self.replaced.store(true, Ordering::Relaxed);
+        self.replaced = Arc::new(AtomicBool::new(false));
+        let replaced = Arc::clone(&self.replaced);
         let shown = Arc::clone(&self.shown);
         shown.loaded(self.number, Arc::clone(&cancel));
         let recording = Recording {
@@ -143,17 +149,20 @@ impl Player {
         // Whoever looks at the page hears there why a run failed.
         self.threads.push(std::thread::spawn(move || {
             let _ = recording.make_with(&model, day.first_seed());
-            if !waits || recording.cancel.load(Ordering::Relaxed) {
+            if !waits || replaced.load(Ordering::Relaxed) {
                 return;
             }
             // The day is seen first, and what it makes more a moment later.
-            let together = match day.without(&recording.registry, &struck) {
+            let together = match day.without(&recording.registry, &struck, Some(&replaced)) {
                 Ok(together) => together,
                 Err(failure) => {
                     recording.voice.say(&failure.diagnostics);
                     None
                 }
             };
+            if replaced.load(Ordering::Relaxed) {
+                return;
+            }
             let said = said(&day, &struck, together.as_ref(), false);
             recording.shown.add(recording.number, Kind::Stops, &said);
         }));
@@ -191,6 +200,7 @@ pub(crate) fn show_day(
         voice: serving.voice.clone(),
         number: 0,
         struck: None,
+        replaced: Arc::default(),
         threads: Vec::new(),
     };
     if let Err(failure) = player.play(wishes.now()) {

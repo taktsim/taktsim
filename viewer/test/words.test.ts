@@ -17,6 +17,7 @@ function texts(value: unknown, path = ''): Map<string, string> {
       '.stops.ifWaiting': [marks[0], [marks[1], marks[2]]],
       '.stops.trying': [marks],
       '.stops.notKnown': [marks],
+      '.stops.list': [marks[0], true],
       '.stops.without': [[marks[0], marks[1]], marks[2]],
     };
     return new Map([[path, call(...(given[path] ?? marks))]]);

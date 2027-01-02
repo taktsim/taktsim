@@ -7,11 +7,13 @@ const zeitraeume = (n: number, shifts: boolean): string =>
   shifts ? (n === 1 ? '1 Schicht' : `${String(n)} Schichten`) : n === 1 ? '1 Zeitraum' : `${String(n)} Zeiträume`;
 const two = (x: number): string => String(x).padStart(2, '0');
 
-/** `Halt 4`, or `Halt 4, 5 und 7`. */
-function halteNamed(stops: readonly number[]): string {
+/** `Stillstand 4`, or `die Stillstände 4, 5 und 7`. */
+function stillstaende(stops: readonly number[]): string {
   const last = String(stops.at(-1) ?? '');
-  return `Halt ${stops.length < 2 ? last : `${stops.slice(0, -1).join(', ')} und ${last}`}`;
+  return stops.length < 2 ? `Stillstand ${last}` : `die Stillstände ${stops.slice(0, -1).join(', ')} und ${last}`;
 }
+
+const wieViele = (n: number): string => (n === 1 ? '1 Stillstand' : `${String(n)} Stillstände`);
 
 export const german: Words = {
   language: 'de',
@@ -307,53 +309,65 @@ export const german: Words = {
     madeWith: (version) => `Geprüft mit taktsim ${version}, einer anderen Version als der, die es zeigt.`,
   },
   stops: {
-    title: (day) => `Was jeder Halt gekostet hat, ${day}`,
+    title: (day) => `Was jeder Stillstand gekostet hat, ${day}`,
     delivered: 'an diesem Tag bisher fertig',
     made: (counted, replayed) =>
       [
         counted === null
           ? 'Die Daten zählen nicht, was die Linie gemacht hat.'
           : `Die Linie hat ${counted} Teile gemacht.`,
-        ...(replayed === null ? [] : [`Mit denselben Halten macht das Modell ${replayed}.`]),
+        ...(replayed === null ? [] : [`Mit denselben Stillständen macht das Modell ${replayed}.`]),
       ].join(' '),
     missing: (parts) =>
-      `Es fehlen ${parts} Teile, die kein Halt erklärt, mehr als sonst. Suche zuerst nach einem Halt, den niemand notiert hat, dann nach langsameren Takten und fehlenden Leuten.`,
+      `Es fehlen ${parts} Teile, die kein Stillstand erklärt, mehr als sonst. Suche zuerst nach einem Stillstand, den niemand notiert hat, dann nach langsameren Takten und fehlenden Leuten.`,
     more: (parts) =>
-      `Die Linie hat ${parts} Teile mehr gemacht, als die Halte und ein üblicher Tag erklären. Suche zuerst nach einem Halt, der kürzer war als notiert.`,
-    explained: 'Diese Halte erklären den Tag: Es fehlt nicht mehr als an einem üblichen.',
+      `Die Linie hat ${parts} Teile mehr gemacht, als die Stillstände und ein üblicher Tag erklären. Suche zuerst nach einem Stillstand, der kürzer war als notiert.`,
+    explained: (parts, more) =>
+      `Diese Stillstände erklären den Tag. Daneben hat die Linie ${parts} Teile ${more ? 'mehr' : 'weniger'} gemacht als sonst, was Zufall sein kann.`,
+    usually: (parts, more) => `Sonst macht sie ${parts} ${more ? 'mehr' : 'weniger'} als das Modell.`,
     cannotTell: {
       too_few_days: (days) =>
-        `Was die Halte gekostet haben, ist noch nicht zu sagen: Dafür braucht es mindestens 10 gewöhnliche Tage davor, und die Daten haben ${String(days)}.`,
+        `Was die Stillstände gekostet haben, ist noch nicht zu sagen: Dafür braucht es mindestens 10 gewöhnliche Tage davor, und die Daten haben ${String(days)}.`,
       differs: () =>
-        'Was die Halte gekostet haben, ist nicht zu sagen: An den gewöhnlichen Tagen davor passt das Modell nicht zur Linie. Kalibriere es zuerst.',
+        'Was die Stillstände gekostet haben, ist nicht zu sagen: An den gewöhnlichen Tagen davor passt das Modell nicht zur Linie. Kalibriere es zuerst.',
       not_shown_within: () =>
-        'Was die Halte gekostet haben, ist noch nicht zu sagen: Die gewöhnlichen Tage davor sind zu wenige, um zu zeigen, dass das Modell zur Linie passt.',
+        'Was die Stillstände gekostet haben, ist noch nicht zu sagen: Die gewöhnlichen Tage davor sind zu wenige, um zu zeigen, dass das Modell zur Linie passt.',
+      no_orders: () =>
+        'Die Aufträge des Modells waren alle vor diesem Tag fertig, also macht es an ihm nichts. Trage die dieses Tages ein.',
       no_count: () => 'Ohne eine Zählung der Teile ist nicht zu sagen, ob welche fehlen.',
       max_seconds: () => 'Die Zeit war um, bevor der Tag gespielt war. Gib mit --max-seconds mehr.',
     },
-    noAnswer: 'Was die Halte gekostet haben, ist nicht zu sagen.',
-    none: 'An diesem Tag ist kein Halt notiert.',
-    list: (stops) => `${stops === 1 ? '1 Halt' : `${String(stops)} Halte`} und die Teile, die jeder gekostet hat`,
+    noAnswer: 'Was die Stillstände gekostet haben, ist nicht zu sagen.',
+    none: 'An diesem Tag ist kein Stillstand notiert.',
+    fromBefore: (station, reason, time) =>
+      `An ${station} begann ${reason} vor diesem Tag, ${time}, und ging in ihn hinein. Das wird mitgespielt, ist aber weder in den Kosten noch in ihrer Summe.`,
+    list: (stops, costs) => `${wieViele(stops)}${costs ? ' und die Teile, die jeder gekostet hat' : ''}`,
     howTo:
-      'Nimm das Häkchen weg, um den Tag ohne einen Halt zu sehen. Ein Klick auf einen Halt geht zu seiner Station, als er begann.',
-    has: (stop) => `Der Tag hat Halt ${String(stop)}`,
+      'Nimm das Häkchen weg, um den Tag ohne einen Stillstand zu sehen. Ein Klick auf einen Stillstand geht zu seiner Station, als er begann.',
+    has: (stop) => `Der Tag hat Stillstand ${String(stop)}`,
     at: (time) => `${time} Uhr`,
     notTried: 'nicht geprüft',
+    whyNotTried: {
+      max_stops: (stops) =>
+        `Nicht geprüft: ${wieViele(stops)}, denn die anderen dauerten länger. Mit --max-stops werden mehr geprüft.`,
+      max_seconds: (stops) => `Nicht geprüft: ${wieViele(stops)}, denn die Zeit war um. Gib mit --max-seconds mehr.`,
+    },
+    refused: 'Der Tag bleibt, wie er war: taktsim hat die Änderung nicht angenommen.',
     ifWaiting: (parts, waited) =>
-      `oder ${parts}, wenn ${halteNamed(waited)} auf seine Leute gewartet ${waited.length === 1 ? 'hat' : 'haben'}`,
-    trying: (stops) => `Der Tag läuft ohne ${halteNamed(stops)}. Wie viel er mehr macht, wird noch gerechnet …`,
-    notKnown: (stops) => `Der Tag läuft ohne ${halteNamed(stops)}. Wie viel er mehr macht, ließ sich nicht rechnen.`,
-    without: (stops, parts) => `Ohne ${halteNamed(stops)} macht der Tag ${parts} Teile mehr.`,
-    all: (parts) => `Alle Halte zusammen haben ${parts} Teile gekostet.`,
-    hid: (sum) => `Einzeln ergeben sie ${sum}: Ein Halt war hinter einem anderen versteckt.`,
+      `oder ${parts}, wenn ${stillstaende(waited)} auf seine Leute gewartet ${waited.length === 1 ? 'hat' : 'haben'}`,
+    trying: (stops) => `Der Tag läuft ohne ${stillstaende(stops)}. Wie viel er mehr macht, wird noch gerechnet …`,
+    notKnown: (stops) => `Der Tag läuft ohne ${stillstaende(stops)}. Wie viel er mehr macht, ließ sich nicht rechnen.`,
+    without: (stops, parts) => `Ohne ${stillstaende(stops)} macht der Tag ${parts} Teile mehr.`,
+    all: (parts) => `Alle Stillstände zusammen haben ${parts} Teile gekostet.`,
+    hid: (sum) => `Einzeln ergeben sie ${sum}: Ein Stillstand war hinter einem anderen versteckt.`,
     wonTwice: (sum) => `Einzeln ergeben sie ${sum}: Ohne den einen oder den anderen gewinnt die Linie dieselben Teile.`,
-    putAllBack: 'Alle Halte wie gewesen',
+    putAllBack: 'Alle Stillstände wie gewesen',
     tooHigh: (runs) =>
-      `Gezeigt wird ein Lauf. Die Kosten sind, was der Tag ohne den Halt mehr macht${runs > 1 ? `, im Mittel über ${String(runs)} Läufe` : ''}, alle anderen wie notiert. Sie sind zu hoch, denn ohne ihn wäre die Linie länger gelaufen und hätte öfter gestanden.`,
+      `Gezeigt wird ein Lauf. Die Kosten sind, was der Tag ohne den Stillstand mehr macht${runs > 1 ? `, im Mittel über ${String(runs)} Läufe` : ''}, alle anderen wie notiert. Sie sind zu hoch, denn ohne ihn wäre die Linie länger gelaufen und hätte öfter gestanden.`,
     stillDrawn: (stations) =>
-      `Nicht jeder Halt dieses Tages ist bekannt: Manche von ${stations} sind ausgelost, wie an jedem anderen Tag.`,
+      `Nicht jeder Stillstand dieses Tages ist bekannt: Manche von ${stations} sind ausgelost, wie an jedem anderen Tag.`,
     unused: (names) =>
-      `Die Daten des Tages haben auch ${names}, was keine Prüfung verwendet. Wenn das ein Grund für einen Halt ist, trage es in die Prüfungen ein.`,
+      `Die Daten des Tages haben auch ${names}, was keine Prüfung verwendet. Wenn das ein Grund für einen Stillstand ist, trage es in die Prüfungen ein.`,
   },
   orders: {
     title: 'Aufträge am Ende des Laufs',
@@ -520,6 +534,8 @@ export const german: Words = {
   waitingForRun: 'Wartet auf den Lauf…',
   waitingForMoment: (time) => `Der Lauf ist noch nicht bei ${time}.`,
   runEnds: (time) => `Hier endet der Lauf, bei ${time}.`,
+  runEndsBeforeDay: (time) =>
+    `Die Aufnahme endete bei ${time}, vor diesem Tag, darum ist der Tag nicht zu sehen. Was seine Stillstände gekostet haben, steht trotzdem fest.`,
   runEndsBefore: (time) => `Der Lauf endet bei ${time}, vor dem gesuchten Moment.`,
   warnings: (count) => (count === 1 ? '1 Warnung zum Modell' : `${String(count)} Warnungen zum Modell`),
   doesNotLoad: (file) => `${file} lässt sich nicht laden.`,

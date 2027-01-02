@@ -2,6 +2,7 @@
 // every order in which things can arrive is tested.
 import type { LoadError } from './error.ts';
 import type { Model } from './model.ts';
+import { isMissed } from './run.ts';
 
 /**
  * How long an edited line waits for the moment that was watched, in milliseconds, before it is shown without it. The
@@ -32,7 +33,7 @@ export interface Problem {
 }
 
 /** Something to say until the person moves on. */
-export type Remark = 'ends' | 'ends before';
+export type Remark = 'ends' | 'ends before' | 'ends before day';
 
 export class Playback<R extends Playable> {
   time = 0;
@@ -113,6 +114,12 @@ export class Playback<R extends Playable> {
   advance(seconds: number): void {
     const run = this.shown;
     if (run === null) return;
+    // The clock stands where the day begins: no other day is shown in its place.
+    if (isMissed(run)) {
+      this.playing = false;
+      this.remark = 'ends before day';
+      return;
+    }
     if (this.time > run.end) {
       // An edited run has not reached the moment that was watched. Once it is over, it never will.
       if (!run.complete) return;

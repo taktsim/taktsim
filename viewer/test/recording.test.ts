@@ -387,6 +387,15 @@ model: {name: x}
     { time: 5, component: 1 },
     { time: 30, component: 1 },
   ]);
+  // From 20 s on, of 40 s of both: what each of them did before is left out.
+  recording.showFrom(20);
+  assert.deepEqual(peopleSoFar(recording.at(40)!, crew(40), 40), {
+    busy: 5 / 40,
+    walking: 10 / 40,
+    free: 25 / 40,
+    missing: 0,
+    off: 0,
+  });
 });
 
 /** `cut` waits 5 s for a loader, is loaded for 5 s, runs alone, and jams at 15 s while nobody is there. */

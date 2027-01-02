@@ -229,6 +229,8 @@ const ALL: readonly Picture[] = [
     does: async (page) => {
       await page.click('.costs .stop:has([data-stop="6"]) .station');
       await page.click('#panel button:has-text("Whole line")');
+      // They would be of all the days that were played.
+      if ((await page.locator('.results:visible').count()) > 0) throw new Error('the results of the run are shown');
     },
   },
   {

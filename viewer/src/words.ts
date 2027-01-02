@@ -177,7 +177,6 @@ export interface Words {
     readonly doubts: (faults: number) => string;
     readonly madeWith: (version: string) => string;
   };
-  /** The orders at the end of the run. */
   /** What each stop of a day cost. */
   readonly stops: {
     readonly title: (day: string) => string;
@@ -187,17 +186,24 @@ export interface Words {
     readonly made: (counted: string | null, replayed: string | null) => string;
     readonly missing: (parts: string) => string;
     readonly more: (parts: string) => string;
-    readonly explained: string;
+    readonly explained: (parts: string, more: boolean) => string;
+    /** How many parts the line usually makes less than the model, or more. */
+    readonly usually: (parts: string, more: boolean) => string;
     /** Why nothing can be said, by the word of `reason`, with how many ordinary days there are. */
     readonly cannotTell: Readonly<Record<string, (days: number) => string>>;
     readonly noAnswer: string;
     readonly none: string;
-    readonly list: (stops: number) => string;
+    /** A stop that began in the working time before the day. */
+    readonly fromBefore: (station: string, reason: string, time: string) => string;
+    readonly list: (stops: number, costs: boolean) => string;
     readonly howTo: string;
     /** The mark at a stop that the day has it. */
     readonly has: (stop: number) => string;
     readonly at: (time: string) => string;
     readonly notTried: string;
+    /** Why some have no cost, by the word of `not_tried`. */
+    readonly whyNotTried: Readonly<Record<string, (stops: number) => string>>;
+    readonly refused: string;
     readonly ifWaiting: (parts: string, waited: readonly number[]) => string;
     readonly trying: (stops: readonly number[]) => string;
     readonly notKnown: (stops: readonly number[]) => string;
@@ -210,6 +216,7 @@ export interface Words {
     readonly stillDrawn: (stations: string) => string;
     readonly unused: (names: string) => string;
   };
+  /** The orders at the end of the run. */
   readonly orders: {
     readonly title: string;
     /** What the list is about, and what a click does. */
@@ -330,6 +337,7 @@ export interface Words {
   readonly waitingForMoment: (time: string) => string;
   readonly runEnds: (time: string) => string;
   readonly runEndsBefore: (time: string) => string;
+  readonly runEndsBeforeDay: (time: string) => string;
   readonly doesNotLoad: (file: string) => string;
   /** So many warnings about the model. */
   readonly warnings: (count: number) => string;
@@ -664,7 +672,9 @@ export const english: Words = {
       `${parts} parts are missing that no stop explains, more than usual. Look first for a stop that nobody wrote down, then for slower cycles and missing people.`,
     more: (parts) =>
       `The line made ${parts} parts more than the stops and a usual day explain. Look first for a stop that was shorter than written down.`,
-    explained: 'These stops explain the day: no more is missing than on a usual one.',
+    explained: (parts, more) =>
+      `These stops explain the day. Beside them the line made ${parts} parts ${more ? 'more' : 'less'} than usual, which may be chance.`,
+    usually: (parts, more) => `Usually it makes ${parts} ${more ? 'more' : 'less'} than the model.`,
     cannotTell: {
       too_few_days: (days) =>
         `What the stops cost can’t be told yet: that needs at least 10 ordinary days before this one, and the data have ${String(days)}.`,
@@ -672,16 +682,27 @@ export const english: Words = {
         'What the stops cost can’t be told: on the ordinary days before, the model does not match the line. Calibrate it first.',
       not_shown_within: () =>
         'What the stops cost can’t be told yet: the ordinary days before are too few to show that the model matches the line.',
+      no_orders: () =>
+        'The orders of the model were all complete before this day, so it makes nothing on it. Add those of this day.',
       no_count: () => 'Without a count of the parts nothing can be said of what is missing.',
       max_seconds: () => 'The time ran out before the day was played. Give it more with --max-seconds.',
     },
     noAnswer: 'What the stops cost can’t be told.',
     none: 'No stop is recorded on this day.',
-    list: (stops) => `${counted(stops, 'stop')}, and the parts each cost`,
+    fromBefore: (station, reason, time) =>
+      `At ${station}, ${reason} began before this day, at ${time}, and went on into it. It is played, and is in neither the costs nor their sum.`,
+    list: (stops, costs) => `${counted(stops, 'stop')}${costs ? ', and the parts each cost' : ''}`,
     howTo: 'Untick a stop to play the day without it. Click one to go to its station when it began.',
     has: (stop) => `The day has stop ${String(stop)}`,
     at: (time) => time,
     notTried: 'not tried',
+    whyNotTried: {
+      max_stops: (stops) =>
+        `${counted(stops, 'stop')} ${stops === 1 ? 'was' : 'were'} not tried, as the shortest. --max-stops tries more.`,
+      max_seconds: (stops) =>
+        `${counted(stops, 'stop')} ${stops === 1 ? 'was' : 'were'} not tried before the time ran out. --max-seconds gives more.`,
+    },
+    refused: 'The day stays as it was: taktsim did not take the change.',
     ifWaiting: (parts, waited) => `or ${parts} if ${stopsNamed(waited)} waited for its people`,
     trying: (stops) => `The day is shown without ${stopsNamed(stops)}. What it makes more is being worked out…`,
     notKnown: (stops) => `The day is shown without ${stopsNamed(stops)}. What it makes more could not be worked out.`,
@@ -858,6 +879,8 @@ export const english: Words = {
   waitingForRun: 'Waiting for the run…',
   waitingForMoment: (time) => `The run has not reached ${time} yet.`,
   runEnds: (time) => `The run ends here, at ${time}.`,
+  runEndsBeforeDay: (time) =>
+    `The recording ended at ${time}, before this day, so the day can’t be shown. What its stops cost is known all the same.`,
   runEndsBefore: (time) => `The run ends at ${time}, before the moment you wanted to see.`,
   warnings: (count) => (count === 1 ? '1 warning about the model' : `${String(count)} warnings about the model`),
   doesNotLoad: (file) => `${file} does not load.`,
