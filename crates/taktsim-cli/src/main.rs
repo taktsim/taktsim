@@ -30,9 +30,9 @@ use taktsim_run::{
 };
 
 use crate::args::{
-    CheckDataArgs, Cli, Command, CompareArgs, ExplainArgs, Format, RunArgs, StoreCommand,
-    StoreListArgs, StoreRemoveArgs, StoreShowArgs, SweepArgs, TraceCommand, TraceQueryArgs,
-    ViewArgs, ViewCommand, WhatIfArgs,
+    CalibrateArgs, CheckDataArgs, Cli, Command, CompareArgs, ExplainArgs, Format, RunArgs,
+    StoreCommand, StoreListArgs, StoreRemoveArgs, StoreShowArgs, SweepArgs, TraceCommand,
+    TraceQueryArgs, ViewArgs, ViewCommand, WhatIfArgs,
 };
 use crate::render::{exit_for_failure, exit_for_result};
 
@@ -140,6 +140,7 @@ fn run_command(cli: &Cli) -> u8 {
         Command::CheckData(args) => check_data(args, cli.format),
         Command::Compare(args) => compare(args, cli.format),
         Command::Sweep(args) => sweep(args, cli.format),
+        Command::Calibrate(args) => calibrate(args, cli.format),
         Command::Explain(args) => explain(args, cli.format),
         Command::WhatIf(args) => what_if(args, cli.format),
         Command::Trace {
@@ -611,6 +612,56 @@ fn sweep(args: &SweepArgs, format: Format) -> u8 {
     match print(&text, format) {
         0 => exit_for_result(response.ended),
         code => code,
+    }
+}
+
+/// Fits a model to measured data and judges the result (ADR-0073).
+fn calibrate(args: &CalibrateArgs, format: Format) -> u8 {
+    let registry = match registry(format) {
+        Ok(registry) => registry,
+        Err(code) => return code,
+    };
+    let store = match open_store(args.store.as_deref()) {
+        Ok(store) => store,
+        Err(failure) => return fail(&failure, format),
+    };
+    let request = taktsim_run::CalibrateRequest {
+        model: ModelSource::Path(&args.model),
+        observations: taktsim_run::ObservationSource::Path(&args.observations),
+        checks: ModelSource::Path(&args.checks),
+        out: args.out.as_deref(),
+        run: RunRequest {
+            seed_specs: &args.seed,
+            budget: Budget {
+                max_runs: args.max_runs,
+                max_seconds: args.max_seconds,
+            },
+            threads: args.threads,
+            max_memory_mib: args.max_memory_mib,
+            cancel: cancel_flag(format),
+            ..RunRequest::new()
+        },
+    };
+    let say = |line: &Diagnostic| {
+        // `json-summary` has no progress lines (ADR-0052 §1).
+        if format != Format::JsonSummary || line.type_name != "calibrate.runs" {
+            write_stderr(&render::line(line, format));
+        }
+    };
+    let response = match taktsim_run::calibrate(&registry, &request, &store, &say) {
+        Ok(response) => response,
+        Err(failure) => return fail(&failure, format),
+    };
+    let text = match format {
+        Format::Json | Format::JsonSummary => response.text.clone(),
+        Format::Text => taktsim_run::text::calibrate(
+            &response,
+            taktsim_run::text::Detail::from_flag(args.details),
+        ),
+    };
+    match (print(&text, format), exit_for_result(response.ended)) {
+        (0, 0) if !response.result.passed() => CHECK_NOT_PASSED,
+        (0, code) | (code, _) => code,
     }
 }
 

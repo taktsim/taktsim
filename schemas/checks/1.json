@@ -137,6 +137,63 @@
       "minItems": 1,
       "type": "array"
     },
+    "fit": {
+      "additionalProperties": false,
+      "description": "What `taktsim calibrate` may change so that the model fits the data, and how many periods it keeps back to judge the result. With it `compare` compares only those.",
+      "properties": {
+        "held_out": {
+          "description": "How many of the last periods are kept back from the fit and judge it, at least 2; at least 2 others must be left to fit. `compare` then compares only these.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "quality": {
+          "$ref": "#/$defs/Ratio",
+          "description": "How much of the data must be usable, by the score of `taktsim check-data`; less is refused. 98% when left out. Of parts that a counter missed, a fit makes a longer cycle time, and no check can notice."
+        },
+        "values": {
+          "description": "The values that may change.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ],
+                "description": "What may change, as a path of `--set`; of several in a list, all change by the same factor. It may be a cycle or setup time, a stop's `every` or `duration`, `mtbf`, `mttr`, or a share of scrap or rework. One factor is fitted, so a distribution keeps its shape. The number that gives a stop's duration its shape (`sigma`, `cv` or `shape`) is read from the lengths of its stops instead."
+              },
+              "within": {
+                "description": "The smallest and the largest factor, such as `[0.5, 2]` for half to twice the value in the model. Plausible limits keep a fit from explaining the data with a value that no one would believe.",
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "value",
+              "within"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "held_out",
+        "values"
+      ],
+      "type": "object"
+    },
     "format": {
       "const": "taktsim-checks/1"
     },

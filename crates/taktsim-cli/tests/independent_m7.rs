@@ -2124,6 +2124,27 @@ const COMMAND_TABLE: &[CommandRow] = &[
         writes: true,
         long_running: true,
     },
+    // M49 (ADR-0073): both budget flags are required, and 5 says that the model is not fitted.
+    CommandRow {
+        name: "calibrate",
+        flags: &[
+            "<model>",
+            "<observations>",
+            "--checks",
+            "--seed",
+            "--max-runs",
+            "--max-seconds",
+            "--out",
+            "--threads",
+            "--max-memory-mib",
+            "--store",
+            "--details",
+            "--format",
+        ],
+        codes: &[0, 1, 2, 3, 4, 5, 7, 101],
+        writes: true,
+        long_running: true,
+    },
     // M38 (ADR-0071): it runs what it tries, and `--max-seconds` holds for all of it.
     CommandRow {
         name: "explain",
@@ -2270,7 +2291,37 @@ const COMPARED: &str = "format: \"1.0\"\nmodel: {name: compare}\n\
     {id: cut, type: Machine, cycle_time: {dist: lognormal, mean: 1min, sigma: 0.2}}, {id: sink, type: Sink}]\n\
     flow: [[source, cut, sink]]\n";
 
+/// `calibrate`'s example with files it can fit: six days of eight hours, two of them held
+/// out (ADR-0073 §1).
+fn calibrate_here(dir: &Path, example: &str) -> String {
+    write(dir, "compare.yaml", COMPARED);
+    let rows = (2..8).flat_map(|day| {
+        (7..15).map(move |hour| {
+            let count = 50 + (day * hour) % 5;
+            format!("2026-03-{day:02}T{hour:02}:00:00+01:00,Line,good,{count},parts\n")
+        })
+    });
+    let csv: String = std::iter::once("timestamp,entity,signal,value,unit\n".to_owned())
+        .chain(rows)
+        .collect();
+    write(dir, "days.csv", &csv);
+    write(
+        dir,
+        "fit.checks.yaml",
+        "format: taktsim-checks/1\nperiods: {every: 24h, count: 6}\n\
+         checks: [{metric: throughput(sink), data: {entity: Line, signal: good, kind: interval_counts, interval: 1h, stamped: end}, threshold: {relative: 50%}}]\n\
+         fit: {held_out: 2, values: [{value: components.cut.cycle_time, within: [0.5, 2]}]}\n",
+    );
+    example
+        .replace("line.yaml", "compare.yaml")
+        .replace("measured.csv", "days.csv")
+        .replace("line.checks.yaml", "fit.checks.yaml")
+}
+
 fn example_here(dir: &Path, example: &str) -> String {
+    if example.starts_with("taktsim calibrate") {
+        return calibrate_here(dir, example);
+    }
     let placeholder = format!("taktsim-core-{}", "0".repeat(64));
     let example = if example.contains(&placeholder) {
         let ran = taktsim(

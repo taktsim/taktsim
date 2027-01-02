@@ -38,20 +38,20 @@ pub(crate) struct Cli {
 /// The commands.
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
-    /// Print the list of commands and the exit codes, or all about one command, as one JSON document.
+    /// Print the commands and the exit codes, or all about one command, as one JSON document.
     Describe {
         /// The command to describe, such as `run` or `trace query`; `trace` or `store` for
         /// each of its commands, or `all` for every command and metric. Without it, the list.
         #[arg(value_name = "COMMAND")]
         command: Vec<String>,
     },
-    /// Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
+    /// Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `calibration`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
     Schema {
         /// What to print the schema of.
         #[arg(value_name = "TYPE")]
         name: String,
     },
-    /// Check a model without running it; with `--set`, return the new version.
+    /// Check a model without running it.
     Validate {
         /// The model file, `.yaml`, `.yml` or `.json`.
         #[arg(value_name = "MODEL")]
@@ -65,7 +65,7 @@ pub(crate) enum Command {
     },
     /// Run a model and keep the run in the run store.
     Run(RunArgs),
-    /// Draw a model's flow as a Mermaid diagram, for a person to check that it is their line.
+    /// Draw a model's flow as a Mermaid diagram, for a person to check.
     Render {
         /// The model file, `.yaml`, `.yml` or `.json`.
         #[arg(value_name = "MODEL")]
@@ -77,23 +77,25 @@ pub(crate) enum Command {
         #[arg(long = "set", value_name = "OVERRIDE")]
         set: Vec<String>,
     },
-    /// Check the shapes of a model's stations and units, in `line.shapes.yaml` beside `line.yaml`, which `view` draws; it is a trial, which any version may change.
+    /// Check the shapes that `view` draws of stations and units, in `line.shapes.yaml` beside `line.yaml`; a trial that any version may change.
     Shapes {
         /// The model file, `.yaml`, `.yml` or `.json`.
         #[arg(value_name = "MODEL")]
         model: PathBuf,
     },
-    /// Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C.
+    /// Show a model in the browser, moving, and follow its files while they are edited, until Ctrl+C.
     View(ViewArgs),
     /// Find gaps and impossible values in a plant's data, each with its row.
     CheckData(CheckDataArgs),
     /// Compare a stored run or experiment with measured data, check by check.
     Compare(CompareArgs),
-    /// Run a model with one value at several settings and compare them side by side: each setting's values with their accuracy, and which setting is best or cannot be told from the best.
+    /// Fit values of a model to measured data, and judge it by data kept back.
+    Calibrate(CalibrateArgs),
+    /// Run a model with one value at several settings and compare them side by side, each with its accuracy: which is best, or cannot be told from the best.
     Sweep(SweepArgs),
-    /// Say which change brings most in a model that was run: try a small improvement of each station, person, buffer and equipment, and rank them by what each gains, with its accuracy and what the run shows of it; no model file is changed.
+    /// Say which change brings most in a model that was run: try a small improvement of each part of it and rank them by what each gains.
     Explain(ExplainArgs),
-    /// Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target.
+    /// Compare two stored runs or experiments, paired by seed: each value's difference with its interval and verdict, and the share of replications that reach a target.
     WhatIf(WhatIfArgs),
     /// Read a stored run's trace.
     #[command(subcommand_required = true)]
@@ -114,11 +116,11 @@ pub(crate) enum Command {
 /// The commands of `store`.
 #[derive(Debug, Subcommand)]
 pub(crate) enum StoreCommand {
-    /// List the experiments and the runs that belong to no experiment, with what removing each would free.
+    /// List the experiments, and the runs outside them, with what removing each would free.
     List(StoreListArgs),
     /// Print the stored result of a run or an experiment, byte for byte.
     Show(StoreShowArgs),
-    /// Remove runs and experiments, by id or by selection, with their runs that no other experiment needs; all or nothing.
+    /// Remove runs and experiments, with their runs that no other experiment needs; all or nothing.
     Remove(StoreRemoveArgs),
 }
 
@@ -309,6 +311,48 @@ pub(crate) struct CheckDataArgs {
     /// (`taktsim schema checks`).
     #[arg(long, value_name = "PATH")]
     pub(crate) checks: PathBuf,
+}
+
+/// The arguments of `calibrate`.
+#[derive(Debug, Args)]
+pub(crate) struct CalibrateArgs {
+    /// The model file, `.yaml`, `.yml` or `.json`. It is never changed.
+    #[arg(value_name = "MODEL")]
+    pub(crate) model: PathBuf,
+    /// The measured data: an observation CSV (`taktsim schema observations`).
+    #[arg(value_name = "OBSERVATIONS")]
+    pub(crate) observations: PathBuf,
+    /// The checks file (`taktsim schema checks`); its key `fit` says which values may change,
+    /// how far, and how many periods are kept back to judge the result.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) checks: PathBuf,
+    /// The seeds of every model tried: two or more, at best `1..20`. New ones judge the result.
+    #[arg(long, value_name = "SEEDS")]
+    pub(crate) seed: Vec<SeedSpec>,
+    /// The most runs in all. 200 of them are kept to judge the fitted model.
+    #[arg(long, value_name = "RUNS")]
+    pub(crate) max_runs: Option<NonZeroU32>,
+    /// The most seconds of wall-clock time in all.
+    #[arg(long, value_name = "SECONDS")]
+    pub(crate) max_seconds: Option<NonZeroU64>,
+    /// A new file for the fitted model, `.yaml`, `.yml` or `.json`: the model as it is written,
+    /// with other numbers. Without it the model is only described.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) out: Option<PathBuf>,
+    /// The most replications at once; otherwise as many as there are cores.
+    #[arg(long, value_name = "THREADS")]
+    pub(crate) threads: Option<NonZeroUsize>,
+    /// The memory replications at once may take, in MiB; 2048 otherwise.
+    #[arg(long, value_name = "MIB")]
+    pub(crate) max_memory_mib: Option<NonZeroU64>,
+    /// The run store, which gets the runs that judge the fitted model; otherwise the nearest
+    /// `.taktsim/` upward, else one here.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) store: Option<PathBuf>,
+    /// As text, also how the search went, every check before and after, and what each value
+    /// rests on. `--format json` holds all of it either way.
+    #[arg(long)]
+    pub(crate) details: bool,
 }
 
 /// The arguments of `compare`.

@@ -11,10 +11,11 @@ use taktsim_model::{
     Decode, Decoder, Encode, Fields, Json, Node, Record, Schemas, model_schema, record_schema,
 };
 use taktsim_run::{
-    COMPARISON_FORMAT, COMPARISON_SUMMARY_FORMAT, DATA_QUALITY_FORMAT, DIAGRAM_FORMAT, Diagnostic,
-    EXPLAIN_FORMAT, MetricKind, REMOVAL_FORMAT, RESULT_FORMAT, RESULT_SUMMARY_FORMAT, SCHEMA_NAMES,
-    SHAPES_CHECK_FORMAT, STORE_LISTING_FORMAT, SWEEP_FORMAT, TRACE_PAGE_FORMAT, VALIDATION_FORMAT,
-    WHAT_IF_FORMAT, WHAT_IF_SUMMARY_FORMAT, diagnostic_schema, metric_kinds, schema_names,
+    CALIBRATION_FORMAT, COMPARISON_FORMAT, COMPARISON_SUMMARY_FORMAT, DATA_QUALITY_FORMAT,
+    DIAGRAM_FORMAT, Diagnostic, EXPLAIN_FORMAT, MetricKind, REMOVAL_FORMAT, RESULT_FORMAT,
+    RESULT_SUMMARY_FORMAT, SCHEMA_NAMES, SHAPES_CHECK_FORMAT, STORE_LISTING_FORMAT, SWEEP_FORMAT,
+    TRACE_PAGE_FORMAT, VALIDATION_FORMAT, WHAT_IF_FORMAT, WHAT_IF_SUMMARY_FORMAT,
+    diagnostic_schema, metric_kinds, schema_names,
 };
 
 use crate::args::{Cli, Command, StoreCommand, TraceCommand, ViewArgs, ViewCommand};
@@ -166,7 +167,7 @@ const fn more_value_types(value_name: &str) -> Option<ValueType> {
         }),
         b"TYPE" => Some(ValueType {
             word: "string",
-            allowed: "`all`, `model`, a section of a model file (`experiment`, `flow`, `orders` and the other top-level keys), a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `data-quality`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
+            allowed: "`all`, `model`, a section of a model file (`experiment`, `flow`, `orders` and the other top-level keys), a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `data-quality`, `comparison`, `calibration`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
             example: "Machine",
         }),
         _ => None,
@@ -441,6 +442,49 @@ const CHECK_DATA_EXITS: &[(u32, &[&str])] = &[
     INTERNAL,
 ];
 
+/// The exit codes of `calibrate`, with the error types of each (ADR-0073 §4). 5 without an
+/// error says that the fitted model differs, or that the data do not tell.
+const CALIBRATE_EXITS: &[(u32, &[&str])] = &[
+    (0, &[]),
+    (
+        1,
+        &[
+            "args.*",
+            "model.*",
+            "checks.*",
+            "observations.*",
+            "calibrate.*",
+            "check_data.no_start",
+            "compare.unit_mismatch",
+            "compare.unmapped_state",
+            "run.build",
+            "run.budget_too_large",
+            "run.budget_too_small",
+            "run.duplicate_seed",
+            "run.no_budget",
+            "run.no_seed",
+            "run.seed_out_of_range",
+        ],
+    ),
+    (2, RUN_FAILED),
+    (3, &[]),
+    (4, &[]),
+    (5, &[]),
+    (
+        7,
+        &[
+            "io.stdout",
+            "model.io",
+            "checks.io",
+            "observations.io",
+            "calibrate.read",
+            "calibrate.write",
+            "store.*",
+        ],
+    ),
+    INTERNAL,
+];
+
 /// The exit codes of `compare`, with the error types of each (ADR-0036 §11).
 const COMPARE_EXITS: &[(u32, &[&str])] = &[
     (0, &[]),
@@ -662,6 +706,7 @@ fn facts(command: &Command) -> Facts {
         Command::CheckData(_) => check_data_facts(),
         Command::Compare(_) => compare_facts(),
         Command::Sweep(_) => sweep_facts(),
+        Command::Calibrate(_) => calibrate_facts(),
         Command::Explain(_) => explain_facts(),
         Command::WhatIf(_) => what_if_facts(),
         Command::Describe { .. } => Facts {
@@ -818,6 +863,36 @@ fn sweep_facts() -> Facts {
     }
 }
 
+/// The facts of `calibrate` (ADR-0073).
+fn calibrate_facts() -> Facts {
+    Facts {
+        writes: "the fitted model to `--out`, and the runs that judge it to the run store",
+        long_running: true,
+        budget: Some(Json::object([
+            (
+                "flags",
+                Json::Array(vec![Json::from("--max-runs"), Json::from("--max-seconds")]),
+            ),
+            (
+                "required",
+                Json::from(format!(
+                    "both; {} of `--max-runs` judge the fitted model",
+                    taktsim_run::JUDGING_SEEDS
+                )),
+            ),
+        ])),
+        needs_person: false,
+        input_schemas: &[
+            ("<model>", "taktsim schema model"),
+            ("<observations>", "taktsim schema observations"),
+            ("--checks", "taktsim schema checks"),
+        ],
+        results: vec![json(CALIBRATION_FORMAT, "taktsim schema calibration")],
+        exits: CALIBRATE_EXITS,
+        example: "taktsim calibrate line.yaml measured.csv --checks line.checks.yaml --seed 1..20 --max-runs 5000 --max-seconds 600 --out line.fitted.yaml --format json",
+    }
+}
+
 /// The facts of `explain` (ADR-0071 §6).
 fn explain_facts() -> Facts {
     Facts {
@@ -889,6 +964,7 @@ pub(crate) const fn result_always_json(command: &Command) -> bool {
         | Command::Compare(_)
         | Command::Sweep(_)
         | Command::Explain(_)
+        | Command::Calibrate(_)
         | Command::WhatIf(_)
         | Command::Trace { .. }
         | Command::Store {
@@ -937,6 +1013,12 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "run.no_signal_handler",
             "sweep.not_judged",
             "sweep.no_value",
+        ],
+        Command::Calibrate(_) => &[
+            "model.unused_calendar",
+            "model.stop_at_start",
+            "model.source_without_orders",
+            "run.no_signal_handler",
         ],
         Command::Explain(_) => &[
             "model.unused_calendar",
@@ -999,6 +1081,7 @@ const fn progress_lines(command: &Command) -> &'static [&'static str] {
             "run.ended",
         ],
         Command::Sweep(_) => &["sweep.setting"],
+        Command::Calibrate(_) => &["calibrate.runs"],
         Command::Explain(_) => &["explain.change", "view.ready"],
         Command::View(ViewArgs { command: None, .. }) => &["view.ready", "view.saved"],
         Command::View(ViewArgs {
@@ -1073,6 +1156,22 @@ fn run_budget() -> Json {
     ])
 }
 
+fn calibrate_args() -> crate::args::CalibrateArgs {
+    crate::args::CalibrateArgs {
+        model: std::path::PathBuf::new(),
+        observations: std::path::PathBuf::new(),
+        checks: std::path::PathBuf::new(),
+        seed: Vec::new(),
+        max_runs: None,
+        max_seconds: None,
+        out: None,
+        threads: None,
+        max_memory_mib: None,
+        store: None,
+        details: false,
+    }
+}
+
 fn run_args() -> crate::args::RunArgs {
     crate::args::RunArgs {
         model: std::path::PathBuf::new(),
@@ -1142,6 +1241,8 @@ pub(crate) fn every_command() -> Vec<Command> {
         observations: std::path::PathBuf::new(),
         checks: std::path::PathBuf::new(),
     }));
+    commands.push(Command::Calibrate(calibrate_args()));
+
     if let Ok(id) = <taktsim_run::ExperimentId as Decode>::EXAMPLE.parse() {
         commands.push(Command::Compare(crate::args::CompareArgs {
             id,
@@ -1239,6 +1340,7 @@ pub(crate) const fn command_name(command: &Command) -> &'static str {
         Command::CheckData(_) => "check-data",
         Command::Compare(_) => "compare",
         Command::Sweep(_) => "sweep",
+        Command::Calibrate(_) => "calibrate",
         Command::Explain(_) => "explain",
         Command::WhatIf(_) => "what-if",
         Command::Trace {
@@ -1861,6 +1963,7 @@ const fn takes_metrics(command: &Command) -> bool {
         // It names `describe what-if`, so that its own description stays short.
         Command::Sweep(_)
         | Command::Explain(_)
+        | Command::Calibrate(_)
         | Command::Describe { .. }
         | Command::Schema { .. }
         | Command::Validate { .. }
@@ -2077,13 +2180,19 @@ mod tests {
             let detail = command.detail.unwrap();
             assert_eq!(
                 detail.long_running,
-                matches!(command.name.as_str(), "run" | "sweep" | "explain" | "view"),
+                matches!(
+                    command.name.as_str(),
+                    "run" | "sweep" | "calibrate" | "explain" | "view"
+                ),
                 "{}",
                 command.name
             );
             assert_eq!(
                 detail.budget.is_some(),
-                matches!(command.name.as_str(), "run" | "sweep" | "explain"),
+                matches!(
+                    command.name.as_str(),
+                    "run" | "sweep" | "calibrate" | "explain"
+                ),
                 "{}",
                 command.name
             );

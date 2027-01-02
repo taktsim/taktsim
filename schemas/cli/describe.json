@@ -3,17 +3,17 @@
     {
       "example": "taktsim describe run",
       "name": "describe",
-      "purpose": "Print the list of commands and the exit codes, or all about one command, as one JSON document"
+      "purpose": "Print the commands and the exit codes, or all about one command, as one JSON document"
     },
     {
       "example": "taktsim schema Machine",
       "name": "schema",
-      "purpose": "Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`"
+      "purpose": "Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `calibration`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`"
     },
     {
       "example": "taktsim validate line.yaml --format json",
       "name": "validate",
-      "purpose": "Check a model without running it; with `--set`, return the new version"
+      "purpose": "Check a model without running it"
     },
     {
       "example": "taktsim run line.yaml --seed 1..10 --format json-summary",
@@ -23,17 +23,17 @@
     {
       "example": "taktsim render line.yaml --format json",
       "name": "render",
-      "purpose": "Draw a model's flow as a Mermaid diagram, for a person to check that it is their line"
+      "purpose": "Draw a model's flow as a Mermaid diagram, for a person to check"
     },
     {
       "example": "taktsim shapes line.yaml --format json",
       "name": "shapes",
-      "purpose": "Check the shapes of a model's stations and units, in `line.shapes.yaml` beside `line.yaml`, which `view` draws; it is a trial, which any version may change"
+      "purpose": "Check the shapes that `view` draws of stations and units, in `line.shapes.yaml` beside `line.yaml`; a trial that any version may change"
     },
     {
       "example": "taktsim view line.yaml",
       "name": "view",
-      "purpose": "Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C"
+      "purpose": "Show a model in the browser, moving, and follow its files while they are edited, until Ctrl+C"
     },
     {
       "example": "taktsim view focus weld --at 2h",
@@ -51,19 +51,24 @@
       "purpose": "Compare a stored run or experiment with measured data, check by check"
     },
     {
+      "example": "taktsim calibrate line.yaml measured.csv --checks line.checks.yaml --seed 1..20 --max-runs 5000 --max-seconds 600 --out line.fitted.yaml --format json",
+      "name": "calibrate",
+      "purpose": "Fit values of a model to measured data, and judge it by data kept back"
+    },
+    {
       "example": "taktsim sweep line.yaml --vary components.cut.cycle_time=40s,45s,50s --seed 1..20 --format json",
       "name": "sweep",
-      "purpose": "Run a model with one value at several settings and compare them side by side: each setting's values with their accuracy, and which setting is best or cannot be told from the best"
+      "purpose": "Run a model with one value at several settings and compare them side by side, each with its accuracy: which is best, or cannot be told from the best"
     },
     {
       "example": "taktsim explain exp-0000000000000000000000000000000000000000000000000000000000000000 --metric \"throughput(sink)\" --format json",
       "name": "explain",
-      "purpose": "Say which change brings most in a model that was run: try a small improvement of each station, person, buffer and equipment, and rank them by what each gains, with its accuracy and what the run shows of it; no model file is changed"
+      "purpose": "Say which change brings most in a model that was run: try a small improvement of each part of it and rank them by what each gains"
     },
     {
       "example": "taktsim what-if exp-0000000000000000000000000000000000000000000000000000000000000000 exp-1111111111111111111111111111111111111111111111111111111111111111 --metric \"throughput(sink)\" --format json-summary",
       "name": "what-if",
-      "purpose": "Compare two stored runs or experiments, paired by seed: each value's difference with its 95 % interval and a verdict, higher, lower or no significant difference; and the share of replications that reach a target"
+      "purpose": "Compare two stored runs or experiments, paired by seed: each value's difference with its interval and verdict, and the share of replications that reach a target"
     },
     {
       "example": "taktsim trace query taktsim-core-0000000000000000000000000000000000000000000000000000000000000000 --filter \"kind == 'item_disposed' and age > 20min\" --format json",
@@ -73,7 +78,7 @@
     {
       "example": "taktsim store list --format json",
       "name": "store list",
-      "purpose": "List the experiments and the runs that belong to no experiment, with what removing each would free"
+      "purpose": "List the experiments, and the runs outside them, with what removing each would free"
     },
     {
       "example": "taktsim store show exp-0000000000000000000000000000000000000000000000000000000000000000 --format json",
@@ -83,7 +88,7 @@
     {
       "example": "taktsim store remove exp-0000000000000000000000000000000000000000000000000000000000000000 --format json",
       "name": "store remove",
-      "purpose": "Remove runs and experiments, by id or by selection, with their runs that no other experiment needs; all or nothing"
+      "purpose": "Remove runs and experiments, with their runs that no other experiment needs; all or nothing"
     }
   ],
   "describes": "index",
