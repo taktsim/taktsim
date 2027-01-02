@@ -28,7 +28,7 @@ fit:
 
 - `value` is a path as in `--set`, or several that move together: cycle and setup times, a stop's
   `every` and `duration`, `mtbf`, `mttr`, and shares of scrap and rework, up to 100 %.
-- **One factor is fitted for each,** `within` the limits. A distribution keeps its shape.
+- **One factor is fitted for each,** `within` limits. A distribution keeps its shape.
 - **A shape** (`sigma`, `cv`, `shape`) is fitted for a stop's `duration` only, by maximum likelihood
   from the rows of its `stop_length` check. A stop that waits for people is refused: its rows include
   the wait.
@@ -47,7 +47,7 @@ fit:
   the root of their mean square. To steer, a standard error is at least 1e-4 of the value, and a value
   without spread counts as 0; the report shows `compare`'s score.
 - Each round tries each factor a tenth up (a whole number at least one more) and solves for the step
-  with the smallest score, a shorter one if that fails. The seeds stay.
+  with the smallest score, a shorter one if that fails.
 - **It stops when a step changes the gaps by less than a tenth of a standard error.**
 - **The model judged has the fitted values rounded to four significant digits.** The same inputs give
   the same bytes on every platform, unless time ends the search.
@@ -66,7 +66,7 @@ fit:
 - **A value's growth** is how many times wider its interval is because the others are free too: |Jᵢ|
   over the length of what other columns leave of it, with J the change of each gap per factor. In trials
   at most 2.7 where the checks suffice, else at least 24.
-- **No model is written if a growth is above 10, or an interval covers the whole of `within`.** The
+- **No model is written if a growth is above 10, or an interval covers all of `within`.** The
   answer names the values, and a check of their components that in the runs already made moves with
   them and brings the growth below 10, if one does. An unfinished search says nothing of this.
 - In 180 trials with a fast station beside a bottleneck and only the latter's checks, 129 gave no model
@@ -129,7 +129,7 @@ held-out periods. The first row that applies holds:
 
 Fixed before the code:
 
-- **On the first 20 of the 200 lines in `lines.csv`** (two to five stations; seeds in `simulate.py`), 20
+- **On the first 20 of the 200 lines in `lines.csv`** (two to five stations), 20
   days fitted and 80 held out: on at least 16, cycle times within 2 % and times of stops within 30 % of
   the true ones, and `calibrated`, in 5,000 runs.
 - **On all 200:** the intervals hold at least 90 % of the true values, for each kind of value.
@@ -140,7 +140,7 @@ Fixed before the code:
 
 ## Rejected
 
-- `fit` in the model: it would change every run id.
+- `fit` in the model: changes every run id.
 - The searches of spec §6: slower.
 - Keeping a value that is not told at its start.
 
