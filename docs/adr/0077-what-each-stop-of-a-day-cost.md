@@ -1,6 +1,6 @@
 # ADR-0077: What each stop of a day cost
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2027-01-02, PR #381)
 - Blocks: M51
 - Amends: spec §4, §5; ADR-0019 §3, §7; ADR-0020 §8; ADR-0067 §2, §3, §5, §6; ADR-0068 §4
 - Evidence: `benchmarks/statistics/adr-0077/`
