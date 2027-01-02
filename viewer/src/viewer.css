@@ -988,10 +988,26 @@ footer {
     min-width: 0;
   }
 }
-@media (pointer: coarse) and (max-width: 460px) {
+/* The speeds and the steps to a stop need 320 pixels: they get a row of their own before they would lie on each other. */
+@media (pointer: coarse) and (max-width: 900px) {
+  footer {
+    column-gap: 8px;
+  }
+}
+@media (pointer: coarse) and (max-width: 639.98px) {
+  footer {
+    grid-template: 'hands' auto 'speeds' auto 'strip' auto / minmax(0, 1fr);
+  }
   #second {
     justify-self: stretch;
   }
+}
+@media (pointer: coarse) and (max-width: 760px) {
+  body:not(.presenting) footer:has(#since:not([hidden])) {
+    grid-template: 'hands' auto 'speeds' auto 'strip' auto / minmax(0, 1fr);
+  }
+}
+@media (pointer: coarse) and (max-width: 460px) {
   /* The date and the time since the start stand beside the buttons. */
   body:not(.presenting) footer {
     padding-inline: 12px;
