@@ -205,6 +205,7 @@ impl ItemGroups {
                 self.leave(item, &mut changed);
             }
             Fact::Moved { .. }
+            | Fact::AtStart { .. }
             | Fact::State { .. }
             | Fact::Outcome { .. }
             | Fact::Finished { .. }
@@ -296,6 +297,7 @@ impl GroupFold {
                 (None, Some(time))
             }
             Fact::Created { .. }
+            | Fact::AtStart { .. }
             | Fact::Assembled { .. }
             | Fact::Consumed { .. }
             | Fact::Moved { .. }

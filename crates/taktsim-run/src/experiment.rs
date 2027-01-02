@@ -401,13 +401,24 @@ enum RowKind {
     Undefined,
 }
 
+/// What of the run's time a metric is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum When {
+    /// The window: what the warm-up leaves, or the whole run for a count.
+    Throughout,
+    /// The start of the run.
+    AtStart,
+    /// The end of the run.
+    AtEnd,
+}
+
 /// A metric of the experiment: its name, what it is, and the rows the model
 /// determines, in order.
 #[derive(Debug, Clone)]
 struct PlanMetric {
     name: String,
     unit: MetricUnit,
-    at_end: bool,
+    when: When,
     kind: RowKind,
     required: bool,
     fixed: Vec<Option<Labels>>,
@@ -440,7 +451,7 @@ impl RowPlan {
         let count = |name: String, required: bool| PlanMetric {
             name,
             unit: MetricUnit::Items,
-            at_end: false,
+            when: When::Throughout,
             kind: RowKind::Zero,
             required,
             fixed: vec![None],
@@ -460,8 +471,13 @@ impl RowPlan {
             metrics.push(count(format!("scrapped({id})"), false));
             metrics.push(count(format!("consumed({id})"), false));
         }
+        // Only a run that starts with units says how many (ADR-0076 §6).
         metrics.push(PlanMetric {
-            at_end: true,
+            when: When::AtStart,
+            ..count(metrics::ITEMS_AT_START.to_owned(), false)
+        });
+        metrics.push(PlanMetric {
+            when: When::AtEnd,
             ..count("items_alive".to_owned(), true)
         });
         for spec in metrics::kpi_specs(registry, document) {
@@ -491,7 +507,7 @@ impl RowPlan {
             metrics.push(PlanMetric {
                 name: spec.metric.clone(),
                 unit: spec.unit(),
-                at_end: false,
+                when: When::Throughout,
                 kind,
                 // The orders are the run's: a shift has no rows of them.
                 required: !metrics::is_of_orders(spec.kpi),
@@ -684,17 +700,19 @@ impl RowPlan {
             out.push(Metric {
                 name: metric.name.clone(),
                 unit: metric.unit.clone(),
-                over: if metric.at_end {
-                    Over::At { at: end }
-                } else {
-                    Over::Window {
+                over: match metric.when {
+                    When::AtStart => Over::At {
+                        at: SimDuration::ZERO,
+                    },
+                    When::AtEnd => Over::At { at: end },
+                    When::Throughout => Over::Window {
                         from: if metric.spec.is_some() {
                             from
                         } else {
                             SimDuration::ZERO
                         },
                         to: end,
-                    }
+                    },
                 },
                 observables: metric
                     .spec

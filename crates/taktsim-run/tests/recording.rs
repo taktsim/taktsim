@@ -926,6 +926,63 @@ fn the_blocks_of_drawn_plants_say_what_happens() {
     }
 }
 
+/// Lines that have units when their run starts (ADR-0076): in Buffers and stations, beside an
+/// Assembly in a Line with a takt, and on pallets.
+#[test]
+fn the_blocks_of_filled_lines_say_what_happens() {
+    const PACED: &str = "format: \"1.0\"
+model: {name: paced}
+experiment: {type: terminating, horizon: 20min}
+materials: [{id: frame, unit: parts}, {id: bolt, unit: parts}]
+products: [{id: car, bom: [{material: frame, qty: 1 parts}, {material: bolt, qty: 4 parts}]}]
+components:
+  - {id: frames, type: Source, material: frame}
+  - {id: bolts, type: Source, material: bolt, interarrival: 20s}
+  - {id: front, type: Machine, cycle_time: 50s}
+  - {id: asm, type: Assembly, produces: car, cycle_time: 40s}
+  - {id: end, type: Machine, cycle_time: 60s}
+  - {id: line, type: Line, stations: [front, asm, end], takt: 1min}
+  - {id: sink, type: Sink}
+flow: [[frames, front, asm, end, sink], [bolts, asm]]
+fill:
+  - {at: end, material: car, left: 10s}
+  - {at: asm, material: frame}
+  - {at: asm, material: bolt, quantity: 3 parts}
+  - {at: front, material: frame}
+";
+    const PALLETS: &str = "format: \"1.0\"
+model: {name: pallets}
+experiment: {type: terminating, horizon: 20min}
+components:
+  - {id: source, type: Source}
+  - {id: fitters, type: Operator, people: 1}
+  - {id: pallets, type: Equipment, count: 3, return_time: 30s}
+  - {id: load, type: Machine, cycle_time: 50s, load: {time: 10s, by: fitters}, attaches: pallets}
+  - {id: buf, type: Buffer, capacity: 2 parts}
+  - {id: mill, type: Machine, cycle_time: 70s, releases: pallets}
+  - {id: sink, type: Sink}
+flow: [[source, load, buf, mill, sink]]
+fill:
+  - {at: load, left: 0s}
+  - {at: buf}
+  - {at: mill, left: 20s}
+";
+    let monday = include_str!("../../../benchmarks/try-it/monday/line.yaml");
+    for (name, yaml) in [("monday", monday), ("paced", PACED), ("pallets", PALLETS)] {
+        let model = load(yaml);
+        let recorded = record(&model, 1, None);
+        let mut follow = Follow::new(name, &model, &recorded);
+        let request = UnstoredRequest {
+            seed: Some(1),
+            max_events: None,
+            cancel: None,
+        };
+        run_unstored(&standard().unwrap(), &model, &request, &mut follow).unwrap();
+        follow.compare();
+        follow.agree_on_waits();
+    }
+}
+
 /// 2 h of a Line with a takt of 60 s and cycle times from 20 to 70 s, so that it is late at
 /// every takt: four times the stations make at most about four times the bytes.
 #[test]

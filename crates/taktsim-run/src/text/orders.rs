@@ -477,7 +477,7 @@ fn undefined(value: &MetricValue) -> Option<usize> {
 }
 
 /// `1 part`, `40 parts`.
-fn parts(count: f64) -> String {
+pub(super) fn parts(count: f64) -> String {
     let count = number_plain(count);
     let unit = if count == "1" { "part" } else { "parts" };
     format!("{count} {unit}")

@@ -815,6 +815,7 @@ impl Run<'_> {
             materials,
             orders,
             exceptions,
+            fill,
             parts: own,
             start,
             ..
@@ -837,8 +838,9 @@ impl Run<'_> {
         let control = control.unwrap_or_default();
         let shifts = shifts.unwrap_or_default();
         let exceptions = exceptions.unwrap_or_default();
+        let fill = fill.unwrap_or_default();
         self.check_ids(&components);
-        self.check_references(&components, &flow, &control, (&shifts, &exceptions));
+        self.check_references(&components, &flow, &control, &shifts, (&exceptions, &fill));
         let (materials, products) = materials.unwrap_or_default();
         for (place, path, kind) in crate::materials::check(&materials, &products) {
             self.error(&place, path, kind);
@@ -886,6 +888,7 @@ impl Run<'_> {
             products,
             orders,
             exceptions,
+            fill,
         };
         self.finish(document, included, &main_place)
     }
@@ -1245,7 +1248,8 @@ impl Run<'_> {
         components: &[Component],
         flow: &[Edge],
         control: &Control,
-        (shifts, exceptions): (&[crate::shifts::ShiftRule], &[crate::exceptions::Exception]),
+        shifts: &[crate::shifts::ShiftRule],
+        (exceptions, filled): (&[crate::exceptions::Exception], &[crate::fill::Filled]),
     ) {
         let known: Vec<&str> = components.iter().map(Component::id).collect();
         let declared: BTreeSet<&str> = known.iter().copied().collect();
@@ -1259,7 +1263,8 @@ impl Run<'_> {
                     .iter()
                     .flat_map(|s| std::iter::once(s.calendar()).chain(s.applies_to())),
             )
-            .chain(exceptions.iter().map(crate::exceptions::Exception::of));
+            .chain(exceptions.iter().map(crate::exceptions::Exception::of))
+            .chain(filled.iter().map(crate::fill::Filled::at));
         // A chain's inner ids belong to two edges: report each place once.
         let mut unknown: Vec<crate::component::ComponentRef> = Vec::new();
         let mut reported = BTreeSet::new();

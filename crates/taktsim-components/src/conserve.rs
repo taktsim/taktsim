@@ -77,6 +77,8 @@ struct Parting {
 /// The account of one run.
 pub(crate) struct Conservation {
     makes: Vec<Makes>,
+    /// How many units of the start each component still puts in its place (ADR-0076).
+    at_start: BTreeMap<usize, u64>,
     /// The ids of materials and products, sorted, for what is reported.
     names: Vec<String>,
     counts: Vec<Count>,
@@ -134,6 +136,7 @@ impl Conservation {
                 .iter()
                 .map(|c| makes(c).unwrap_or(Makes::Nothing))
                 .collect(),
+            at_start: at_start(document),
             counts: vec![Count::default(); names.len()],
             names,
             alive: BTreeMap::new(),
@@ -187,6 +190,11 @@ impl Conservation {
     /// A component created `item`.
     fn created(&mut self, by: ComponentId, item: ItemId) -> Checked {
         self.made()?;
+        if let Some(left) = self.at_start.get_mut(&by.index()).filter(|left| **left > 0) {
+            // What it is, its note says.
+            *left -= 1;
+            return Ok(());
+        }
         let material = match self.makes.get(by.index()) {
             // What a piece is, its note says.
             Some(Makes::Pieces(_)) => return self.piece_created(by, item),
@@ -218,6 +226,30 @@ impl Conservation {
                 variant: None,
             },
         );
+        self.count(by, material, |count| {
+            count.created += 1;
+            count.alive += 1;
+        })
+    }
+
+    /// A unit that is there when the run starts.
+    fn is_at_start(&mut self, by: ComponentId, item: ItemId, attrs: &ItemAttrs) -> Checked {
+        let Some(material) = attrs.material else {
+            let detail = format!("{item} is of no material");
+            return Err((
+                by,
+                Violation {
+                    invariant: KEEPS,
+                    detail,
+                },
+            ));
+        };
+        let unit = Alive {
+            created: material,
+            stated: Some(material),
+            variant: Some(attrs.variant),
+        };
+        self.alive.insert(item, unit);
         self.count(by, material, |count| {
             count.created += 1;
             count.alive += 1;
@@ -486,6 +518,18 @@ impl Conservation {
     }
 }
 
+/// How many units are at each component when the run starts, by its place in the model.
+fn at_start(document: &Document) -> BTreeMap<usize, u64> {
+    let mut units: BTreeMap<usize, u64> = BTreeMap::new();
+    for entry in document.fill() {
+        let mut components = document.components().iter();
+        if let Some(at) = components.position(|c| c.id() == entry.at().id()) {
+            *units.entry(at).or_default() += u64::from(entry.quantity());
+        }
+    }
+    units
+}
+
 fn broken_yield(by: ComponentId, detail: String) -> Checked {
     let violation = Violation {
         invariant: YIELD,
@@ -526,6 +570,11 @@ impl Audit<FlowMessage> for Conservation {
                     },
                 ..
             } => self.pieces(*by, (*first, *count), (*from, *material)),
+            TraceRecord::Note {
+                by,
+                message: FlowMessage::AtStart { item, attrs },
+                ..
+            } => self.is_at_start(*by, *item, attrs),
             TraceRecord::Event { .. } | TraceRecord::Note { .. } | TraceRecord::Decision { .. } => {
                 Ok(())
             }

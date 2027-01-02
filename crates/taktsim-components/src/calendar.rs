@@ -2101,6 +2101,7 @@ impl Component<FlowMessage> for CalendarBehaviour {
             | FlowMessage::GroupWorks { .. }
             | FlowMessage::PresenceDue
             | FlowMessage::PeopleThere { .. }
+            | FlowMessage::AtStart { .. }
             | FlowMessage::PersonState(_)
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)

@@ -3,6 +3,7 @@
 - Status: accepted (2026-12-27, PR #331)
 - Blocks: M37
 - Amends: spec §4, §14; ADR-0022 §5, §8; ADR-0024 §3; ADR-0033 §2; ADR-0037 §5; ADR-0061 §3; ADR-0068 §5, §6
+- Changed since by ADR-0076 (§6, pieces at the start)
 
 ## Context
 
@@ -93,6 +94,7 @@ not `starved`, because its part is there. It is inside planned time and lowers a
 `PeopleDue` moves from priority 11 to 12, still the last. The first Equipment written gives out the
 pieces of all; people have a place of their own that does (ADR-0068 §5). `unequipped` is state code 9.
 In `trace query`, `piece_state` has `piece`, from 1, and the unit as `item`.
+ADR-0076 §5 adds tag 82, for a piece that a unit has when the run starts.
 The message format stays `taktsim-components/4`, and a model without equipment keeps every byte.
 
 ### 7. Results

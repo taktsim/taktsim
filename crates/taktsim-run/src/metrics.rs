@@ -15,7 +15,7 @@ use taktsim_stats::{LeadTimes, PlaceKpis, window_at};
 use taktsim_trace::{ReadError, Record, TraceReader};
 use taktsim_units::{Ratio, SimDuration, SimTime};
 
-use crate::facts::{Bridge, BridgeError, KpiFacts, Places};
+use crate::facts::{Bridge, BridgeError, Filling, KpiFacts, Places};
 use crate::order_metrics::order_rows;
 use crate::result::{
     Accuracy, AccuracyTarget, Metric, MetricValue, Over, Scalar, ShiftEntry, Unreported,
@@ -24,6 +24,8 @@ use crate::vocabulary::MetricUnit;
 
 /// The events an error shows.
 const RECENT: usize = 32;
+/// How many units were there when the run started, in a model that says so (ADR-0076 §6).
+pub(crate) const ITEMS_AT_START: &str = "items_at_start";
 /// The label of an outcome's row.
 const OUTCOME: &str = "outcome";
 /// The label of a lead time's statistic.
@@ -117,6 +119,8 @@ impl Window {
 /// What one component did.
 #[derive(Debug, Clone, Copy, Default)]
 struct Row {
+    /// Those there when the run started.
+    at_start: u64,
     created: u64,
     delivered: u64,
     scrapped: u64,
@@ -224,6 +228,8 @@ pub(crate) struct Folding<'a> {
     alive: u64,
     peak_alive: u64,
     shifts: Vec<CalendarRows>,
+    /// The units of the start that are still to come.
+    filling: Filling,
 }
 
 impl<'a> Folding<'a> {
@@ -250,6 +256,7 @@ impl<'a> Folding<'a> {
             alive: 0,
             peak_alive: 0,
             shifts,
+            filling: places.filling(),
         })
     }
 
@@ -261,11 +268,16 @@ impl<'a> Folding<'a> {
         match record {
             TraceRecord::Event { time, .. } => self.last_event = *time,
             TraceRecord::ItemCreated { by, time, .. } => {
+                let was_there = self.filling.takes(by.index());
                 if let Some(row) = self.rows.get_mut(by.index()) {
-                    row.created += 1;
+                    row.at_start += u64::from(was_there);
+                    row.created += u64::from(!was_there);
                 }
-                let made = (*time, by.index(), self.places.makes_at_end(by.index()));
-                each_shift_at(self.places, &mut self.shifts, made, |row| row.created += 1);
+                // No component and no shift made what was there (ADR-0076 §6).
+                if !was_there {
+                    let made = (*time, by.index(), self.places.makes_at_end(by.index()));
+                    each_shift_at(self.places, &mut self.shifts, made, |row| row.created += 1);
+                }
                 self.alive = self.alive.saturating_add(1);
                 self.peak_alive = self.peak_alive.max(self.alive);
             }
@@ -401,7 +413,8 @@ impl Fold {
     pub(crate) fn items_alive(&self) -> u64 {
         let disposed =
             self.total(|r| r.delivered) + self.total(|r| r.scrapped) + self.total(|r| r.consumed);
-        self.total(|r| r.created).saturating_sub(disposed)
+        self.total(|r| r.created + r.at_start)
+            .saturating_sub(disposed)
     }
 
     /// The units inside the system at the end, released and not disposed of: what a
@@ -422,7 +435,11 @@ impl Fold {
     /// name, the sum and the counter.
     pub(crate) fn differs_from(&self, counts: &ItemCounts) -> Option<(&'static str, u64, u64)> {
         [
-            ("created", self.total(|r| r.created), counts.created.get()),
+            (
+                "created",
+                self.total(|r| r.created + r.at_start),
+                counts.created.get(),
+            ),
             (
                 "delivered",
                 self.total(|r| r.delivered),
@@ -633,6 +650,13 @@ impl View<'_> {
                     accuracy,
                 ));
             }
+        }
+        let at_start: u64 = self.rows.iter().map(|row| row.at_start).sum();
+        if at_start > 0 {
+            let start = Over::At {
+                at: SimDuration::ZERO,
+            };
+            metrics.push(metric(ITEMS_AT_START.to_owned(), start, at_start));
         }
         metrics.push(metric(
             "items_alive".to_owned(),
@@ -1492,12 +1516,14 @@ mod tests {
         let fold = Fold {
             rows: vec![
                 Row {
+                    at_start: 0,
                     created: 3,
                     delivered: 1,
                     scrapped: 0,
                     consumed: 0,
                 },
                 Row {
+                    at_start: 0,
                     created: 1,
                     delivered: 1,
                     scrapped: 1,

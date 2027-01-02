@@ -2,6 +2,7 @@
 //! ADR-0022 §5, §6, §7).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use taktsim_core::random::{DurationDistribution, Stream};
 use taktsim_core::{
@@ -16,6 +17,7 @@ use taktsim_units::{Count, SimDuration, SimTime};
 use crate::assembly::Assembler;
 use crate::by_hand::{ByHand, Steps};
 use crate::clock::{self, Timer};
+use crate::fill::{Placed, Stated};
 use crate::flow::{
     Flow, FlowShared, IdealTime, MeanTimes, SetupMeans, StationFacts, StatusFact, variant_id,
 };
@@ -639,6 +641,13 @@ impl Machine {
         }
     }
 
+    /// The cycle time of `variant`, if it is always the same.
+    pub(crate) fn constant_time(&self, variant: &str) -> Option<SimDuration> {
+        let own = self.cycle_time_by_variant.as_ref();
+        let time = own.and_then(|times| times.of(variant));
+        constant(time.unwrap_or(&self.cycle_time))
+    }
+
     /// The variants its `cycle_time_by_variant` names.
     fn variants_timed(&self) -> impl Iterator<Item = &ComponentRef> {
         self.cycle_time_by_variant.iter().flat_map(ByVariant::names)
@@ -649,6 +658,21 @@ impl Machine {
 /// ranks after every other.
 pub(crate) fn mean_of(distribution: &Distribution) -> SimDuration {
     distribution.mean().unwrap_or(SimDuration::MAX)
+}
+
+/// A time that is always the same, if it is.
+pub(crate) const fn constant(distribution: &Distribution) -> Option<SimDuration> {
+    match distribution {
+        Distribution::Constant(time) => Some(*time),
+        Distribution::Exponential { .. }
+        | Distribution::Normal { .. }
+        | Distribution::LogNormal { .. }
+        | Distribution::Uniform { .. }
+        | Distribution::Triangular { .. }
+        | Distribution::Gamma { .. }
+        | Distribution::Erlang { .. }
+        | Distribution::Weibull { .. } => None,
+    }
 }
 
 /// The mean of each variant's own time.
@@ -1004,6 +1028,10 @@ pub(crate) struct MachineBehaviour {
     /// Each unit in its cycle, found by id for its timer only: no order a part
     /// sees follows from this id. The number is when its cycle started.
     cycles: KeptMap<ItemId, (ItemAttrs, Timer, u64)>,
+    /// The units that are there when the run starts, until it does (ADR-0076).
+    fill: Option<Arc<Stated>>,
+    /// What the cycle of each such unit still needs, until it goes on.
+    left: BTreeMap<ItemId, SimDuration>,
     /// Cycles started so far, which numbers the next one.
     started: u64,
     /// Finished, in the order they finished; they keep their places.
@@ -1172,10 +1200,12 @@ impl MachineBehaviour {
             lane_bound: shared.return_bound(wiring.id()),
             waiting: KeptQueue::default(),
             cycles: KeptMap::default(),
+            fill: shared.fill(wiring.id()).cloned(),
+            left: BTreeMap::new(),
             started: 0,
             finished: KeptQueue::default(),
             changeover: None,
-            ready_for: None,
+            ready_for: shared.set_up_for(wiring.id()),
             down: false,
             worked: 0,
             running: 0,
@@ -1626,6 +1656,27 @@ impl MachineBehaviour {
         }
     }
 
+    /// Puts the units in their places that are there when the run starts, and begins or goes
+    /// on with their cycles (ADR-0076 §2, §3).
+    fn start_with(
+        &mut self,
+        fill: &Stated,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        for Placed { item, of } in fill.create(ctx)? {
+            match &mut self.assembler {
+                Some(assembler) if of.beside => {
+                    assembler.place(item, of.attrs, &mut self.ledger)?;
+                }
+                Some(_) | None => {
+                    self.left.extend(of.left.map(|left| (item, left)));
+                    self.waiting.push_back((item, of.attrs), &mut self.ledger);
+                }
+            }
+        }
+        self.settle(false, ctx)
+    }
+
     /// Its Line advances: its finished unit goes to the next station, without an offer.
     fn advance(
         &mut self,
@@ -1815,8 +1866,24 @@ impl MachineBehaviour {
             .cycle_times
             .get(&attrs.variant)
             .unwrap_or(&self.cycle_time);
-        let after = clock::draw(distribution, stream)?;
-        let timer = if let Some(steps) = &mut self.steps {
+        // One that was under way before the run started takes no draw (ADR-0076 §2).
+        let left = self.left.remove(&item);
+        let after = match left {
+            Some(left) => Some(left),
+            None => clock::draw(distribution, stream)?,
+        };
+        let steps = self.steps.as_deref_mut();
+        let timer = if let (Some(steps), Some(left)) = (steps, left) {
+            let (work, first) = steps.go_on(left)?;
+            ctx.note(&FlowMessage::CycleStarted { item, work });
+            if first == Some(SimDuration::ZERO) && steps.is_last() {
+                // It is done, so nobody has to come for it.
+                ctx.schedule(SimDuration::ZERO, FlowMessage::CycleDone { item })?;
+                Timer::Due
+            } else {
+                Timer::standing(first, &self.clock_end)
+            }
+        } else if let Some(steps) = &mut self.steps {
             let (work, first) = steps.begin(after)?;
             ctx.note(&FlowMessage::CycleStarted { item, work });
             Timer::standing(first, &self.clock_end)
@@ -1828,7 +1895,11 @@ impl MachineBehaviour {
             .insert(item, (attrs, timer, self.started), &mut self.ledger);
         self.started += 1;
         if let Some(kit) = &mut self.kit {
-            kit.begin(item);
+            if left.is_some() {
+                kit.goes_on();
+            } else {
+                kit.begin(item);
+            }
         }
         Ok(())
     }
@@ -2220,6 +2291,9 @@ impl Component<FlowMessage> for MachineBehaviour {
         if let Some(splitter) = &mut self.splitter {
             splitter.start(ctx)?;
         }
+        if let Some(fill) = self.fill.take() {
+            return self.start_with(&fill, ctx);
+        }
         self.write_note(ctx);
         Ok(())
     }
@@ -2323,6 +2397,7 @@ impl Component<FlowMessage> for MachineBehaviour {
             | FlowMessage::GroupWorks { .. }
             | FlowMessage::PresenceDue
             | FlowMessage::PeopleThere { .. }
+            | FlowMessage::AtStart { .. }
             | FlowMessage::PersonState(_)
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupOver) => return Err(self.unexpected(message)),
@@ -2864,6 +2939,8 @@ mod tests {
             lane_bound: Some(0),
             waiting: KeptQueue::default(),
             cycles: KeptMap::default(),
+            fill: None,
+            left: BTreeMap::new(),
             started: 0,
             finished: KeptQueue::default(),
             changeover: None,

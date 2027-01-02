@@ -3,7 +3,7 @@
 - Status: accepted (2026-12-22, PR #222), by review
 - Changed since by ADR-0058 (`setup`, and a Line without a `takt`, §1; the unit that waits for a
   changeover, §3, §5, §6; what starts a takt, §3, §7, §8) and ADR-0067 (a station's own planned stop, §5; `stop_share` of
-  a station, §6)
+  a station, §6), ADR-0076 (units at the start, §3)
 - Blocks: M25a. A changeover that stations make together gets its own record (M25b)
 - Amends: spec §4; ADR-0022 §4, §8, §10; ADR-0054 §3
 
@@ -68,7 +68,8 @@ down the line:** if the line waited for the next unit, the last ones before a ga
 off. A unit that comes later waits for the next advance.
 
 **Only an advance that moved a unit starts a takt,** or the end of a changeover (ADR-0058 §3). So at the start of a run, and on a line that
-has been empty for a takt, a unit enters at once and the takt counts from then.
+has been empty for a takt, a unit enters at once and the takt counts from then. If the model's `fill` puts units in the line, a
+takt starts with the run (ADR-0076 §3).
 
 A station whose work, changeover or missing part outlasts the takt makes the line wait. The next
 takt counts from the late advance: lost time is not caught up.

@@ -64,7 +64,7 @@ impl fmt::Display for ModelHash {
 
 /// The sections of the normalized model that the system hash covers: what
 /// the system is. Everything else (`model`, `experiment`, `observe`, `orders`,
-/// `exceptions`) is what is asked of it, and only the model hash covers it. A section that is
+/// `exceptions`, `fill`) is what is asked of it, and only the model hash covers it. A section that is
 /// absent is left out, so `control`, `shifts`, `materials` and `products` move no hash
 /// of a model without them (ADR-0023 §2, ADR-0037 §1, ADR-0054 §1).
 ///

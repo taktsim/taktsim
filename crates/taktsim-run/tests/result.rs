@@ -658,6 +658,7 @@ fn every_listed_schema_name_gives_a_schema() {
             "control",
             "exceptions",
             "experiment",
+            "fill",
             "flow",
             "include",
             "materials",

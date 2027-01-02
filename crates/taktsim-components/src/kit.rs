@@ -11,7 +11,7 @@ use taktsim_model::{
 };
 use taktsim_units::Count;
 
-use crate::assembly::AssemblyPlan;
+use crate::assembly::{Assembly, AssemblyPlan, LinePlan};
 use crate::equipment::Equipment;
 use crate::equipment_message::EquipmentMessage;
 use crate::flow::{FlowShared, Graph, kit_keys};
@@ -132,6 +132,16 @@ impl KitKeys {
         .filter_map(|(key, id)| Some((key, id.as_ref()?)))
     }
 
+    /// The Equipment it `uses` for a cycle alone.
+    pub(crate) fn used(&self) -> Option<&str> {
+        self.uses.as_ref().map(ComponentRef::id)
+    }
+
+    /// The Equipment that it `attaches` to each unit.
+    pub(crate) fn attached(&self) -> Option<&str> {
+        self.attaches.as_ref().map(ComponentRef::id)
+    }
+
     /// The equipment it names.
     pub(crate) fn references(&self) -> impl Iterator<Item = &ComponentRef> {
         self.named().map(|(_, id)| id)
@@ -231,6 +241,103 @@ fn way_with<'a>(
     graph.reached(from, |id| {
         components.get(id).is_some_and(|c| !gives_back(c, kind))
     })
+}
+
+/// Where the units of a model can have a piece of which Equipment, and how many
+/// (ADR-0076 §3).
+pub(crate) struct AttachedWays<'a> {
+    /// By Equipment: where units can be that have a piece of it.
+    ways: BTreeMap<&'a str, BTreeSet<&'a str>>,
+    /// By Equipment and Assembly: where a unit made there can be that still has the pieces
+    /// of its parts.
+    made: BTreeMap<(&'a str, &'a str), BTreeSet<&'a str>>,
+    /// The stations whose units leave with a piece of it.
+    brings: BTreeSet<(&'a str, &'a str)>,
+    assemblies: BTreeMap<String, AssemblyPlan>,
+    /// The ids of materials and products, sorted.
+    names: Vec<String>,
+}
+
+impl<'a> AttachedWays<'a> {
+    /// Of `document`, whose Assemblies are built by `assemblies`; `graph` has the ways back of
+    /// each `rework_to`.
+    pub(crate) fn of(
+        document: &'a Document,
+        graph: &Graph<'a>,
+        assemblies: BTreeMap<String, AssemblyPlan>,
+        names: Vec<String>,
+    ) -> Self {
+        let components: BTreeMap<&str, &Entry> =
+            document.components().iter().map(|c| (c.id(), c)).collect();
+        let mut ways: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        let mut brings = BTreeSet::new();
+        for component in document.components() {
+            let Some(kind) = kit_keys(component).and_then(KitKeys::attached) else {
+                continue;
+            };
+            if component.params::<Split>().is_none() {
+                let way = way_with(&components, graph, (component.id(), kind));
+                ways.entry(kind).or_default().extend(way);
+                brings.insert((kind, component.id()));
+            }
+        }
+        let mut made = BTreeMap::new();
+        for (kind, way) in &ways {
+            for id in way {
+                let Some(component) = components.get(id).filter(|c| !gives_back(c, kind)) else {
+                    continue;
+                };
+                brings.insert((kind, id));
+                if component.params::<Assembly>().is_some() {
+                    made.insert((*kind, *id), way_with(&components, graph, (id, kind)));
+                }
+            }
+        }
+        Self {
+            ways,
+            made,
+            brings,
+            assemblies,
+            names,
+        }
+    }
+
+    /// How many pieces of `kind` a unit, in a model with materials one of `material`, has at
+    /// `place`. Where it can have one, it has one.
+    pub(crate) fn at(&self, kind: &str, place: &str, material: Option<&str>) -> u64 {
+        if !self.ways.get(kind).is_some_and(|way| way.contains(place)) {
+            return 0;
+        }
+        if let Some(plan) = self.assemblies.get(place) {
+            let material = material.and_then(|m| crate::flow::material_id(&self.names, m));
+            if material == Some(plan.product) {
+                return self.in_a_unit(kind, plan);
+            }
+            let mut lines = plan.lines.iter();
+            let line = lines.find(|line| Some(line.material) == material);
+            return u64::from(line.is_some_and(|line| self.is_brought(kind, line)));
+        }
+        self.made
+            .iter()
+            .filter(|((of, _), way)| *of == kind && way.contains(place))
+            .filter_map(|((_, assembly), _)| self.assemblies.get(*assembly))
+            .map(|plan| self.in_a_unit(kind, plan))
+            .fold(1, u64::max)
+    }
+
+    /// How many pieces the parts of one unit bring.
+    fn in_a_unit(&self, kind: &str, plan: &AssemblyPlan) -> u64 {
+        plan.lines
+            .iter()
+            .filter(|line| self.is_brought(kind, line))
+            .map(|line| line.places)
+            .fold(0, u64::saturating_add)
+    }
+
+    fn is_brought(&self, kind: &str, line: &LinePlan) -> bool {
+        let mut suppliers = line.suppliers.iter();
+        suppliers.any(|id| self.brings.contains(&(kind, id.as_str())))
+    }
 }
 
 fn check_ways(document: &Document, graph: &Graph<'_>, findings: &mut Findings) {
@@ -504,6 +611,14 @@ impl Kit {
         }
     }
 
+    /// The cycle of a unit goes on that was under way when the run started: it has what it
+    /// needs (ADR-0076 §3).
+    pub(crate) const fn goes_on(&mut self) {
+        if self.plan.uses.is_some() || self.plan.attaches.is_some() {
+            self.phase = Phase::Has;
+        }
+    }
+
     /// Whether the cycle under way lacks a piece.
     pub(crate) const fn lacks(&self) -> bool {
         matches!(self.phase, Phase::Waits { .. })
@@ -553,6 +668,7 @@ impl Kit {
                 true
             }
             EquipmentMessage::Wanted { .. }
+            | EquipmentMessage::HasAtStart { .. }
             | EquipmentMessage::NotWanted { .. }
             | EquipmentMessage::Due
             | EquipmentMessage::Goes { .. }

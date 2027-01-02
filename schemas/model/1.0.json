@@ -25,6 +25,9 @@
     "experiment": {
       "$ref": "#/$defs/Experiment"
     },
+    "fill": {
+      "$ref": "#/$defs/Fill"
+    },
     "flow": {
       "items": {
         "$ref": "#/$defs/FlowEntry"
@@ -2266,6 +2269,49 @@
       "required": [
         "type",
         "horizon"
+      ],
+      "type": "object"
+    },
+    "Fill": {
+      "description": "The units that are in the system when the run starts; without it, it starts empty. It is not part of the system hash, as what lies in a line is not another line.",
+      "items": {
+        "$ref": "#/$defs/Filled"
+      },
+      "type": "array"
+    },
+    "Filled": {
+      "additionalProperties": false,
+      "description": "Units that are at a Buffer or a station when the run starts. The entries of one place are in the order in which the units came there.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/ComponentId",
+          "description": "The Buffer, Machine, Assembly, Inspection or Split where the units are."
+        },
+        "left": {
+          "$ref": "#/$defs/Duration",
+          "description": "How much working time the cycle of the unit at a station still needs; `0s` if it is finished. Left out: its whole cycle."
+        },
+        "material": {
+          "$ref": "#/$defs/ComponentId",
+          "description": "Their material. Needed in a model with `materials` or `products`, and only there; at an Assembly, the product is the unit in its cycle, and a part lies beside it."
+        },
+        "priority": {
+          "description": "Higher goes first, where a station or a buffer goes by priority. Default 0.",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "quantity": {
+          "$ref": "#/$defs/Count",
+          "description": "How many of them. Default `1 parts`."
+        },
+        "variant": {
+          "$ref": "#/$defs/ComponentId",
+          "description": "Their variant. Needed where the Sources give several."
+        }
+      },
+      "required": [
+        "at"
       ],
       "type": "object"
     },

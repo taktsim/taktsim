@@ -6,7 +6,7 @@ use taktsim_model::expr::Arity;
 use taktsim_model::{Encode, Fields, Json, Record};
 
 use crate::checks::is_comparable;
-use crate::metrics::kpi_unit;
+use crate::metrics::{ITEMS_AT_START, kpi_unit};
 use crate::vocabulary::MetricUnit;
 
 /// The counts a run reports beside the catalog's KPIs (`Fold::metrics` in
@@ -71,7 +71,7 @@ impl Record for MetricKind {
     const EXAMPLE: &'static str = "{name: throughput, forms: [\"throughput(<id>)\"], takes: [Sink], unit: items/s, comparable: true, observable: true}";
     const SCHEMA_NAME: Option<&'static str> = Some("MetricKind");
     const DESCRIPTION: Option<&'static str> = Some(
-        "A kind of metric a run may report. `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type; `meaning` what its name does not say, such as from when it counts. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, a KPI for the components its `takes` admits. `comparable`: a checks file may name it. `observable`: a model may name it in `observe` and `experiment.precision`, those of orders (`order_on_time()` and the like) only in `observe`, in a model with `orders`.",
+        "A kind of metric a run may report. `forms` are how a run names it, with `<id>` a component's id; `takes` the component types `<id>` may be, empty for no restriction by type; `meaning` what its name does not say, such as from when it counts. A run reports a metric only where it applies: `created` for a component with an outlet or one that created items, `delivered` for one with an inlet or one that delivered, `scrapped` and `consumed` only where not 0, `items_at_start` in a model with `fill`, whose units no `created` counts, a KPI for the components its `takes` admits. `comparable`: a checks file may name it. `observable`: a model may name it in `observe` and `experiment.precision`, those of orders (`order_on_time()` and the like) only in `observe`, in a model with `orders`.",
     );
     const OPEN: bool = true;
 
@@ -121,15 +121,17 @@ pub fn metric_kinds<D: Domain>(registry: &Registry<D>) -> Vec<MetricKind> {
         comparable: false,
         observable: false,
     });
-    let alive = MetricKind {
-        name: ITEMS_ALIVE.to_owned(),
-        forms: vec![ITEMS_ALIVE.to_owned()],
+    let whole = |name: &str| MetricKind {
+        name: name.to_owned(),
+        forms: vec![name.to_owned()],
         takes: vec![],
         unit: MetricUnit::Items,
         meaning: None,
         comparable: false,
         observable: false,
     };
+    let at_start = whole(ITEMS_AT_START);
+    let alive = whole(ITEMS_ALIVE);
     let kpis = registry.kpis().map(|(name, signature, kpi)| MetricKind {
         name: name.to_owned(),
         forms: forms(name, signature.arity()),
@@ -142,7 +144,7 @@ pub fn metric_kinds<D: Domain>(registry: &Registry<D>) -> Vec<MetricKind> {
         comparable: is_comparable(kpi),
         observable: true,
     });
-    counts.chain([alive]).chain(kpis).collect()
+    counts.chain([at_start, alive]).chain(kpis).collect()
 }
 
 /// What a KPI's name does not say, for a reader who has only the program: what agents

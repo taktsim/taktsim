@@ -40,6 +40,31 @@ pub enum Fact {
         /// The place that created it.
         by: u32,
     },
+    /// `item` is at a place when the run starts: nobody made it in the run, and since when it
+    /// is in the system is not known, so it has no lead time, nor has what is made of it.
+    ///
+    /// ```
+    /// use taktsim_stats::{Creation, Fact, KpiFold, PlaceSpec};
+    /// use taktsim_units::SimTime;
+    ///
+    /// let mut fold = KpiFold::new(&[PlaceSpec::new(0, Creation::Never, 0)], SimTime::START);
+    /// fold.push(Fact::AtStart { time: SimTime::START, item: 1, at: 0 })?;
+    /// fold.push(Fact::Delivered { time: "4s".parse()?, item: 1, by: 0 })?;
+    /// let report = fold.finish("8s".parse()?)?;
+    /// assert_eq!(report.mean_wip(), Some(0.5));
+    /// let place = report.place(0).ok_or("the place")?;
+    /// assert_eq!((place.created(), place.delivered()), (0, 1));
+    /// assert_eq!(place.lead_times().len(), 0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    AtStart {
+        /// The start of the run.
+        time: SimTime,
+        /// The item.
+        item: u64,
+        /// Where it is.
+        at: u32,
+    },
     /// `item` moved from one place to another.
     Moved {
         /// When.
@@ -211,6 +236,7 @@ impl Fact {
     const fn time(&self) -> Option<SimTime> {
         match *self {
             Self::Created { time, .. }
+            | Self::AtStart { time, .. }
             | Self::Moved { time, .. }
             | Self::Delivered { time, .. }
             | Self::Removed { time, .. }
@@ -572,6 +598,9 @@ impl Stopping {
 struct ItemFold {
     at: u32,
     released: Option<SimTime>,
+    /// Whether it, or what it was made of, was there when the run started: then `released` is
+    /// not when it entered the system.
+    since_before: bool,
     /// By dimension, one entry per dimension.
     classes: Vec<(u16, u16)>,
     /// The cycles awaiting a verdict: where, and when each ended (ADR-0039 §4).
@@ -1077,6 +1106,7 @@ impl KpiFold {
         }
         match fact {
             Fact::Created { time, item, by } => self.created(time, item, by),
+            Fact::AtStart { time, item, at } => self.at_start(time, item, at),
             Fact::Moved {
                 time,
                 item,
@@ -1306,6 +1336,7 @@ impl KpiFold {
         let new = ItemFold {
             at: by,
             released,
+            since_before: false,
             classes: Vec::new(),
             pending: Vec::new(),
         };
@@ -1318,6 +1349,27 @@ impl KpiFold {
         self.count((time, by, Act::Makes), |place| place.created += 1);
         if self.items.insert(item, new).is_some() {
             return Err(StatsError::ItemAlreadyAlive { item, by, time });
+        }
+        let alive = u64::try_from(self.items.len()).unwrap_or(u64::MAX);
+        self.peak_alive = self.peak_alive.max(alive);
+        Ok(())
+    }
+
+    /// As [`Self::created`], but by nobody.
+    fn at_start(&mut self, time: SimTime, item: u64, at: u32) -> Result<(), StatsError> {
+        self.clock(time)?;
+        self.place_mut(at)?.level.up(time);
+        self.wip.up(time);
+        self.wip_changed(time);
+        let new = ItemFold {
+            at,
+            released: Some(time),
+            since_before: true,
+            classes: Vec::new(),
+            pending: Vec::new(),
+        };
+        if self.items.insert(item, new).is_some() {
+            return Err(StatsError::ItemAlreadyAlive { item, by: at, time });
         }
         let alive = u64::try_from(self.items.len()).unwrap_or(u64::MAX);
         self.peak_alive = self.peak_alive.max(alive);
@@ -1415,7 +1467,7 @@ impl KpiFold {
             for entry in &state.classes {
                 *place.by_class.entry(*entry).or_insert(0) += 1;
             }
-            if let Some(released) = state.released {
+            if let Some(released) = state.released.filter(|_| !state.since_before) {
                 place
                     .lead_times
                     .push(time.as_nanos().saturating_sub(released.as_nanos()));
@@ -1848,10 +1900,12 @@ impl KpiFold {
         };
         let from = self.items.get(&main).ok_or_else(|| gone(main))?;
         let (released, classes) = (from.released, from.classes.clone());
+        let since_before = from.since_before;
         let new = self.items.get_mut(&item).ok_or_else(|| gone(item))?;
         // It counts as in the system from its creation; only its lead time is longer.
         if new.released.is_some() && released.is_some() {
             new.released = released;
+            new.since_before = since_before;
         }
         let at = new.at;
         if self.leveled == Some(dimension) {

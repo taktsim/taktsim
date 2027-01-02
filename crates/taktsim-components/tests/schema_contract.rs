@@ -568,6 +568,16 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     ("stops-every-zero.yaml", "the quantity's value"),
     ("stops-name-twice.yaml", "two entries compared"),
     ("stops-observed-without.yaml", "the components"),
+    // Units that are there at the start (ADR-0076).
+    ("fill-at-a-sink.yaml", "the components"),
+    ("fill-at-unknown.yaml", "the components"),
+    ("fill-left-in-a-buffer.yaml", "the components"),
+    ("fill-left-longer-than-the-cycle.yaml", "the components"),
+    ("fill-material-without-materials.yaml", "the components"),
+    ("fill-quantity-too-many.yaml", "the components"),
+    ("fill-quantity-zero.yaml", "the quantity's value"),
+    ("fill-variant-missing.yaml", "the components"),
+    ("fill-variant-unknown.yaml", "the components"),
 ];
 
 #[test]
@@ -604,7 +614,7 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     // Inspection's `retest` and `max_reworks` with `rework_rate` and its rates per variant with the general one, `offset_changes` with
     // `start`), the length of a variant name, a shift's name as an id and a non-empty
     // `applies_to`, and a planned stop's keys, name, words and bounded start.
-    assert_eq!((files, rejected), (398, 164));
+    assert_eq!((files, rejected), (414, 171));
 }
 
 #[test]

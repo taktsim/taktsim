@@ -54,8 +54,8 @@ pub(crate) struct Place {
 /// The components of a model, in document order: a record's ids are positions here;
 /// the shifts of its calendars, whose windows the KPIs are also folded over
 /// (ADR-0037 §8); the classes of each dimension, by name; which of them can be
-/// where, in a dimension with levels of its own (ADR-0054 §7); and the groups of items it
-/// asks for, its orders (ADR-0056 §5).
+/// where, in a dimension with levels of its own (ADR-0054 §7); the groups of items it
+/// asks for, its orders (ADR-0056 §5); and what is there when the run starts.
 #[derive(Debug, Clone)]
 pub(crate) struct Places(
     Vec<Place>,
@@ -63,7 +63,42 @@ pub(crate) struct Places(
     Vec<(&'static str, Vec<String>)>,
     Option<ClassesAt>,
     Vec<ItemGroup>,
+    Filling,
 );
+
+/// How many units of the start of the run each component still puts in its place, by its
+/// position (ADR-0076): the first that it creates are these. None for a model without a
+/// `fill`.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Filling(Vec<u64>);
+
+impl Filling {
+    fn of(document: &Document) -> Self {
+        if document.fill().is_empty() {
+            return Self::default();
+        }
+        let positions: BTreeMap<&str, usize> = document
+            .components()
+            .iter()
+            .enumerate()
+            .map(|(position, entry)| (entry.id(), position))
+            .collect();
+        let mut units = vec![0_u64; positions.len()];
+        for entry in document.fill() {
+            let position = positions.get(entry.at().id());
+            if let Some(here) = position.and_then(|position| units.get_mut(*position)) {
+                *here += u64::from(entry.quantity());
+            }
+        }
+        Self(units)
+    }
+
+    /// Whether the unit that the component at `index` has just created is one of them.
+    pub(crate) fn takes(&mut self, index: usize) -> bool {
+        let left = self.0.get_mut(index).filter(|left| **left > 0);
+        left.map(|left| *left -= 1).is_some()
+    }
+}
 
 impl Places {
     /// The components of `document`, with what their types declare.
@@ -108,6 +143,7 @@ impl Places {
             // One dimension, a material, has levels of its own so far.
             D::classes_at(document, roles).into_iter().next(),
             D::groups(document),
+            Filling::of(document),
         )
     }
 
@@ -155,6 +191,12 @@ impl Places {
     /// The tasks of the component at `index` that need people.
     pub(crate) fn tasks(&self, index: usize) -> &[TaskOfPeople] {
         self.0.get(index).map_or(&[], |place| &place.tasks)
+    }
+
+    /// The units of the start that are still to be put in their places, before the first
+    /// record.
+    pub(crate) fn filling(&self) -> Filling {
+        self.5.clone()
     }
 
     /// The orders by name, in the order of their list.
@@ -447,6 +489,8 @@ type Out<'o> = dyn FnMut(Stated<'_>) -> Result<(), BridgeError> + 'o;
 pub(crate) struct Reading {
     /// The dimensions, by position: those the model names, then others as they come.
     pub(crate) dimensions: Vec<&'static str>,
+    /// The units of the start that are still to come.
+    filling: Filling,
 }
 
 /// Where and when a message was sent or written, and the item it carries.
@@ -463,6 +507,7 @@ impl Reading {
     pub(crate) fn new(places: &Places) -> Self {
         Self {
             dimensions: places.dimensions(),
+            filling: places.filling(),
         }
     }
 
@@ -514,11 +559,22 @@ impl Reading {
                     }))?;
                 }
             }
-            TraceRecord::ItemCreated { time, item, by } => out(Stated::Fact(Fact::Created {
-                time: *time,
-                item: item.as_u64(),
-                by: place(*by),
-            }))?,
+            TraceRecord::ItemCreated { time, item, by } => {
+                let (time, item) = (*time, item.as_u64());
+                out(Stated::Fact(if self.filling.takes(by.index()) {
+                    Fact::AtStart {
+                        time,
+                        item,
+                        at: place(*by),
+                    }
+                } else {
+                    Fact::Created {
+                        time,
+                        item,
+                        by: place(*by),
+                    }
+                }))?;
+            }
             TraceRecord::ItemDisposed {
                 time,
                 item,
@@ -567,6 +623,16 @@ impl Reading {
         result
     }
 
+    /// That an item is of this class of a dimension.
+    fn class(&mut self, (dimension, class): (&'static str, u16)) -> impl Fn(u64) -> Fact + use<> {
+        let dimension = self.dimension(dimension);
+        move |item| Fact::Class {
+            item,
+            dimension,
+            class,
+        }
+    }
+
     fn message_fact(
         &mut self,
         places: &Places,
@@ -588,16 +654,17 @@ impl Reading {
                 in_progress,
             },
             MessageFact::Class { dimension, value } => {
-                let dimension = self.dimension(dimension);
+                let class = self.class((dimension, value));
                 let Some(item) = item else {
                     return Ok(());
                 };
-                Fact::Class {
-                    item,
-                    dimension,
-                    class: value,
-                }
+                class(item)
             }
+            MessageFact::ClassOf {
+                item,
+                dimension,
+                value,
+            } => self.class((dimension, value))(item),
             MessageFact::ClassName {
                 dimension,
                 value,

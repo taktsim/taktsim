@@ -1054,6 +1054,14 @@ pub enum FlowMessage {
     /// What the stations and the equipment of a model tell each other, and what each piece
     /// does (ADR-0069 §6).
     Equipment(EquipmentMessage),
+    /// Note: this unit, just created, is here because the model's `fill` says so, and what it
+    /// is (ADR-0076 §5).
+    AtStart {
+        /// The unit.
+        item: ItemId,
+        /// Its variant, priority and material; it has no due date and was never inspected.
+        attrs: Box<ItemAttrs>,
+    },
 }
 
 /// A task of a station that people do (ADR-0068 §1).
@@ -1274,6 +1282,7 @@ impl Message for FlowMessage {
             | Self::LineStop { .. }
             | Self::StationStopName { .. }
             | Self::StationStop { .. }
+            | Self::AtStart { .. }
             | Self::PersonState(_) => 9,
             Self::StopDue => 10,
             Self::PeopleDue => 12,
@@ -1352,6 +1361,8 @@ const STEP_DONE: u8 = 66;
 // 67 to 78 are those of `EquipmentMessage`.
 const PRESENCE_DUE: u8 = 79;
 const PEOPLE_THERE: u8 = 80;
+const AT_START: u8 = 81;
+// 82 is one of `EquipmentMessage`.
 
 /// A tag with one byte: a state's code or a flag.
 fn encode_code(tag: u8, code: u8, out: &mut Encoder<'_>) {
@@ -2144,6 +2155,33 @@ fn decode_person_state(input: &mut Decoder<'_>) -> Result<PersonStateNote, Decod
     Ok(PersonStateNote { person, state, at })
 }
 
+/// Tag 81: what a unit at the start is; such a unit has no due date and no quality.
+fn encode_at_start(item: ItemId, attrs: &ItemAttrs, out: &mut Encoder<'_>) {
+    out.u8(AT_START);
+    out.item(item);
+    out.u16(attrs.variant.get());
+    out.u8(attrs.priority);
+    out.bool(attrs.material.is_some());
+    out.u16(attrs.material.map_or(0, MaterialId::get));
+}
+
+fn decode_at_start(input: &mut Decoder<'_>) -> Result<FlowMessage, DecodeError> {
+    let item = input.item()?;
+    let variant = VariantId::new(input.u16()?);
+    let mut attrs = ItemAttrs::new(variant, input.u8()?);
+    let has_material = input.bool()?;
+    let material = input.u16()?;
+    if has_material {
+        attrs.material = Some(MaterialId::new(material));
+    } else if material != 0 {
+        return Err(input.invalid("material of a unit without one", material.into(), 0));
+    }
+    Ok(FlowMessage::AtStart {
+        item,
+        attrs: Box::new(attrs),
+    })
+}
+
 /// The messages about people, by their tag (ADR-0068 §6).
 fn decode_people_message(tag: u8, input: &mut Decoder<'_>) -> Result<FlowMessage, DecodeError> {
     Ok(match tag {
@@ -2183,6 +2221,7 @@ fn decode_people_message(tag: u8, input: &mut Decoder<'_>) -> Result<FlowMessage
             people: input.u16()?,
             leave: flag(input, "leave flag")?,
         },
+        AT_START => decode_at_start(input)?,
         _ => FlowMessage::Equipment(EquipmentMessage::decode(tag, input)?),
     })
 }
@@ -2290,6 +2329,7 @@ impl TraceMessage for FlowMessage {
             Self::PeopleThere { people, leave } => encode_people_there(*people, *leave, out),
             Self::StepDone => out.u8(STEP_DONE),
             Self::Equipment(message) => message.encode(out),
+            Self::AtStart { item, attrs } => encode_at_start(*item, attrs, out),
         }
     }
 

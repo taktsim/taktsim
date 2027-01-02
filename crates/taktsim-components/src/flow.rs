@@ -20,8 +20,9 @@ use crate::calendar::ShiftCalendar;
 use crate::dispatch::TakerPlan;
 use crate::equipment::Equipment;
 use crate::equipment_message::{EquipmentMessage, PieceStateNote};
+use crate::fill::{FillPlan, Stated};
 use crate::inspection::Inspection;
-use crate::kit::{self, EquipmentPlan, KitKeys};
+use crate::kit::{self, AttachedWays, EquipmentPlan, KitKeys};
 use crate::line::{Line, LinePlace};
 use crate::machine::{Machine, Setup};
 use crate::message::{
@@ -44,12 +45,14 @@ use crate::stops::StopKinds;
 pub use self::orders::sources_without_orders;
 pub(crate) use self::orders::{Plan, plans};
 
+mod fill;
 mod fixes;
 mod lines;
 mod materials;
 mod observed;
 mod orders;
 
+pub(crate) use fill::stated_attrs;
 pub(crate) use materials::material_id;
 
 /// `Roles` of this domain.
@@ -343,6 +346,8 @@ pub struct FlowShared {
     /// The equipment and what each station has to do with it, in a model with some
     /// (ADR-0069).
     equipment: Option<Arc<EquipmentPlan>>,
+    /// What is where when the run starts (ADR-0076).
+    fill: FillPlan,
 }
 
 impl FlowShared {
@@ -432,6 +437,22 @@ impl FlowShared {
     /// The equipment and what each station has to do with it.
     pub(crate) const fn equipment(&self) -> Option<&Arc<EquipmentPlan>> {
         self.equipment.as_ref()
+    }
+
+    /// What is at `id` when the run starts, if anything is.
+    pub(crate) fn fill(&self, id: &str) -> Option<&Arc<Stated>> {
+        self.fill.places.get(id)
+    }
+
+    /// Whether the station `id` of a Line holds a unit of it when the run starts.
+    pub(crate) fn starts_with_a_unit(&self, id: &str) -> bool {
+        self.fill.in_line.contains(id)
+    }
+
+    /// The variant that `id`, the first station of a Line that changes over together, is set
+    /// up for when the run starts.
+    pub(crate) fn set_up_for(&self, id: &str) -> Option<VariantId> {
+        self.fill.set_up.get(id).copied()
     }
 
     /// What the Split `id` takes and gives.
@@ -2046,6 +2067,57 @@ fn check_variants(document: &Document, findings: &mut Findings) {
     }
 }
 
+/// The variants that the units which can come to each component can have: those of every
+/// Source from which the flow or a `rework_to` leads there. In a model with materials, only
+/// those a material that comes there can have.
+fn variants_arriving<'a>(
+    document: &'a Document,
+    graph: &Graph<'a>,
+    facts: &'a BTreeMap<&'a str, (&'a str, StationFacts)>,
+) -> BTreeMap<&'a str, BTreeSet<&'a str>> {
+    let graph = graph.with_reworks(&reworks(graph, facts));
+    let releases = orders::Releases::of(document);
+    let mut arriving: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for c in document.components() {
+        if c.params::<Source>().is_none() {
+            continue;
+        }
+        for id in graph.reached(c.id(), |_| true) {
+            add_names(arriving.entry(id).or_default(), c, &releases);
+        }
+    }
+    if !document.material_ids().is_empty() {
+        let env = env_of_conditions(document, facts);
+        let there = materials::variants_there(document, facts, env.as_ref());
+        for (id, names) in &mut arriving {
+            let possible = there.get(id);
+            names.retain(|name| possible.is_some_and(|p| p.contains(name)));
+        }
+    }
+    arriving
+}
+
+/// Where units can have a piece of the equipment that stations attach.
+fn attached_ways<'a>(
+    document: &'a Document,
+    graph: &Graph<'a>,
+    facts: &'a BTreeMap<&'a str, (&'a str, StationFacts)>,
+) -> AttachedWays<'a> {
+    let names: Vec<String> = document
+        .material_ids()
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let assemblies = materials::plans(
+        document,
+        facts,
+        env_of_conditions(document, facts).as_ref(),
+        &gate_returns(document, &loops(document, &Graph::new(document), facts)),
+        (&variant_names(document), &names),
+    );
+    AttachedWays::of(document, graph, assemblies, names)
+}
+
 /// A machine without `cycle_time` has a time for each variant that can arrive: those of
 /// every Source from which the flow or a `rework_to` leads to it, whatever a condition on
 /// anything but a material keeps away, so no unit is ever without a time during a run
@@ -2068,25 +2140,7 @@ fn check_times_of_variants<'a>(
     if by_variant.is_empty() {
         return;
     }
-    let graph = graph.with_reworks(&reworks(graph, facts));
-    let releases = orders::Releases::of(document);
-    let mut arriving: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    for c in document.components() {
-        if c.params::<Source>().is_none() {
-            continue;
-        }
-        for id in graph.reached(c.id(), |_| true) {
-            add_names(arriving.entry(id).or_default(), c, &releases);
-        }
-    }
-    if !document.material_ids().is_empty() {
-        let env = env_of_conditions(document, facts);
-        let there = materials::variants_there(document, facts, env.as_ref());
-        for (id, names) in &mut arriving {
-            let possible = there.get(id);
-            names.retain(|name| possible.is_some_and(|p| p.contains(name)));
-        }
-    }
+    let arriving = variants_arriving(document, graph, facts);
     for (machine, params, times) in by_variant {
         let untimed: Vec<&str> = arriving
             .get(machine.id())
@@ -2142,6 +2196,7 @@ impl Domain for Flow {
     const SHIFTS: bool = true;
     const MATERIALS: bool = true;
     const ORDERS: bool = true;
+    const FILL: bool = true;
 
     const PACKAGE: &'static str = "taktsim-components";
     const PACKAGE_VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -2179,6 +2234,9 @@ impl Domain for Flow {
         check_kits(document, &graph, &facts, holds, findings);
         observed::check(document, findings);
         lines::check(document, &graph, &facts, findings);
+        if holds && findings.is_empty() {
+            fill::check(document, &graph, &facts, findings);
+        }
     }
 
     fn prepare(document: &Document, roles: &Roles) -> Result<FlowShared, BuildError> {
@@ -2265,6 +2323,7 @@ impl Domain for Flow {
             .map(|(id, _)| id.clone())
             .collect();
         Ok(FlowShared {
+            fill: fill::plan(document, &graph, &facts, (&variants, &materials)),
             variants,
             idle,
             routes,
@@ -2313,6 +2372,7 @@ impl Domain for Flow {
         crate::ordered::Together::of([
             crate::conserve::Conservation::of(document).map(|audit| Box::new(audit) as _),
             crate::ordered::Ordered::of(document).map(|audit| Box::new(audit) as _),
+            crate::fill::AtStart::of(document).map(|audit| Box::new(audit) as _),
         ])
     }
 
@@ -2570,6 +2630,7 @@ impl Domain for Flow {
             | FlowMessage::GroupWorks { .. }
             | FlowMessage::PresenceDue
             | FlowMessage::PeopleThere { .. } => {}
+            FlowMessage::AtStart { item, attrs } => read_at_start(*item, attrs, facts),
         }
     }
 
@@ -2651,6 +2712,8 @@ impl Domain for Flow {
         "piece_state",
         "presence_due",
         "people_there",
+        "at_start",
+        "has_at_start",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -2720,6 +2783,7 @@ impl Domain for Flow {
             FlowMessage::PersonState(_) => "person_state",
             FlowMessage::PresenceDue => "presence_due",
             FlowMessage::PeopleThere { .. } => "people_there",
+            FlowMessage::AtStart { .. } => "at_start",
             FlowMessage::StepDone => "step_done",
             FlowMessage::Equipment(message) => message.name(),
         }
@@ -3158,6 +3222,23 @@ fn read_pieces(
         facts(MessageFact::Assembled {
             item: first.as_u64().saturating_add(nth),
             main: from.as_u64(),
+            dimension: MATERIAL,
+            value: material.get(),
+        });
+    }
+}
+
+/// What a unit at the start is.
+fn read_at_start(item: ItemId, attrs: &ItemAttrs, facts: &mut dyn FnMut(MessageFact<'_>)) {
+    let item = item.as_u64();
+    facts(MessageFact::ClassOf {
+        item,
+        dimension: VARIANT,
+        value: attrs.variant.get(),
+    });
+    if let Some(material) = attrs.material {
+        facts(MessageFact::ClassOf {
+            item,
             dimension: MATERIAL,
             value: material.get(),
         });

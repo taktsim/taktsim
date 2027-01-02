@@ -1118,6 +1118,7 @@ proptest! {
                 Fact::Moved { from: 0, .. } => level += 1.0,
                 Fact::Delivered { .. } => level -= 1.0,
                 Fact::Created { .. }
+                | Fact::AtStart { .. }
                 | Fact::Moved { .. }
                 | Fact::Removed { .. }
                 | Fact::Consumed { .. }

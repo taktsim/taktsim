@@ -1017,7 +1017,9 @@ impl Now {
     fn change(&self, stated: &Stated<'_>) -> Option<Changed> {
         Some(match *stated {
             Stated::Fact(fact) => match fact {
-                Fact::Created { item, .. } | Fact::Moved { item, .. } => Changed::Place(item),
+                Fact::Created { item, .. }
+                | Fact::AtStart { item, .. }
+                | Fact::Moved { item, .. } => Changed::Place(item),
                 Fact::Delivered { item, by, .. } => Changed::Left(item, Disposal::Delivered, by),
                 Fact::Removed { item, by, .. } => Changed::Left(item, Disposal::Scrapped, by),
                 Fact::Consumed { item, by, .. } => Changed::Left(item, Disposal::Consumed, by),
@@ -1190,7 +1192,9 @@ impl Now {
     /// All that a fact changes but the groups.
     fn apply(&mut self, fact: Fact) -> Result<(), BridgeError> {
         match fact {
-            Fact::Created { time, item, by } => self.created(time, item, by)?,
+            Fact::Created { time, item, by } | Fact::AtStart { time, item, at: by } => {
+                self.created(time, item, by)?;
+            }
             Fact::Moved {
                 time,
                 item,

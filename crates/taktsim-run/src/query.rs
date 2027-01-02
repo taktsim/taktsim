@@ -756,6 +756,16 @@ fn say<'a, D: Domain>(fields: &mut RecordFields<'a>, message: &D::Message, names
             to: value,
             ..
         } => fields.variant = names.variants.get(usize::from(value)).map(String::as_str),
+        MessageFact::ClassOf {
+            item,
+            dimension,
+            value,
+        } => {
+            about(item);
+            if dimension == VARIANT {
+                fields.variant = names.variants.get(usize::from(value)).map(String::as_str);
+            }
+        }
         MessageFact::Grouped { item, group } => {
             about(item);
             fields.order = name_of(&names.orders, group);

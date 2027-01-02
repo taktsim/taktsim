@@ -17,7 +17,7 @@ use crate::flow::{
     Flow, FlowShared, IdealTime, MeanTimes, SetupMeans, StationFacts, StatusFact, variant_id,
 };
 use crate::kit::KitKeys;
-use crate::machine::{MachineBehaviour, Station, mean_of, means_of};
+use crate::machine::{MachineBehaviour, Station, constant, mean_of, means_of};
 use crate::message::{FlowMessage, InspectionDecision, ItemAttrs, VariantId};
 use crate::params::{
     ByVariant, IdealDuration, IdealInspectionTimes, Ideals, InspectionTime, Mtbf, Mttr, Units,
@@ -287,6 +287,11 @@ impl Inspection {
                 )
             })
             .collect()
+    }
+
+    /// The inspection time, if it is always the same.
+    pub(crate) const fn constant_time(&self) -> Option<SimDuration> {
+        constant(&self.time)
     }
 
     /// Where it sends a part back to, if it does.
