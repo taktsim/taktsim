@@ -1,8 +1,9 @@
 # ADR-0072: `taktsim view --save` writes a run as one web page
 
 - Status: accepted (2026-12-27, PR #340); the result document left out of the page
-  (2026-12-28, PR #342), but for the metrics that the page shows (§2; 2027-01-02, PR #370); that
-  taktsim writes such a page, and in v0.5, is the owner's decision (2026-12-27)
+  (2026-12-28, PR #342), but for the metrics that the page shows (§2; 2027-01-02, PR #370: the
+  orders; PR #372: the stations, kinds of stop and shifts); that taktsim writes such a page, and in
+  v0.5, is the owner's decision (2026-12-27)
 - Changes: ADR-0063 §2 and §6 (`view` gains `--save`; its frames also go into a file); ADR-0019 §7;
   spec §14; the roadmap (v0.5)
 
