@@ -283,9 +283,15 @@ const ALL: readonly Picture[] = [
     height: 780,
     touch: true,
     does: async (page) => {
-      await page.locator('.costs').evaluate((list) => {
-        list.scrollIntoView();
-      });
+      // To the start of a stop: until then it plays.
+      await page.tap('.costs .stop:has([data-stop="6"]) .station');
+      await page.tap('#panel button:has-text("Whole line")');
+      await page
+        .locator('.costs .stop')
+        .first()
+        .evaluate((stop) => {
+          stop.scrollIntoView();
+        });
     },
   },
   {
