@@ -38,6 +38,19 @@ impl Decode for Lasts {
             );
             return None;
         }
+        if time > RecordedStop::LONGEST {
+            cx.not_allowed(
+                node,
+                time.to_string(),
+                format!(
+                    "at most {}; a stop that goes on past the end of the run has the same \
+                     effect, however long it is",
+                    RecordedStop::LONGEST
+                ),
+                Self::EXAMPLE,
+            );
+            return None;
+        }
         Some(Self(time))
     }
 
@@ -60,6 +73,14 @@ pub struct RecordedStop {
 }
 
 impl RecordedStop {
+    /// The longest that a stop can be: a hundred years of 365 days. A run with a start lasts
+    /// 292 years at most, and the clock goes on to 584, so each stop's end is on it.
+    ///
+    /// ```
+    /// assert_eq!(taktsim_model::RecordedStop::LONGEST.to_string(), "36500d");
+    /// ```
+    pub const LONGEST: SimDuration = SimDuration::from_nanos(36_500 * 86_400_000_000_000);
+
     /// The instant it began.
     ///
     /// ```
