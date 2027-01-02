@@ -137,6 +137,22 @@ record! {
 }
 
 record! {
+    /// A stop that began in the working time before the day and goes on into it.
+    ///
+    /// ```
+    /// fn named(stop: &taktsim_run::CarriedStop) -> String { format!("row {}", stop.row) }
+    /// ```
+    pub struct CarriedStop ("a stop from before the day", "{row: 198, station: weld, reason: jam, from: \"2026-03-16T13:50:00+01:00\", lasts: 2400.0}") {
+        req row: u64 => "Its row in the data.",
+        req station: String => "The station.",
+        opt stop: Option<String> => "The kind of stop in the model; absent for a stop of no kind.",
+        req reason: String => "The reason, as the data name it.",
+        req from: String => "When it began.",
+        req lasts: f64 => "How long it took in seconds, without the station's time off: all of it, also what was before the day.",
+    }
+}
+
+record! {
     /// What several stops cost together.
     ///
     /// ```
@@ -216,7 +232,7 @@ pub struct StopCostsDocument {
     pub answer: String,
     /// For `cannot_tell_yet`: `too_few_days`, fewer than 10 ordinary days; `differs`, a check is
     /// beyond its threshold on them; `not_shown_within`, one is not shown to be within;
-    /// `no_count`, the data do not count the day; or `max_seconds`.
+    /// `no_count`, the data do not count the day; `no_orders`, the model's orders were all complete before it; or `max_seconds`.
     pub reason: Option<String>,
     /// What the line made.
     pub counted: CountedParts,
@@ -231,9 +247,13 @@ pub struct StopCostsDocument {
     pub usual_gap: Option<UsualGap>,
     /// The days before, which show whether the model is right.
     pub ordinary_days: OrdinaryDays,
-    /// The stops that begin on the day, the most costly first by the larger of `cost` and
-    /// `if_waiting`; then those that were not tried, the longest first.
+    /// The stops of the day, the most costly first by the larger of `cost` and `if_waiting`;
+    /// then those that were not tried, the longest first. One that began in its station's time
+    /// off is of the day on which the station next works.
     pub stops: Vec<StopCost>,
+    /// Stops that began in the working time before the day and go on into it: they are played,
+    /// and are in none of the costs.
+    pub from_before: Vec<CarriedStop>,
     /// What all stops of the day cost together.
     pub all_together: Option<StopsTogether>,
     /// What those of `--without` cost together.
@@ -308,6 +328,7 @@ impl Encode for StopCostsDocument {
             .with_optional("usual_gap", self.usual_gap.as_ref())
             .with("ordinary_days", &self.ordinary_days)
             .with("stops", &self.stops)
+            .with("from_before", &self.from_before)
             .with_optional("all_together", self.all_together.as_ref())
             .with_optional("without", self.without.as_ref())
             .with("still_drawn", &self.still_drawn)
@@ -348,6 +369,7 @@ impl Record for StopCostsDocument {
         let usual_gap = fields.optional("usual_gap");
         let ordinary_days = fields.required("ordinary_days");
         let stops = fields.required("stops");
+        let from_before = fields.required("from_before");
         let all_together = fields.optional("all_together");
         let without = fields.optional("without");
         let still_drawn = fields.required("still_drawn");
@@ -379,6 +401,7 @@ impl Record for StopCostsDocument {
             usual_gap: usual_gap?,
             ordinary_days: ordinary_days?,
             stops: stops?,
+            from_before: from_before?,
             all_together: all_together?,
             without: without?,
             still_drawn: still_drawn?,
@@ -395,7 +418,7 @@ impl Record for StopCostsDocument {
     }
 }
 
-const DESCRIBED: [(&str, &str); 26] = [
+const DESCRIBED: [(&str, &str); 27] = [
     ("day", "The local date that the day starts on."),
     ("from", "The day's start."),
     ("to", "The day's end."),
@@ -413,7 +436,7 @@ const DESCRIBED: [(&str, &str); 26] = [
     ),
     (
         "reason",
-        "For `cannot_tell_yet`: `too_few_days`, fewer than 10 ordinary days; `differs`, a check is beyond its threshold on them; `not_shown_within`, one is not shown to be within; `no_count`, the data do not count the day; or `max_seconds`.",
+        "For `cannot_tell_yet`: `too_few_days`, fewer than 10 ordinary days; `differs`, a check is beyond its threshold on them; `not_shown_within`, one is not shown to be within; `no_count`, the data do not count the day; `no_orders`, the model's orders were all complete before it; or `max_seconds`.",
     ),
     ("counted", "What the line made."),
     (
@@ -435,7 +458,11 @@ const DESCRIBED: [(&str, &str); 26] = [
     ),
     (
         "stops",
-        "The stops that begin on the day, the most costly first by the larger of `cost` and `if_waiting`; then those that were not tried, the longest first.",
+        "The stops of the day, the most costly first by the larger of `cost` and `if_waiting`; then those that were not tried, the longest first. One that began in its station's time off is of the day on which the station next works.",
+    ),
+    (
+        "from_before",
+        "Stops that began in the working time before the day and go on into it: they are played, and are in none of the costs.",
     ),
     ("all_together", "What all stops of the day cost together."),
     ("without", "What those of `--without` cost together."),

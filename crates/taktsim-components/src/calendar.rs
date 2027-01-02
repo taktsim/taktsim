@@ -1484,6 +1484,23 @@ impl ShiftCalendar {
     }
 }
 
+/// When a planned stop of a calendar may come in one of its shifts (ADR-0041 §2), in
+/// nanoseconds of simulation time: a run draws the moment and the length.
+///
+/// ```
+/// let clean = taktsim_components::PlannedStopTime { from: 0, to: 90, longest: 30 };
+/// assert!(clean.longest <= clean.to - clean.from);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlannedStopTime {
+    /// The earliest that it begins.
+    pub from: u64,
+    /// The latest that it ends.
+    pub to: u64,
+    /// The longest that it takes.
+    pub longest: u64,
+}
+
 /// One stretch of a calendar's run: from when, its state, and its shift.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Stretch {
@@ -1523,6 +1540,34 @@ pub(crate) struct Plan {
 }
 
 impl Plan {
+    /// When each planned stop of `calendar`, whose plan this is, may come in the run.
+    pub(crate) fn planned_stops(&self, calendar: &ShiftCalendar) -> Vec<PlannedStopTime> {
+        let time = |time: i128| u64::try_from(time.max(0)).unwrap_or(u64::MAX);
+        let mut times = Vec::new();
+        for shift in &self.shifts {
+            let Some(entry) = calendar.pattern.0.get(usize::from(shift.entry)) else {
+                continue;
+            };
+            for (spec, (_, begins, _)) in entry.stops().iter().zip(&shift.stops) {
+                let (least, most) = spec.after_distribution().bounds();
+                let most = most.unwrap_or_else(|| minutes(spec.window_minutes()));
+                let from = (begins + i128::from(least.as_nanos())).max(shift.from);
+                let latest = (begins + i128::from(most.as_nanos())).min(shift.to);
+                let rest = shift.to - from;
+                let longest = spec.duration.bounds().1;
+                let longest = longest.map_or(rest, |time| rest.min(i128::from(time.as_nanos())));
+                if longest > 0 && from <= latest {
+                    times.push(PlannedStopTime {
+                        from: time(from),
+                        to: time((latest + longest).min(shift.to)),
+                        longest: time(longest),
+                    });
+                }
+            }
+        }
+        times
+    }
+
     /// The stretches of `expansion` from `start`, read in `local` time.
     pub(crate) fn new(
         expansion: &Expansion,

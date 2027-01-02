@@ -500,7 +500,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `checks.io`, `observations.io`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `stop_costs.no_length`, `stop_costs.uneven_days`, `stop_costs.uneven_hours`.
+Warnings: `stop_costs.no_length`, `stop_costs.orders_done`, `stop_costs.uneven_days`, `stop_costs.uneven_hours`.
 
 ```sh
 taktsim stop-costs line.yaml measured.csv --checks line.checks.yaml --day 2026-03-17 --format json

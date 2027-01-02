@@ -542,3 +542,161 @@ fn the_states_of_a_station_with_a_list_are_not_judged() {
     let found = asked(&line("", JAM, JAM), &csv, &checks, |_| {}).unwrap();
     assert!(found.has_an_answer(), "{:?}", found.ordinary_days.checks);
 }
+
+/// The line with shifts from 06:00 to 08:00 on weekdays, and its checks; `more` goes into the
+/// calendar.
+fn in_shifts(people: &str, jam: &str, more: &str) -> (String, String) {
+    let calendar = format!(
+        "- {{id: day, type: ShiftCalendar, pattern: [{{shift: day, days: [mon, tue, wed, thu, fri], from: \"06:00\", to: \"08:00\"{more}}}]}}\n"
+    );
+    let works = if people.is_empty() {
+        "saw, weld"
+    } else {
+        "saw, weld, fitters"
+    };
+    let model = line(people, jam, jam)
+        .replace("components:\n", &format!("components:\n{calendar}"))
+        + &format!(
+            "shifts: [{{calendar: day, applies_to: [{works}], work: pause, repairs: pause}}]\n"
+        );
+    let checks = CHECKS.replace("{every: 1h, count: 12}", "{calendar: day}");
+    (model, checks)
+}
+
+/// Twelve shifts to Tuesday the 17th, each with its count, and `rows` of stops.
+fn of_shifts(rows: &str) -> String {
+    let mut csv = "timestamp,entity,signal,value,unit\n".to_owned();
+    for day in [2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 16, 17] {
+        let made = 116 + day % 2;
+        let _ = writeln!(csv, "2026-03-{day:02}T07:59:00Z,Line,good,{made},parts");
+    }
+    csv + rows
+}
+
+/// It began at 07:50 on the evening before and lasts 40 minutes: 30 of them are this day's.
+#[test]
+fn a_stop_from_the_day_before_is_named() {
+    let (model, checks) = in_shifts("", JAM, "");
+    let csv = of_shifts("2026-03-16T07:50:00Z,Weld,jam,40,min\n");
+    let found = asked(&model, &csv, &checks, |_| {}).unwrap();
+    // The part that was in the weld is done within the next minute.
+    let made = found.replayed.parts.unwrap();
+    assert!((89.0..=90.0).contains(&made), "{made}");
+    assert!(found.stops.is_empty() && found.all_together.is_none());
+    let [carried] = found.from_before.as_slice() else {
+        panic!("{:?}", found.from_before);
+    };
+    assert_eq!((carried.row, carried.station.as_str()), (14, "weld"));
+    assert_eq!(carried.from, "2026-03-16T07:50:00Z");
+    near(carried.lasts, 2400.0);
+    let said = text::stop_costs(&found);
+    assert!(!said.contains("no stop is recorded"), "{said}");
+    assert!(
+        said.contains("`jam` of `weld` began before this day, at 2026-03-16 07:50, and went on into it (row 14 of the data)"),
+        "{said}"
+    );
+    // On the day before it is a stop like any other.
+    let before = asked(&model, &csv, &checks, |r| r.day = Some("2026-03-16")).unwrap();
+    assert_eq!((before.stops.len(), before.from_before.len()), (1, 0));
+}
+
+/// Logged two minutes before the shift, it is the first stop of the day, and has a cost.
+#[test]
+fn a_stop_logged_in_time_off_is_of_the_next_day() {
+    let (model, checks) = in_shifts("", JAM, "");
+    let csv = of_shifts(
+        "2026-03-17T05:58:00Z,Weld,jam,10,min\n2026-03-17T07:00:00Z,Weld,jam,20,min\n2026-03-17T09:00:00Z,Weld,jam,5,min\n",
+    );
+    let found = asked(&model, &csv, &checks, |r| r.without = &[1]).unwrap();
+    near(found.replayed.parts.unwrap(), 90.0);
+    assert_eq!((found.stops.len(), found.from_before.len()), (2, 0));
+    let first = stop(&found, 1);
+    assert_eq!(first.from, "2026-03-17T05:58:00Z");
+    near(first.cost.as_ref().unwrap().value, 10.0);
+    near(stop(&found, 2).cost.as_ref().unwrap().value, 20.0);
+    near(found.without.as_ref().unwrap().parts.value, 10.0);
+    let all = found.all_together.as_ref().unwrap();
+    assert_eq!(all.stops, [1, 2]);
+    near(all.parts.value, 30.0);
+    // The evening before ends without it.
+    let before = asked(&model, &csv, &checks, |r| r.day = Some("2026-03-16")).unwrap();
+    assert!(before.stops.is_empty() && before.from_before.is_empty());
+}
+
+/// The fitter is at the saw from 06:10 for 5 minutes, and a planned stop of 10 from 06:13
+/// keeps them there until 06:25: the weld's stop at 06:24 waited, and the list cannot say so.
+#[test]
+fn a_planned_stop_is_time_off_for_a_queue() {
+    let planned = ", planned_stops: [{stop: clean, window: {from: \"06:13\", to: \"06:24\"}, after: 0s, duration: 10min}]";
+    let csv =
+        of_shifts("2026-03-17T06:10:00Z,Saw,jam,5,min\n2026-03-17T06:24:00Z,Weld,jam,11,min\n");
+    let why_not = |more: &str| {
+        let (model, checks) = in_shifts(FITTER, JAM_BY, more);
+        let found = asked(&model, &csv, &checks, |_| {}).unwrap();
+        stop(&found, 1).no_if_waiting.clone()
+    };
+    assert_eq!(why_not(planned).as_deref(), Some("time_off"));
+    assert_eq!(why_not("").as_deref(), Some("nobody_waited"));
+    // One that comes after the queue changes nothing.
+    assert_eq!(
+        why_not(&planned.replace("06:13", "06:40").replace("06:24", "06:51")).as_deref(),
+        Some("nobody_waited")
+    );
+}
+
+/// A year that was typed wrong is named with its row, unless `--day` says which day is meant.
+#[test]
+fn a_row_a_year_later_is_refused() {
+    let (model, checks) = in_shifts("", JAM, "");
+    for year in ["2062", "2250"] {
+        let csv = of_shifts(&format!("{year}-03-17T06:30:00Z,Weld,jam,10,min\n"));
+        assert_eq!(
+            asked(&model, &csv, &checks, |_| {}).unwrap_err(),
+            "stop_costs.far_row"
+        );
+        let found = asked(&model, &csv, &checks, |r| r.day = Some("2026-03-17")).unwrap();
+        assert_eq!(found.day, "2026-03-17");
+        assert_eq!(found.stops, []);
+    }
+    let csv = of_shifts("2250-03-17T06:30:00Z,Weld,jam,10,min\n");
+    let far = asked(&model, &csv, &checks, |r| r.day = Some("2250-03-17"));
+    assert_eq!(far.unwrap_err(), "stop_costs.far_row");
+}
+
+/// Orders for the first `days` shifts: after the last of them nothing is made, and no cost is.
+#[test]
+fn orders_that_run_out_are_named() {
+    let (model, checks) = in_shifts("", JAM, "");
+    let asked = |parts: u32| {
+        let model = model.replace(
+            "components:\n",
+            &format!("orders: [{{id: A, quantity: {parts} parts, release: \"2026-03-02\", due: \"2026-03-17\"}}]\ncomponents:\n"),
+        );
+        let model = model.replace("type: Source", "type: Source, releases: orders");
+        let csv = of_shifts("2026-03-17T06:30:00Z,Weld,jam,10,min\n");
+        asked(&model, &csv, &checks, |_| {}).unwrap()
+    };
+    let names = |found: &StopCostsDocument| -> Vec<String> {
+        let warnings = found.warnings.iter();
+        warnings.map(|one| one.type_name.clone()).collect()
+    };
+    // Eleven shifts of 120 parts and an hour of the twelfth.
+    let within = asked(1380);
+    assert_eq!(names(&within), ["stop_costs.orders_done"]);
+    assert!(within.has_an_answer(), "{:?}", within.reason);
+    let before = asked(1310);
+    assert_eq!(before.reason.as_deref(), Some("no_orders"));
+    assert_eq!(names(&before), ["stop_costs.orders_done"]);
+    assert!(before.stops.iter().all(|stop| stop.cost.is_none()));
+    assert!(text::stop_costs(&before).contains("complete before this day"));
+    let enough = asked(2000);
+    assert_eq!(names(&enough), [""; 0]);
+}
+
+/// A stop longer than any run is played to the run's end.
+#[test]
+fn a_length_beyond_any_run_is_played() {
+    let csv = data(40, &[("Weld", "jam", 40, 300_000_000)]);
+    let found = ask(&line("", JAM, JAM), &csv, |_| {}).unwrap();
+    near(found.replayed.parts.unwrap(), 40.0);
+}

@@ -101,6 +101,48 @@
       "description": "The day's start.",
       "type": "string"
     },
+    "from_before": {
+      "description": "Stops that began in the working time before the day and go on into it: they are played, and are in none of the costs.",
+      "items": {
+        "properties": {
+          "from": {
+            "description": "When it began.",
+            "type": "string"
+          },
+          "lasts": {
+            "description": "How long it took in seconds, without the station's time off: all of it, also what was before the day.",
+            "type": "number"
+          },
+          "reason": {
+            "description": "The reason, as the data name it.",
+            "type": "string"
+          },
+          "row": {
+            "description": "Its row in the data.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "station": {
+            "description": "The station.",
+            "type": "string"
+          },
+          "stop": {
+            "description": "The kind of stop in the model; absent for a stop of no kind.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row",
+          "station",
+          "reason",
+          "from",
+          "lasts"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "missing": {
       "description": "The parts missing beside the stops, more than usual; below zero, it made more. The interval is that of one more day.",
       "properties": {
@@ -633,7 +675,7 @@
       "type": "number"
     },
     "reason": {
-      "description": "For `cannot_tell_yet`: `too_few_days`, fewer than 10 ordinary days; `differs`, a check is beyond its threshold on them; `not_shown_within`, one is not shown to be within; `no_count`, the data do not count the day; or `max_seconds`.",
+      "description": "For `cannot_tell_yet`: `too_few_days`, fewer than 10 ordinary days; `differs`, a check is beyond its threshold on them; `not_shown_within`, one is not shown to be within; `no_count`, the data do not count the day; `no_orders`, the model's orders were all complete before it; or `max_seconds`.",
       "type": "string"
     },
     "replayed": {
@@ -697,7 +739,7 @@
       "type": "string"
     },
     "stops": {
-      "description": "The stops that begin on the day, the most costly first by the larger of `cost` and `if_waiting`; then those that were not tried, the longest first.",
+      "description": "The stops of the day, the most costly first by the larger of `cost` and `if_waiting`; then those that were not tried, the longest first. One that began in its station's time off is of the day on which the station next works.",
       "items": {
         "properties": {
           "cost": {
@@ -954,6 +996,7 @@
     "planned_hours",
     "ordinary_days",
     "stops",
+    "from_before",
     "still_drawn",
     "not_tried",
     "unused_names",

@@ -76,7 +76,7 @@ pub(super) fn without(turns: &[Turn], people: usize, out: usize) -> Without {
 }
 
 /// The turns that hang together with `out`: each begins before one earlier is over.
-fn queue_of(turns: &[Turn], out: usize) -> Vec<Turn> {
+pub(super) fn queue_of(turns: &[Turn], out: usize) -> Vec<Turn> {
     let mut queue: Vec<Turn> = Vec::new();
     let mut end = 0;
     for turn in turns {

@@ -72,6 +72,42 @@ impl Hours {
             .saturating_add(left)
     }
 
+    /// When `station` first works at or after `from`; `None` if it never does again.
+    pub(super) fn first(&self, station: &str, from: u64) -> Option<u64> {
+        let spans = &self.of_one(station)?.spans;
+        let next = spans.iter().find(|(_, end)| *end > from)?;
+        Some(next.0.max(from))
+    }
+
+    /// As [`end`](Self::end), with all the planned stops of its calendar that may come
+    /// meanwhile, each as long as it can be: a run ends the stop no later.
+    pub(super) fn latest_end(&self, station: &str, from: u64, lasts: u64) -> u64 {
+        let planned = self
+            .of_one(station)
+            .map_or(&[][..], |time| &time.planned_stops);
+        let mut end = self.end(station, from, lasts);
+        loop {
+            let meanwhile = planned
+                .iter()
+                .filter(|stop| stop.from < end && from < stop.to);
+            let longer = meanwhile.fold(lasts, |all, stop| all.saturating_add(stop.longest));
+            let later = self.end(station, from, longer);
+            if later <= end {
+                return end;
+            }
+            end = later;
+        }
+    }
+
+    /// Whether a planned stop of the calendar of `id` may fall into `window`.
+    pub(super) fn may_stop(&self, id: &str, window: Span) -> bool {
+        let mut planned = self
+            .of_one(id)
+            .into_iter()
+            .flat_map(|time| &time.planned_stops);
+        planned.any(|stop| stop.from < window.1 && window.0 < stop.to)
+    }
+
     /// Whether `id` works without a break through `window`, with nobody missing.
     pub(super) fn is_there(&self, id: &str, window: Span) -> bool {
         self.of_one(id).is_some_and(|time| {
