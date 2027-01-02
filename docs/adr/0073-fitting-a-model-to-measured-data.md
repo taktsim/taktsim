@@ -110,13 +110,13 @@ held-out periods. The first row that applies holds:
 
 - `line.fitted.certificate.json`, `taktsim-certificate/1`, beside the model: verdict, system hash,
   versions, hashes of data and checks file, periods, values with intervals, gaps with thresholds, the
-  judged experiment's id, and the date, which alone differs between equal calls.
+  judged experiment's id, and the date, all that differs between equal calls.
 - **It is stale when the system hash or a version in the run id (ADR-0024 §6) is another:** every
   release ends it.
 - **What holds for one date stays out of it** (M46, M47).
 - `run` says on stderr which verdict the model has and whether `--set` changed it; that it has no
-  certificate only with `--details` or as JSON. A stale or unreadable one is a warning
-  (`run.certificate_stale`, `run.certificate_unreadable`).
+  certificate only with `--details` or as JSON. Warnings: `run.certificate_stale`,
+  `run.certificate_unreadable`.
 - **Drift:** if a value's interval and the one in the input's certificate are more than `fit.drift`
   (10 %) apart, `calibrate` warns with `calibrate.drifted`.
 
