@@ -309,7 +309,8 @@ starts from it.
 - `calibrate`: numbers of a model fitted to what the plant measured, each with its
   interval, and a verdict on days that the fit did not see.
 - `stop-costs`: what each stop of a day cost in parts, and how many parts are missing
-  that no stop in the plant's list explains.
+  that no stop in the plant's list explains. `--view` plays that day in the browser, with
+  any of its stops struck out.
 - `what-if`: two runs compared, paired by seed, each difference with its
   95 % interval and a verdict; `--set` changes one value of a model without
   a second file.

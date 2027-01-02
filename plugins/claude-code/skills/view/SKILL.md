@@ -75,6 +75,12 @@ then shows its simulated and its measured values, and ≠ marks where they don't
 to be the one that was compared, with the same values set; after `calibrate` it is the fitted model
 that it wrote. If `taktsim describe view` doesn't list the flag, the program is older than 0.6.0.
 
+To show what each stop of a day cost, run
+`taktsim stop-costs line.yaml march.csv --checks line.checks.yaml --day 2026-03-17 --view`: the page
+plays that day, lists its stops with their cost, and plays the day again without those that the person
+unticks. Like `taktsim view` it goes on until it is ended, so run it in the background. It needs
+taktsim 0.6.0 as well.
+
 ## 5. Where that page can't be opened: save the run as a page
 
 ```sh

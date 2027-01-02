@@ -111,7 +111,7 @@ behind another, in a larger one parts are won twice. `--without 3,5` plays the d
 
 ### 8. In the viewer
 
-`--view`, as in `explain`; striking out stops is `--without`.
+`--view` shows that day alone; striking out stops is `--without`.
 
 ### 9. What it has to reach
 
