@@ -10,6 +10,7 @@ use taktsim_units::SimDuration;
 
 use crate::diagnostic::Diagnostic;
 use crate::result::{Accuracy, Over, Provenance, format_word};
+use crate::vocabulary::MetricUnit;
 
 /// The format of a [`ComparisonDocument`].
 ///
@@ -281,7 +282,7 @@ record! {
         req metric: String => "The metric, as in the result.",
         req data: DataEntry => "The data it was compared with.",
         req row: RowEntry => "Which row of the metric.",
-        req unit: String => "The unit of the values, the result's base unit.",
+        req unit: MetricUnit => "The unit of the values, the result's base unit.",
         req simulated: SideEntry => "The simulated side.",
         req measured: SideEntry => "The measured side.",
         opt gap: Option<Gap> => "The gap and its interval; absent when a side has no value. Without an interval, only `value` is there.",

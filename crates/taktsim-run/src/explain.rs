@@ -24,6 +24,7 @@ use crate::store::Store;
 use crate::sweep::stored_id;
 use crate::sweep_document::SweepFailure;
 use crate::text::words;
+use crate::vocabulary::MetricUnit;
 use crate::what_if::{
     Compared, MetricSelector, OneWindow, Pairs, READ_EXPLAINED, Row, Run, copy, differences,
     not_numeric, one_window_for_all, pair, row_name, rows_of, unknown_metric, verdicts,
@@ -464,7 +465,7 @@ fn plan<D: Domain>(
             let is_free = limit(&improvement, rows, |_| true) == Some(0.0);
             // A count says whether anything is lost, not how much: one changeover may be short.
             // What the run says nothing of comes last.
-            let weight = limit(&improvement, rows, |unit| unit == "share");
+            let weight = limit(&improvement, rows, |unit| *unit == MetricUnit::Share);
             let change = change_of(entry.id(), improvement, rows, weight.unwrap_or(0.0))?;
             if is_free {
                 not_tried.no_time_lost.push(change);
@@ -494,7 +495,7 @@ fn plan<D: Domain>(
 fn limit(
     improvement: &Improvement,
     rows: &[Row<'_>],
-    counts: impl Fn(&str) -> bool,
+    counts: impl Fn(&MetricUnit) -> bool,
 ) -> Option<f64> {
     // A metric is of one component.
     let mut largest: BTreeMap<&str, f64> = BTreeMap::new();

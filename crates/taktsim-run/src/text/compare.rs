@@ -10,8 +10,9 @@ use taktsim_units::SimDuration;
 
 use super::Detail;
 use super::numbers::{
-    MAX_DECIMALS, duration_places, duration_plain, duration_rounded, first_digit,
-    fixed as to_places, half_width, number_plain, percent_places, percent_rounded, rounded, scale,
+    MAX_DECIMALS, Reads, duration_places, duration_plain, duration_rounded, first_digit,
+    fixed as to_places, half_width, number_plain, percent_places, percent_rounded, reads, rounded,
+    scale,
 };
 use super::words::{self, Verdict, count, without_references};
 use crate::checks::first_names;
@@ -23,6 +24,7 @@ use crate::compare_advice::{self, SeedsRun};
 use crate::comparison::{CheckEntry, ComparisonDocument, Coverage, SideEntry};
 use crate::diagnostic::Diagnostic;
 use crate::result::AccuracyKind;
+use crate::vocabulary::MetricUnit;
 
 /// The warning of a value under "can't tell yet" whose interval is too wide.
 const NOT_SHOWN_WITHIN: &str = "compare.not_shown_within";
@@ -500,7 +502,7 @@ fn what(entry: &CheckEntry) -> String {
     words::metric(kind, row).map_or_else(
         || {
             let named = format!("{}{}", entry.metric, row_text(&entry.row));
-            if entry.unit.ends_with("/s") {
+            if entry.unit.per_second().is_some() {
                 format!("{named}, per hour")
             } else {
                 named
@@ -639,7 +641,7 @@ fn cells(entry: &CheckEntry, checks: &[CheckEntry]) -> [String; 5] {
 /// person, or, where that prints them the same (a threshold under the rounding, such
 /// as a fraction of a percent), with the places that first tell them apart.
 fn apart(entry: &CheckEntry) -> (String, String) {
-    let unit = entry.unit.as_str();
+    let unit = &entry.unit;
     let print = |places| {
         (
             value(unit, &entry.simulated, places),
@@ -665,25 +667,25 @@ fn apart(entry: &CheckEntry) -> (String, String) {
 /// A side's value in the units people use, rounded to the digits its interval allows
 /// (ADR-0049 §3): a share in percent, a time in minutes and seconds, a rate per hour.
 /// With `places`, to that many decimal places of the unit printed instead.
-fn value(unit: &str, side: &SideEntry, places: Option<i32>) -> String {
+fn value(unit: &MetricUnit, side: &SideEntry, places: Option<i32>) -> String {
     let Some(x) = side.value else {
         return NONE.to_owned();
     };
     let hw = half_width(&side.accuracy);
     let number =
         |x: f64, hw: Option<f64>| places.map_or_else(|| rounded(x, hw), |p| to_places(x, p));
-    match unit {
-        "share" => places.map_or_else(|| percent_rounded(x), |p| percent_places(x, p)),
-        "s" => match SimDuration::from_secs_f64(x) {
+    match reads(unit) {
+        Reads::Share => places.map_or_else(|| percent_rounded(x), |p| percent_places(x, p)),
+        Reads::Time => match SimDuration::from_secs_f64(x) {
             Ok(time) => places.map_or_else(
                 || duration_rounded(time, hw.and_then(|h| SimDuration::from_secs_f64(h).ok())),
                 |p| duration_places(time, p),
             ),
             Err(_) => format!("{} s", number(x, hw)),
         },
-        "items" | "" | "1" => number(x, hw),
-        unit if unit.ends_with("/s") => number(x * 3600.0, hw.map(|h| h * 3600.0)),
-        unit => format!("{} {unit}", number(x, hw)),
+        Reads::Number => number(x, hw),
+        Reads::Rate => number(x * 3600.0, hw.map(|h| h * 3600.0)),
+        Reads::Named(unit) => format!("{} {unit}", number(x, hw)),
     }
 }
 

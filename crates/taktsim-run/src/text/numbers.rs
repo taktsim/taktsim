@@ -11,6 +11,7 @@
 use taktsim_units::{Ratio, SimDuration};
 
 use crate::result::{Accuracy, AccuracyKind, SamplingInterval};
+use crate::vocabulary::MetricUnit;
 
 /// Nanoseconds in a second, a minute and an hour.
 const SECOND: u64 = 1_000_000_000;
@@ -44,13 +45,44 @@ pub(super) fn half_width(accuracy: &[Accuracy]) -> Option<f64> {
     accuracy.iter().find_map(error_bar).map(|i| i.half_width)
 }
 
+/// How a value of a unit is written for people.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Reads<'a> {
+    /// In percent.
+    Share,
+    /// In the largest sensible unit of time.
+    Time,
+    /// Per hour; the words beside it say of what.
+    Rate,
+    /// As a number alone, where the words beside it say what is counted.
+    Number,
+    /// With its unit.
+    Named(&'a str),
+}
+
+/// How a value in `unit` is written for people.
+pub(super) fn reads(unit: &MetricUnit) -> Reads<'_> {
+    match unit {
+        MetricUnit::Share => Reads::Share,
+        MetricUnit::Seconds => Reads::Time,
+        MetricUnit::ItemsPerSecond => Reads::Rate,
+        MetricUnit::Items | MetricUnit::Orders => Reads::Number,
+        MetricUnit::Outcomes | MetricUnit::Setups | MetricUnit::Stops => {
+            Reads::Named(unit.as_str())
+        }
+        MetricUnit::Other(word) if word.is_empty() || word == "1" => Reads::Number,
+        MetricUnit::Other(_) if unit.per_second().is_some() => Reads::Rate,
+        MetricUnit::Other(word) => Reads::Named(word),
+    }
+}
+
 /// What a value in `unit` is multiplied by to print it: a share as percent, a rate per
 /// hour.
-pub(super) fn scale(unit: &str) -> f64 {
-    match unit {
-        "share" => 100.0,
-        unit if unit.ends_with("/s") => 3600.0,
-        _ => 1.0,
+pub(super) fn scale(unit: &MetricUnit) -> f64 {
+    match reads(unit) {
+        Reads::Share => 100.0,
+        Reads::Rate => 3600.0,
+        Reads::Time | Reads::Number | Reads::Named(_) => 1.0,
     }
 }
 

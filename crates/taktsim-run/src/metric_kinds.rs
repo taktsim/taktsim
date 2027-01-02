@@ -6,7 +6,8 @@ use taktsim_model::expr::Arity;
 use taktsim_model::{Encode, Fields, Json, Record};
 
 use crate::checks::is_comparable;
-use crate::metrics::{ITEMS, kpi_unit};
+use crate::metrics::kpi_unit;
+use crate::vocabulary::MetricUnit;
 
 /// The counts a run reports beside the catalog's KPIs (`Fold::metrics` in
 /// `metrics.rs`): `created` for a component with an outlet or one that created items,
@@ -41,7 +42,7 @@ pub struct MetricKind {
     /// [`metric_kinds`]).
     pub takes: Vec<String>,
     /// The unit of its values.
-    pub unit: String,
+    pub unit: MetricUnit,
     /// What its name does not say, where a reader could take it for something else: from
     /// when it counts, or over which time.
     pub meaning: Option<String>,
@@ -115,7 +116,7 @@ pub fn metric_kinds<D: Domain>(registry: &Registry<D>) -> Vec<MetricKind> {
         name: name.to_owned(),
         forms: vec![format!("{name}(<id>)")],
         takes: vec![],
-        unit: ITEMS.to_owned(),
+        unit: MetricUnit::Items,
         meaning: None,
         comparable: false,
         observable: false,
@@ -124,7 +125,7 @@ pub fn metric_kinds<D: Domain>(registry: &Registry<D>) -> Vec<MetricKind> {
         name: ITEMS_ALIVE.to_owned(),
         forms: vec![ITEMS_ALIVE.to_owned()],
         takes: vec![],
-        unit: ITEMS.to_owned(),
+        unit: MetricUnit::Items,
         meaning: None,
         comparable: false,
         observable: false,
@@ -136,7 +137,7 @@ pub fn metric_kinds<D: Domain>(registry: &Registry<D>) -> Vec<MetricKind> {
             .accepts()
             .map(|types| types.iter().cloned().collect())
             .unwrap_or_default(),
-        unit: kpi_unit(kpi).to_owned(),
+        unit: kpi_unit(kpi),
         meaning: meaning(kpi).map(str::to_owned),
         comparable: is_comparable(kpi),
         observable: true,

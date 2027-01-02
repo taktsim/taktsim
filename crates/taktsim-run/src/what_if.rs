@@ -25,6 +25,7 @@ use crate::id::StoredId;
 use crate::metrics::{IN_FULL, ON_TIME, ORDER, kpi_specs, renamed};
 use crate::result::{AccuracyKind, Metric, MetricValue, ResultDocument, Scalar};
 use crate::store::{Store, TRACE_FILE};
+use crate::vocabulary::{MetricUnit, NoIntervalReason};
 use crate::what_if_document::{
     ChangeEntry, DifferenceAccuracy, DifferenceEntry, DifferenceInterval, LabelMap, LeftOut,
     OverPair, PairWindow, Pairing, ShareAccuracy, ShareIntervalEntry, Streams, TargetEntry,
@@ -1247,7 +1248,7 @@ fn difference_accuracy(
         (_, _, reason) => {
             let reason = reason.unwrap_or(NoInterval::NoSpread);
             out.push(DifferenceAccuracy {
-                reason: Some(reason.as_str().to_owned()),
+                reason: Some(reason.into()),
                 detail: Some(no_interval_words(reason).0.to_owned()),
                 ..blank("none")
             });
@@ -2060,26 +2061,34 @@ const fn operator_symbol(operator: TargetOperator) -> &'static str {
 }
 
 /// A quantity in the dimension of `unit`, converted to it; `None` otherwise.
-fn quantity_in(unit: &str, text: &str) -> Option<f64> {
+fn quantity_in(unit: &MetricUnit, text: &str) -> Option<f64> {
     match unit {
-        "items/s" => text.parse::<Rate>().ok().map(Rate::as_per_second),
-        "share" => text.parse::<Ratio>().ok().map(Ratio::as_fraction),
-        "s" => text
+        MetricUnit::ItemsPerSecond => text.parse::<Rate>().ok().map(Rate::as_per_second),
+        MetricUnit::Share => text.parse::<Ratio>().ok().map(Ratio::as_fraction),
+        MetricUnit::Seconds => text
             .parse::<SimDuration>()
             .ok()
             .map(SimDuration::as_secs_f64),
-        "stops" => parse_number(text, "stop"),
-        _ => parse_number(text, "part"),
+        MetricUnit::Stops => parse_number(text, "stop"),
+        MetricUnit::Items
+        | MetricUnit::Outcomes
+        | MetricUnit::Setups
+        | MetricUnit::Orders
+        | MetricUnit::Other(_) => parse_number(text, "part"),
     }
 }
 
-const fn dimension_words(unit: &str) -> (&'static str, &'static str) {
-    match unit.as_bytes() {
-        b"stops" => ("a number of stops, a fraction allowed", "2 stops"),
-        b"items/s" => ("a rate: parts/s, parts/min or parts/h", "56.25 parts/h"),
-        b"share" => ("a share with its unit: `10%`", "10%"),
-        b"s" => ("a duration: d, h, min, s, ms", "4min"),
-        _ => ("a number of parts, a fraction allowed", "450 parts"),
+const fn dimension_words(unit: &MetricUnit) -> (&'static str, &'static str) {
+    match unit {
+        MetricUnit::Stops => ("a number of stops, a fraction allowed", "2 stops"),
+        MetricUnit::ItemsPerSecond => ("a rate: parts/s, parts/min or parts/h", "56.25 parts/h"),
+        MetricUnit::Share => ("a share with its unit: `10%`", "10%"),
+        MetricUnit::Seconds => ("a duration: d, h, min, s, ms", "4min"),
+        MetricUnit::Items
+        | MetricUnit::Outcomes
+        | MetricUnit::Setups
+        | MetricUnit::Orders
+        | MetricUnit::Other(_) => ("a number of parts, a fraction allowed", "450 parts"),
     }
 }
 
@@ -2117,19 +2126,22 @@ fn share_side(
             .count(),
     )
     .unwrap_or(u32::MAX);
-    let none = |reason: &str, detail: &str| ShareAccuracy {
+    let none = |reason: NoIntervalReason, detail: &str| ShareAccuracy {
         kind: "none".to_owned(),
         method: None,
         interval: None,
-        reason: Some(reason.to_owned()),
+        reason: Some(reason),
         detail: Some(detail.to_owned()),
         stopping: None,
     };
     let accuracy = if of == 0 {
-        none("undefined_in_run", "the row is defined in no replication")
+        none(
+            NoIntervalReason::UndefinedInRun,
+            "the row is defined in no replication",
+        )
     } else if run.exact {
         none(
-            "no_random_draws",
+            NoIntervalReason::NoRandomDraws,
             "the model draws nothing: every replication gives the same value, so the share is exact",
         )
     } else {

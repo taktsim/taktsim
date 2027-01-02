@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 use taktsim_units::{Ratio, SimDuration};
 
 use super::Detail;
-use super::numbers::{duration, half_width, number, percent, trimmed};
+use super::numbers::{Reads, duration, half_width, number, percent, reads, trimmed};
 use super::what_if::{
     capitalized, change_name, kind_and_place, listed, named, nominal_note, push_new,
 };
@@ -17,6 +17,7 @@ use crate::diagnostic::Diagnostic;
 use crate::result::Accuracy;
 use crate::sweep::SweepResponse;
 use crate::sweep_document::{SweepDifference, SweepDocument, SweepExtreme, SweepRow, SweepSetting};
+use crate::vocabulary::{MetricUnit, NoIntervalReason};
 
 /// The view of a sweep, for people: it may change in any release.
 ///
@@ -155,7 +156,7 @@ fn remark(setting: &SweepSetting) -> Option<String> {
 }
 
 /// A value with its `±`, in the units people use.
-pub(super) fn printed(unit: &str, x: Option<f64>, accuracy: &[Accuracy]) -> String {
+pub(super) fn printed(unit: &MetricUnit, x: Option<f64>, accuracy: &[Accuracy]) -> String {
     x.map_or_else(
         || "no value".to_owned(),
         |x| printed_with(unit, x, half_width(accuracy)),
@@ -163,23 +164,23 @@ pub(super) fn printed(unit: &str, x: Option<f64>, accuracy: &[Accuracy]) -> Stri
 }
 
 /// The same with the half-width `half`, if there is one.
-pub(super) fn printed_with(unit: &str, x: f64, half: Option<f64>) -> String {
+pub(super) fn printed_with(unit: &MetricUnit, x: f64, half: Option<f64>) -> String {
     let time = |x: f64| SimDuration::from_secs_f64(x).ok();
-    match unit {
-        "share" => {
+    match reads(unit) {
+        Reads::Share => {
             let ratio = |x: f64| Ratio::from_percent(100.0 * x).ok();
             ratio(x.abs()).map_or_else(
                 || number(x, half),
                 |share| signed(x, percent(share, half.and_then(ratio))),
             )
         }
-        "s" => match time(x.abs()) {
+        Reads::Time => match time(x.abs()) {
             Some(length) => signed(x, duration(length, half.and_then(time))),
             None => format!("{} s", number(x, half)),
         },
-        "items" | "orders" | "" | "1" => number(x, half),
-        unit if unit.ends_with("/s") => number(x * 3600.0, half.map(|h| h * 3600.0)),
-        unit => format!("{} {}", number(x, half), words::unit(unit)),
+        Reads::Number => number(x, half),
+        Reads::Rate => number(x * 3600.0, half.map(|h| h * 3600.0)),
+        Reads::Named(unit) => format!("{} {}", number(x, half), words::unit(unit)),
     }
 }
 
@@ -355,16 +356,18 @@ fn notes(document: &SweepDocument) -> Vec<String> {
             );
         }
     } else {
-        let has = |d: &SweepDifference, why: &str| reasons(d).any(|(reason, _)| reason == why);
-        if differences().any(|d| has(d, "no_random_draws")) {
-            let note = if differences().all(|d| has(d, "no_random_draws")) {
+        let has = |d: &SweepDifference, why: &NoIntervalReason| {
+            reasons(d).any(|(reason, _)| reason == why)
+        };
+        if differences().any(|d| has(d, &NoIntervalReason::NoRandomDraws)) {
+            let note = if differences().all(|d| has(d, &NoIntervalReason::NoRandomDraws)) {
                 "The model draws no random numbers, so each difference is exact."
             } else {
                 "The difference of two settings that draw no random numbers is exact."
             };
             notes.push(note.to_owned());
         }
-        if differences().any(|d| has(d, "no_variation_observed")) {
+        if differences().any(|d| has(d, &NoIntervalReason::NoVariationObserved)) {
             notes.push(
                 "Where a value is the same at two settings, it is the same in every run."
                     .to_owned(),
@@ -438,10 +441,10 @@ fn without_a_value(response: &SweepResponse) -> impl Iterator<Item = String> {
 }
 
 /// Why a difference has no interval: the word and what it means.
-fn reasons(d: &SweepDifference) -> impl Iterator<Item = (&str, &str)> {
+fn reasons(d: &SweepDifference) -> impl Iterator<Item = (&NoIntervalReason, &str)> {
     d.accuracy
         .iter()
-        .filter_map(|a| Some((a.reason.as_deref()?, a.detail.as_deref()?)))
+        .filter_map(|a| Some((a.reason.as_ref()?, a.detail.as_deref()?)))
 }
 
 /// Why some differences have no verdict, each reason once.
@@ -460,9 +463,22 @@ fn why_not_judged(document: &SweepDocument) -> Vec<String> {
     for d in differences.filter(|d| d.verdict == "not_judged") {
         for (reason, detail) in reasons(d) {
             let fix = match reason {
-                "single_replication" | "too_few_pairs" if single => continue,
-                "no_spread" => " Run with more seeds.",
-                _ => "",
+                NoIntervalReason::SingleReplication | NoIntervalReason::TooFewPairs if single => {
+                    continue;
+                }
+                NoIntervalReason::NoSpread => " Run with more seeds.",
+                NoIntervalReason::SingleReplication
+                | NoIntervalReason::TooFewPairs
+                | NoIntervalReason::NoRandomDraws
+                | NoIntervalReason::NoVariationObserved
+                | NoIntervalReason::OneDefinedValue
+                | NoIntervalReason::Undefined
+                | NoIntervalReason::NoInterval
+                | NoIntervalReason::SinglePeriod
+                | NoIntervalReason::SingleRealization
+                | NoIntervalReason::UndefinedInRun
+                | NoIntervalReason::UnpairedShare
+                | NoIntervalReason::Other(_) => "",
             };
             push_new(
                 &mut notes,
@@ -526,7 +542,7 @@ mod tests {
             let (unit, text) = (one["unit"].as_str().unwrap(), one["text"].as_str().unwrap());
             let x = one["value"].as_f64().unwrap();
             assert_eq!(
-                printed_with(unit, x, one["half"].as_f64()),
+                printed_with(&unit.into(), x, one["half"].as_f64()),
                 text,
                 "{unit} {x}"
             );

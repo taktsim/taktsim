@@ -20,6 +20,7 @@ use crate::sweep_document::{
     SweepSetting, SweepValue,
 };
 use crate::text::words;
+use crate::vocabulary::MetricUnit;
 use crate::what_if::{
     Compared, MetricSelector, OneWindow, Pairs, READ_BASE, Row, Run, copy, differences, label_fix,
     not_numeric, one_window_for_all, pair, rows_of, unknown_metric, verdicts, with_an_interval,
@@ -403,7 +404,7 @@ struct Loaded {
     settings: Vec<Vec<Override>>,
     /// Per `--metric` its unit, if a run with some setting can have such a row
     /// ([`possible_unit`]).
-    units: Vec<Option<&'static str>>,
+    units: Vec<Option<MetricUnit>>,
 }
 
 /// The changes of each setting. The model is loaded with each, so that nothing runs when
@@ -443,6 +444,7 @@ fn load_all<D: Domain>(
                 let specs = kpi_specs(registry, document);
                 for (unit, asked) in units.iter_mut().zip(request.metrics) {
                     *unit = unit
+                        .take()
                         .or_else(|| possible_unit(document, &specs, asked.name(), asked.labels()));
                 }
                 all.push(overrides);
@@ -640,7 +642,7 @@ fn without_a_value(
     rows: &[SweepRow],
     results: &[Option<ResultDocument>],
     metrics: &[MetricSelector],
-    units: &[Option<&'static str>],
+    units: &[Option<MetricUnit>],
 ) -> (Vec<SweepRow>, Vec<Diagnostic>) {
     let is_there = |asked: &MetricSelector| {
         rows.iter().any(|row| {
@@ -656,13 +658,13 @@ fn without_a_value(
     let mut empty = Vec::new();
     let mut warnings = Vec::new();
     for (i, (asked, unit)) in metrics.iter().zip(units).enumerate() {
-        let Some(unit) = unit.filter(|_| !is_there(asked)) else {
+        let Some(unit) = unit.as_ref().filter(|_| !is_there(asked)) else {
             continue;
         };
         empty.push(SweepRow {
             metric: asked.name().to_owned(),
             labels: LabelMap(asked.labels().iter().cloned().collect()),
-            unit: unit.to_owned(),
+            unit: unit.clone(),
             values: Vec::new(),
             differences: Vec::new(),
             highest: None,
@@ -701,7 +703,7 @@ fn no_value(i: usize, asked: &MetricSelector, rows: &[Row<'_>]) -> Diagnostic {
 fn check_metrics(
     first: &ResultDocument,
     metrics: &[MetricSelector],
-    units: &[Option<&'static str>],
+    units: &[Option<MetricUnit>],
 ) -> Result<(), Failure> {
     let rows = rows_of(&first.metrics);
     let id = stored_id(first).map_or_else(String::new, |id| format!(" {id}"));
@@ -945,7 +947,7 @@ mod tests {
         SweepRow {
             metric: "throughput(sink)".to_owned(),
             labels: LabelMap(BTreeMap::new()),
-            unit: "items/s".to_owned(),
+            unit: MetricUnit::ItemsPerSecond,
             values: (0..)
                 .zip(means)
                 .map(|(setting, mean)| SweepValue {

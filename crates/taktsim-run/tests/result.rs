@@ -55,7 +55,7 @@ fn full_document() -> ResultDocument {
     sampling.reached = Some(false);
     document.metrics.push(Metric {
         name: "state_shares(cut)".to_owned(),
-        unit: "1".to_owned(),
+        unit: "1".into(),
         over: Over::Window {
             from: "1h".parse().unwrap(),
             to: "8h".parse().unwrap(),
@@ -76,7 +76,7 @@ fn full_document() -> ResultDocument {
                 ),
                 accuracy: vec![
                     sampling,
-                    Accuracy::none("model_error", "unknown"),
+                    Accuracy::none("model_error".into(), "unknown"),
                     Accuracy::censored(3.5),
                     Accuracy {
                         kind: AccuracyKind::PartlyUndefined {
@@ -398,7 +398,7 @@ fn a_whole_float_reads_back_as_a_float() {
     };
     document.metrics.push(Metric {
         name: "throughput(sink)".to_owned(),
-        unit: "items/h".to_owned(),
+        unit: "items/h".into(),
         over: Over::Window {
             from: "0s".parse().unwrap(),
             to: "8h".parse().unwrap(),

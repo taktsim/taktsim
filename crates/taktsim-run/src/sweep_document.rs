@@ -5,6 +5,7 @@ use taktsim_model::{Encode, Fields, Json, Record, record_schema};
 
 use crate::comparison::record;
 use crate::result::{Accuracy, format_word};
+use crate::vocabulary::{MetricUnit, NoIntervalReason};
 use crate::what_if_document::{DifferenceAccuracy, LabelMap, VerdictIntervalEntry};
 
 /// The format of a [`SweepDocument`].
@@ -109,7 +110,7 @@ record! {
     pub struct SweepRow ("a value over the settings", "{metric: throughput(sink), labels: {}, unit: items/s, values: [], differences: []}") {
         req metric: String => "The metric, as in the results.",
         req labels: LabelMap => "Which row of the metric; empty for its only row.",
-        req unit: String => "The unit, the results' base unit.",
+        req unit: MetricUnit => "The unit, the results' base unit.",
         req values: Vec<SweepValue> => "One entry per setting whose result has this row, in the order of `settings`; empty for one asked for that no setting has, such as the lead time where no part was finished.",
         req differences: Vec<SweepDifference> => "One entry per two settings that finished, each earlier one with each later one.",
         opt highest: Option<SweepExtreme> => "The setting with the highest value, and those that cannot be told from it. Absent when no difference was judged, or when another is significantly higher than each, which can happen when not every two settings share the same seeds.",
@@ -182,13 +183,15 @@ impl SweepDocument {
             setting.is_some_and(|s| s.replications == 1)
         };
         self.rows.iter().flat_map(|row| &row.differences).any(|d| {
-            let of = |reason: &str| matches!(reason, "single_replication" | "too_few_pairs");
+            let of = |reason: &NoIntervalReason| {
+                matches!(
+                    reason,
+                    NoIntervalReason::SingleReplication | NoIntervalReason::TooFewPairs
+                )
+            };
             d.verdict == "not_judged"
                 && (single(d.base) || single(d.other))
-                && d.accuracy
-                    .iter()
-                    .filter_map(|a| a.reason.as_deref())
-                    .any(of)
+                && d.accuracy.iter().filter_map(|a| a.reason.as_ref()).any(of)
         })
     }
 }

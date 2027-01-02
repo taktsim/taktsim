@@ -15,7 +15,7 @@ fn some(values: &[f64]) -> Vec<Option<f64>> {
 
 fn reason(accuracy: &Accuracy) -> Option<&str> {
     match &accuracy.kind {
-        AccuracyKind::None { reason, .. } => Some(reason),
+        AccuracyKind::None { reason, .. } => Some(reason.as_str()),
         AccuracyKind::Sampling(_)
         | AccuracyKind::Binomial { .. }
         | AccuracyKind::Censored { .. }

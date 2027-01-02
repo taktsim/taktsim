@@ -19,6 +19,7 @@ use crate::result::{
     Accuracy, AccuracyKind, AccuracyTarget, EXPERIMENT_ID, Metric, MetricValue, Over,
     ResultDocument, Scalar, Unreported, WarmUpReport, describe_all, format_word,
 };
+use crate::vocabulary::{MetricUnit, NoIntervalReason};
 use crate::what_if_document::{
     ChangeEntry, DifferenceAccuracy, LabelMap, OverPair, PairWindow, Pairing, ShareAccuracy,
     ShareIntervalEntry, TargetEntry, TargetSide, ValueEntry, WhatIfCounts, WhatIfDocument,
@@ -90,9 +91,9 @@ record! {
     /// ```
     /// use taktsim_run::{Accuracy, SummaryAccuracy};
     ///
-    /// let none = Accuracy::none("single_replication", "one replication has no interval");
+    /// let none = Accuracy::none(taktsim_run::NoIntervalReason::SingleReplication, "one replication has no interval");
     /// let short = SummaryAccuracy::from(&none);
-    /// assert_eq!(short.reason.as_deref(), Some("single_replication"));
+    /// assert_eq!(short.reason, Some("single_replication".into()));
     /// ```
     pub struct SummaryAccuracy ("an accuracy statement", "{kind: none, reason: single_replication}") {
         /// The kind, as in the full document.
@@ -104,7 +105,7 @@ record! {
         /// `sequential`, when the results chose how many runs there are.
         opt stopping: Option<String> => "With `binomial`: `sequential`, when the results chose how many runs there are, so the level is nominal.",
         /// Why there is no interval.
-        opt reason: Option<String> => "With `none`: why there is no interval, such as `single_replication`. An open word.",
+        opt reason: Option<NoIntervalReason> => "With `none`: why there is no interval, such as `single_replication`. An open word.",
         /// Units still inside at the end.
         opt units_inside: Option<f64> => "With `censored`: the units still inside at the end; over several runs, their mean.",
         /// The runs that leave the value undefined.
@@ -280,7 +281,7 @@ record! {
         /// Its name.
         req name: String => "Its name, such as `throughput(sink)`; `taktsim describe compare` lists the kinds.",
         /// Its unit.
-        req unit: String => "The unit of all its values.",
+        req unit: MetricUnit => "The unit of all its values.",
         /// The period it is over.
         req over: Over => "The time it covers.",
         /// Its values.
@@ -706,7 +707,7 @@ record! {
         /// The row's labels, empty for a metric's only row.
         req labels: LabelMap => "Which row of the metric; empty for its only row.",
         /// The unit.
-        req unit: String => "The unit, the results' base unit.",
+        req unit: MetricUnit => "The unit, the results' base unit.",
         /// The base's value.
         req base: SummarySide => "The base's side.",
         /// The other's value.
@@ -789,7 +790,7 @@ record! {
         /// The interval.
         opt interval: Option<ShareIntervalEntry> => "The interval.",
         /// Why there is none.
-        opt reason: Option<String> => "Why there is none: `no_random_draws` or `undefined_in_run`.",
+        opt reason: Option<NoIntervalReason> => "Why there is none: `no_random_draws` or `undefined_in_run`.",
         /// `sequential`, when the number of runs depended on the results.
         opt stopping: Option<String> => "`sequential`, when the side stopped on its precision: the level is nominal.",
     }
@@ -1155,7 +1156,7 @@ record! {
         /// Which row of the metric.
         req row: RowEntry => "Which row of the metric.",
         /// The unit.
-        req unit: String => "The unit of the values, the result's base unit.",
+        req unit: MetricUnit => "The unit of the values, the result's base unit.",
         /// The simulated side.
         req simulated: SummarySide => "The simulated side.",
         /// The measured side.

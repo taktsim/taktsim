@@ -15,6 +15,7 @@ use crate::explain::ExplainResponse;
 use crate::explain_document::{
     ExplainChange, ExplainDocument, ExplainEvidence, ExplainGain, ExplainValue,
 };
+use crate::vocabulary::NoIntervalReason;
 
 /// How many changes the plain view shows, if no more are leading.
 const SHOWN: usize = 5;
@@ -425,8 +426,8 @@ fn is_stricter(change: &ExplainChange) -> bool {
 fn is_exact(document: &ExplainDocument) -> bool {
     let mut gains = document.changes.iter().filter_map(|c| c.gain.as_ref());
     let is_drawn = |gain: &ExplainGain| {
-        let mut reasons = gain.accuracy.iter().filter_map(|a| a.reason.as_deref());
-        !reasons.any(|reason| reason == "no_random_draws")
+        let mut reasons = gain.accuracy.iter().filter_map(|a| a.reason.as_ref());
+        !reasons.any(|reason| *reason == NoIntervalReason::NoRandomDraws)
     };
     document.changes.iter().any(|change| change.gain.is_some()) && !gains.any(is_drawn)
 }

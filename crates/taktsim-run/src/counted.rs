@@ -271,9 +271,12 @@ mod tests {
         MetricValue {
             value: Scalar::measured(value),
             labels: order.map(|name| single_label("order", name)),
-            accuracy: std::iter::once(Accuracy::none("single_replication", "one"))
-                .chain(censored.map(Accuracy::censored))
-                .collect(),
+            accuracy: std::iter::once(Accuracy::none(
+                crate::NoIntervalReason::SingleReplication,
+                "one",
+            ))
+            .chain(censored.map(Accuracy::censored))
+            .collect(),
             per_replication: None,
         }
     }
@@ -281,7 +284,7 @@ mod tests {
     fn metric(name: &str, values: Vec<MetricValue>) -> Metric {
         Metric {
             name: name.to_owned(),
-            unit: "s".to_owned(),
+            unit: crate::MetricUnit::Seconds,
             over: Over::At {
                 at: "1h".parse().unwrap(),
             },

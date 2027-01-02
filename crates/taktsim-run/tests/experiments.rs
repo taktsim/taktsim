@@ -54,7 +54,7 @@ fn metric<'a>(result: &'a ResultDocument, name: &str) -> &'a Metric {
 
 fn reason(result: &ResultDocument, name: &str, row: usize) -> String {
     match &metric(result, name).values[row].accuracy[0].kind {
-        AccuracyKind::None { reason, .. } => reason.clone(),
+        AccuracyKind::None { reason, .. } => reason.to_string(),
         AccuracyKind::Sampling(_) => "sampling".to_owned(),
         AccuracyKind::Binomial { .. } => "binomial".to_owned(),
         AccuracyKind::PartlyUndefined { .. } => "partly_undefined".to_owned(),

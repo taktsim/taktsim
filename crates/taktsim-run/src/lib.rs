@@ -77,6 +77,7 @@ mod sweep_document;
 pub mod text;
 mod trace_space;
 mod unstored;
+mod vocabulary;
 mod waiting;
 mod warm_up;
 mod way;
@@ -164,6 +165,7 @@ pub use sweep_document::{
     SweepRow, SweepSetting, SweepValue, sweep_schema,
 };
 pub use unstored::{UnstoredRequest, run_unstored};
+pub use vocabulary::{MetricUnit, NoIntervalReason};
 pub use waiting::{WaitReason, Waiting, WaitsOn};
 pub use what_if::{
     MetricSelector, SelectorError, Target, TargetOperator, WhatIfRequest, WhatIfResponse,
@@ -986,12 +988,12 @@ pub fn detect_warm_up<D: Domain, R: Read>(
 fn run_accuracy(seed: Option<u64>) -> Accuracy {
     if seed.is_some() {
         Accuracy::none(
-            "single_replication",
+            NoIntervalReason::SingleReplication,
             "one replication has no interval; run several seeds",
         )
     } else {
         Accuracy::none(
-            "no_random_draws",
+            NoIntervalReason::NoRandomDraws,
             "the model draws nothing, so the number is exact for this model; it says nothing about how well the model fits reality",
         )
     }
