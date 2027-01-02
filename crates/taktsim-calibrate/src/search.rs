@@ -458,8 +458,8 @@ impl<F> Asked<'_, F> {
                     Answer::Checks(there) => {
                         estimate.try_limit(i, (limit, way), &here.checks, &there);
                     }
-                    // A line that does not run with it is not the plant's.
-                    Answer::NoValue => {}
+                    // Nothing was seen there that rules it out.
+                    Answer::NoValue => estimate.leave_open(i, limit),
                     Answer::Stop => return Ok(None),
                 }
             }
@@ -516,13 +516,15 @@ impl<F> Asked<'_, F> {
 }
 
 /// Where to look what a factor does: a tenth up, or else a tenth down; within narrower bounds
-/// as far as they go, the farther one first.
+/// as far as they go, the farther one first. With room for a tenth it is always up, and not
+/// what the last bit of two equal distances says: two factors that do the same have to be
+/// tried the same way, or they look told apart.
 fn trials(at: f64, bounds: Bounds) -> Vec<f64> {
     let (lower, upper) = bounds.logs();
     let tenth = log(TRIAL);
     let up = (at + tenth).min(upper);
     let down = (at - tenth).max(lower);
-    let mut to = if up - at >= at - down {
+    let mut to = if at + tenth <= upper || up - at >= at - down {
         vec![up, down]
     } else {
         vec![down, up]

@@ -7,17 +7,18 @@ token and no publishing touch your machine: apart from pushing the tag with
 prefer). One workflow on GitHub, `publish.yml`, publishes all three, and only
 after you approve it, once.
 
-Each release publishes the nine crates `taktsim-units`, `-core`, `-stats`,
-`-model`, `-trace`, `-components`, `-adapters`, `-run` and `-cli` at the tag's
-version, and the placeholder crate `taktsim` (`packaging/taktsim/`), which
+Each release publishes the ten crates `taktsim-units`, `-core`, `-stats`,
+`-calibrate`, `-model`, `-trace`, `-components`, `-adapters`, `-run` and `-cli`
+at the tag's version, and the placeholder crate `taktsim` (`packaging/taktsim/`), which
 reserves the project's name. `taktsim-adapters` is published from 0.2.0 on, since
 `taktsim compare` reads measured data with it (ADR-0036 §2); 0.1.0 published
-eight crates, all but `taktsim-adapters`. From 0.2.0 on, that is nine: the eight
-library crates and `taktsim-cli`. From 0.6.0 on it is ten, with `taktsim-calibrate`, the search
-of `taktsim calibrate` (ADR-0073 §7). The placeholder stays at 0.0.0, so it is published once, with 0.1.0, and
-every later run skips it.
+eight crates, without `taktsim-adapters` and `taktsim-calibrate`. From 0.2.0 on
+it was nine, and from 0.6.0 on it is ten: `taktsim-calibrate` is new, the search
+of `taktsim calibrate` (ADR-0073 §7). That is nine library crates and
+`taktsim-cli`. The placeholder stays at 0.0.0, so it is published once, with
+0.1.0, and every later run skips it.
 
-Only `taktsim-cli` is meant to be installed. The eight library crates are its
+Only `taktsim-cli` is meant to be installed. The nine library crates are its
 internal parts, published because `cargo install taktsim-cli` needs them; their
 READMEs, descriptions and crate docs say that their API may change in any
 release before 1.0 (owner, 2026-12-08).
@@ -316,7 +317,8 @@ revoked when the job ends; start later releases with **auth: trusted**.
 A release that adds a crate which does not exist on crates.io yet cannot use
 trusted publishing for it: `verify` stops before asking you, saying "this crate
 is new on crates.io ... run with auth=token". 0.2.0 is such a release (below), and
-0.6.0; any later one is done the same way, with its new crate's name.
+0.6.0. After 0.6.0, `taktsim-calibrate` needs its trusted publisher, set up as
+above, or the next release with **trusted** cannot publish it. Any later one is done the same way, with its new crate's name.
 
 ## Once, for 0.2.0: the new crate `taktsim-adapters`
 

@@ -8,9 +8,10 @@
 # target/package/.
 #
 # The list below is the decision of ADR-0031 §5, with taktsim-adapters from v0.2
-# (ADR-0036 §2), in dependency order (the direction ci/check-crates.sh enforces);
-# it must match the manifests exactly: a crate with `publish = true` that is not
-# listed, or a listed one that is not, fails.
+# (ADR-0036 §2) and taktsim-calibrate from v0.6 (ADR-0073 §7), in dependency
+# order (the direction ci/check-crates.sh enforces); it must match the manifests
+# exactly: a crate with `publish = true` that is not listed, or a listed one that
+# is not, fails.
 #
 # Then the same for the placeholder crate `taktsim` in packaging/taktsim/, a
 # workspace of its own (ADR-0032 §6), whose rust-version, licence and repository
