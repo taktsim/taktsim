@@ -188,8 +188,13 @@ impl Certificate {
             Err(error) => return Err(unreadable(error.to_string())),
         };
         let read: Self = decode_str(&text, Format::Json).map_err(|errors| {
+            // It repeats what it found, which may hold what moves a terminal.
             let first = errors.iter().next().map(ToString::to_string);
-            unreadable(first.unwrap_or_default())
+            unreadable(
+                first
+                    .unwrap_or_default()
+                    .replace(char::is_control, "\u{fffd}"),
+            )
         })?;
         match read.fault() {
             Some(fault) => Err(unreadable(fault.to_owned())),
@@ -198,7 +203,7 @@ impl Certificate {
     }
 
     /// What is wrong with the words that `run` prints from it. Who shares a model shares its
-    /// certificate, and nothing else in it may reach a terminal.
+    /// certificate, so they are only what `calibrate` writes.
     fn fault(&self) -> Option<&'static str> {
         let version = &self.versions.package_version;
         let plain = |c: char| c.is_ascii_alphanumeric() || ".-+".contains(c);
