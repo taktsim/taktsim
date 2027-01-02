@@ -1,6 +1,7 @@
 // How well the line fits measured data: what `taktsim view --fit` shows of the document of `calibrate` or `compare`
 // (ADR-0078). Every value, gap and verdict is the document's: the page judges nothing. It knows no page.
 import { amount, near, stated } from './amount.ts';
+import { calendarDate } from './format.ts';
 import { halfOf } from './first.ts';
 import type { Accuracy, Mark } from './first.ts';
 import type { Model } from './model.ts';
@@ -43,6 +44,10 @@ export interface Check {
 export interface FitPart {
   readonly which: Compared;
   readonly periods: number;
+  /** When the first period starts, as the document has it, such as `2026-03-02T06:00:00+01:00`. */
+  readonly first?: string;
+  /** When the last one starts and ends. */
+  readonly last?: readonly string[];
   /** The periods are shifts of a calendar. */
   readonly shifts: boolean;
   readonly runs: number;
@@ -153,10 +158,27 @@ export function allowedOf(words: Words, { unit, gap, threshold: { relative, valu
     : `${near(words, unit, value, gap?.half_width ?? null)} (${share})`;
 }
 
-/** What a list of values is about: how many periods, and which. */
-export function titleOf(words: Words, { which, periods, shifts }: FitPart, checks: readonly Check[]): string {
+const DAY = 86400;
+/** The local time that is written in an instant, in seconds, whatever its offset is. */
+const localOf = (instant = ''): number => Date.parse(`${instant.slice(0, 19)}Z`) / 1000;
+
+/**
+ * The first and the last day of the periods. A period belongs to the day on which it starts, as a shift does that ends
+ * in the morning; only one of more than 24 hours has further days.
+ */
+function daysOf(words: Words, { first, last = [] }: FitPart): string | null {
+  const [from, start, end] = [first, ...last].map(localOf);
+  if (from === undefined || start === undefined || end === undefined || !Number.isFinite(from + start + end))
+    return null;
+  const more = Math.max(0, Math.ceil((end - start) / DAY) - 1);
+  return words.days(calendarDate(from), calendarDate(start + more * DAY));
+}
+
+/** What a list of values is about: which periods, how many, and when they were. */
+export function titleOf(words: Words, part: FitPart, checks: readonly Check[]): string {
   const misses = checks.filter((check) => verdictOf(check) === 'differs').length;
-  const title = words.fit.parts[which](periods, shifts);
+  const days = daysOf(words, part);
+  const title = `${words.fit.parts[part.which](part.periods, part.shifts)}${days === null ? '' : ` (${days})`}`;
   return misses === 0 ? title : `${title}: ${words.fit.misses(misses, checks.length)}`;
 }
 

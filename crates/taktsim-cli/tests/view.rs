@@ -1658,10 +1658,14 @@ fn shown_part(document: &Json) -> Json {
         || Json::from("compared"),
         |periods| periods["judged"].clone(),
     );
-    let periods = document["periods"].as_array().unwrap().len();
+    let periods = document["periods"].as_array().unwrap();
+    let last = periods.last().unwrap();
+    let last = Json::Array(vec![last["from"].clone(), last["to"].clone()]);
     Json::object([
         ("which", which),
-        ("periods", Json::from(u32::try_from(periods).unwrap())),
+        ("periods", Json::from(u32::try_from(periods.len()).unwrap())),
+        ("first", periods[0]["from"].clone()),
+        ("last", last),
         ("shifts", Json::from(false)),
         ("runs", document["compared"]["replications"].clone()),
         ("checks", checks),

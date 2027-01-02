@@ -2,7 +2,7 @@
 import type { By } from './generated/model.ts';
 import { localAt } from './model.ts';
 import type { Offset } from './model.ts';
-import type { Words } from './words.ts';
+import type { CalendarDate, Words } from './words.ts';
 
 const two = (x: number): string => String(x).padStart(2, '0');
 
@@ -14,10 +14,16 @@ export function clock(seconds: number): string {
   return days > 0 ? `${String(days)}d ${text}` : text;
 }
 
-/** The day of a local time, such as `Mon 30 Mar 2026`. It asks for no time zone: the browser's is not the model's. */
-export function day(local: number, words: Words, year = false): string {
+/** The date of a local time. It asks for no time zone: the browser's is not the model's. */
+export function calendarDate(local: number): CalendarDate {
   const date = new Date(Math.floor(local) * 1000);
-  return words.date(date.getUTCDay(), date.getUTCDate(), date.getUTCMonth(), year ? date.getUTCFullYear() : null);
+  return { weekday: date.getUTCDay(), day: date.getUTCDate(), month: date.getUTCMonth(), year: date.getUTCFullYear() };
+}
+
+/** The day of a local time, such as `Mon 30 Mar 2026`. */
+export function day(local: number, words: Words, year = false): string {
+  const date = calendarDate(local);
+  return words.date(date.weekday, date.day, date.month, year ? date.year : null);
 }
 
 export const timeOfDay = (local: number): string => clock(((local % 86400) + 86400) % 86400);

@@ -213,6 +213,37 @@ test('a list says which periods it is of and how many of its values do not match
   assert.equal(title({ which: 'fitted' }, [checks[1]!], german), 'Daran angepasst, 3 Zeiträume');
 });
 
+test('a list says the first and the last day of its periods', () => {
+  const title = (first: string, last: readonly string[], words = english): string =>
+    titleOf(words, part([], { first, last }), []);
+  const shift = (day: string): string[] => [`${day}T06:00:00+01:00`, `${day}T14:00:00+01:00`];
+  assert.equal(title('2026-03-12T06:00:00+01:00', shift('2026-03-15')), 'Compared, 3 periods (12 to 15 Mar 2026)');
+  assert.equal(
+    title('2026-03-02T06:00:00+01:00', shift('2026-03-05'), german),
+    'Verglichen, 3 Zeiträume (02. bis 05.03.2026)',
+  );
+  const days = (first: string, last: readonly string[], words = english): string =>
+    /\((.*)\)$/.exec(title(first, last, words))![1]!;
+  assert.equal(days('2026-02-27T06:00:00Z', shift('2026-03-02')), '27 Feb to 2 Mar 2026');
+  assert.equal(days('2026-02-27T06:00:00Z', shift('2026-03-02'), german), '27.02. bis 02.03.2026');
+  assert.equal(days('2025-12-30T06:00:00Z', shift('2026-01-02')), '30 Dec 2025 to 2 Jan 2026');
+  assert.equal(days('2025-12-30T06:00:00Z', shift('2026-01-02'), german), '30.12.2025 bis 02.01.2026');
+  assert.equal(days('2026-03-02T06:00:00Z', shift('2026-03-02')), '2 Mar 2026');
+  assert.equal(days('2026-03-02T06:00:00Z', shift('2026-03-02'), german), '02.03.2026');
+  // A night shift and a day of 24 hours belong to the day on which they start, also where the offset moves the date.
+  assert.equal(
+    days('2026-03-02T00:30:00+05:00', ['2026-03-04T22:00:00+05:00', '2026-03-05T06:00:00+05:00']),
+    '2 to 4 Mar 2026',
+  );
+  assert.equal(days('2026-03-02T06:00:00Z', ['2026-03-04T06:00:00Z', '2026-03-05T06:00:00Z']), '2 to 4 Mar 2026');
+  // Weeks end on a Sunday, also the one in which the clocks change.
+  assert.equal(
+    days('2026-03-16T00:00:00+01:00', ['2026-03-23T00:00:00+01:00', '2026-03-30T00:00:00+02:00']),
+    '16 to 29 Mar 2026',
+  );
+  assert.equal(title('a day', ['another', 'later']), 'Compared, 3 periods');
+});
+
 test('a calibration says its verdict, and what kind of it', () => {
   const answer = (verdict: string, more: Partial<Fit> = {}, words = english): string =>
     answerOf(words, { verdict, parts: [], ...more });
