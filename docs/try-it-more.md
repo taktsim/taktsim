@@ -1909,7 +1909,7 @@ Doesn't match
 
 Matches
 …
-1 of the 6 orders has no row in the data and is not compared: J-06; the model finishes it before the run ends, so if the plant did not, the model may be too fast.
+1 of the 6 orders has no row in the data and is not compared: J-06; most runs of the model finish it before they end, so if the plant did not, the model may be too fast.
 1 name in the data is no order of the model and is not compared: J-07.
 …
 ```

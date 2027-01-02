@@ -232,8 +232,10 @@ that the model is right:** with few data a wrong model can still agree, which is
 within" is counted, warned of and printed as "can't tell yet" (ADR-0049 §4).
 
 For orders this is close, not exact: it rests on the plant's list being like one more run, and a
-run is scored against n − 1 others where the plant is scored against n. In simulations 1 to 5 % of
-lists are refused, and up to 7 % where single orders rarely slip by a whole night.
+run is scored against n − 1 others where the plant is scored against n. In simulations of a right
+model mostly 1 to 5 % of lists are refused. Where single orders rarely slip by a whole night and
+otherwise hardly vary, it is up to 13 % with a threshold near 0, and below 5 % with one of 15
+minutes.
 
 ### 8. The comparison document
 

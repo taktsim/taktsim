@@ -764,6 +764,14 @@ fn notes(document: &ComparisonDocument) -> Vec<String> {
         ));
     }
     notes.extend(finished_in_part(document));
+    let few_runs = document.checks.iter().filter(|e| {
+        e.measured.value.is_some()
+            && e.reason.as_deref() == Some("undefined_in_run")
+            && compare_advice::runs_that_finish(e).is_some()
+    });
+    if few_runs.count() > 0 {
+        notes.push("To check the orders that few runs finish, let the model run longer (`experiment.horizon`).".to_owned());
+    }
     // More data cannot decide the time of an order, which is finished once.
     let (orders, others): (Vec<&CheckEntry>, Vec<&CheckEntry>) =
         untold(document).partition(|e| compare_advice::is_of_an_order(e));
