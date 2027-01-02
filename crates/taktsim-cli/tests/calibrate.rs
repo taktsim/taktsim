@@ -127,7 +127,7 @@ fn the_fitted_model_is_written_and_used() {
         "json",
     ]);
     assert_eq!(compared.code, 0, "{}", compared.stdout);
-    assert_eq!(compared.json()["held_out"]["held_out"], Json::Integer(4));
+    assert_eq!(compared.json()["fit_periods"]["held_out"], Json::Integer(4));
 }
 
 /// The document is of the schema that `schema calibration` prints, the same with one thread,

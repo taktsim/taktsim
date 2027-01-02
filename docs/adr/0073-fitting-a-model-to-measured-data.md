@@ -33,7 +33,7 @@ fit:
   from the rows of its `stop_length` check. A stop that waits for people is refused: its rows include
   the wait.
 - `held_out` counts after `periods.except`; at least two periods are fitted, two held out.
-- **`compare` then judges the held-out periods only.** Its document says so in `held_out`; other rows
+- **`compare` then judges the held-out periods only.** Its document says so in `fit_periods`; other rows
   are unused, `fitted_period`.
 - **Poor data are refused before any run:** `calibrate.data_quality`, exit 1, if a check scores below its
   limit in `check-data` (ADR-0075 §3; `fit.quality` replaces it). What it cannot tell stands

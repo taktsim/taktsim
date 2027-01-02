@@ -640,10 +640,10 @@ record! {
     /// Which periods were compared, if the checks file fits a model to some (ADR-0073 §1).
     ///
     /// ```
-    /// let later = taktsim_run::HeldOut { fitted: 20, held_out: 10, judged: "held_out".into() };
+    /// let later = taktsim_run::FitPeriods { fitted: 20, held_out: 10, judged: "held_out".into() };
     /// assert_eq!(later.judged, "held_out");
     /// ```
-    pub struct HeldOut ("which periods were compared", "{fitted: 20, held_out: 10, judged: held_out}") {
+    pub struct FitPeriods ("which periods were compared", "{fitted: 20, held_out: 10, judged: held_out}") {
         req fitted: u32 => "How many periods a fit uses: the first ones, without those in `except`.",
         req held_out: u32 => "How many it does not: the last ones.",
         req judged: String => "Which of them were compared: `held_out`, or `fitted` in the part of a calibration that looks at the periods it was fitted to.",
@@ -693,7 +693,7 @@ pub struct ComparisonDocument {
     /// Every unused row, in groups.
     pub unused: Vec<UnusedGroup>,
     /// Which part of the periods was compared; `None` unless the checks file has `fit`.
-    pub held_out: Option<HeldOut>,
+    pub fit_periods: Option<FitPeriods>,
     /// The comparing build's package version.
     pub taktsim_version: String,
     /// Every warning the comparison gives, as stderr shows them (ADR-0042 §6); written
@@ -738,7 +738,7 @@ impl Encode for ComparisonDocument {
                 (!self.orders_not_compared.is_empty()).then_some(&self.orders_not_compared),
             )
             .with("unused", &self.unused)
-            .with_optional("held_out", self.held_out.as_ref())
+            .with_optional("fit_periods", self.fit_periods.as_ref())
             .with("taktsim_version", &self.taktsim_version)
             .with_optional(
                 "warnings",
@@ -806,8 +806,8 @@ impl Record for ComparisonDocument {
         );
         let unused = fields.required("unused");
         fields.describe_key("unused", "Every data row not used, in groups with one reason; `rows` of the observations is `used` plus these counts.");
-        let held_out = fields.optional("held_out");
-        fields.describe_key("held_out", "With `fit` in the checks file: which part of the periods was compared. The model is judged by periods that it was not fitted to.");
+        let fit_periods = fields.optional("fit_periods");
+        fields.describe_key("fit_periods", "With `fit` in the checks file: which part of the periods was compared. The model is judged by periods that it was not fitted to.");
         let taktsim_version = fields.required("taktsim_version");
         fields.describe_key(
             "taktsim_version",
@@ -834,7 +834,7 @@ impl Record for ComparisonDocument {
             not_compared: not_compared?,
             orders_not_compared: orders_not_compared?.unwrap_or_default(),
             unused: unused?,
-            held_out: held_out?,
+            fit_periods: fit_periods?,
             taktsim_version: taktsim_version?,
             warnings: warnings?.unwrap_or_default(),
         })

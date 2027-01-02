@@ -500,7 +500,7 @@ fn no_quiet_periods(
     .at("periods.except")
     .found(format!("no row in period {named}"))
     .allowed(
-        "a row in every period: add the count of parts of those days and a check of it, or leave the periods out if the line did not run",
+        "a row in every period: add the count of parts of those days and a check of it; `except` is only for days on which the line did not run",
     );
     if all == quiet.len() {
         let (Periods::Every { except, .. } | Periods::Calendar { except, .. }) = &checks.periods;

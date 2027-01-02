@@ -25,7 +25,7 @@ use crate::checks::{Check, Checks, DataKind, Periods, Threshold, first_names, lo
 use crate::compare_advice::{self, SeedsRun};
 use crate::comparison::{
     Against, CheckEntry, CheckRef, ChecksFileHash, Compared, ComparisonDocument, Counts, Coverage,
-    CoverageCheck, CoverageWanted, DataEntry, ErrorRate, Gap, HeldOut, LEVEL, NotCompared,
+    CoverageCheck, CoverageWanted, DataEntry, ErrorRate, FitPeriods, Gap, LEVEL, NotCompared,
     ObservationsSummary, OrderNotCompared, PeriodEntry, RowEntry, ShiftValue, SideEntry,
     ThresholdEntry, Undefined, UnusedGroup, per_value,
 };
@@ -417,7 +417,7 @@ impl Plant {
             not_compared: not_compared(checks),
             orders_not_compared: orders_not_compared(without_rows),
             unused,
-            held_out: checks.fit.as_ref().map(|fit| HeldOut {
+            fit_periods: checks.fit.as_ref().map(|fit| FitPeriods {
                 fitted: number(fit.fitted.len()),
                 held_out: number(fit.held_out.len()),
                 judged: match part {
@@ -3819,6 +3819,15 @@ const SINGLE_REPLICATION: (NoIntervalReason, &str) = (
     "one replication has no interval; run several seeds",
 );
 
+/// The values, each back at its place: a place that is not `there` stays empty.
+fn in_places(there: &[bool], values: Vec<f64>) -> Vec<Option<f64>> {
+    let mut values = values.into_iter();
+    there
+        .iter()
+        .map(|&there| there.then(|| values.next()).flatten())
+        .collect()
+}
+
 impl Value_ {
     /// The defined simulated and measured values.
     fn defined(&self) -> (Vec<f64>, Vec<f64>) {
@@ -3845,18 +3854,14 @@ impl Value_ {
             };
             let of_model: Option<Vec<f64>> = (0..table.plant.len()).map(of_shift).collect();
             let all = of_model.as_deref().and_then(mean);
-            let mut plant = match (of_model, all) {
+            let plant: Vec<f64> = match (of_model, all) {
                 (Some(of_model), Some(all)) => {
                     let plant = table.plant.iter().zip(of_model);
                     plant.map(|(y, x)| y - x + all).collect()
                 }
                 _ => table.plant,
-            }
-            .into_iter();
-            let places = table.in_j.iter();
-            measured = places
-                .map(|&there| there.then(|| plant.next()).flatten())
-                .collect();
+            };
+            measured = in_places(&table.in_j, plant);
         }
         if self.simulated.exact {
             // One run is every run.
@@ -4313,9 +4318,20 @@ mod tests {
     use taktsim_stats::Method;
 
     use super::{
-        NoIntervalReason, PeriodUndefined, fixed, secs, shift_assumption, short, side_accuracy,
+        NoIntervalReason, PeriodUndefined, fixed, in_places, secs, shift_assumption, short,
+        side_accuracy,
     };
     use crate::result::AccuracyKind;
+
+    /// The values of two checks are compared shift by shift, so a shift that has none keeps its
+    /// place and the later ones do not move up.
+    #[test]
+    fn a_shift_without_a_value_keeps_its_place() {
+        assert_eq!(
+            in_places(&[true, false, true, false], vec![5.0, 7.0]),
+            [Some(5.0), None, Some(7.0), None]
+        );
+    }
 
     /// The rates of ADR-0043's table and ADR-0042 §4 at the edges of each band of shifts:
     /// correlated 0.5, correlated 0.8, offsetting −0.5 and −0.8; then a constant model's.

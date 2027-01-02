@@ -7,6 +7,7 @@ mod support;
 use std::fmt::Write as _;
 use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::time::Duration;
 
 use support::{TempDir, run_text};
 use taktsim_components::standard;
@@ -327,6 +328,14 @@ fn values_that_are_not_told_apart_give_no_model() {
         said.contains(&format!("A check of `{metric}` would tell")),
         "{said}"
     );
+    // One line for a check that helps both.
+    let advised = document.values.iter().filter_map(|v| v.would_tell.as_ref());
+    let advised: std::collections::BTreeSet<&String> = advised.collect();
+    assert_eq!(
+        said.matches("A check of `").count(),
+        advised.len(),
+        "{said}"
+    );
 
     // That check makes it work.
     let told = ask(&format!("{RATE}{STOPS}")).result;
@@ -566,9 +575,9 @@ fn compare_judges_the_periods_held_out() {
     let document = judged(&with);
     assert!(document.passed, "{:?}", document.failed_because);
     assert_eq!(document.periods.len(), 3);
-    let held_out = document.held_out.as_ref().unwrap();
+    let periods = document.fit_periods.as_ref().unwrap();
     assert_eq!(
-        (held_out.fitted, held_out.held_out, held_out.judged.as_str()),
+        (periods.fitted, periods.held_out, periods.judged.as_str()),
         (5, 3, "held_out")
     );
     let fitted = document
@@ -581,7 +590,7 @@ fn compare_judges_the_periods_held_out() {
 
     let without = judged(&with.replace(&format!("fit: {CYCLE}\n"), ""));
     assert_eq!(
-        (without.periods.len(), without.held_out.is_none()),
+        (without.periods.len(), without.fit_periods.is_none()),
         (8, true)
     );
     assert_eq!(
@@ -795,6 +804,46 @@ fn a_judgement_that_is_stopped_is_no_verdict() {
     assert!(stopped.model.is_none() && document.experiment.is_none());
 }
 
+/// 23 hours of parts every millisecond: one run takes far more than a second.
+fn slow_to_run() -> String {
+    LINE.replace("mean: 60s, sd:   3s", "mean: 1ms, sd: 0.05ms")
+        .replace("mean: 20min", "mean: 20h")
+        .replace("horizon: 2h", "horizon: 23h")
+}
+
+/// Who stops the command while runs are under way, not between two sets, has stopped it, and
+/// not run out of time.
+#[test]
+fn a_search_stopped_during_its_runs_is_cancelled() {
+    let cancel = AtomicBool::new(false);
+    let run = RunRequest {
+        seeds: &[1, 2, 3, 4, 5],
+        cancel: Some(&cancel),
+        ..within((1_000, 600))
+    };
+    let (dir, model, checks) = (TempDir::new(), slow_to_run(), checks(RATE, CYCLE));
+    let response = std::thread::scope(|threads| {
+        threads.spawn(|| {
+            std::thread::sleep(Duration::from_millis(500));
+            cancel.store(true, Ordering::Relaxed);
+        });
+        let out = (run, Some("f.yaml"));
+        asked_with(&dir, &model, &days(STEADY), &checks, out, &|_| {}).unwrap()
+    });
+    let document = &response.result;
+    assert_eq!(
+        (response.ended, document.runs.search),
+        (Ended::Cancelled, 0)
+    );
+    assert_eq!(document.reason.as_deref(), Some("cancelled"));
+    assert!(document.budget_spent.is_none());
+    let said = text::calibrate(&response, Detail::Plain);
+    assert!(
+        said.contains("No verdict: it was stopped before the first set of runs was done."),
+        "{said}"
+    );
+}
+
 /// Who stops the command, and when the time ends, also in the first set of runs: it says so,
 /// and nothing about values that only the unfinished search left open.
 #[test]
@@ -846,17 +895,14 @@ fn a_search_that_is_stopped_says_nothing_of_the_values() {
         "{said}"
     );
 
-    // Two hours of parts every millisecond: one run takes far more than a second.
-    let long = LINE
-        .replace("mean: 60s, sd:   3s", "mean: 1ms, sd: 0.05ms")
-        .replace("mean: 20min", "mean: 20h")
-        .replace("horizon: 2h", "horizon: 23h");
-    let (ended, document, said) = ask(&long, within((1_000, 1)), &|_| {});
+    let (ended, document, said) = ask(&slow_to_run(), within((1_000, 1)), &|_| {});
     assert_eq!((ended, document.runs.search), (Ended::BudgetExhausted, 0));
     assert_eq!(document.reason.as_deref(), Some("budget"));
     assert_eq!(document.budget_spent.as_deref(), Some("seconds"));
     assert!(
-        said.contains("when the time of `--max-seconds` ran out, after 0 runs."),
+        said.contains(
+            "when the time of `--max-seconds` ran out, before the first set of runs was done."
+        ),
         "{said}"
     );
 }
@@ -1096,6 +1142,12 @@ fn a_day_without_a_row_is_no_day_without_a_stop() {
         line.message
     );
     assert_eq!(line.example.as_deref(), Some("except: [2]"));
+    assert!(line.allowed.as_deref().unwrap().contains("did not run"));
+    // A holiday that the list leaves out already stays in the line to copy.
+    let holiday = checks(&stops, fit).replace("count: 8}", "count: 8, except: [1]}");
+    let failure = ask(&only_stops, &holiday).unwrap_err();
+    let example = failure.diagnostics[0].example.as_deref();
+    assert_eq!(example, Some("except: [1, 2]"));
 
     let without = checks(&stops, fit).replace("count: 8}", "count: 8, except: [2]}");
     assert!(ask(&only_stops, &without).is_ok());
