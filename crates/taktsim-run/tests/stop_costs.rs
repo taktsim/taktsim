@@ -5,8 +5,8 @@ use std::fmt::Write as _;
 
 use taktsim_model::{Format, decode_str};
 use taktsim_run::{
-    FailureClass, ModelSource, ObservationSource, StopCost, StopCostsDocument, StopCostsRequest,
-    stop_costs, text,
+    DayOfStops, FailureClass, ModelSource, ObservationSource, StopCost, StopCostsDocument,
+    StopCostsRequest, stop_costs, text,
 };
 
 /// Saw and weld in a row; `weld` and `saw` are more keys of each.
@@ -250,6 +250,37 @@ fn stops_are_left_out_together_and_sorted_by_the_larger_cost() {
         ("max_stops", 2)
     );
     assert!(one.complete && one.all_together.as_ref().unwrap().one_by_one.is_none());
+}
+
+/// What a page does: the day is played once, and then without other stops as often as asked.
+#[test]
+fn a_day_is_played_again_without_any_of_its_stops() {
+    let stops = [
+        ("Saw", "jam", 5, 3),
+        ("Weld", "jam", 20, 10),
+        ("Saw", "jam", 40, 5),
+    ];
+    let (model, csv) = (line("", JAM, JAM), data(39, &stops));
+    let registry = taktsim_components::standard().unwrap();
+    let request = StopCostsRequest::new(
+        ModelSource::Text(&model, Format::Yaml),
+        ObservationSource::Text(&csv),
+        ModelSource::Text(CHECKS, Format::Yaml),
+    );
+    let day = DayOfStops::play(&registry, &request).unwrap();
+    assert_eq!(day.document(), &ask(&model, &csv, |_| {}).unwrap());
+    near(day.begins().as_secs_f64(), 11.0 * 3600.0);
+    // The order and a number that comes twice change nothing.
+    let asked = ask(&model, &csv, |r| r.without = &[1, 3]).unwrap();
+    assert_eq!(day.without(&registry, &[3, 1, 3]).unwrap(), asked.without);
+    assert_eq!(day.without(&registry, &[]).unwrap(), None);
+    assert!(day.model(&registry, &[2]).is_ok());
+    for refused in [
+        day.without(&registry, &[4]).unwrap_err(),
+        day.model(&registry, &[0]).unwrap_err(),
+    ] {
+        assert_eq!(refused.diagnostics[0].type_name, "stop_costs.without");
+    }
 }
 
 #[test]
