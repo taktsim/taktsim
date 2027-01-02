@@ -20,11 +20,13 @@ use taktsim_components::{Domain, Kpi, Registry};
 use taktsim_core::ENGINE_VERSION;
 use taktsim_model::{Format, Model, WarmUp, parse_overrides};
 use taktsim_stats::{mean, root_mean_square, variance};
+use taktsim_units::instant::Date;
 
 use crate::calibration_document::{
     CalibratedCheck, CalibratedValue, CalibrationData, CalibrationDocument, CalibrationInputs,
     CalibrationPeriods, CalibrationRuns, ToldBy,
 };
+use crate::certificate::{Certificate, DRIFT, certificate_file, drifted};
 use crate::checks::{Checks, Periods, metric_call, metric_to_check, selector};
 use crate::compare::{
     COMPARE, FEWEST_READINGS, ObservationSource, Part, Plant, Steering, read_stored,
@@ -64,12 +66,14 @@ const EXAMPLE: &str = "taktsim calibrate line.yaml week.csv --checks line.checks
 /// ```
 /// use std::path::Path;
 /// use taktsim_run::{CalibrateRequest, ModelSource, ObservationSource, RunRequest};
+/// use taktsim_units::instant::Date;
 ///
 /// let request = CalibrateRequest {
 ///     model: ModelSource::Path(Path::new("line.yaml")),
 ///     observations: ObservationSource::Path(Path::new("week.csv")),
 ///     checks: ModelSource::Path(Path::new("line.checks.yaml")),
 ///     out: None,
+///     date: Date::from_days_since_epoch(20_000),
 ///     run: RunRequest::new(),
 /// };
 /// assert!(request.run.seeds.is_empty());
@@ -84,6 +88,8 @@ pub struct CalibrateRequest<'a> {
     pub checks: ModelSource<'a>,
     /// The file to write the fitted model to, which must not exist.
     pub out: Option<&'a Path>,
+    /// The day it is, for the certificate; nothing else depends on it.
+    pub date: Date,
     /// Its seeds, its budget, both parts of which are required, its threads, memory and flag to
     /// cancel. The rest is not read: no run of the search is kept, and none has a trace.
     pub run: RunRequest<'a>,
@@ -107,13 +113,18 @@ pub struct CalibrateResponse {
     pub model: Option<String>,
     /// The file it was written to.
     pub written: Option<PathBuf>,
-    /// Why it could not be written to `out`, if so: nothing else is lost.
+    /// How the model was fitted and judged; `None` for one that was not judged or is rejected.
+    pub certificate: Option<Certificate>,
+    /// The file it was written to, beside the model.
+    pub certificate_written: Option<PathBuf>,
+    /// Why it or its certificate could not be written, if so: nothing else is lost.
     pub not_written: Option<Failure>,
     /// The command that shows all of the comparison with the periods kept back; `None` if
     /// nothing was judged, or the data or the checks were no files.
     pub compare: Option<String>,
     /// What the caller should know: `calibrate.written_anew` if the file is not the text that
-    /// was given with other numbers.
+    /// was given with other numbers, `calibrate.drifted` for each value that is far from the fit
+    /// before.
     pub warnings: Vec<Diagnostic>,
     /// How it ended. A budget that ran out after the search still leaves no verdict.
     pub ended: Ended,
@@ -177,6 +188,7 @@ impl From<Trouble> for Failure {
 /// use taktsim_run::{
 ///     Budget, CalibrateRequest, ModelSource, ObservationSource, RunRequest, Store, calibrate,
 /// };
+/// use taktsim_units::instant::Date;
 ///
 /// let registry = taktsim_components::standard()?;
 /// let dir = std::env::temp_dir().join(format!("taktsim-doc-calibrate-{}", std::process::id()));
@@ -200,6 +212,7 @@ impl From<Trouble> for Failure {
 ///     observations: ObservationSource::Text(&csv),
 ///     checks: ModelSource::Text(checks, Format::Yaml),
 ///     out: None,
+///     date: Date::from_days_since_epoch(20_000),
 ///     run: RunRequest {
 ///         budget: Budget { max_runs: NonZeroU32::new(1000), max_seconds: NonZeroU64::new(60) },
 ///         ..RunRequest::new()
@@ -266,6 +279,12 @@ pub fn calibrate<D: Domain>(
     let enough = enough_data(&quality, fit.quality)?;
     no_quiet_periods(&quality, &plant.checks, request.checks)?;
 
+    // One that cannot be read says nothing of a drift, and `run` warns about it.
+    let before = match request.model {
+        ModelSource::Path(path) => Certificate::beside(path).ok().flatten(),
+        ModelSource::Text(..) => None,
+    };
+
     let mut runs = Runs {
         registry,
         request,
@@ -283,6 +302,7 @@ pub fn calibrate<D: Domain>(
         stopped: None,
         rows: None,
         first: Vec::new(),
+        before,
         seen: Vec::new(),
     };
     let found = Found::search(&mut runs, &fit)?;
@@ -530,8 +550,10 @@ fn check_out(out: &Path) -> Result<(), Failure> {
                 .example("--out line.fitted.yaml"),
         ));
     }
-    if out.symlink_metadata().is_ok() {
-        return Err(refuse(out_exists(out)));
+    for file in [out, &certificate_file(out)] {
+        if file.symlink_metadata().is_ok() {
+            return Err(refuse(out_exists(file)));
+        }
     }
     let folder = out.parent().filter(|folder| !folder.as_os_str().is_empty());
     if folder.is_some_and(|folder| !folder.is_dir()) {
@@ -578,7 +600,7 @@ fn write_out(out: &Path, text: &str) -> Result<(), Failure> {
         }
         let mut line = Diagnostic::error(
             "calibrate.write",
-            format!("the fitted model was not written: {error}"),
+            format!("the file was not written: {error}"),
         )
         .at("--out")
         .found(error.kind().to_string())
@@ -642,6 +664,8 @@ struct Runs<'a, D: Domain> {
     rows: Option<Vec<(usize, RowEntry)>>,
     /// The checks of the model as it is.
     first: Vec<(Steering, fitting::Check)>,
+    /// The certificate of the model that was given, if it has one.
+    before: Option<Certificate>,
     /// What each answer to the search had of the other metrics.
     seen: Vec<Rows>,
 }
@@ -1234,6 +1258,15 @@ fn written_anew(why: &str) -> Diagnostic {
     .example("--out line.fitted.yaml")
 }
 
+fn inputs_of<D: Domain>(runs: &Runs<'_, D>, judged: Option<&Judged>) -> CalibrationInputs {
+    CalibrationInputs {
+        system_hash: runs.model.system_hash().to_string(),
+        fitted_system_hash: judged.map(|judged| judged.model.system_hash().to_string()),
+        observations: runs.plant.data_sha256(),
+        checks_file: runs.plant.checks_sha256(),
+    }
+}
+
 fn respond<D: Domain>(
     runs: &Runs<'_, D>,
     found: &Found,
@@ -1301,17 +1334,25 @@ fn respond<D: Domain>(
             judging: judged.map_or(0, |judged| judged.runs),
             first_judging_seed: judged.and_then(|judged| judged.first_seed),
         },
-        inputs: CalibrationInputs {
-            system_hash: runs.model.system_hash().to_string(),
-            fitted_system_hash: judged.map(|judged| judged.model.system_hash().to_string()),
-            observations: runs.plant.data_sha256(),
-            checks_file: runs.plant.checks_sha256(),
-        },
+        inputs: inputs_of(runs, judged),
         engine_version: ENGINE_VERSION.to_owned(),
         taktsim_version: D::PACKAGE_VERSION.to_owned(),
         fitted_periods: judged.map(|judged| judged.fitted.clone()),
         held_out_periods: judged.map(|judged| judged.held_out.clone()),
     };
+    let certificate = Certificate::of::<D>(&result, &request.date.to_string());
+    let mut certificate_written = None;
+    if let (Some(model), Some(certificate)) = (&written, &certificate) {
+        let file = certificate_file(model);
+        match write_out(&file, &certificate.to_text()) {
+            Ok(()) => certificate_written = Some(file),
+            Err(failure) => not_written = Some(failure),
+        }
+    }
+    if let (Some(before), Some(_)) = (&runs.before, judged) {
+        let drift = found.fit.drift.unwrap_or(DRIFT);
+        warnings.extend(drifted(before, runs.model, &result.values, drift));
+    }
     CalibrateResponse {
         model_name: runs.model.document().model().name().to_owned(),
         text: result.to_text(),
@@ -1324,6 +1365,8 @@ fn respond<D: Domain>(
         result,
         model: model.map(|model| model.text),
         written,
+        certificate,
+        certificate_written,
         not_written,
         warnings,
     }
@@ -1348,6 +1391,7 @@ mod tests {
             held_out: BTreeSet::new(),
             values: Vec::new(),
             quality: None,
+            drift: None,
         };
         let found = Found {
             changes: Changes::of(&fit),

@@ -42,6 +42,7 @@
 mod admin;
 mod calibrate;
 mod calibration_document;
+mod certificate;
 mod checks;
 mod compare;
 mod compare_advice;
@@ -116,6 +117,10 @@ pub use calibration_document::{
     CALIBRATION_FORMAT, CalibratedCheck, CalibratedValue, CalibrationData, CalibrationDocument,
     CalibrationInputs, CalibrationPeriods, CalibrationRuns, FittedPlaceEntry, FittedSize, ToldBy,
     calibration_schema,
+};
+pub use certificate::{
+    CERTIFICATE_FORMAT, Certificate, CertifiedCheck, CertifiedVersions, certificate_file,
+    certificate_says, certificate_schema,
 };
 pub use checks::{CHECKS_FORMAT, checks_schema};
 pub use compare::{CompareRequest, CompareResponse, ObservationSource, compare};

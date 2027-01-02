@@ -4,20 +4,26 @@
 
 mod support;
 
+#[path = "../../taktsim-model/tests/support/schema_checker.rs"]
+mod schema_checker;
+
 use std::fmt::Write as _;
 use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
+use schema_checker::Checker;
 use support::{TempDir, run_text};
 use taktsim_components::standard;
-use taktsim_model::{Format, Json, Loader};
+use taktsim_model::{Format, Json, Loader, decode_str};
 use taktsim_run::text::{self, Detail};
 use taktsim_run::{
-    Budget, CalibrateRequest, CalibrateResponse, CalibrationDocument, CompareRequest,
+    Budget, CalibrateRequest, CalibrateResponse, CalibrationDocument, Certificate, CompareRequest,
     ComparisonDocument, Diagnostic, Ended, Failure, FailureClass, ModelSource, ObservationSource,
-    RunRequest, StoredId, calibrate, calibration_schema, compare,
+    RunRequest, StoredId, calibrate, calibration_schema, certificate_says, certificate_schema,
+    compare,
 };
+use taktsim_units::instant::Date;
 
 /// Two stations; the comment and the odd spaces have to survive a fit.
 const LINE: &str = "format: \"1.0\"\nmodel: {name: line, seed: 1}\n\
@@ -113,6 +119,7 @@ fn asked_with(
         observations: ObservationSource::Text(csv),
         checks: ModelSource::Text(checks, Format::Yaml),
         out: out.as_deref(),
+        date: Date::from_days_since_epoch(20_000),
         run,
     };
     calibrate(&standard().unwrap(), &request, &dir.store(), say)
@@ -746,6 +753,7 @@ fn a_model_saved_during_the_search_is_not_read() {
         observations: ObservationSource::Text(&days(STEADY)),
         checks: ModelSource::Text(&checks, Format::Yaml),
         out: Some(&out),
+        date: Date::from_days_since_epoch(20_000),
         run: RunRequest {
             seeds: &[1, 2, 3, 4, 5],
             ..within((1_000, 600))
@@ -980,6 +988,32 @@ fn a_file_that_appears_is_not_replaced() {
     assert!(said.contains("could not be written"), "{said}");
 }
 
+/// So does a certificate: the model is written, and the answer says what is missing.
+#[test]
+fn a_certificate_that_appears_is_not_replaced() {
+    let dir = TempDir::new();
+    let file = dir.path().join("f.certificate.json");
+    let run = RunRequest {
+        seeds: &[1, 2, 3, 4, 5],
+        ..within((1_000, 600))
+    };
+    let say = |_: &Diagnostic| std::fs::write(&file, "mine").unwrap();
+    let (csv, with) = (days(STEADY), checks(RATE, CYCLE));
+    let asked = asked_with(&dir, LINE, &csv, &with, (run, Some("f.yaml")), &say);
+    let response = asked.unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "mine");
+    assert!(response.written.is_some() && response.certificate_written.is_none());
+    assert!(response.certificate.is_some());
+    let why = &response.not_written.as_ref().unwrap().diagnostics[0];
+    assert_eq!(why.type_name, "calibrate.out");
+    assert!(
+        why.found
+            .as_deref()
+            .unwrap()
+            .ends_with("f.certificate.json")
+    );
+}
+
 /// A model in two files is written as one, which loads from anywhere.
 #[test]
 fn the_file_is_the_model_that_was_judged() {
@@ -999,6 +1033,7 @@ fn the_file_is_the_model_that_was_judged() {
         observations: ObservationSource::Text(&days(STEADY)),
         checks: ModelSource::Text(&checks_text, Format::Yaml),
         out: Some(&out),
+        date: Date::from_days_since_epoch(20_000),
         run: RunRequest {
             seeds: &[1, 2, 3, 4, 5],
             ..within((1_000, 600))
@@ -1211,4 +1246,158 @@ fn a_share_just_too_small_reads_so() {
         ),
         "{message}"
     );
+}
+
+#[allow(clippy::unwrap_used)] // Test helper.
+fn asked_on(
+    date: &str,
+    dir: &TempDir,
+    model: ModelSource<'_>,
+    (csv, checks): (&str, &str),
+    out: Option<&str>,
+) -> CalibrateResponse {
+    let out = out.map(|name| dir.path().join(name));
+    let request = CalibrateRequest {
+        model,
+        observations: ObservationSource::Text(csv),
+        checks: ModelSource::Text(checks, Format::Yaml),
+        out: out.as_deref(),
+        date: Date::parse(date).unwrap(),
+        run: RunRequest {
+            seeds: &[1, 2, 3, 4, 5],
+            ..within((1_000, 600))
+        },
+    };
+    calibrate(&standard().unwrap(), &request, &dir.store(), &|_| {}).unwrap()
+}
+
+/// A fitted model in `f.yaml` with its certificate.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn certified(dir: &TempDir, date: &str) -> CalibrateResponse {
+    let source = ModelSource::Text(LINE, Format::Yaml);
+    let (csv, checks) = (days(STEADY), checks(RATE, CYCLE));
+    asked_on(date, dir, source, (&csv, &checks), Some("f.yaml"))
+}
+
+/// The certificate is beside the model, says what the calibration says, and two fits differ
+/// in the day only.
+#[test]
+fn the_certificate_lies_beside_the_model() {
+    let (dir, other) = (TempDir::new(), TempDir::new());
+    let response = certified(&dir, "2026-04-01");
+    let file = dir.path().join("f.certificate.json");
+    assert_eq!(
+        response.certificate_written.as_deref(),
+        Some(file.as_path())
+    );
+    let text = std::fs::read_to_string(&file).unwrap();
+    let certificate = response.certificate.unwrap();
+    assert_eq!(text, certificate.to_text());
+    let read: Certificate = decode_str(&text, Format::Json).unwrap();
+    assert_eq!(read, certificate);
+    let value = taktsim_model::parse(&text, Format::Json).unwrap().to_json();
+    let schema = certificate_schema();
+    assert!(Checker { root: &schema }.valid(&schema, &value));
+
+    assert_eq!(certificate.verdict, response.result.verdict);
+    assert_eq!(certificate.values, response.result.values);
+    let held_out = response.result.held_out_periods.unwrap();
+    assert_eq!(certificate.checks.len(), held_out.checks.len());
+    assert_eq!(certificate.experiment, response.result.experiment.unwrap());
+
+    let later = certified(&other, "2026-04-02")
+        .certificate
+        .unwrap()
+        .to_text();
+    assert_ne!(later, text);
+    assert_eq!(later.replace("2026-04-02", "2026-04-01"), text);
+}
+
+/// What `run` says: the verdict, whether `--set` changed the model, and when the certificate
+/// no longer holds.
+#[test]
+fn a_run_says_what_the_certificate_says() {
+    let dir = TempDir::new();
+    let (model, file) = (
+        dir.path().join("f.yaml"),
+        dir.path().join("f.certificate.json"),
+    );
+    let certificate = certified(&dir, "2026-04-01").certificate.unwrap();
+    let registry = standard().unwrap();
+    let says = |sets: &[&str]| {
+        let sets: Vec<String> = sets.iter().map(ToString::to_string).collect();
+        let sets = taktsim_run::parse_sets(&sets).unwrap();
+        let line = certificate_says(&registry, ModelSource::Path(&model), &sets).unwrap();
+        (line.type_name, line.message)
+    };
+    let (name, message) = says(&[]);
+    assert_eq!(name, "run.certificate");
+    assert!(
+        message.contains("calibrated") && message.contains("(2026-04-01)"),
+        "{message}"
+    );
+    assert!(!message.contains("--set"));
+    // How long the run is does not change the system.
+    assert_eq!(says(&["experiment.horizon=3h"]), says(&[]));
+    let (name, message) = says(&["components.cut.cycle_time=50s"]);
+    assert_eq!(name, "run.certificate");
+    assert!(message.contains("`--set` changed the model"), "{message}");
+
+    // Another version of the program, as a release makes one.
+    let text = std::fs::read_to_string(&file).unwrap();
+    let version = format!(
+        "\"package_version\": \"{}\"",
+        certificate.versions.package_version
+    );
+    assert!(text.contains(&version));
+    std::fs::write(
+        &file,
+        text.replace(&version, "\"package_version\": \"0.0.1\""),
+    )
+    .unwrap();
+    let (name, message) = says(&[]);
+    assert_eq!(name, "run.certificate_stale");
+    assert!(message.contains("0.0.1"), "{message}");
+
+    std::fs::write(&file, &text).unwrap();
+    let fitted = std::fs::read_to_string(&model).unwrap();
+    std::fs::write(&model, fitted.replace("mean: 20min", "mean: 30min")).unwrap();
+    let (name, message) = says(&[]);
+    assert_eq!(name, "run.certificate_stale");
+    assert!(message.contains("changed after it was fitted"), "{message}");
+
+    std::fs::write(&file, "{").unwrap();
+    assert_eq!(says(&[]).0, "run.certificate_unreadable");
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(says(&[]).0, "run.no_certificate");
+}
+
+/// A fitted model is fitted again, months later: the same plant drifts nowhere, a slower one
+/// does, unless the checks file allows as much.
+#[test]
+fn a_value_that_drifted_is_named() {
+    let dir = TempDir::new();
+    certified(&dir, "2026-04-01");
+    let model = dir.path().join("f.yaml");
+    let again = |parts: [u32; 8], fit: &str| {
+        let source = ModelSource::Path(&model);
+        let (csv, checks) = (days(parts), checks(RATE, fit));
+        asked_on("2026-07-01", &dir, source, (&csv, &checks), None).warnings
+    };
+    assert_eq!(again(STEADY, CYCLE), []);
+    let slower = STEADY.map(|parts| parts - 15);
+    let warnings = again(slower, CYCLE);
+    let [drifted] = warnings.as_slice() else {
+        panic!("one value drifted: {warnings:?}");
+    };
+    assert_eq!(drifted.type_name, "calibrate.drifted");
+    assert_eq!(drifted.path.as_deref(), Some("components.cut.cycle_time"));
+    assert!(drifted.message.contains("2026-04-01"), "{drifted:?}");
+    let patient = CYCLE.replace("held_out: 3", "held_out: 3, drift: 50%");
+    assert_eq!(again(slower, &patient), []);
+
+    // A model that was changed since has other values than its certificate.
+    let text = std::fs::read_to_string(&model).unwrap();
+    std::fs::write(&model, text.replace("mean: 20min", "mean: 21min")).unwrap();
+    assert_eq!(again(slower, CYCLE), []);
 }

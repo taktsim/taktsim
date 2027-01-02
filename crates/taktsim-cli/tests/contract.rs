@@ -768,7 +768,7 @@ fn describe_lists_the_progress_lines_of_a_run() {
         .filter(|line| line["kind"].as_str() == Some("progress"))
         .map(|line| &line["type"])
         .collect();
-    assert_eq!(printed.len(), 4, "{}", outcome.stderr);
+    assert_eq!(printed.len(), 5, "{}", outcome.stderr);
     assert!(
         printed.iter().all(|line| listed.contains(line)),
         "{printed:?}"

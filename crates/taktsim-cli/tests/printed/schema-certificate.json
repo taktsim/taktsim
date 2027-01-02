@@ -1,0 +1,363 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How a model was fitted to measured data and judged by data kept back, in a file beside it: `line.certificate.json` for `line.yaml`. `taktsim calibrate` writes it and `taktsim run` reads it. Readers ignore unknown keys.",
+  "properties": {
+    "checks": {
+      "description": "How far the fitted model is from each value of the periods held out.",
+      "items": {
+        "properties": {
+          "gap": {
+            "description": "Simulated minus measured.",
+            "type": "number"
+          },
+          "metric": {
+            "description": "The metric.",
+            "type": "string"
+          },
+          "row": {
+            "description": "Which row of it.",
+            "properties": {
+              "code": {
+                "description": "A state code: the lowest, when several stand for the same states.",
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "codes": {
+                "description": "When several codes stand for the same states and are read as one row: all of them, in numeric order; absent for a row of one code.",
+                "items": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "factor": {
+                "description": "An OEE check's factor: `availability`, `performance`, `quality` or `oee`.",
+                "type": "string"
+              },
+              "label": {
+                "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`, `order=W10-1`.",
+                "type": "string"
+              },
+              "states": {
+                "description": "The states the code stands for.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "statistic": {
+                "description": "A lead time's statistic.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "threshold": {
+            "description": "How large a gap may be.",
+            "properties": {
+              "absolute": {
+                "description": "In the metric's unit.",
+                "type": "number"
+              },
+              "relative": {
+                "description": "A share of the measured value, as a fraction.",
+                "type": "number"
+              },
+              "value": {
+                "description": "The threshold in the metric's unit; absent for a relative one without a measured value.",
+                "type": "number"
+              }
+            },
+            "type": "object"
+          },
+          "unit": {
+            "description": "The unit of `gap`.",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "As in `compare`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "row",
+          "unit",
+          "threshold",
+          "verdict"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "checks_file": {
+      "description": "The SHA-256 of the checks file.",
+      "type": "string"
+    },
+    "date": {
+      "description": "The day of the fit, in UTC. It alone differs between two fits of the same files.",
+      "type": "string"
+    },
+    "experiment": {
+      "description": "The stored experiment that judged the model.",
+      "type": "string"
+    },
+    "format": {
+      "const": "taktsim-certificate/1"
+    },
+    "observations": {
+      "description": "The SHA-256 of the file of observations.",
+      "type": "string"
+    },
+    "periods": {
+      "description": "How many periods were fitted and how many judged the result.",
+      "properties": {
+        "fitted": {
+          "description": "The periods that the values were fitted to, the first ones.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "held_out": {
+          "description": "The last ones, kept back. The fitted model is judged on both parts.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "fitted",
+        "held_out"
+      ],
+      "type": "object"
+    },
+    "reason": {
+      "description": "Why it is not `calibrated`, as in the calibration.",
+      "type": "string"
+    },
+    "system_hash": {
+      "description": "Of the fitted model. If the model has another one, it was changed after the fit, and the certificate no longer holds.",
+      "type": "string"
+    },
+    "values": {
+      "description": "The fitted values with their intervals, as in the calibration.",
+      "items": {
+        "properties": {
+          "factor": {
+            "description": "What it was multiplied by, before rounding.",
+            "type": "number"
+          },
+          "from_lengths": {
+            "description": "For the number that gives a stop's duration its shape: from how many lengths of stops it was read.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "growth": {
+            "description": "How many times wider its interval is because the other values are free too; above 10 the checks do not tell it from them. Absent if no check reacts to it or others can make up for it wholly, and for a shape.",
+            "type": "number"
+          },
+          "interval": {
+            "description": "The 95 % interval of the factor; absent if the search ended too early to tell.",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "places": {
+            "description": "Where it stands in the model.",
+            "items": {
+              "properties": {
+                "after": {
+                  "description": "The value in the fitted model: `--set <path>=<after>` makes the change. Its numbers have four significant digits. A stop's duration has its fitted shape in it, which then needs no `--set` of its own.",
+                  "type": "string"
+                },
+                "before": {
+                  "description": "The whole value in the model that was given, a distribution as JSON.",
+                  "type": "string"
+                },
+                "path": {
+                  "description": "Its path, in `--set`'s form.",
+                  "type": "string"
+                },
+                "size": {
+                  "description": "The number in it that says how large it is, such as a distribution's mean; absent where there are several, as in a matrix of setup times.",
+                  "properties": {
+                    "after": {
+                      "description": "In the fitted one.",
+                      "type": "string"
+                    },
+                    "before": {
+                      "description": "In the model that was given.",
+                      "type": "string"
+                    },
+                    "from": {
+                      "description": "The lower end of its 95 % interval; absent without one.",
+                      "type": "string"
+                    },
+                    "to": {
+                      "description": "The upper end.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "before",
+                    "after"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "path",
+                "before",
+                "after"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "reaches_limit": {
+            "description": "Whether the factor or its interval reaches a limit of `within`: the truth may lie beyond. The intervals of the other values may then be too narrow as well.",
+            "type": "boolean"
+          },
+          "told": {
+            "description": "Whether the data tell it. If not, `factor` is a guess, those of the others may be too, and no model is written. Absent if the search ended before that was known.",
+            "type": "boolean"
+          },
+          "told_by": {
+            "description": "The check that says most about it; absent if none reacts to it.",
+            "properties": {
+              "metric": {
+                "description": "The metric.",
+                "type": "string"
+              },
+              "row": {
+                "description": "Which row of it.",
+                "properties": {
+                  "code": {
+                    "description": "A state code: the lowest, when several stand for the same states.",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "codes": {
+                    "description": "When several codes stand for the same states and are read as one row: all of them, in numeric order; absent for a row of one code.",
+                    "items": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "factor": {
+                    "description": "An OEE check's factor: `availability`, `performance`, `quality` or `oee`.",
+                    "type": "string"
+                  },
+                  "label": {
+                    "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`, `order=W10-1`.",
+                    "type": "string"
+                  },
+                  "states": {
+                    "description": "The states the code stands for.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "statistic": {
+                    "description": "A lead time's statistic.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "metric",
+              "row"
+            ],
+            "type": "object"
+          },
+          "within": {
+            "description": "The limits of the factor, from the checks file.",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "would_tell": {
+            "description": "For a value that is not told: the `metric` of a check, as a checks file writes it, that would tell it from the others, by what it did in the runs made here.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "places",
+          "factor",
+          "within",
+          "reaches_limit"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "verdict": {
+      "description": "`calibrated`: on every value the model was shown to match the data, those held out too. `partially_calibrated`: nothing in the data contradicted it, for the `reason`; it can still be off. A rejected model has no certificate.",
+      "type": "string"
+    },
+    "versions": {
+      "description": "What it was made with. With any other version the same model can give other results, and the certificate no longer holds.",
+      "properties": {
+        "engine": {
+          "description": "The engine.",
+          "type": "string"
+        },
+        "engine_version": {
+          "description": "Its version.",
+          "type": "string"
+        },
+        "message_format": {
+          "description": "The format of its messages.",
+          "type": "string"
+        },
+        "package": {
+          "description": "The package of components.",
+          "type": "string"
+        },
+        "package_version": {
+          "description": "Its version.",
+          "type": "string"
+        },
+        "record_format": {
+          "description": "The format of its trace records.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "engine",
+        "engine_version",
+        "package",
+        "package_version",
+        "record_format",
+        "message_format"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "format",
+    "verdict",
+    "date",
+    "system_hash",
+    "versions",
+    "observations",
+    "checks_file",
+    "periods",
+    "values",
+    "checks",
+    "experiment"
+  ],
+  "title": "taktsim-certificate/1",
+  "type": "object"
+}

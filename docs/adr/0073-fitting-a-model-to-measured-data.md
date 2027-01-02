@@ -1,6 +1,6 @@
 # ADR-0073: Fitting a model to measured data
 
-- Status: accepted (2027-01-02, PR #373); §1, §2, §4, §5 completed by its command
+- Status: accepted (2027-01-02, PR #373); §1, §2, §4 to §6, §8 completed by its command
 - Blocks: M49 to M51
 - Amends: spec §4 to §7, §10, §15; ADR-0019 §3, §7; ADR-0020 §8; ADR-0036 §3, §8, §9
 - Evidence: `benchmarks/statistics/adr-0073/`
@@ -111,14 +111,14 @@ held-out periods. The first row that applies holds:
 - `line.fitted.certificate.json`, `taktsim-certificate/1`, beside the model: verdict, system hash,
   versions, hashes of data and checks file, periods, values with intervals, gaps with thresholds, the
   judged experiment's id, and the date, which alone differs between equal calls.
-- **It is stale when the system hash or a version in the run id (ADR-0024 §6) is another,** so every
-  release ends every certificate.
-- **What holds for one date stays out of it:** the exceptions of M46, the fill of M47.
+- **It is stale when the system hash or a version in the run id (ADR-0024 §6) is another:** every
+  release ends it.
+- **What holds for one date stays out of it** (M46, M47).
 - `run` says on stderr which verdict the model has and whether `--set` changed it; that it has no
-  certificate only with `--details` or as JSON. A stale certificate is the warning
-  `run.certificate_stale`, not exit 5.
-- **Drift:** a value more than `fit.drift` (10 %) beyond both its interval and that of the input's
-  certificate gives the warning `calibrate.drifted`.
+  certificate only with `--details` or as JSON. A stale or unreadable one is a warning
+  (`run.certificate_stale`, `run.certificate_unreadable`).
+- **Drift:** if a value's interval and the one in the input's certificate are more than `fit.drift`
+  (10 %) apart, `calibrate` warns with `calibrate.drifted`.
 
 ### 7. The crates
 
@@ -135,6 +135,7 @@ Fixed before the code:
 - **On all 200:** the intervals hold at least 90 % of the true values, for each kind of value.
 - **On the fitted weeks of the two public logs:** no value further off than its threshold, and a score
   no higher than with v0.5's hand-fitted values.
+  With new seeds 1 of 18 is off (`docs/reality-check-v0.6.md`).
 - **No model** where two values cannot be told apart (`poor`, `same`); the fast station above (`idle`)
   never `calibrated`.
 

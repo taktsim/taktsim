@@ -45,7 +45,7 @@ pub(crate) enum Command {
         #[arg(value_name = "COMMAND")]
         command: Vec<String>,
     },
-    /// Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `calibration`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
+    /// Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `calibration`, `certificate`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
     Schema {
         /// What to print the schema of.
         #[arg(value_name = "TYPE")]
@@ -336,7 +336,7 @@ pub(crate) struct CalibrateArgs {
     #[arg(long, value_name = "SECONDS")]
     pub(crate) max_seconds: Option<NonZeroU64>,
     /// A new file for the fitted model, `.yaml`, `.yml` or `.json`: the model as it is written,
-    /// with other numbers. Without it the model is only described.
+    /// with other numbers. Its certificate goes beside it. Without it the model is only described.
     #[arg(long, value_name = "PATH")]
     pub(crate) out: Option<PathBuf>,
     /// The most replications at once; otherwise as many as there are cores.

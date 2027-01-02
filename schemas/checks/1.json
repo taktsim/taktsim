@@ -141,6 +141,10 @@
       "additionalProperties": false,
       "description": "What `taktsim calibrate` may change so that the model fits the data, and how many periods it keeps back to judge the result. With it `compare` compares only those.",
       "properties": {
+        "drift": {
+          "$ref": "#/$defs/Ratio",
+          "description": "How far apart the intervals of a value may be between this fit and the one that made the model, as its certificate has it; more is the warning that the value has drifted. 10% when left out."
+        },
         "held_out": {
           "description": "How many of the last periods are kept back from the fit and judge it, at least 2; at least 2 others must be left to fit. `compare` then compares only these.",
           "maximum": 4294967295,
