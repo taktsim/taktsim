@@ -71,6 +71,23 @@ export function setSign(svg: SVGSVGElement, sign: Sign | null): void {
   svg.classList.toggle('none', path === '');
 }
 
+/** The text with each `≠` drawn, as the page's own fonts have no such letter; `name` is what a screen reader says. */
+export function withDrawn(text: string, name: string): (string | SVGSVGElement)[] {
+  return text.split('≠').flatMap((piece, i) => (i === 0 ? [piece] : [unequal(name), piece]));
+}
+
+function unequal(name: string): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg');
+  const path = document.createElementNS(SVG, 'path');
+  svg.setAttribute('viewBox', '0 0 14 14');
+  svg.setAttribute('class', 'unequal');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', name);
+  path.setAttribute('d', 'M2 5h10M2 9h10M10 1.5l-6 11');
+  svg.append(path);
+  return svg;
+}
+
 export function hand(which: Hand): SVGSVGElement {
   const svg = makeSign();
   svg.setAttribute('class', 'hand');

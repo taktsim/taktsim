@@ -20,7 +20,7 @@ import {
 import type { Check, Fit, FitPart } from './fit.ts';
 import { clock, day, duration, parameter, parameters, percent, timeOfDay, who } from './format.ts';
 import type { Row } from './format.ts';
-import { makeSign, setSign } from './icons.ts';
+import { makeSign, setSign, withDrawn } from './icons.ts';
 import { isBuffer, isStation } from './layout.ts';
 import { localAt } from './model.ts';
 import type { Part } from './model.ts';
@@ -494,7 +494,7 @@ export class Panel {
       const button = element(
         'button',
         'station',
-        badge({ place, leads: change.standing === 'leading' }),
+        badge(words, { place, leads: change.standing === 'leading' }),
         element('b', '', change.component),
         element('span', 'share', gainOf(words, explained, change)),
         element('em', '', changeOf(words, model, change)),
@@ -529,7 +529,7 @@ export class Panel {
     const tried = new Rows(words.first.triedHere);
     tried.set(changes.map((change) => [changeOf(words, model, change), gainOf(words, explained, change)]));
     const mark = marksOf(explained).get(part.id);
-    if (mark !== undefined) tried.node.querySelector('h2')!.prepend(badge(mark));
+    if (mark !== undefined) tried.node.querySelector('h2')!.prepend(badge(words, mark));
     tried.node.append(element('p', 'note', goalOf(words, explained)));
     const shows = new Rows(words.first.shows(explained.replications));
     shows.set(evidenceOf(words, model, changes));
@@ -543,7 +543,7 @@ export class Panel {
     const words = this.#words;
     const say = words.fit;
     const title = element('h2', '', say.title);
-    const note = (text: string): HTMLElement => element('p', 'note', text);
+    const note = (text: string): HTMLElement => element('p', 'note', ...withDrawn(text, say.verdicts.differs));
     if (fit.other_line === true) return [element('div', 'lists fit', title, element('p', '', say.otherLine))];
     const parts = (fit.parts ?? []).map((one) => ({ one, checks: checksOf(one, part?.id) }));
     const any = parts.some(({ checks }) => checks.length > 0);
@@ -585,7 +585,7 @@ export class Panel {
       'div',
       'entry',
       element('b', '', whatOf(words, this.#recording.model, part, check)),
-      badge(signOf(check)),
+      badge(words, signOf(check)),
       element('em', '', saidOf(words, check)),
       ...rows.map(([name, value]) => element('div', 'row', element('span', '', name), element('span', '', value))),
     );
@@ -600,7 +600,7 @@ export class Panel {
       'button',
       'entry',
       element('b', '', `${id}: ${whatOf(words, model, part, check)}`),
-      badge(signOf(check)),
+      badge(words, signOf(check)),
       element('em', '', words.fit.both(simulatedOf(words, check), measuredOf(words, check))),
       element('em', '', saidOf(words, check)),
     );

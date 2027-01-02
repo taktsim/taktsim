@@ -16,6 +16,7 @@ import { parse } from 'yaml';
 import { amount } from '../src/amount.ts';
 import { replay } from '../src/connection.ts';
 import type { LoadError } from '../src/error.ts';
+import { allowedOf } from '../src/fit.ts';
 import type { Check } from '../src/fit.ts';
 import type { ModelDocument } from '../src/generated/model.ts';
 import { moment } from '../src/format.ts';
@@ -655,7 +656,12 @@ async function finished(browser: Browser, file: string, edit?: (text: string) =>
 /** What the page says of how well the line fits: its answer, its lists with each value, and its notes. */
 const fitOn = (page: Page): Promise<{ says: string[]; lists: [string, string[][]][]; marked: string[] }> =>
   page.evaluate(() => {
-    const said = (node: Element): string => node.textContent.replaceAll('\u00a0', ' ');
+    // A drawn sign says its name, as a screen reader has it.
+    const said = (node: Element): string => {
+      const copy = node.cloneNode(true) as Element;
+      for (const drawn of copy.querySelectorAll('[role=img]')) drawn.replaceWith(drawn.getAttribute('aria-label')!);
+      return copy.textContent.replaceAll('\u00a0', ' ');
+    };
     const host = document.querySelector('.fit')!;
     return {
       says: [...host.querySelectorAll(':scope > p')].map(said),
@@ -667,7 +673,7 @@ const fitOn = (page: Page): Promise<{ says: string[]; lists: [string, string[][]
         ]),
       ]),
       marked: [...document.querySelectorAll('#labels .label .rank')]
-        .filter((mark) => mark.textContent === '≠')
+        .filter((mark) => said(mark) === 'doesn’t match')
         .map((mark) => mark.parentElement!.lastChild!.textContent!)
         .sort(),
     };
@@ -682,7 +688,7 @@ interface Calibration {
 /** What `compare` prints above the values of each verdict. */
 const PRINTED_VERDICTS = { differs: 'Doesn’t match', cannot_tell_yet: 'Can’t tell yet', agrees: 'Matches' } as const;
 const PAGE_VERDICTS: Readonly<Record<string, readonly [string, string]>> = {
-  differs: ['≠', 'doesn’t match'],
+  differs: ['doesn’t match', 'doesn’t match'],
   cannot_tell_yet: ['?', 'can’t tell yet'],
   agrees: ['=', 'matches'],
 };
@@ -704,11 +710,13 @@ async function measured(
   };
   const number = (unit: string, value: number, half?: number): string =>
     amount(english, unit, value, half ?? null).replaceAll('\u00a0', ' ');
-  const values = ({ unit, simulated, measured, gap }: Check): string[] => {
+  const values = (check: Check): string[] => {
+    const { unit, simulated, measured, gap } = check;
     const [model, data] = [simulated, measured].map(({ value, accuracy }) =>
       number(unit, value!, accuracy.find(({ interval }) => interval !== undefined)?.interval!.half_width),
     );
-    return [model!, data!, `${gap!.value > 0 ? '+' : ''}${number(unit, gap!.value, gap!.half_width)}`];
+    const allowed = allowedOf(english, check).replaceAll('\u00a0', ' ');
+    return [model!, data!, `${gap!.value > 0 ? '+' : ''}${number(unit, gap!.value, gap!.half_width)}`, allowed];
   };
   const parts = [report.held_out_periods.checks, report.fitted_periods.checks];
   const placeOf = ({ metric }: Check): string => /\((.*)\)$/.exec(metric)![1]!;
@@ -749,7 +757,7 @@ async function measured(
       if (checks.length === 0) continue;
       same(
         `the values of ${id}`,
-        lists[i]![1].map(([, sign, verdict, ...numbers]) => [sign, verdict, ...numbers.slice(0, 3)].join(' | ')).sort(),
+        lists[i]![1].map(([, sign, verdict, ...numbers]) => [sign, verdict, ...numbers.slice(0, 4)].join(' | ')).sort(),
         checks.map((check) => [...PAGE_VERDICTS[check.verdict]!, ...values(check)].join(' | ')).sort(),
       );
     }
@@ -776,7 +784,7 @@ async function fits(browser: Browser, name: 'days' | 'later'): Promise<string[]>
         writeFileSync(file, to);
         await page.locator('.fit > p', { hasText: says }).first().waitFor();
       };
-      await edit(text.replace('cycle_time: 35s', 'cycle_time: 36s'), /^The values were those of the line before/);
+      await edit(text.replace('cycle_time: 35s', 'cycle_time: 36s'), /^The document is about another line/);
       const { lists, marked } = await fitOn(page);
       if (lists.length + marked.length > 0) wrongs.push('the values of the line before are beside the new one');
       await edit(text, /^(Rejected|Partially calibrated): /);

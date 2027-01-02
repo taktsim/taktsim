@@ -131,12 +131,8 @@ fn differs(judged: Option<&ComparisonDocument>) -> bool {
 
 /// A rejected model with a value that went as far as it may.
 fn stopped_at_limit(document: &CalibrationDocument) -> Option<String> {
-    let at_limit = |value: &&CalibratedValue| {
-        let far = |limit: &f64| (value.factor / limit - 1.0).abs() < 1e-9;
-        value.within.iter().any(far)
-    };
-    let names: Vec<String> = document.values.iter().filter(at_limit).map(name).collect();
-    (document.reason.as_deref() == Some("differs") && !names.is_empty()).then(|| {
+    let names: Vec<String> = document.stopped_at_limit().into_iter().map(name).collect();
+    (!names.is_empty()).then(|| {
         format!(
             "{} stopped at the limit of `within`. Widen it if a larger change is plausible. Otherwise something is missing in the model.",
             listed(&names, "and")

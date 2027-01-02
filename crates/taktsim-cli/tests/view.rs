@@ -6,7 +6,7 @@ mod support;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::process::{Child, ChildStderr, Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use support::pages::shell_words;
 use support::{Dir, repo};
@@ -1672,7 +1672,10 @@ fn shown_part(document: &Json) -> Json {
 /// What a page is told beside its next recording of how well the line fits.
 fn told_of_fit(page: &mut Page) -> Json {
     let mut after_header = false;
+    // The signs of life that come all the time would keep it waiting for ever.
+    let started = Instant::now();
     loop {
+        assert!(started.elapsed() < PATIENCE, "nothing was told of the fit");
         match page.any() {
             (0, _) => after_header = true,
             (10, fit) => {
@@ -1738,6 +1741,65 @@ fn a_page_shows_how_well_the_line_fits() {
     assert_eq!(told_of_fit(&mut page), expected);
 }
 
+/// What a page hears of a calibration beside its values: what in the data may be wrong, what the
+/// program warns of, another version that judged it, and where a value stopped at its limit, in a
+/// rejected fit alone. A part that a later version names is shown as any comparison.
+#[test]
+fn a_page_hears_what_a_calibration_doubts() {
+    let dir = measured();
+    let args = "calibrate line.yaml later.csv --checks line.checks.yaml --seed 1..5 --max-runs 400 \
+                --max-seconds 600 --out fitted.yaml --format json";
+    let fit = dir.taktsim(&args.split_whitespace().collect::<Vec<&str>>());
+    assert_eq!(fit.code, 5, "{}", fit.stderr);
+    let mut document = fit.json().as_object().unwrap().clone();
+    let set = |within: &mut Json, key: &str, to: Json| {
+        let mut all = within.as_object().unwrap().clone();
+        all.insert(key.to_owned(), to);
+        *within = Json::Object(all);
+    };
+    let faults = json(
+        br#"[{"kind": "gap", "certain": false, "checks": [0], "message": "no rows", "fix": "look"}]"#,
+    );
+    set(document.get_mut("data").unwrap(), "perhaps_wrong", faults);
+    let warning = |name: &str| {
+        let text = format!(r#"{{"kind": "warning", "type": "{name}", "message": "of {name}"}}"#);
+        json(text.as_bytes())
+    };
+    let warnings = ["compare.not_shown_within", "compare.another"].map(warning);
+    let held_out = document.get_mut("held_out_periods").unwrap();
+    set(held_out, "warnings", Json::Array(warnings.to_vec()));
+    let mut periods = held_out["fit_periods"].clone();
+    set(&mut periods, "judged", Json::from("some_new_part"));
+    set(held_out, "fit_periods", periods);
+    document.insert("taktsim_version".to_owned(), Json::from("9.9.9"));
+    let mut value = document["values"][0].clone();
+    let path = value["places"][0]["path"].clone();
+    set(&mut value, "factor", Json::from(2.0));
+    set(
+        &mut value,
+        "within",
+        Json::Array(vec![Json::from(0.5), Json::from(2.0)]),
+    );
+    document.insert("values".to_owned(), Json::Array(vec![value]));
+
+    let mut heard = |reason: &str| {
+        document.insert("reason".to_owned(), Json::from(reason));
+        dir.write("fit.json", &Json::Object(document.clone()).to_string());
+        let shown = ["fitted.yaml", "--fit", "fit.json"];
+        let (view, _) = View::showing(&dir, &shown, Duration::ZERO);
+        told_of_fit(&mut view.page())
+    };
+    let told = heard("differs");
+    assert_eq!(told["doubts"], Json::from(1));
+    assert_eq!(told["made_with"], "9.9.9");
+    assert_eq!(told["at_limit"], Json::Array(vec![path]));
+    let note = Json::object([("message", Json::from("of compare.another"))]);
+    assert_eq!(told["parts"][0]["notes"], Json::Array(vec![note]));
+    assert_eq!(told["parts"][0]["which"], "compared");
+    assert_eq!(told["parts"][1]["which"], "fitted");
+    assert_eq!(heard("reaches_limit")["at_limit"], Json::Null);
+}
+
 /// A comparison alone, beside a stored run and in a saved page, which says which periods it is
 /// of only if the checks file fits a model to some. Windows PowerShell writes what a
 /// program prints as UTF-16, which is read too.
@@ -1801,6 +1863,8 @@ fn a_document_that_is_not_about_this_line_is_refused() {
         let said = json(outcome.stderr.trim().as_bytes());
         assert_eq!(said["type"], error);
         assert_eq!(said["path"], "--fit");
+        let example = said["example"].as_str().unwrap();
+        assert!(example.starts_with("taktsim "), "{example}");
         let was = said["found"].as_str().unwrap();
         assert!(was.contains(found), "{was}");
         assert_eq!(outcome.stdout, "");

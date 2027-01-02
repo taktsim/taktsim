@@ -17,6 +17,8 @@ use super::{Encoded, file_name, focus};
 const ARGUMENT: &str = "--fit";
 /// The documents that it can be, for an error.
 const ALLOWED: &str = "what `taktsim calibrate` or `taktsim compare` prints with `--format json`";
+/// How to make one.
+const EXAMPLE: &str = "taktsim calibrate line.yaml week.csv --checks line.checks.yaml --out line.fitted.yaml --format json > fit.json";
 /// A warning about values that the page shows as not told yet, each with why.
 const SAID_BY_THE_VALUES: &str = "compare.not_shown_within";
 /// What a page needs of no side of a value: one number for each run and each period.
@@ -40,7 +42,8 @@ impl Fit {
         let text = std::fs::read(path).map_err(|error| {
             let line = said(path, "view.fit_io", &error.to_string())
                 .found(error.kind().to_string())
-                .allowed("a file that can be read");
+                .allowed("a file that can be read")
+                .example(EXAMPLE);
             Failure::new(FailureClass::Io, vec![line])
         })?;
         let text = read_text(text).ok_or_else(|| no_report(path, "bytes that are no text"))?;
@@ -87,7 +90,8 @@ impl Fit {
         .allowed(format!(
             "a document about {shown}, {}: show the line as it was compared, with the same `--set`, or after `calibrate` the model that `--out` wrote",
             model.system_hash()
-        ));
+        ))
+        .example("taktsim view line.fitted.yaml --fit fit.json");
         Err(Failure::new(FailureClass::Invalid, vec![line]))
     }
 
@@ -127,7 +131,8 @@ fn no_report(path: &Path, found: &str) -> Failure {
     let what = "it does not say how well a model fits measured data";
     let line = said(path, "view.fit_format", what)
         .found(found)
-        .allowed(ALLOWED);
+        .allowed(ALLOWED)
+        .example(EXAMPLE);
     Failure::new(FailureClass::Invalid, vec![line])
 }
 
@@ -135,7 +140,8 @@ fn not_judged(path: &Path, reason: Option<&str>) -> Failure {
     let what = "`calibrate` ended before it judged a model, so there is nothing to show";
     let line = said(path, "view.fit_not_judged", what)
         .found(reason.unwrap_or("no comparison"))
-        .allowed("a calibration with the verdict of a fitted model, also a rejected one");
+        .allowed("a calibration with the verdict of a fitted model, also a rejected one")
+        .example(EXAMPLE);
     Failure::new(FailureClass::Invalid, vec![line])
 }
 
@@ -152,16 +158,21 @@ fn decoded<T: Decode>(path: &Path, text: &str) -> Result<T, Failure> {
 }
 
 /// Of a calibration the verdict, and the fitted model against both parts of the periods, those
-/// held out first; `None` if nothing was judged.
+/// held out first, and which values stopped at their limit; `None` if nothing was judged.
 fn of_calibration(document: &CalibrationDocument) -> Option<(SystemHash, Json)> {
     let parts = [&document.held_out_periods, &document.fitted_periods];
     let judged: Vec<&ComparisonDocument> = parts.into_iter().flatten().collect();
     let system = judged.first()?.compared.provenance.system_hash;
     let parts = judged.into_iter().map(part);
+    let stopped = document.stopped_at_limit().into_iter();
+    let paths: Vec<String> = stopped
+        .flat_map(|value| value.places.iter().map(|place| place.path.clone()))
+        .collect();
     let shown = report(&document.taktsim_version, parts.collect())
         .with("verdict", &document.verdict)
         .with_optional("reason", document.reason.as_ref())
-        .with("doubts", &count(document.data.perhaps_wrong.len()));
+        .with("doubts", &count(document.data.perhaps_wrong.len()))
+        .with_optional("at_limit", (!paths.is_empty()).then_some(&paths));
     Some((system, shown))
 }
 
@@ -182,7 +193,10 @@ fn report(version: &str, parts: Vec<Json>) -> Json {
 /// single runs, periods and shifts, and what the comparison warns of.
 fn part(document: &ComparisonDocument) -> Json {
     let of_fit = document.fit_periods.as_ref();
-    let which = of_fit.map_or("compared", |periods| &periods.judged);
+    let which = match of_fit.map(|periods| periods.judged.as_str()) {
+        Some(known @ ("held_out" | "fitted")) => known,
+        Some(_) | None => "compared",
+    };
     let checks = document.checks.iter().map(|check| {
         let Json::Object(mut check) = check.encode() else {
             return Json::Null;

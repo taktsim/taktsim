@@ -155,6 +155,8 @@ export interface Words {
     readonly calibration: Readonly<Record<string, string>>;
     readonly rejectedLater: string;
     readonly reachesLimit: string;
+    /** Added to a rejected fit, of values by their paths. */
+    readonly atLimit: (paths: string, values: number) => string;
     /** The answer of a comparison. */
     readonly differ: (values: number, all: number) => string;
     readonly unchecked: (values: number, all: number) => string;
@@ -531,7 +533,7 @@ export const english: Words = {
   fit: {
     title: 'Against the measured data',
     otherLine:
-      'The values were those of the line before this edit, so they are not shown. Compare or calibrate the new line, and open its document.',
+      'The document is about another line than the one shown, so its values are not here. Compare or calibrate this line, and open its document.',
     nothingHere: (component) => `No measured value of ${component} was compared.`,
     simulated: 'Simulated',
     measured: 'Measured',
@@ -579,6 +581,8 @@ export const english: Words = {
       'Rejected: the model fits the periods it was fitted to, but not the later ones. Did something change at the plant in between?',
     reachesLimit:
       'Partially calibrated: nothing in the data contradicts the fitted model, but a fitted value may lie beyond the limits it was given, so the model can still be off.',
+    atLimit: (paths) =>
+      `${paths} stopped at the limit of \`within\`. Widen it if a larger change is plausible. Otherwise something is missing in the model.`,
     differ: (values, all) => `The model does not match the data on ${String(values)} of ${counted(all, 'value')}.`,
     unchecked: (values, all) => `${String(values)} of ${counted(all, 'value')} could not be checked.`,
     untold: (values, all) =>

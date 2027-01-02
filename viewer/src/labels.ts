@@ -180,7 +180,7 @@ export class Labels {
     const sign = makeSign();
     const detail = document.createElement('span');
     const mark = this.#marks.get(part.id);
-    if (mark !== undefined) name.append(badge(mark));
+    if (mark !== undefined) name.append(badge(this.#words, mark));
     name.append(sign, part.id);
     button.append(name, detail);
     button.addEventListener('click', () => {

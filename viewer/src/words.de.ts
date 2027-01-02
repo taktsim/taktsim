@@ -229,7 +229,7 @@ export const german: Words = {
   fit: {
     title: 'Verglichen mit den Messdaten',
     otherLine:
-      'Die Werte galten für die Linie vor dieser Änderung und werden deshalb nicht gezeigt. Vergleiche oder kalibriere die neue Linie und öffne sie mit deren Dokument.',
+      'Das Dokument gehört zu einer anderen Linie als der gezeigten, deshalb stehen seine Werte nicht hier. Vergleiche oder kalibriere diese Linie und öffne sie mit ihrem Dokument.',
     nothingHere: (component) => `Von ${component} wurde kein gemessener Wert verglichen.`,
     simulated: 'Simuliert',
     measured: 'Gemessen',
@@ -279,6 +279,8 @@ export const german: Words = {
       'Abgelehnt: Das Modell passt zu den Zeiträumen, an die es angepasst wurde, aber nicht zu den späteren. Hat sich dazwischen in der Fabrik etwas geändert?',
     reachesLimit:
       'Teilweise kalibriert: Nichts in den Daten widerspricht dem angepassten Modell, aber ein angepasster Wert kann jenseits seiner Grenzen liegen. Es kann noch danebenliegen.',
+    atLimit: (paths, values) =>
+      `${paths} ${values === 1 ? 'ging' : 'gingen'} bis an die Grenze von \`within\`. Setze sie weiter, wenn eine größere Änderung plausibel ist. Sonst fehlt etwas im Modell.`,
     differ: (values, all) => `Bei ${String(values)} von ${werte(all)} passt das Modell nicht zu den Daten.`,
     unchecked: (values, all) => `${String(values)} von ${werte(all)} ließen sich nicht prüfen.`,
     untold: (values, all) =>

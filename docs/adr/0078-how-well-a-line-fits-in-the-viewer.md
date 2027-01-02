@@ -33,17 +33,19 @@ mark, as Windows PowerShell 5.1 writes what a program prints.
 ### 2. It must be about the line that is shown
 
 The document names the system it is about, by the system hash (ADR-0020 §8). `view` starts only if
-the line has the same one. Seeds, dates, orders and `fill` are not part of it: they make another run
-of the same line. After an edit that changes the line, the page no longer shows the values and says
-why; when the edit is taken back they return. So no value ever stands beside a line that it does not
-describe.
+the line has the same one. The hash leaves out what makes another run of the same line: the whole
+`experiment`, with its seeds, start, horizon and warm-up, and `observe`, `orders`, `exceptions`,
+`fill` and `recorded`. So the values always belong to the line that is shown, but perhaps to another
+run of it, and the page says that they are not from the run shown. After an edit that changes the
+line, the page no longer shows the values and says why; when the edit is taken back they return.
 
 ### 3. What the page shows
 
 The page calculates and judges nothing (ADR-0061): each value, interval, gap, threshold and verdict
 is the document's.
 
-- **The whole line:** the verdict in a sentence, then every value with both numbers, those that do
+- **The whole line:** the verdict in a sentence, with the values that stopped at the limit of
+  `within` if the fit was rejected, then every value with both numbers, those that do
   not match first. After a fit, the periods kept back come first and open, and those it was fitted to
   are folded up, as they prove little.
 - **A station, or any other component:** its own values with the simulated and the measured one, the

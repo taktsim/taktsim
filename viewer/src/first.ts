@@ -1,5 +1,6 @@
 // What to change first: the answer of `taktsim explain`, about the run on the page (ADR-0071 §7).
 import { amount } from './amount.ts';
+import { withDrawn } from './icons.ts';
 import type { Model, Part } from './model.ts';
 import type { Words } from './words.ts';
 
@@ -99,10 +100,10 @@ export function marksOf(explained: Explained | null): ReadonlyMap<string, Mark> 
 }
 
 /** The mark as the page shows it: a step with a number or a sign, lit if it leads. */
-export function badge({ place, leads }: Mark): HTMLElement {
+export function badge(words: Words, { place, leads }: Mark): HTMLElement {
   const made = document.createElement('i');
   made.className = leads ? 'rank leads' : 'rank';
-  made.textContent = String(place);
+  made.append(...withDrawn(String(place), words.fit.verdicts.differs));
   return made;
 }
 

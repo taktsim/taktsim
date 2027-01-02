@@ -232,6 +232,19 @@ test('a calibration says its verdict, and what kind of it', () => {
   assert.equal(answer('a_new_one'), 'a new one');
 });
 
+test('a rejected fit names the values that went as far as they may', () => {
+  const wrong = part([check('throughput(out)', 'differs')], { which: 'fitted' });
+  const fit = (...at_limit: string[]): Fit => ({ verdict: 'rejected', parts: [wrong], at_limit });
+  const [weld, cut] = ['components.weld.cycle_time', 'components.cut.cycle_time'] as const;
+  assert.equal(
+    answerOf(english, fit(weld)),
+    `${english.fit.calibration['rejected']!} ${weld} stopped at the limit of \`within\`. Widen it if a larger change is plausible. Otherwise something is missing in the model.`,
+  );
+  assert.ok(answerOf(german, fit(weld)).includes(`${weld} ging bis an die Grenze`));
+  assert.ok(answerOf(german, fit(weld, cut)).includes(`${weld}, ${cut} gingen bis an die Grenze`));
+  assert.equal(answerOf(english, fit()), english.fit.calibration['rejected']);
+});
+
 test('a comparison says how many values do not match, could not be checked or cannot be told', () => {
   const answer = (...verdicts: [string, string?][]): string =>
     answerOf(english, {
