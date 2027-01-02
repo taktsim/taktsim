@@ -1,6 +1,6 @@
 # ADR-0073: Fitting a model to measured data
 
-- Status: accepted (2027-01-02, PR #373); §1, §2, §4 to §6, §8 completed by its command
+- Status: accepted (2027-01-02, PR #373); §1, §2, §4 to §6, §8 completed by #382, #384
 - Blocks: M49 to M51
 - Amends: spec §4 to §7, §10, §15; ADR-0019 §3, §7; ADR-0020 §8; ADR-0036 §3, §8, §9
 - Evidence: `benchmarks/statistics/adr-0073/`
