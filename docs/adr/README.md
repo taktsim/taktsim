@@ -91,6 +91,7 @@ measurements.
 | [0074](0074-what-is-different-on-one-date.md) | `exceptions` say what is different on one date: other hours of a shift, a shift more or less, people who are missing; and an Operator can state a share of people missing by chance | accepted | M46 |
 | [0075](0075-what-is-wrong-in-a-plants-data.md) | `check-data` names each fault in measured data with its row, and says how much of them can be used | accepted | M48 |
 | [0076](0076-a-run-that-starts-with-units.md) | `fill` says which units are where when a run starts, and how much of its cycle each still needs; they count in the results and have no lead time | accepted | M47 |
+| [0077](0077-what-each-stop-of-a-day-cost.md) | `stop-costs` plays a day again with the stops it had and without each of them; missing parts are judged by the ordinary days | accepted | M51 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters; roadmap,

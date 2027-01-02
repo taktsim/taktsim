@@ -1221,22 +1221,19 @@ requests: the fitting; the report, with the part of the data held out; the certi
 - Proof: on a fitted model and on one that was rejected, each value, its error and its
   verdict are those of the report, and a station without measured values says so.
 
-**M51 What each stop of a day cost.** Two pull requests: the command, whose result an
-agent can read, then its view.
+**M51 What each stop of a day cost.** Status: designed in ADR-0077 (2027-01-02, PR #381).
+Two pull requests: the command, whose result an agent can read, then its view.
 
 - One gives the list of a day's stops and its count. taktsim plays that day again with
   these stops in place of random ones, and then without each of them in turn: so many
   parts did this stop cost. If the count is lower than the stops explain, it says how
   many parts are missing.
 - `explain` ranks changes for the average day; this is about one day that was. It takes
-  from before: the list of stops as observations; the start from a stated fill, so that
-  a day begins where the one before ended; and the fitted cycle times. In a trial on
+  from before: the list of stops as observations, and the fitted cycle times. The days
+  before are played too, so that a day begins where the one before ended. In a trial on
   simulated days, a cycle time 5 % too short made it report missing parts on 38 of 40
   days on which nothing was missing. So it says nothing about a day until a check shows
   that the model matches ordinary days.
-- To settle first: the model's input for a stop at a stated time, which does not exist
-  today; what happens to the stops after one that is left out; and the people who
-  cleared them.
 - Proof: a day calculated by hand; and the generated days of spec §11, with and without
   a station that was secretly slower. The viewer shows the values and verdicts of the
   command.
