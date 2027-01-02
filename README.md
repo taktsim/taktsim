@@ -287,6 +287,7 @@ starts from it.
   planned stops that come at a different time each day, each counted as a loss
   or as planned downtime; every KPI per shift. And what is different on one date: a
   shift that ends early, is closed or extra, or a person who is missing.
+- People who are missing by chance: a share of a group, and how long they stay away.
 - Routing: conditions on a part's variant, choosing the shortest queue or
   the first free machine, splits by share, rework loops, dispatching
   rules.

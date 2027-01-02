@@ -1163,6 +1163,9 @@
             "id": {
               "$ref": "#/$defs/ComponentId"
             },
+            "missing": {
+              "$ref": "#/$defs/Missing"
+            },
             "people": {
               "description": "How many people the group has. Each does one task at a time, and any of them can do what the group does. A group is on no edge of `flow`: the tasks name it, in `by`, `cycle_by`, `inspect_by` and `repair_by`.",
               "maximum": 1000,
@@ -2493,6 +2496,34 @@
         "$ref": "#/$defs/Material"
       },
       "type": "array"
+    },
+    "Missing": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Ratio",
+          "description": "The share of the people who are missing, over many shifts, from 0% to 90%, written with its unit."
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "share": {
+              "$ref": "#/$defs/Ratio",
+              "description": "The share of the people who are missing, over many shifts, from 0% to 90%, written with its unit."
+            },
+            "shifts": {
+              "description": "How many shifts in a row somebody who is missing stays away, on average. Absent: each shift is drawn on its own, whoever was missing in the last one.",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          "required": [
+            "share"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "Who is missing by chance, such as people who are ill: the share of the group's people, or `{share: 6%, shifts: 3}` with how many shifts in a row somebody stays away on average. Drawn for each person as a shift of the group's calendar begins, until the next one begins. An entry of `exceptions` says how many are missing on its date in place of the draw. Absent: nobody."
     },
     "Model": {
       "additionalProperties": false,

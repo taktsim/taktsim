@@ -1,7 +1,7 @@
 # ADR-0068: The people a line needs
 
 - Status: accepted (2026-12-27, PRs #325 and #327)
-- Changed since by ADR-0069 (§5, who gives out equipment; §6, the priority of `PeopleDue`), ADR-0074 (§3, §6, §7, people who are missing)
+- Changed since by ADR-0069 (§5, who gives out equipment; §6, the priority of `PeopleDue`), ADR-0074 (§1, §3, §6, §7, people who are missing)
 - Blocks: M36, M37
 - Amends: spec §4, §14; ADR-0022 §5, §8; ADR-0033 §2; ADR-0037 §5; ADR-0061 §3; ADR-0067 §1, §4
 

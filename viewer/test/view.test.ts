@@ -133,6 +133,16 @@ test('a moment is written as --at takes it, and not before what begins there', (
   assert.deepEqual([0, 604800, 2281.4301, 0.1 + 0.2].map(asArgument), ['0s', '604800s', '2281.431s', '0.3s']);
 });
 
+test('who is missing by chance stands among the parameters of a group', () => {
+  assert.deepEqual(parameters({ people: 4, missing: '6%' }, english), [
+    ['People', '4'],
+    ['Missing by chance', '6%'],
+  ]);
+  assert.deepEqual(parameters({ missing: { share: '6%', shifts: 3 } }, german), [
+    ['Fehlen zufällig', '6%, im Mittel 3 Schichten am Stück'],
+  ]);
+});
+
 test('what people do in a cycle stands among the parameters, with who does it', () => {
   const machine = {
     cycle_time: '1min',

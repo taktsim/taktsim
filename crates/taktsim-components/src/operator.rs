@@ -18,9 +18,11 @@ use taktsim_model::{
 use taktsim_units::{SimDuration, SimTime};
 
 use crate::clock;
+use crate::dated::HowMany;
 use crate::flow::{Flow, FlowShared, StationFacts, StatusFact};
 use crate::machine::sampler;
 use crate::message::{FlowMessage, PersonStateNote, StationTask};
+use crate::missing::{Draws, Missing};
 use crate::params::draws;
 use crate::people::{Crew, People, PeoplePlan};
 use crate::run::{BuildError, ClockEnd, ComponentType, Creation, Ports, Wiring};
@@ -48,7 +50,8 @@ impl Decode for WalkingTime {
 }
 
 /// `type: Operator`: a group of people who can stand in for each other. `people`, how
-/// many they are, and `walking_time`, their way to a task, default none. What they do is
+/// many they are, `walking_time`, their way to a task, default none, and `missing`, the share
+/// of them who are missing by chance. What they do is
 /// written at the task: `by` in a kind of stop and in `setup`, and `repair_by`.
 ///
 /// ```
@@ -74,6 +77,7 @@ impl Decode for WalkingTime {
 pub struct Operator {
     people: u16,
     walking_time: Option<Distribution>,
+    missing: Option<Missing>,
 }
 
 impl Operator {
@@ -98,6 +102,19 @@ impl Operator {
         self.people
     }
 
+    /// The entry of the group `id` with everybody there.
+    pub(crate) fn without_missing(&self, id: &str) -> String {
+        Json::object([("id", Json::from(id)), ("type", Json::from(Self::TYPE))])
+            .with("people", &Json::from(u64::from(self.people)))
+            .with_optional("walking_time", self.walking_time.as_ref())
+            .to_string()
+    }
+
+    /// Whether some of them are missing by chance.
+    pub(crate) fn misses_by_chance(&self) -> bool {
+        self.missing.is_some_and(Missing::happens)
+    }
+
     /// Whether the way to a task takes them any time.
     pub(crate) fn walks(&self) -> bool {
         self.walking_time
@@ -109,6 +126,7 @@ impl Encode for Operator {
     fn encode(&self) -> Json {
         Json::object([("people", Json::from(u64::from(self.people)))])
             .with_optional("walking_time", self.walking_time.as_ref())
+            .with_optional("missing", self.missing.as_ref())
     }
 }
 
@@ -119,6 +137,7 @@ impl ComponentParams for Operator {
     fn decode(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let people = fields.required::<People>("people");
         let walking_time = fields.optional::<WalkingTime>("walking_time");
+        let missing = fields.optional::<Missing>("missing");
         fields.describe_key(
             "people",
             "How many people the group has. Each does one task at a time, and any of them can \
@@ -128,6 +147,7 @@ impl ComponentParams for Operator {
         Some(Self {
             people: people?.0,
             walking_time: walking_time?.map(|time| time.0),
+            missing: missing?,
         })
     }
 }
@@ -137,7 +157,7 @@ impl ComponentType<Flow> for Operator {
     const STATES: &'static [&'static str] = &PersonState::NAMES;
     const CREATION: Creation = Creation::Never;
     const FOLLOWS_CALENDAR: bool = true;
-    const SUMMARY: &'static [&'static str] = &["people", "walking_time"];
+    const SUMMARY: &'static [&'static str] = &["people", "walking_time", "missing"];
 
     /// It holds no parts.
     fn places(&self) -> u32 {
@@ -148,8 +168,9 @@ impl ComponentType<Flow> for Operator {
         let Self {
             people: _,
             walking_time,
+            missing,
         } = self;
-        walking_time.as_ref().is_some_and(draws)
+        walking_time.as_ref().is_some_and(draws) || missing.is_some_and(Missing::happens)
     }
 
     fn facts(&self) -> StationFacts {
@@ -178,6 +199,7 @@ impl ComponentType<Flow> for Operator {
             people: vec![Person::default(); usize::from(self.people)],
             absences: shared.absences(wiring.id()).iter().copied().collect(),
             missing: 0,
+            by_chance: self.missing.filter(|m| m.happens()).map(Draws::new),
             asked: Vec::new(),
             works: !follow.is_some_and(|f| f.starts_off),
             leave: follow.is_some_and(|f| f.work == Some(WorkRule::Pause)),
@@ -244,10 +266,12 @@ struct Group {
     first: (String, Option<ComponentId>),
     people: Vec<Person>,
     /// From when how many of them are missing, for the times to come.
-    absences: VecDeque<(u64, u16)>,
+    absences: VecDeque<(u64, HowMany)>,
     /// How many are missing now. While more are on a task than are there, some of them only
     /// finish it: each of those is missing as soon as they are done.
     missing: u16,
+    /// Who is missing by chance.
+    by_chance: Option<Draws>,
     /// The tasks they are asked for at this instant, until all of them are known.
     asked: Vec<(ComponentId, u32, StationTask)>,
     /// Whether it is working time.
@@ -402,12 +426,15 @@ impl Group {
     /// Takes over how many are missing from now on, if that changes now.
     fn count_missing(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
         let now = ctx.now().as_nanos();
-        let mut changed = false;
+        let before = self.missing;
         while let Some((_, missing)) = self.absences.pop_front_if(|(from, _)| *from <= now) {
-            self.missing = missing;
-            changed = true;
+            self.missing = match (missing, &mut self.by_chance) {
+                (HowMany::Stated(people), _) => people,
+                (HowMany::Drawn(shift), Some(draws)) => draws.of(shift),
+                (HowMany::Drawn(_), None) => 0,
+            };
         }
-        if !changed {
+        if self.missing == before {
             return Ok(());
         }
         self.settle();
@@ -486,6 +513,9 @@ impl Component<FlowMessage> for Group {
         }
         if let Some(dispatcher) = &mut self.dispatcher {
             dispatcher.start(ctx)?;
+        }
+        if let Some(draws) = &mut self.by_chance {
+            draws.start(self.people.len(), ctx)?;
         }
         self.count_missing(ctx)?;
         self.write_notes(ctx);

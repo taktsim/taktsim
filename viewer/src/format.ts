@@ -108,6 +108,7 @@ export function parameter(value: unknown, words: Words): string {
     const lasts = parameter(time, words);
     return v['by'] === undefined ? lasts : `${lasts}, ${words.by(who(v['by'] as By, words))}`;
   }
+  if (v['share'] !== undefined && v['shifts'] !== undefined) return `${text('share')}, ${words.inARow(text('shifts'))}`;
   switch (v['dist']) {
     case 'triangular':
       return words.rangeMostly(text('min'), text('max'), text('mode'));

@@ -9,7 +9,7 @@ use taktsim_model::{
 };
 
 use crate::calendar::{self, Plan, ShiftCalendar, StopAtStart};
-use crate::dated::{self, Absences, Dated};
+use crate::dated::{self, Absences, Dated, Usual};
 use crate::equipment::Equipment;
 use crate::flow::kit_keys;
 use crate::flow::{StationFacts, stop_kinds};
@@ -447,9 +447,9 @@ pub(crate) fn prepare(document: &Document) -> Prepared {
     let (Some(start), Some(local)) = (experiment.start(), experiment.local_time()) else {
         return Prepared::default();
     };
-    let is_group = |id: &str| {
+    let group = |id: &str| {
         let mut components = document.components().iter();
-        components.any(|c| c.id() == id && c.params::<Operator>().is_some())
+        components.find(|c| c.id() == id)?.params::<Operator>()
     };
     for (component, params) in calendars(document) {
         let dated = Dated::of(document, component.id(), params);
@@ -463,6 +463,16 @@ pub(crate) fn prepare(document: &Document) -> Prepared {
             .filter(|rule| rule.calendar().id() == component.id())
             .flat_map(|rule| rule.applies_to().iter().map(|r| r.id().to_owned()))
             .collect();
+        // As many shifts as with the exceptions, or a few more: past the most a run may have, the
+        // draws go by those with them.
+        let usual = params
+            .expand(
+                &local,
+                start.instant(),
+                experiment.horizon(),
+                &Dated::default(),
+            )
+            .map_or_else(|_| Usual::of(&expansion), |usual| Usual::of(&usual));
         let plan = Plan::new(&expansion, start.instant(), &local, followers);
         for rule in document
             .shifts()
@@ -470,9 +480,13 @@ pub(crate) fn prepare(document: &Document) -> Prepared {
             .filter(|rule| rule.calendar().id() == component.id())
         {
             for reference in rule.applies_to() {
-                if is_group(reference.id()) {
-                    let missing =
-                        dated::absences(document, reference.id(), Some((params, &expansion)));
+                if let Some(group) = group(reference.id()) {
+                    let missing = dated::absences(
+                        document,
+                        reference.id(),
+                        Some((params, &expansion)),
+                        group.misses_by_chance().then_some(&usual),
+                    );
                     absences.insert(reference.id().to_owned(), missing);
                 }
                 follows.insert(
@@ -493,7 +507,7 @@ pub(crate) fn prepare(document: &Document) -> Prepared {
         .iter()
         .filter(|c| c.params::<Operator>().is_some() && !follows.contains_key(c.id()))
     {
-        let missing = dated::absences(document, group.id(), None);
+        let missing = dated::absences(document, group.id(), None, None);
         absences.insert(group.id().to_owned(), missing);
     }
     absences.retain(|_, missing| !missing.is_empty());
@@ -563,7 +577,7 @@ pub(crate) fn unreachable_states(
         if !operator.walks() {
             never.push("walking");
         }
-        if !dated::names(document, component.id()) {
+        if !operator.misses_by_chance() && !dated::names(document, component.id()) {
             never.push("missing");
         }
         return never;

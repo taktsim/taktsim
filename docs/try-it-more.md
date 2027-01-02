@@ -2104,3 +2104,48 @@ panel says how many are there and how many are missing. On the strip below, Frid
 
 **Look for:** How often is a week at your plant like the plan? Could you write down what was different
 in the last one?
+
+## 28. When somebody is ill
+
+You'll see what it costs a line that people are missing on days that nobody knows beforehand.
+
+Step 27 said on which date a fitter is missing. For the weeks to come you know only how often: say
+15 % of the shifts in a bad winter. Stay in the folder of step 27 (or go to a copy of
+`benchmarks/try-it/exceptions/`), and run:
+
+```sh
+taktsim sweep line.yaml --vary components.fitters.missing=0%,15% --seed 1..100
+```
+
+```text
+Fitters missing at 2 settings, 100 runs each.
+
+  fitters missing  boxes parts per hour  boxes time from start to finish
+  0%               97.6 ± 0.3            1 min 2.68 s ± 0.16 s
+  15%              95.5 ± 0.8            1 min 4.2 s ± 0.6 s
+
+Boxes parts per hour is highest at 0%, and at every other setting it is lower.
+```
+
+One fitter can do for two presses, and that costs little. But there are shifts in which both are
+missing, and then every jam waits for the next shift. Each fitter is drawn as a shift
+begins. Wednesday morning stays as the file says, one fitter missing: a date you state goes before the
+draw.
+
+Somebody who is ill is rarely back after one shift. Say how many shifts of the calendar they stay away
+on average:
+
+```sh
+taktsim run line.yaml --seed 1..100 --set "components.fitters.missing={share: 15%, shifts: 5}"
+```
+
+```text
+In 120 h, two-presses-week made 11400 ± 200 parts, 95.3 ± 1.6 parts per hour. That is the average of 100 runs, 95 % sure to within the ±.
+```
+
+The average week is like the one at 15 % before, as just as many are missing. But its ± is twice as
+wide with as many runs, because the weeks differ more from one another: in most of them nearly everybody
+is there, and in a few both fitters are ill for days. In your own file, write it with the group: `{id: fitters, type: Operator, people: 2, missing: {share: 6%, shifts: 5}}`.
+
+**Look for:** Do you know the share for your plant, and how long somebody is away? How many people would
+you need so that a winter like that costs you nothing?

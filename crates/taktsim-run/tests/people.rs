@@ -359,14 +359,20 @@ fn a_run_that_ends_as_a_shift_begins_waits_for_who_is_missing() {
              exceptions:\n{missing}"
         )
     };
-    for yaml in [line(1, "fitters"), line(2, "{of: fitters, people: 2}")] {
+    let stated = line(1, "fitters");
+    // The same with 15 % missing by chance, and no exceptions.
+    let drawn = stated.split("exceptions:").next().unwrap();
+    let drawn = drawn
+        .replace("people: 1", "people: 1, missing: 15%")
+        .replace("horizon: 3d", "horizon: 7d");
+    for yaml in [&stated, &line(2, "{of: fitters, people: 2}"), &drawn] {
         let dir = TempDir::new();
         let seeds: Vec<u64> = (1..=20).collect();
         let request = RunRequest {
             seeds: &seeds,
             ..RunRequest::new()
         };
-        let ran = run_text(&yaml, &request, &dir.store()).unwrap().result;
+        let ran = run_text(yaml, &request, &dir.store()).unwrap().result;
         assert!(ran.complete);
         let ended = |run: &taktsim_run::RunEntry| run.stop_reason == "horizon";
         assert!(ran.runs.iter().all(ended));
