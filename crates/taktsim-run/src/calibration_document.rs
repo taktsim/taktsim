@@ -225,6 +225,27 @@ impl CalibrationDocument {
         text
     }
 
+    /// The values of a rejected model that went as far as `within` let them: a wider limit, or
+    /// what the model lacks, may be why it does not match the data. None for another verdict.
+    ///
+    /// ```
+    /// use taktsim_run::CalibrationDocument;
+    ///
+    /// fn may_go_on(document: &CalibrationDocument) -> bool { !document.stopped_at_limit().is_empty() }
+    /// ```
+    #[must_use]
+    pub fn stopped_at_limit(&self) -> Vec<&CalibratedValue> {
+        let at_limit = |value: &&CalibratedValue| {
+            let far = |limit: &f64| (value.factor / limit - 1.0).abs() < 1e-9;
+            value.within.iter().any(far)
+        };
+        if self.reason.as_deref() == Some("differs") {
+            self.values.iter().filter(at_limit).collect()
+        } else {
+            Vec::new()
+        }
+    }
+
     /// Whether the fitted model may be used: the verdict is `calibrated` or
     /// `partially_calibrated`.
     ///

@@ -59,6 +59,8 @@ export interface Fit {
   /** Of a calibration. */
   readonly verdict?: string;
   readonly reason?: string;
+  /** Where the fitted values of a rejected model stand that went as far as they may. */
+  readonly at_limit?: readonly string[];
   /** How much in the data may be wrong, which only the plant can say. */
   readonly doubts?: number;
   /** The version of taktsim that judged it, if it is another one. */
@@ -158,8 +160,14 @@ export function titleOf(words: Words, { which, periods, shifts }: FitPart, check
   return misses === 0 ? title : `${title}: ${words.fit.misses(misses, checks.length)}`;
 }
 
-/** The answer of the document on the whole line, in a sentence or two. */
-export function answerOf(words: Words, { verdict, reason, parts = [] }: Fit): string {
+/** The answer of the document on the whole line, in a few sentences. */
+export function answerOf(words: Words, fit: Fit): string {
+  const { at_limit = [] } = fit;
+  const answer = verdictAnswer(words, fit);
+  return at_limit.length === 0 ? answer : `${answer} ${words.fit.atLimit(listed(words, at_limit), at_limit.length)}`;
+}
+
+function verdictAnswer(words: Words, { verdict, reason, parts = [] }: Fit): string {
   const say = words.fit;
   if (verdict !== undefined) {
     const differs = (one: FitPart): boolean => one.checks.some((check) => verdictOf(check) === 'differs');

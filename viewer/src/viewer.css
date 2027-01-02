@@ -265,6 +265,20 @@ main {
   background: var(--ink);
   color: var(--ground);
 }
+/* As large as the letters beside it. */
+.unequal {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.15em;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+}
+.rank .unequal {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2;
+}
 h2 .rank {
   margin-right: 8px;
 }
@@ -337,6 +351,10 @@ ul {
   border-top: 1px solid var(--line);
   font: 400 12px/16px var(--mono);
   text-align: left;
+}
+/* A drawn sign has no baseline of letters. */
+.entry .rank {
+  align-self: start;
 }
 .entry b {
   overflow-wrap: anywhere;
