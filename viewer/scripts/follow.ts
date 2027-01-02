@@ -257,6 +257,34 @@ async function touched(browser: Browser, name: string, stops: boolean): Promise<
   });
 }
 
+/** What is wrong with the page in a browser that cannot draw the line: it says so, and shows no control that does nothing. */
+async function undrawn(browser: Browser, touch: boolean): Promise<string[]> {
+  return saved(fileOf(SAVED), async (url) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 780 },
+      hasTouch: touch,
+      isMobile: touch,
+    });
+    const page = await context.newPage();
+    try {
+      await page.addInitScript(() => {
+        HTMLCanvasElement.prototype.getContext = () => null;
+      });
+      await page.goto(url);
+      await page.waitForSelector('body.bare');
+      return await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('footer, button')]
+          .filter((part) => part.checkVisibility())
+          .map((part) => `without a drawing it shows ${part.id || part.localName}`),
+      );
+    } catch (error) {
+      return [String(error)];
+    } finally {
+      await context.close();
+    }
+  });
+}
+
 /** What `taktsim validate` warns of. */
 const warnings = (file: string): readonly LoadError[] =>
   (answer('validate', file) as { warnings: readonly LoadError[] }).warnings;
@@ -964,6 +992,13 @@ for (const name of [...STOPPING, LONG]) {
   const wrongs = await touched(browser, name, name !== LONG);
   console.log(`${name.padEnd(28)} by touch: ${wrongs.length === 0 ? 'all in reach' : 'wrong'}`);
   for (const one of wrongs) console.error(`  ${name}, by touch: ${one}`);
+  failed.push(...wrongs);
+}
+for (const touch of [false, true]) {
+  const wrongs = await undrawn(browser, touch);
+  const how = touch ? 'by touch' : 'by mouse';
+  console.log(`${SAVED.padEnd(28)} not drawn, ${how}: ${wrongs.length === 0 ? 'no dead control' : 'wrong'}`);
+  for (const one of wrongs) console.error(`  ${SAVED}, ${how}: ${one}`);
   failed.push(...wrongs);
 }
 for (const zone of ['Europe/Berlin', 'America/New_York']) {

@@ -991,7 +991,7 @@ footer {
 /* The speeds and the steps to a stop go beside the clock where they fit, and get a row of their own where not: how wide
    the clock is depends on its date and its days. */
 @media (pointer: coarse) and (max-width: 900px) {
-  body:not(.presenting) footer {
+  body:not(.presenting, .bare) footer {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
