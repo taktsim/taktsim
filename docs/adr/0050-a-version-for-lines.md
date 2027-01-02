@@ -9,7 +9,8 @@
   (special rules without Rust, first in v0.7; the content of v0.5, and Conveyor to v0.7) and on
   2026-12-27 (people missing by chance, in v0.6) and on 2027-01-01 (what each stop of a day cost,
   in v0.6, and what would overturn a change, in v0.7; the results of a run in the viewer, before the
-  fitting; that they are the first part of v0.6 is by review; how the fitting is proved); the text
+  fitting; that they are the first part of v0.6 is by review; how the fitting is proved) and on
+  2027-01-02 (the viewer's three places, in v0.7, and the viewer on a phone); the text
   below is what holds now
 - Full text, with every place that was amended:
   `git show 33f4d47:docs/adr/0050-a-version-for-lines.md`
@@ -127,6 +128,11 @@ Right after `optimize` comes what would overturn a change that somebody already 
 2027-01-01): a simpler one that brings as much, and how far each number may be off.
 Rejected: a key of its own for each rule, since each new rule would wait for a release; and
 program code in a model, since a model is data and mistakes in code show only during a run.
+
+In v0.7 the viewer gets three places, Answer, Line and Numbers, and works as well on a phone (owner,
+2027-01-02).
+Rejected: a mode of the viewer for each kind of person, since people change roles, two of them
+would see different things, and a simple mode tends to hide how sure an answer is.
 
 **v0.8 Plant** gains Store with replenishment and release control (push, Kanban), unplaced until
 2026-12-24.
