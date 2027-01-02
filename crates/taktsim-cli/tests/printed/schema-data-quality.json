@@ -163,7 +163,7 @@
             "type": "integer"
           },
           "seconds": {
-            "description": "How long it is; in a model with shift calendars, only the working time in it.",
+            "description": "How much of it lies in the periods; in a model with shift calendars, only the working time in them.",
             "type": "number"
           },
           "signal": {
@@ -175,7 +175,7 @@
             "type": "string"
           },
           "worked_on": {
-            "description": "The station whose states say that it worked on in this time. Only then does a `silence` or an `unchanged` lower the score.",
+            "description": "The station, by its `entity` in the data, whose states say that it worked on in this time. Only then does a `silence` or an `unchanged` lower the score.",
             "type": "string"
           }
         },
