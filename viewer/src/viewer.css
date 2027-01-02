@@ -988,23 +988,19 @@ footer {
     min-width: 0;
   }
 }
-/* The speeds and the steps to a stop need 320 pixels: they get a row of their own before they would lie on each other. */
+/* The speeds and the steps to a stop go beside the clock where they fit, and get a row of their own where not: how wide
+   the clock is depends on its date and its days. */
 @media (pointer: coarse) and (max-width: 900px) {
-  footer {
-    column-gap: 8px;
+  body:not(.presenting) footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
-}
-@media (pointer: coarse) and (max-width: 639.98px) {
-  footer {
-    grid-template: 'hands' auto 'speeds' auto 'strip' auto / minmax(0, 1fr);
+  body:not(.presenting) #second {
+    flex: 1 0 auto;
   }
-  #second {
-    justify-self: stretch;
-  }
-}
-@media (pointer: coarse) and (max-width: 760px) {
-  body:not(.presenting) footer:has(#since:not([hidden])) {
-    grid-template: 'hands' auto 'speeds' auto 'strip' auto / minmax(0, 1fr);
+  body:not(.presenting) #strip {
+    flex: 0 0 100%;
   }
 }
 @media (pointer: coarse) and (max-width: 460px) {
