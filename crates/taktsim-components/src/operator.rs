@@ -425,6 +425,11 @@ impl Group {
         if let Some((from, _)) = self.absences.front() {
             let after = SimTime::from_nanos(*from).checked_duration_since(ctx.now());
             clock::schedule(after.ok(), FlowMessage::PresenceDue, &self.clock_end, ctx)?;
+        } else if self.missing > 0 {
+            // A run knows the shifts up to its end. Whoever is missing in the last one, which can
+            // begin just there, comes back in a later one: work that waits for them waits past
+            // the horizon and does not stall.
+            self.clock_end.wait_never_ends();
         }
         Ok(())
     }

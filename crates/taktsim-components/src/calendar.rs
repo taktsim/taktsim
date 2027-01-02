@@ -1224,8 +1224,8 @@ pub(crate) struct StopWindow {
 pub(crate) struct Expansion {
     /// The shifts whose window meets the run's, numbered by position.
     pub(crate) shifts: Vec<Occurrence>,
-    /// The start and entry of the first shift after the run, if any comes.
-    pub(crate) after: Option<(Timestamp, u16)>,
+    /// The first shift that starts at the run's end or later, if any comes.
+    pub(crate) after: Option<Occurrence>,
 }
 
 /// More shifts meet the run than a result lists.
@@ -1396,11 +1396,10 @@ impl ShiftCalendar {
             day.clear();
             self.on(date, local, dated, &mut day);
             day.sort_by_key(|o| o.from);
-            if let Some(next) = day
-                .iter()
-                .find(|o| i128::from(o.from.as_unix_nanos()) >= end_ns)
-            {
-                after = Some((next.from, next.entry));
+            after = day
+                .drain(..)
+                .find(|o| i128::from(o.from.as_unix_nanos()) >= end_ns);
+            if after.is_some() {
                 break;
             }
             date = date.next();
@@ -1561,13 +1560,13 @@ impl Plan {
                     .collect(),
             });
         }
-        if let Some((after, entry)) = expansion.after {
+        if let Some(after) = &expansion.after {
             let shift = Some(ShiftRef {
-                entry,
+                entry: after.entry,
                 number: u32::try_from(expansion.shifts.len()).unwrap_or(u32::MAX),
             });
             raw.push((
-                rel(after),
+                rel(after.from),
                 CalendarStateNote::new(CalendarState::Working, shift),
             ));
         }
@@ -2412,7 +2411,7 @@ mod tests {
         assert_eq!(expansion.shifts.len(), 1, "Tuesday is a holiday");
         assert_eq!(expansion.shifts[0].from.to_string(), "2026-03-23T05:00:00Z");
         assert_eq!(
-            expansion.after.unwrap().0.to_string(),
+            expansion.after.as_ref().unwrap().from.to_string(),
             "2026-03-30T05:00:00Z"
         );
         let plan = Plan::new(&expansion, start, &local, Vec::new());

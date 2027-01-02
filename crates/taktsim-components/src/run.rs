@@ -1664,7 +1664,8 @@ impl<F: Default> Roles<F> {
 /// the clock, about 584 years, and so never ends (ADR-0022 §6). Such a wait's
 /// event is after every horizon. So a run that core reports as out of events
 /// while one is pending did not run dry: it reached its horizon (ADR-0024 §3),
-/// and items such a wait holds are not a stall.
+/// and items such a wait holds are not a stall. People who are missing until a shift after
+/// the run say so too (ADR-0074 §4).
 ///
 /// Each run has its own, which every builder reaches through
 /// [`Wiring::clock_end`]; a clone says it for the same run. Once said it stays
