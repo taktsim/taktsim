@@ -131,7 +131,8 @@ export class Strip {
     const top = this.#top;
     const row = Math.floor(((y - top) / (height - CLOCK - top)) * this.#rows.length);
     const part = this.#recording.model.parts[this.#rows[Math.max(0, Math.min(this.#rows.length - 1, row))] ?? -1];
-    const time = Math.max(0, Math.min(1, x / width)) * this.#recording.horizon;
+    const { from, horizon } = this.#recording;
+    const time = from + Math.max(0, Math.min(1, x / width)) * (horizon - from);
     const when = moment(time, this.#recording.model.local, this.#words, false);
     this.#tip.textContent = part === undefined ? when : `${when}  ${part.id}`;
     this.#tip.hidden = false;
@@ -173,7 +174,8 @@ export class Strip {
     const colour = (name: string): string => style.getPropertyValue(`--${name}`).trim();
     const paint = new Paint(g, colour, 1 / ratio);
     // What has not been read yet stays empty, without the line that a waiting station stands on.
-    const known = width * Math.min(1, till / (this.#recording.horizon || 1));
+    const { from, horizon } = this.#recording;
+    const known = width * Math.max(0, Math.min(1, (till - from) / (horizon - from || 1)));
     const tall = (height - CLOCK - top) / Math.max(1, this.#rows.length);
     if (this.#calendar >= 0) this.#row(paint, courses[this.#calendar]!, 0, BAND - 3, width, known);
     this.#rows.forEach((part, i) => {
@@ -205,12 +207,14 @@ export class Strip {
   }
 
   #clock(g: CanvasRenderingContext2D, colour: (name: string) => string, width: number, height: number): void {
-    const { horizon, model } = this.#recording;
+    const { from, horizon, model } = this.#recording;
+    const whole = horizon - from;
     g.font = '12px "JetBrains Mono", monospace';
     g.textAlign = 'left';
-    const shown = marks(horizon, horizon * (APART / width), model.local, this.#words).map(({ time, text }) => {
+    const all = marks(horizon, whole * (APART / width), model.local, this.#words).filter(({ time }) => time >= from);
+    const shown = all.map(({ time, text }) => {
       const wide = g.measureText(text).width;
-      const x = (time / horizon) * width;
+      const x = ((time - from) / whole) * width;
       const middle = x - wide / 2;
       // A text at an edge moves inside.
       const left = Math.max(0, Math.min(width - wide, middle));

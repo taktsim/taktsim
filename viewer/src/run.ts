@@ -199,6 +199,8 @@ export interface Units {
 export interface Tracks {
   from: number;
   till: number;
+  /** The first moment that is shown, as in `Recording.from`: counts and shares so far begin there. */
+  begins: number;
   components: ComponentTrack[];
   units: Units;
   /** When units arrived over a path, by `pathKey`. */
@@ -216,6 +218,8 @@ export interface Recording {
   readonly file: string | null;
   /** Seconds the run is to last. */
   readonly horizon: number;
+  /** The first moment that is shown: 0, or the start of the last day where the page is about that alone. */
+  readonly from: number;
   readonly model: Model;
   /** The names behind the numbers of `Units`: number n is entry n - 1. */
   readonly names: {

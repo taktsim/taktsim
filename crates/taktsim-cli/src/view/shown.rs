@@ -33,6 +33,9 @@ pub(super) enum Kind {
     Warnings = 9,
     /// How well this line fits measured data (ADR-0078): part of each recording, after its header.
     Fit = 10,
+    /// What each stop of a day cost, and which are struck out (ADR-0077 §8): part of each
+    /// recording, and once more when it is known what the day makes without them.
+    Stops = 11,
 }
 
 /// What is said beside the recording, for every page, also one that opens later.

@@ -415,6 +415,37 @@ div.entry > .row {
 .station .share {
   color: var(--ink-muted);
 }
+/* A stop of a day: whether the day has it, and what it cost. */
+.stop {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+}
+.stop > input {
+  width: 18px;
+  height: 18px;
+  margin: 13px 0 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+.stop > .station {
+  grid-column: 2;
+  border-top: 0;
+}
+.stop > .station:first-child {
+  grid-column: 1 / -1;
+}
+.stop.out b,
+.stop.out .share {
+  text-decoration: line-through;
+}
+.costs > button {
+  justify-self: start;
+}
+.struck {
+  font-weight: 700;
+}
 .head,
 .head b {
   display: flex;

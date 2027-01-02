@@ -284,6 +284,7 @@ model: {name: x}
       from: 0,
       till: 1000,
       components: [component(visits), component(delivered)],
+      begins: 0,
       units: { material: [1, 2], variant: [0, 0], orders: [[], []] },
       passes: new Map(),
     };
@@ -320,6 +321,7 @@ model: {name: x}
       from: 0,
       till: 1000,
       components: [component(inside), component({})],
+      begins: 0,
       units: { material: [1, 2], variant: [0, 0], orders: [[], []] },
       passes: new Map(),
     };

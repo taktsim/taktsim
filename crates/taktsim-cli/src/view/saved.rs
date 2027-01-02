@@ -130,6 +130,7 @@ impl<'a> Saving<'a> {
             number: 1,
             name,
             fit,
+            day: None,
             purpose: Purpose::Saved,
             shown: Arc::new(shown),
             cancel: Arc::new(AtomicBool::new(false)),

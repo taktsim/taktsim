@@ -433,6 +433,24 @@ pub(crate) struct StopCostsArgs {
     /// such as `3,5`.
     #[arg(long, value_name = "NUMBERS", value_delimiter = ',')]
     pub(crate) without: Vec<u32>,
+    #[command(flatten)]
+    pub(crate) page: StopCostsPage,
+}
+
+/// The page that `stop-costs` can show its answer on.
+#[derive(Debug, Args)]
+pub(crate) struct StopCostsPage {
+    /// Then show the day in the browser with what each stop cost, until Ctrl+C. There stops can
+    /// be struck out, as with `--without`.
+    #[arg(long)]
+    pub(crate) view: bool,
+    /// The port of this machine that the page of `--view` is on; without it 8300, or any free
+    /// one if that is taken.
+    #[arg(long, value_name = "PORT", requires = "view", value_parser = clap::value_parser!(u16).range(1..))]
+    pub(crate) port: Option<u16>,
+    /// With `--view`, only say the page's address, and open no browser.
+    #[arg(long, requires = "view")]
+    pub(crate) no_open: bool,
 }
 
 /// The arguments of `what-if`.

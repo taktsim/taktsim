@@ -1673,6 +1673,36 @@
           "type": "string"
         },
         {
+          "allowed": [],
+          "help": "Then show the day in the browser with what each stop cost, until Ctrl+C. There stops can be struck out, as with `--without`",
+          "name": "--view",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
+          "allowed": [],
+          "help": "The port of this machine that the page of `--view` is on; without it 8300, or any free one if that is taken",
+          "name": "--port",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "With `--view`, only say the page's address, and open no browser",
+          "name": "--no-open",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": false,
+          "type": "boolean"
+        },
+        {
           "allowed": [
             "text",
             "json",
@@ -1756,7 +1786,8 @@
             "io.stdout",
             "model.io",
             "checks.io",
-            "observations.io"
+            "observations.io",
+            "view.port"
           ]
         },
         {
@@ -1783,6 +1814,9 @@
       "long_running": true,
       "name": "stop-costs",
       "needs_person": false,
+      "progress_types": [
+        "view.ready"
+      ],
       "purpose": "Say what each recorded stop of a day cost in parts, and how many parts are missing beside them",
       "result_schemas": [
         {
@@ -1797,7 +1831,7 @@
         "stop_costs.uneven_days",
         "stop_costs.uneven_hours"
       ],
-      "writes": "nothing"
+      "writes": "nothing; with `--view` the file `<model>.layout.json`, when a person moves a station in the page"
     },
     {
       "arguments": [

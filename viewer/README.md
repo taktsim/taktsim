@@ -39,6 +39,7 @@ The built page is committed, so that `cargo build` needs no Node. Run `npm run b
 | `src/first.ts`                     | what to change first, as `taktsim explain` tells it: which components get a number, in words  |
 | `src/result.ts`, `src/orders.ts`   | reads the run's result document, and the orders in it: due, late, open, and when complete     |
 | `src/fit.ts`                       | how well the line fits measured data, as `calibrate` or `compare` has it: names, signs, words |
+| `src/stops.ts`                     | what each stop of a day cost, as `taktsim stop-costs` has it, and striking stops out          |
 | `src/results.ts`                   | what of that document the page shows besides the orders: OEE, stops, shifts, and its notes    |
 | `src/names.ts`                     | where a name goes that would cover a plate                                                    |
 | `src/words.ts`, `src/words.de.ts`  | every text of the page, in English and in German                                              |

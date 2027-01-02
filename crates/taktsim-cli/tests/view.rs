@@ -313,10 +313,15 @@ fn a_page_follows_the_model_while_it_is_edited() {
 /// The status and the body of the answer to a wish to write the layout file.
 #[allow(clippy::unwrap_used)] // test helper
 fn put(view: &View, headers: &str, body: &str) -> (u16, Json) {
+    put_to("/layout", view, headers, body)
+}
+
+#[allow(clippy::unwrap_used)] // test helper
+fn put_to(path: &str, view: &View, headers: &str, body: &str) -> (u16, Json) {
     let mut stream = TcpStream::connect(("127.0.0.1", view.port)).unwrap();
     stream.set_read_timeout(Some(PATIENCE)).unwrap();
     let request = format!(
-        "PUT /layout HTTP/1.1\r\n{}Content-Type: application/json\r\nContent-Length: {}\r\n{headers}\r\n{body}",
+        "PUT {path} HTTP/1.1\r\n{}Content-Type: application/json\r\nContent-Length: {}\r\n{headers}\r\n{body}",
         view.own(),
         body.len()
     );
@@ -958,6 +963,126 @@ fn an_explained_run_is_shown_with_the_answer() {
         let said = refused(&[&[&*id, "--store", "runs"], alone].concat());
         assert_eq!(said.0, 1, "{said:?}");
     }
+}
+
+/// What the step about yesterday asks ("Explore more", step 32).
+const YESTERDAY: [&str; 7] = [
+    "stop-costs",
+    "line.yaml",
+    "march.csv",
+    "--checks",
+    "wire.checks.yaml",
+    "--day",
+    "2026-03-17",
+];
+
+#[allow(clippy::unwrap_used)] // test helper
+fn yesterday() -> Dir {
+    let dir = Dir::new();
+    for name in ["line.yaml", "march.csv", "wire.checks.yaml"] {
+        let file = repo(&["benchmarks", "try-it", "yesterday", name]);
+        dir.write(name, &std::fs::read_to_string(file).unwrap());
+    }
+    dir
+}
+
+/// The next recording of a day: what the page is told of its stops before the first block,
+/// and the last it is told of them.
+fn a_day(page: &mut Page, last: impl Fn(&Json) -> bool) -> (Json, Json) {
+    let (mut began, mut first) = (false, Json::Null);
+    loop {
+        let (kind, payload) = page.next();
+        match kind {
+            0 => began = true,
+            // Of the recording before this one.
+            _ if !began => {}
+            11 => {
+                let said = json(&payload);
+                if first == Json::Null {
+                    first = said.clone();
+                }
+                if last(&said) {
+                    return (first, said);
+                }
+            }
+            1 => assert_ne!(first, Json::Null, "the stops come before the blocks"),
+            2 => assert_eq!(json(&payload)["complete"], true),
+            _ => {}
+        }
+    }
+}
+
+/// `stop-costs --view` shows the day with the document that is printed. A page strikes stops
+/// out and brings them back, and each time the day is played again: first without what it
+/// makes more, which is then the number that `--without` gives.
+#[test]
+fn the_stops_of_a_day_are_struck_out_in_the_page() {
+    let dir = yesterday();
+    let printed = |more: &[&str]| {
+        let said = dir.taktsim(&[&YESTERDAY[..], more, &["--format", "json"]].concat());
+        json(said.stdout.as_bytes())
+    };
+    let (view, _) = View::of(
+        &dir,
+        &[&YESTERDAY[..], &["--view"]].concat(),
+        Duration::ZERO,
+    );
+    let mut page = view.page();
+    let (_, said) = a_day(&mut page, |_| true);
+    assert_eq!(said["document"], printed(&[]));
+    assert_eq!(said["struck"], Json::Array(vec![]));
+    assert_eq!(said["waits"], false);
+    // From Monday 2 March at six to Tuesday 17 March at six.
+    assert_eq!(said["begins"], Json::from(15.0 * 86_400.0));
+
+    let own = format!("Origin: http://127.0.0.1:{}\r\n", view.port);
+    let strike = |headers: &str, body: &str| put_to("/without", &view, headers, body).0;
+    assert_eq!(
+        strike(
+            "Origin: http://evil.example\r\n",
+            r#"{"out":[2],"back":[]}"#
+        ),
+        403
+    );
+    assert_eq!(strike(&own, r#"{"out":[8],"back":[]}"#), 400);
+    assert_eq!(strike(&own, r#"{"out":[6],"back":[]}"#), 200);
+    let struck = Json::Array(vec![Json::from(6)]);
+    let (first, known) = a_day(&mut page, |said| {
+        said["waits"] == false && said["struck"] == struck
+    });
+    assert_eq!(
+        (&first["waits"], &first["together"]),
+        (&Json::Bool(true), &Json::Null)
+    );
+    assert_eq!(known["together"], printed(&["--without", "6"])["without"]);
+
+    assert_eq!(strike(&own, r#"{"out":[],"back":[6]}"#), 200);
+    let (back, _) = a_day(&mut page, |said| said["struck"] == Json::Array(vec![]));
+    assert_eq!(back, said);
+}
+
+/// The page opens without the stops that `--without` names, and a port that is taken is said
+/// before the day is played. Nothing but a day has stops to strike out.
+#[test]
+fn a_day_is_shown_without_the_stops_that_the_command_names() {
+    let dir = yesterday();
+    let asked = [&YESTERDAY[..], &["--without", "4", "--view"]].concat();
+    let (view, _) = View::of(&dir, &asked, Duration::ZERO);
+    let (_, said) = a_day(&mut view.page(), |_| true);
+    assert_eq!(said["struck"], Json::Array(vec![Json::from(4)]));
+    assert_eq!(said["together"], said["document"]["without"]);
+
+    let port = view.port.to_string();
+    let taken = dir.taktsim(&[&asked[..], &["--port", &port, "--format", "json"]].concat());
+    let error = json(taken.stderr.as_bytes());
+    assert_eq!((taken.code, &error["type"]), (7, &Json::from("view.port")));
+    assert_eq!(taken.stdout, "");
+
+    let line = self::dir();
+    let (view, _) = View::start(&line);
+    let own = format!("Origin: http://127.0.0.1:{}\r\n", view.port);
+    let (status, _) = put_to("/without", &view, &own, r#"{"out":[1],"back":[]}"#);
+    assert_eq!(status, 404);
 }
 
 /// A port that is taken is said before anything is tried.

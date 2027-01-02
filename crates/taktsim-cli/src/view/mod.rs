@@ -5,6 +5,7 @@
 //! Three kinds of thread: this one looks at the files and loads the model, one runs it,
 //! and one answers each connection. They meet in [`Shown`].
 
+mod day;
 mod fit;
 mod focus;
 mod focused;
@@ -46,6 +47,7 @@ use self::watch::Watch;
 use crate::args::{Format, ViewArgs};
 use crate::{INTERNAL, fail, open_store, print, registry, signal};
 
+pub(crate) use self::day::show_day;
 pub(crate) use self::focus::focus;
 pub(crate) use self::focused::{VIEW_FOCUS_FORMAT, view_focus_schema};
 pub(crate) use self::server::USUAL_PORT;
@@ -113,7 +115,13 @@ pub(crate) fn view(model: &Path, args: &ViewArgs, format: Format) -> u8 {
     let file = file_name(model);
     let layout = Arc::new(LayoutFile::beside(model));
     let serving = match Place::find(args.port) {
-        Ok(place) => Serving::start(&file, place, Some(&layout), args, format),
+        Ok(place) => Serving::start(
+            &file,
+            place,
+            Side::of(&layout),
+            (args, Purpose::Follows),
+            format,
+        ),
         Err(failure) => return fail(&failure, format),
     };
     let mut follower = Follower {
@@ -214,7 +222,13 @@ impl Stored {
             run,
             fit,
         } = self;
-        let serving = Serving::start(&name, place, None, args, format);
+        let serving = Serving::start(
+            &name,
+            place,
+            Side::default(),
+            (args, Purpose::Stored),
+            format,
+        );
         let warnings = placeless(model_warnings(run.model()));
         if let Some(document) = explained {
             serving.shown.says(Aside::Explained, document.as_bytes());
@@ -230,6 +244,7 @@ impl Stored {
             number: 1,
             name,
             fit,
+            day: None,
             purpose: Purpose::Stored,
             shown: Arc::clone(&serving.shown),
             cancel,
@@ -293,17 +308,35 @@ struct Serving {
     url: String,
     shown: Arc<Shown>,
     voice: Voice,
+    /// What the page is for.
+    purpose: Purpose,
     stop: Option<&'static AtomicBool>,
 }
 
+/// What the page may ask for beside the recording.
+#[derive(Default)]
+struct Side {
+    layout: Option<Arc<LayoutFile>>,
+    without: Option<Arc<day::Wishes>>,
+}
+
+impl Side {
+    /// Only the layout file.
+    fn of(layout: &Arc<LayoutFile>) -> Self {
+        Self {
+            layout: Some(Arc::clone(layout)),
+            without: None,
+        }
+    }
+}
+
 impl Serving {
-    /// Starts it. The first page opens at the moment that `args` name. A stored run has no
-    /// `layout` file.
+    /// Starts it. The first page opens at the moment that `args` name.
     fn start(
         name: &str,
         place: Place,
-        layout: Option<&Arc<LayoutFile>>,
-        args: &ViewArgs,
+        side: Side,
+        (args, purpose): (&ViewArgs, Purpose),
         format: Format,
     ) -> Self {
         let Place { listener, port } = place;
@@ -314,13 +347,17 @@ impl Serving {
             shown.open_at(at.as_secs_f64(), focus::wish(None, Some(at)).as_bytes());
         }
         let pages = Arc::clone(&shown);
-        let layout = layout.map(|layout| (Arc::clone(layout), voice.clone()));
-        std::thread::spawn(move || server::serve(&listener, port, &pages, layout.as_ref()));
+        let desk = server::Desk {
+            layout: side.layout.map(|layout| (layout, voice.clone())),
+            without: side.without,
+        };
+        std::thread::spawn(move || server::serve(&listener, port, &pages, &desk));
         Self {
             name: name.to_owned(),
             url: format!("http://127.0.0.1:{port}/"),
             shown,
             voice,
+            purpose,
             stop,
         }
     }
@@ -328,7 +365,7 @@ impl Serving {
     /// Says where the page is and opens it; then `look`s again and again, until a signal
     /// comes or that finds a bug and says `false`. The exit code.
     fn go_on(&self, args: &ViewArgs, format: Format, mut look: impl FnMut() -> bool) -> u8 {
-        let said = self.say_where(args.run.is_none(), format);
+        let said = self.say_where(format);
         if said != 0 {
             self.voice.finish();
             return said;
@@ -348,8 +385,12 @@ impl Serving {
     }
 
     /// Says where the page is: on stdout for a person, as a progress line for a program.
-    fn say_where(&self, follows: bool, format: Format) -> u8 {
-        let what = if follows { "" } else { "Run " };
+    fn say_where(&self, format: Format) -> u8 {
+        let (what, follows) = match self.purpose {
+            Purpose::Follows => ("", "The page follows the file. "),
+            Purpose::Stored | Purpose::Saved => ("Run ", ""),
+            Purpose::Day => ("", ""),
+        };
         let where_it_is = format!("{what}{} is shown at {}", self.name, self.url);
         if format.is_json() {
             let mut line = Diagnostic::progress("view.ready", where_it_is);
@@ -357,11 +398,6 @@ impl Serving {
             self.voice.say_surely(&line);
             return 0;
         }
-        let follows = if follows {
-            "The page follows the file. "
-        } else {
-            ""
-        };
         print(
             &format!("{where_it_is}\n{follows}Ctrl+C ends it.\n"),
             format,
@@ -531,6 +567,7 @@ impl Follower {
             number: self.number,
             name: self.file.clone(),
             fit: self.fit.clone(),
+            day: None,
             purpose: Purpose::Follows,
             shown: Arc::clone(&self.shown),
             cancel: Arc::clone(&cancel),
@@ -583,6 +620,8 @@ enum Purpose {
     Stored,
     /// A page that is saved once the run is over.
     Saved,
+    /// A page that shows a day with its stops.
+    Day,
 }
 
 /// A run to record.
@@ -593,6 +632,8 @@ struct Recording {
     name: String,
     /// How well a line fits measured data, if that was asked for.
     fit: Option<Arc<Fit>>,
+    /// What each stop of the day cost that it shows.
+    day: Option<Vec<u8>>,
     purpose: Purpose,
     shown: Arc<Shown>,
     cancel: Arc<AtomicBool>,
@@ -604,9 +645,15 @@ struct Recording {
 impl Recording {
     /// Runs `model` and records it.
     fn make(&self, model: &Model) -> Result<(), FailureClass> {
+        self.make_with(model, None)
+    }
+
+    /// The same with a seed that is not the model's.
+    fn make_with(&self, model: &Model, seed: Option<u64>) -> Result<(), FailureClass> {
         let horizon = model.document().experiment().horizon();
-        self.record(model, (None, horizon), |recorder| {
+        self.record(model, (seed, horizon), |recorder| {
             let request = UnstoredRequest {
+                seed,
                 cancel: Some(&self.cancel),
                 ..UnstoredRequest::default()
             };
@@ -644,14 +691,23 @@ impl Recording {
                 let contents = Contents {
                     components: ids.collect(),
                     lasts: lasts.as_secs_f64(),
-                    source: Source {
-                        file: file.map(str::to_owned),
-                        run: file.is_none().then(|| self.name.clone()),
+                    source: match self.purpose {
+                        Purpose::Follows | Purpose::Day => Source {
+                            file: Some(self.name.clone()),
+                            run: None,
+                        },
+                        Purpose::Stored | Purpose::Saved => Source {
+                            file: None,
+                            run: Some(self.name.clone()),
+                        },
                     },
                 };
                 self.shown.begin(self.number, header, contents);
                 if let Some(fit) = &self.fit {
                     self.shown.add(self.number, Kind::Fit, &fit.beside(model));
+                }
+                if let Some(day) = &self.day {
+                    self.shown.add(self.number, Kind::Stops, day);
                 }
             }
         };
@@ -766,7 +822,7 @@ fn shown_part(result: &Json) -> Json {
 
 fn recording_too_long(purpose: Purpose, limit: usize) -> Failure {
     let what = match purpose {
-        Purpose::Follows | Purpose::Stored => "the run is shown up to here",
+        Purpose::Follows | Purpose::Stored | Purpose::Day => "the run is shown up to here",
         Purpose::Saved => "no page is saved",
     };
     let line = Diagnostic::error(
@@ -803,6 +859,7 @@ mod tests {
             number: 1,
             name: "line.yaml".to_owned(),
             fit: None,
+            day: None,
             purpose: Purpose::Follows,
             shown: Arc::clone(&shown),
             cancel: Arc::new(AtomicBool::new(false)),

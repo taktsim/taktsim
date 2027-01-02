@@ -40,6 +40,8 @@ import { keep, setting } from './settings.ts';
 import { STEP } from './shaders.ts';
 import { NO_SHAPES, Shapes } from './shapes.ts';
 import type { ShapesFile } from './shapes.ts';
+import { marksOfDay, strike } from './stops.ts';
+import type { Day, Strike } from './stops.ts';
 import { Strip } from './strip.ts';
 import { THEMES } from './theme.ts';
 import type { ThemeName } from './theme.ts';
@@ -102,6 +104,7 @@ export class App implements Listener {
   #warnedOf = '';
   readonly #answers = new Answers<Explained>();
   readonly #fits = new Answers<Fit>();
+  readonly #days = new Answers<Day>();
   /** What came out of each run that has ended, with its orders if it has any. */
   readonly #results = new WeakMap<BlockRecording, { readonly results: Results; readonly orders: Orders | null }>();
   /** From the hand to the middle of the component it holds. */
@@ -272,6 +275,12 @@ export class App implements Listener {
     this.#learn(this.#fits, fit);
   }
 
+  day(day: Day | null): void {
+    // The days before only lead to the one that is asked about.
+    if (day !== null) this.#playback.newest?.showFrom(day.begins);
+    this.#learn(this.#days, day);
+  }
+
   /** Something was found of the newest run: the names and the panel say it. */
   #learn<T extends object>(all: Answers<T>, found: T | null): void {
     const { newest } = this.#playback;
@@ -343,6 +352,7 @@ export class App implements Listener {
     this.#select((id === undefined ? undefined : model.byId.get(id)?.index) ?? -1);
     byId('name').textContent = model.name;
     document.title = `${model.name} · taktsim view`;
+    this.#slider.setAttribute('aria-valuemin', String(Math.round(recording.from)));
     this.#slider.setAttribute('aria-valuemax', String(Math.round(recording.horizon)));
     if (this.#link !== null) this.link(this.#link);
     if (old === null) {
@@ -399,6 +409,9 @@ export class App implements Listener {
         );
         this.#layOut(true);
       },
+      strike: (change: Strike): void => {
+        void strike(change);
+      },
       wholeLine: (): void => {
         this.#select(-1);
         this.#fit();
@@ -406,10 +419,11 @@ export class App implements Listener {
     };
     const explained = this.#answers.of(recording);
     const fit = this.#fits.of(recording);
-    const marks = new Map([...missesOf(fit), ...marksOf(explained)]);
+    const day = this.#days.of(recording);
+    const marks = new Map([...missesOf(fit), ...marksOf(explained), ...marksOfDay(day)]);
     // In another language the lists stay as a person unfolded them.
     const folds = this.#shown?.recording === recording ? this.#shown.panel.folds : undefined;
-    const panel = new Panel(byId('panel'), recording, this.#words, actions, explained, fit, folds);
+    const panel = new Panel(byId('panel'), recording, this.#words, actions, { explained, fit, day }, folds);
     this.#tell(recording, panel);
     return {
       labels: new Labels(byId('labels'), recording.model, layout, this.#words, actions, marks),
@@ -420,7 +434,8 @@ export class App implements Listener {
   /** Shows what came out of a run, if it has ended. */
   #tell(recording: BlockRecording, panel: Panel): void {
     const told = this.#results.get(recording);
-    if (told === undefined) return;
+    // They are of all the days that were played, not of the one that is shown.
+    if (told === undefined || this.#days.of(recording) !== null) return;
     if (told.orders !== null) panel.tellOrders(told.orders);
     panel.tellResults(told.results);
   }
@@ -740,7 +755,10 @@ export class App implements Listener {
     const camera = this.#camera;
     const follow = calm ? 1 : 1 - Math.exp(-seconds * 9);
     for (const key of ['x', 'z', 'zoom'] as const) camera[key] += (this.#goal[key] - camera[key]) * follow;
-    this.#slider.style.setProperty('--played', String(this.#playback.time / (recording.horizon || 1)));
+    this.#slider.style.setProperty(
+      '--played',
+      String((this.#playback.time - recording.from) / (recording.horizon - recording.from || 1)),
+    );
     // A jump with much to read takes a few turns, and until then the last picture stays.
     const time = recording.moment(this.#playback.time);
     if (time !== this.#playback.time) {
@@ -806,7 +824,7 @@ export class App implements Listener {
     date.textContent = day(local, this.#words, true);
     byId('clock').replaceChildren(date, ` ${timeOfDay(local)}`);
     since.children[0]!.textContent = this.#words.sinceStart;
-    since.children[1]!.textContent = clock(time + 1e-7);
+    since.children[1]!.textContent = clock(time - (this.#shown?.recording.from ?? 0) + 1e-7);
     since.title = `--at ${asArgument(time)}`;
   }
 
@@ -1191,7 +1209,9 @@ export class App implements Listener {
     const to = (event: PointerEvent): void => {
       const { left, width } = slider.getBoundingClientRect();
       const recording = this.#shown?.recording;
-      if (recording !== undefined) this.#seek(((event.clientX - left) / width) * recording.horizon);
+      if (recording === undefined) return;
+      const { from, horizon } = recording;
+      this.#seek(from + ((event.clientX - left) / width) * (horizon - from));
     };
     slider.addEventListener('pointerdown', (event) => {
       this.#playback.held = true;
@@ -1227,8 +1247,8 @@ export class App implements Listener {
       return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    // What unfolds the warnings is pressed like a button.
-    const onButton = event.target instanceof HTMLButtonElement || (event.target as Element).localName === 'summary';
+    // What unfolds the warnings is pressed like a button, and so is the mark of a stop.
+    const onButton = ['button', 'input', 'summary'].includes((event.target as Element).localName);
     const nth = SPEEDS.findIndex((speed) => speed === this.#playback.speed);
     switch (event.key) {
       case ' ':

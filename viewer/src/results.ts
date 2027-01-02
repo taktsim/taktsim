@@ -5,7 +5,7 @@ import { amount } from './amount.ts';
 import { day } from './format.ts';
 import { localAt, seconds } from './model.ts';
 import type { Model, Part } from './model.ts';
-import { FACTORS } from './result.ts';
+import { FACTORS, NO_KIND } from './result.ts';
 import type { Factor, Metric, Result, Unreported, Value } from './result.ts';
 import type { Words } from './words.ts';
 
@@ -138,7 +138,10 @@ export function readResults(model: Model, result: Result, end: number): Results 
     }
     const share = `stop_share(${id})`;
     // The kinds come from the model, so that one without any value is named too.
-    const kinds = stops.map(({ stop }): Loss => {
+    const names = stops.map(({ stop }) => stop);
+    // Only recorded stops have none, and then the document has a row for them.
+    if (rowOf(metrics.get(share), { stop: NO_KIND }) !== undefined) names.push(NO_KIND);
+    const kinds = names.map((stop): Loss => {
       const [took, count] = [value(share, { stop }), value(`stops(${id})`, { stop })];
       const average = value(`stop_length(${id})`, { stop, statistic: 'mean' });
       return { name: stop, share: took, count, average, never: count === 0 && (took ?? 0) === 0 && from === 0 };
@@ -270,7 +273,8 @@ export function headsOf(words: Words, model: Model, columns: readonly Column[]):
     if (what === undefined) return named(column);
     if (wordOf(metric) === 'stop_length' && statistic === 'max')
       return [`${place}: ${words.results.longestStop}`, ...Object.values(rest)].join(', ');
-    const more = [statisticOf(words, statistic), ...Object.values(rest)].filter((one) => one !== null);
+    const names = Object.values(rest).map((name) => (name === NO_KIND ? words.results.noKind : name));
+    const more = [statisticOf(words, statistic), ...names].filter((one) => one !== null);
     return [place === '' ? what : `${place}: ${what}`, ...more].join(', ');
   });
   return heads.map((head, i) => (heads.indexOf(head) === heads.lastIndexOf(head) ? head : named(columns[i]!)));

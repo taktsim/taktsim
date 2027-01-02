@@ -286,6 +286,7 @@ async function readSaved(url: string): Promise<{ recording: BlockRecording; orde
     shapes: nothing,
     explained: nothing,
     fit: nothing,
+    day: nothing,
     warnings: nothing,
     link: nothing,
   });
