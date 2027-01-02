@@ -629,10 +629,18 @@ footer {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-#speeds {
+#second {
   grid-area: speeds;
   display: flex;
+  gap: 8px;
   align-self: start;
+}
+#speeds {
+  display: flex;
+}
+/* With a mouse there is a keyboard, and Shift with a step goes to a stop. */
+#stops {
+  display: none;
 }
 #speeds button {
   padding: 4px 9px;
@@ -771,7 +779,7 @@ footer {
 /* On a wall or in a meeting: the line, the clock, what was delivered, and the strip. */
 .presenting header,
 .presenting #panel,
-.presenting #speeds,
+.presenting #second,
 .presenting #hands button {
   display: none;
 }
@@ -865,7 +873,7 @@ footer {
     grid-template: 'hands speeds' auto 'strip strip' auto / auto 1fr;
     gap: 8px 16px;
   }
-  #speeds {
+  #second {
     align-self: center;
   }
 }
@@ -902,7 +910,7 @@ footer {
   footer {
     grid-template: 'hands' auto 'speeds' auto 'strip' auto / minmax(0, 1fr);
   }
-  #speeds {
+  #second {
     justify-self: start;
   }
 }
@@ -910,6 +918,90 @@ footer {
 @media (max-width: 560px) and (orientation: portrait) {
   main {
     grid-template-rows: minmax(min(220px, 100%), 2.2fr) 1fr;
+  }
+}
+
+/* Under a finger every button is at least 44 pixels high and wide, on a screen from 360 pixels on, and the steps to a
+   stop, which need Shift otherwise, have buttons of their own. The name of a station stays small: its drawing is the
+   target. */
+@media (pointer: coarse) {
+  .stop > label {
+    width: 44px;
+  }
+  button:not(.label),
+  .lists summary,
+  #notice summary {
+    min-height: 44px;
+  }
+  button:not(.label) {
+    min-width: 44px;
+  }
+  .lists summary,
+  #notice summary {
+    padding-block: 12px;
+  }
+  header {
+    padding-block: 4px;
+  }
+  #hands button,
+  #hands #play,
+  #stops button {
+    width: 44px;
+    height: 44px;
+  }
+  #hands #play {
+    width: 52px;
+  }
+  #speeds {
+    flex: 1;
+  }
+  #speeds button {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 0;
+  }
+  #stops {
+    display: flex;
+    gap: 4px;
+  }
+  #stops button {
+    display: grid;
+    place-items: center;
+    padding: 0;
+  }
+  #stops button[aria-disabled='true'] {
+    border-color: var(--line);
+    color: var(--ink-muted);
+    opacity: 0.5;
+  }
+}
+@media (pointer: coarse) and (min-width: 360px) {
+  #speeds button {
+    min-width: 44px;
+  }
+  body:not(.presenting) #hands:has(#since:not([hidden])) button {
+    width: 44px;
+  }
+}
+@media (pointer: coarse) and (max-width: 359.98px) {
+  #hands button {
+    min-width: 0;
+  }
+}
+@media (pointer: coarse) and (max-width: 460px) {
+  #second {
+    justify-self: stretch;
+  }
+  /* The date and the time since the start stand beside the buttons. */
+  body:not(.presenting) footer {
+    padding-inline: 12px;
+  }
+  body:not(.presenting) #hands:has(#since:not([hidden])) {
+    gap: 4px;
+  }
+  body:not(.presenting) #hands:has(#since:not([hidden])) #clock,
+  body:not(.presenting) #hands:has(#since:not([hidden])) #since {
+    margin-left: 0;
   }
 }
 

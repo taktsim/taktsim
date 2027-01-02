@@ -482,6 +482,8 @@ export const german: Words = {
   weibull: (scale, shape) => `Weibull, Skala ${scale}, Form ${shape}`,
   eventBefore: 'Zum Ereignis davor; mit Umschalt zum Stillstand davor',
   eventAfter: 'Zum Ereignis danach; mit Umschalt zum Stillstand danach',
+  toStopBefore: 'Zum Stillstand davor',
+  toStopAfter: 'Zum Stillstand danach',
   stopsAndWaits: 'Stillstände und Wartezeiten',
   play: 'Abspielen',
   pause: 'Anhalten',

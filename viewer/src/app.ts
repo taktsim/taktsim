@@ -483,6 +483,8 @@ export class App implements Listener {
     for (const [id, text] of [
       ['back', words.eventBefore],
       ['on', words.eventAfter],
+      ['stop-back', words.toStopBefore],
+      ['stop-on', words.toStopAfter],
     ] as const) {
       byId(id).title = text;
       byId(id).setAttribute('aria-label', text);
@@ -798,6 +800,12 @@ export class App implements Listener {
       this.#panelAt = now;
       panel.update(tracks, time);
       this.#clock(this.#playback.time, recording.model.local);
+      // They keep the focus: another stop may come, or another station be selected.
+      for (const [id, direction] of [
+        ['stop-back', -1],
+        ['stop-on', 1],
+      ] as const)
+        byId(id).setAttribute('aria-disabled', String(this.#stopBeside(recording, time, direction) === null));
       if (tracks !== null && document.body.classList.contains('presenting')) {
         const sinks = recording.model.parts.filter((part) => part.type === 'Sink');
         const count = sinks.reduce((sum, part) => sum + delivered(tracks.components[part.index]!, time), 0);
@@ -1099,9 +1107,7 @@ export class App implements Listener {
     this.#wake();
     const { time } = this.#playback;
     if (stops) {
-      // What never stops, such as a Buffer, has none of its own: then of anything.
-      const part = canStop(recording.model.parts[this.#selected]) ? this.#selected : -1;
-      const found = stopBeside(recording.overview.stops, time, direction, part);
+      const found = this.#stopBeside(recording, time, direction);
       if (found !== null) this.#seek(found);
       return;
     }
@@ -1109,6 +1115,12 @@ export class App implements Listener {
     if (this.#found?.direction !== direction)
       this.#found = { search: findEvent(recording, time, direction, this.#selected), direction };
     this.#search();
+  }
+
+  /** The start of a stop of what is selected. What never stops, such as a Buffer, has none of its own: then of anything. */
+  #stopBeside({ model, overview }: BlockRecording, time: number, direction: 1 | -1): number | null {
+    const part = canStop(model.parts[this.#selected]) ? this.#selected : -1;
+    return stopBeside(overview.stops, time, direction, part);
   }
 
   /** Goes on with the step under way, for a few milliseconds. */
@@ -1165,14 +1177,16 @@ export class App implements Listener {
       this.#startAt = Infinity;
       this.#setPlaying(!this.#playback.playing);
     });
-    for (const [id, direction] of [
-      ['back', -1],
-      ['on', 1],
+    for (const [id, direction, stops] of [
+      ['back', -1, false],
+      ['on', 1, false],
+      ['stop-back', -1, true],
+      ['stop-on', 1, true],
     ] as const) {
       const button = byId(id);
       button.append(hand(id));
       button.addEventListener('click', (event) => {
-        this.#step(direction, event.shiftKey);
+        this.#step(direction, stops || event.shiftKey);
       });
     }
     byId('theme').addEventListener('click', () => {

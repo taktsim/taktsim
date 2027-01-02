@@ -6,6 +6,7 @@
 // And whether the results of each station, each kind of stop and each shift are those that `taktsim run` prints.
 // And whether each value, error and verdict against measured data is the one of `taktsim calibrate` and `compare`.
 // And whether a long list stays unfolded in another language.
+// And whether a finger finds every button on a phone, and gets from stop to stop.
 // With the real program, each reference model in turn, in a browser without a graphics card.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -164,6 +165,56 @@ async function alone(browser: Browser, name: string): Promise<string[]> {
       wrong.push(String(error));
     } finally {
       await page.close();
+    }
+    return wrong;
+  });
+}
+
+/** A line with stops, and a date beside its clock, which leaves the least room for the buttons. */
+const STOPPING = 'kinds_of_stop';
+
+/** What is wrong for a finger on a phone so wide: each button at least 44 pixels high and wide, and the steps to a stop. */
+async function touched(browser: Browser, width: number): Promise<string[]> {
+  return saved(fileOf(STOPPING), async (url) => {
+    const context = await browser.newContext({ viewport: { width, height: 640 }, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    const wrong: string[] = [];
+    try {
+      await page.goto(url);
+      const at = (): Promise<number> => page.evaluate(() => Number(document.getElementById('time')!.ariaValueNow));
+      await page.waitForFunction(() => Number(document.getElementById('time')!.ariaValueNow) > 20);
+      wrong.push(
+        ...(await page.evaluate(() => {
+          const small = [...document.querySelectorAll<HTMLElement>('button:not(.label), summary, .stop > label')]
+            .map((button) => ({ button, box: button.getBoundingClientRect() }))
+            .filter(({ button, box }) => button.offsetParent !== null && (box.width < 43.9 || box.height < 43.9))
+            .map(
+              ({ button, box }) => `${button.id || button.textContent} is ${String(box.width)} x ${String(box.height)}`,
+            );
+          const wide = document.documentElement.scrollWidth;
+          const out = [...document.querySelectorAll('footer button, footer output, #since')]
+            .filter((part) => part.getBoundingClientRect().right > innerWidth)
+            .map((part) => `${part.id} reaches out of the screen`);
+          return [...small, ...out, ...(wide > innerWidth ? [`the page is ${String(wide)} wide`] : [])];
+        })),
+      );
+      const step = async (id: string): Promise<number> => {
+        await page.tap(id);
+        // The panel and the clock follow a little later.
+        await page.waitForTimeout(400);
+        return at();
+      };
+      const first = await step('#stop-on');
+      const second = await step('#stop-on');
+      if (second <= first) wrong.push(`the next stop after ${String(first)} s is at ${String(second)} s`);
+      const back = await step('#stop-back');
+      if (back !== first) wrong.push(`the stop before is at ${String(back)} s, not at ${String(first)} s`);
+      if ((await page.getAttribute('#stop-back', 'aria-disabled')) !== 'true')
+        wrong.push('the button does not say that no stop comes before the first');
+    } catch (error) {
+      wrong.push(String(error));
+    } finally {
+      await context.close();
     }
     return wrong;
   });
@@ -872,6 +923,14 @@ const wrong = await alone(browser, SAVED);
 console.log(`${SAVED.padEnd(28)} saved as a page: ${wrong.length === 0 ? 'it plays' : 'wrong'}`);
 for (const one of wrong) console.error(`  ${SAVED}, saved: ${one}`);
 failed.push(...wrong);
+for (const width of [360, 390]) {
+  const wrongs = await touched(browser, width);
+  console.log(
+    `${STOPPING.padEnd(28)} by touch, ${String(width)} wide: ${wrongs.length === 0 ? 'all in reach' : 'wrong'}`,
+  );
+  for (const one of wrongs) console.error(`  ${STOPPING}, ${String(width)} wide: ${one}`);
+  failed.push(...wrongs);
+}
 for (const zone of ['Europe/Berlin', 'America/New_York']) {
   const wrongs = await dated(browser, zone);
   console.log(`${CALENDAR.padEnd(28)} clock in ${zone}: ${wrongs.length === 0 ? 'the time of each shift' : 'wrong'}`);

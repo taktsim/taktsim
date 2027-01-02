@@ -19,6 +19,8 @@ interface Picture {
   readonly at: number | null;
   readonly width?: number;
   readonly height?: number;
+  /** Used with a finger, as a phone is. */
+  readonly touch?: true;
   /** The page of `taktsim explain --view`. */
   readonly explain?: true;
   /** What the person chose before. */
@@ -137,7 +139,16 @@ const ALL: readonly Picture[] = [
   { name: 'light', model: LINE, at: 0.4, settings: { theme: 'light' } },
   { name: 'station', model: 'chain_failures', at: 0.24, settings: { language: 'de' }, does: press('.station') },
   { name: 'presentation', model: 'paced_line', at: 0.4, does: press('#present') },
-  { name: 'phone', model: 'paced_line', at: 0.4, width: 390, height: 780 },
+  { name: 'phone', model: 'paced_line', at: 0.4, width: 390, height: 780, touch: true },
+  {
+    name: 'phone_station',
+    model: 'chain_failures',
+    at: 0.24,
+    width: 390,
+    height: 780,
+    touch: true,
+    does: press('.station'),
+  },
   { name: 'keys', model: 'mm1', at: 0.4, does: press('#help') },
   { name: 'shapes', model: TOASTERS, at: 0.092 },
   {
@@ -263,6 +274,20 @@ const ALL: readonly Picture[] = [
       if ((await page.locator('.results:visible').count()) > 0) throw new Error('the results of the run are shown');
     },
   },
+  // The list of stops under a finger: each row and each box in reach.
+  {
+    name: 'phone_day',
+    model: YESTERDAY,
+    at: 0,
+    width: 390,
+    height: 780,
+    touch: true,
+    does: async (page) => {
+      await page.locator('.costs').evaluate((list) => {
+        list.scrollIntoView();
+      });
+    },
+  },
   {
     name: 'day_without',
     model: YESTERDAY,
@@ -309,11 +334,13 @@ const sleep = async (milliseconds: number): Promise<void> => {
 };
 
 async function take(browser: Browser, picture: Picture): Promise<Taken> {
-  const { width = 960, height = 600, settings = {} } = picture;
+  const { width = 960, height = 600, touch = false, settings = {} } = picture;
   const { at } = picture;
   const use = async (url: string, file: string): Promise<Taken> => {
     const context = await browser.newContext({
       viewport: { width, height },
+      hasTouch: touch,
+      isMobile: touch,
       locale: 'en',
       reducedMotion: 'no-preference',
     });
