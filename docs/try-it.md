@@ -459,7 +459,9 @@ Now see that warning in the picture too: run `taktsim view shifts.yaml`, delete 
 lines of the file, from `shifts:` on, and save. Above the line the page says that no
 component follows `two-shift`, and in which line that calendar is, and the two machines now
 work through the night. A click on "1 warning about the model" folds it up. Put the two lines
-back and save, and the warning is gone. Ctrl+C in the terminal ends it.
+back and save, and the warning is gone. The panel on the right has the results at the end of
+the run: the OEE of each station, and the shifts with the same numbers as above. Ctrl+C in the
+terminal ends it.
 
 **Look for:** The early shifts deliver less than the late ones on most days. Can you
 tell why from the model? Is a row per shift what you would want from a week?
