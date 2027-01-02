@@ -55,6 +55,8 @@ fill, a machine that breaks down lights up in red and with a sign of its own. Yo
 pause, change the speed, jump to any moment or to the next breakdown. It follows the
 file: save a change, and the page shows the changed line at the same moment. There is a
 view without controls for a meeting, a light and a dark look, and German and English.
+When the run has ended, the page also shows the OEE of each station, the time lost to each
+kind of stop, and what each shift made.
 The page comes from your own computer and nothing leaves it.
 
 With `taktsim view line.yaml --save line.html` you get one run as one web page. It opens on

@@ -1058,12 +1058,12 @@ the owner first.
 
 **What holds for M41 to M44.** The page calculates no result of its own: it shows
 the values of the run's result document, which an agent reads with `run --format
-json` (ADR-0061). `taktsim view` sends that document at the end of a run. A
-saved page keeps only the part that is shown, the metrics of the orders, because
-the whole can be many times as large as the run (ADR-0072 §2). All of it is there
-in `view`, `view --run` and a saved page, in German and English (a warning's text stays in English, as an
-error's does), in both themes and without relying on colour. Each milestone ends
-with a step on the Try it page.
+json` (ADR-0061). `taktsim view` sends that document at the end of a run. A saved
+page keeps only the part that is shown, because the whole can be many times as large
+as the run (ADR-0072 §2). All of it is there in `view`, `view --run` and a saved
+page, in German and English (a warning's text stays in English, as an error's does),
+in both themes and without relying on colour. Each milestone ends with a step on the
+Try it page.
 
 **M41 Two fixes.** Status: done (2027-01-01, PR #363).
 The page hears of the warnings by a frame of its own (ADR-0063 §2).

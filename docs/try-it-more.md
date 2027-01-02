@@ -1528,6 +1528,11 @@ Now run `taktsim view line.yaml` and click the press. The panel says which stop 
 for how long. A jam is red with a cross; the new tool is dark with two bars. Hold Shift and
 press → to go to the next stop.
 
+Further down, under "Results at the end of the run", is what the stops cost in the whole run: 21 of
+them, 14 % of planned time. The compressed air never failed in this one run, so its average length
+has no value, and the page says that it never came. Click the empty floor to see the OEE of each
+station, and how long a part takes from start to finish.
+
 **Look for:** Does your plant write down why a machine stops? Could you say for each of its
 words whether it is a kind of stop here, and what counts towards it?
 
