@@ -2,6 +2,7 @@
 // saved page holds the same frames itself.
 import type { LoadError } from './error.ts';
 import type { Explained } from './first.ts';
+import type { Fit } from './fit.ts';
 import type { LayoutFile } from './positions.ts';
 import type { Result } from './result.ts';
 import type { ShapesFile } from './shapes.ts';
@@ -28,6 +29,8 @@ export interface Listener {
   shapes(file: ShapesFile): void;
   /** What `taktsim explain` found of this run, before its first block; null if nothing was explained. */
   explained(answer: Explained | null): void;
+  /** How well the line of this run fits measured data, before its first block; null if nobody asked for it. */
+  fit(fit: Fit | null): void;
   /** What the model says and may not mean, as `taktsim validate` warns of it: with every run, and when an edit changes it. */
   warnings(file: string, warnings: readonly LoadError[]): void;
   link(state: Link): void;
@@ -42,6 +45,7 @@ const FOCUS = 6;
 const SHAPES = 7;
 const EXPLAINED = 8;
 const WARNINGS = 9;
+const FIT = 10;
 
 /** Cuts a stream of bytes into frames. */
 export class Frames {
@@ -89,12 +93,15 @@ export class Frames {
 /** Hands frames to a listener. Kinds it does not know are skipped. */
 export function deliver(listener: Listener): (kind: number, payload: Uint8Array) => void {
   const json = (payload: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(payload));
-  // The answer comes between a header and what follows of the run. A run without one may take the place of one with it.
-  let awaited = false;
+  // These come between a header and what follows of the run. A run without one may take the place of one with it.
+  const awaited = new Set<number>();
   return (kind, payload) => {
-    if (awaited && (kind === BLOCK || kind === END)) listener.explained(null);
-    if (kind === HEADER) awaited = true;
-    else if (kind === EXPLAINED || kind === BLOCK || kind === END) awaited = false;
+    if (kind === BLOCK || kind === END) {
+      if (awaited.delete(EXPLAINED)) listener.explained(null);
+      if (awaited.delete(FIT)) listener.fit(null);
+    }
+    if (kind === HEADER) awaited.add(EXPLAINED).add(FIT);
+    else awaited.delete(kind);
     if (kind === HEADER) listener.start(json(payload));
     else if (kind === BLOCK) listener.block(payload);
     else if (kind === END) {
@@ -106,6 +113,7 @@ export function deliver(listener: Listener): (kind: number, payload: Uint8Array)
     } else if (kind === LAYOUT) listener.layout(json(payload) as LayoutFile);
     else if (kind === SHAPES) listener.shapes(json(payload) as ShapesFile);
     else if (kind === EXPLAINED) listener.explained(json(payload) as Explained);
+    else if (kind === FIT) listener.fit(json(payload) as Fit);
     else if (kind === WARNINGS) {
       const { file, warnings } = json(payload) as { file: string; warnings: LoadError[] };
       listener.warnings(file, warnings);

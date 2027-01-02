@@ -99,8 +99,9 @@ function rowOf(metric: Metric | undefined, labels: Labels): Value | undefined {
 const insideOf = (row: Value | undefined): number =>
   row?.accuracy.find(({ kind }) => kind === 'censored')?.units_inside ?? 0;
 
-const wordOf = (metric: string): string => metric.split('(', 1)[0]!;
-const placeOf = (metric: string): string => /\((.*)\)$/.exec(metric)?.[1] ?? '';
+/** What a metric is, and what it is of: `lead_time` and `out` of `lead_time(out)`. */
+export const wordOf = (metric: string): string => metric.split('(', 1)[0]!;
+export const placeOf = (metric: string): string => /\((.*)\)$/.exec(metric)?.[1] ?? '';
 
 /** What the rows per shift say, as `run` chooses it: what the model declares, or how much each Sink got an hour. */
 function columnsOf({ metrics }: Result): Column[] {
@@ -223,7 +224,7 @@ export function cellOf(words: Words, { unit }: Column, { value, reason }: Cell):
 }
 
 /** What a state of a component is called. */
-function stateOf(words: Words, part: Part | undefined, state: string): string {
+export function stateOf(words: Words, part: Part | undefined, state: string): string {
   const names: Readonly<Record<string, string>> =
     part?.type === 'Line'
       ? words.line
@@ -238,7 +239,7 @@ function stateOf(words: Words, part: Part | undefined, state: string): string {
 }
 
 /** The statistic of a length of time, if it is not the average, which its name says. */
-function statisticOf(words: Words, statistic: string | undefined): string | null {
+export function statisticOf(words: Words, statistic: string | undefined): string | null {
   if (statistic === undefined || statistic === 'mean') return null;
   const { median, within, longest, shortest } = words.results.statistics;
   const share = /^p(\d+)$/.exec(statistic)?.[1];
@@ -285,7 +286,7 @@ export function dateOf(words: Words, model: Model, { date, whole }: Shift): stri
 
 /** So many stations are named in a note on all of them. */
 const NAMED = 5;
-const listed = (words: Words, names: readonly string[]): string =>
+export const listed = (words: Words, names: readonly string[]): string =>
   names.length > NAMED + 1
     ? words.results.andOthers(names.slice(0, NAMED).join(', '), names.length - NAMED)
     : names.join(', ');

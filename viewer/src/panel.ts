@@ -4,6 +4,20 @@ import { lastStops } from './events.ts';
 import type { Happening } from './events.ts';
 import { badge, changeOf, evidenceOf, firstChanges, gainOf, goalOf, marksOf, sentenceOf } from './first.ts';
 import type { Explained } from './first.ts';
+import {
+  allowedOf,
+  answerOf,
+  checksOf,
+  fitNotes,
+  gapOf,
+  measuredOf,
+  saidOf,
+  signOf,
+  simulatedOf,
+  titleOf,
+  whatOf,
+} from './fit.ts';
+import type { Check, Fit, FitPart } from './fit.ts';
 import { clock, day, duration, parameter, parameters, percent, timeOfDay, who } from './format.ts';
 import type { Row } from './format.ts';
 import { makeSign, setSign } from './icons.ts';
@@ -13,7 +27,17 @@ import type { Part } from './model.ts';
 import { datesOf, latenessOf, momentOf } from './orders.ts';
 import type { Order, Orders } from './orders.ts';
 import { FACTORS, ORDER_STATES } from './result.ts';
-import { aboutOf, averageOf, cellOf, dateOf, factorsOf, headsOf, notesOf, shown as shownAs } from './results.ts';
+import {
+  aboutOf,
+  averageOf,
+  cellOf,
+  dateOf,
+  factorsOf,
+  headsOf,
+  notesOf,
+  placeOf,
+  shown as shownAs,
+} from './results.ts';
 import type { Results } from './results.ts';
 import { PERSON_STATES, PIECE_STATES, STATION_STATES } from './run.ts';
 import type { ComponentTrack, Recording, Tracks } from './run.ts';
@@ -124,6 +148,7 @@ export class Panel {
   readonly #words: Words;
   readonly #actions: PanelActions;
   readonly #explained: Explained | null;
+  readonly #fit: Fit | null;
   readonly #line: View;
   /** In the whole line: empty until the run has ended. */
   readonly #orders = element('div', 'lists orders');
@@ -137,10 +162,12 @@ export class Panel {
     words: Words,
     actions: PanelActions,
     explained: Explained | null,
+    fit: Fit | null,
     folds: Folds = new Map(),
   ) {
     this.folds = folds;
     this.#explained = explained;
+    this.#fit = fit;
     this.#host = host;
     this.#recording = recording;
     this.#words = words;
@@ -246,6 +273,7 @@ export class Panel {
       'div',
       'view',
       ...this.#first(),
+      ...this.#fitted(null),
       element('div', 'big', total, element('small', '', words.delivered), rate),
       element('div', 'two', element('div', '', inside, words.onTheLine), element('div', '', down, words.brokenDown)),
       this.#orders,
@@ -508,6 +536,82 @@ export class Panel {
     return [tried.node, shows.node];
   }
 
+  /** How well the line, or one component, fits what was measured: each value with its gap and what is said of it. */
+  #fitted(part: Part | null): HTMLElement[] {
+    const fit = this.#fit;
+    if (fit === null) return [];
+    const words = this.#words;
+    const say = words.fit;
+    const title = element('h2', '', say.title);
+    const note = (text: string): HTMLElement => element('p', 'note', text);
+    if (fit.other_line === true) return [element('div', 'lists fit', title, element('p', '', say.otherLine))];
+    const parts = (fit.parts ?? []).map((one) => ({ one, checks: checksOf(one, part?.id) }));
+    const any = parts.some(({ checks }) => checks.length > 0);
+    const answer = part === null ? answerOf(words, fit) : any ? null : say.nothingHere(part.id);
+    const lists = parts
+      .filter(({ checks }) => checks.length > 0)
+      .map(({ one, checks }) => {
+        // What a fit was made from proves little: that list is folded up at first.
+        const name = `fit ${one.which}${part === null ? '' : ' of one'}`;
+        return this.#fold(name, titleOf(words, one, checks), one.which !== 'fitted', checks, (check) =>
+          part === null && this.#recording.model.byId.has(placeOf(check.metric))
+            ? this.#checkOfLine(one, check)
+            : this.#check(one, check),
+        );
+      });
+    return [
+      element(
+        'div',
+        'lists fit',
+        title,
+        ...(answer === null ? [] : [element('p', '', answer)]),
+        ...lists,
+        ...fitNotes(words, fit, part?.id).map(note),
+      ),
+    ];
+  }
+
+  /** A value of the component beside it, in full. */
+  #check(part: FitPart, check: Check): HTMLElement {
+    const words = this.#words;
+    const say = words.fit;
+    const rows = [
+      [say.simulated, simulatedOf(words, check)],
+      [say.measured, measuredOf(words, check)],
+      [say.gap, gapOf(words, check)],
+      [say.allowed, allowedOf(words, check)],
+    ] as const;
+    return element(
+      'div',
+      'entry',
+      element('b', '', whatOf(words, this.#recording.model, part, check)),
+      badge(signOf(check)),
+      element('em', '', saidOf(words, check)),
+      ...rows.map(([name, value]) => element('div', 'row', element('span', '', name), element('span', '', value))),
+    );
+  }
+
+  /** A value in the list of the line, a click from its component. */
+  #checkOfLine(part: FitPart, check: Check): HTMLElement {
+    const words = this.#words;
+    const { model } = this.#recording;
+    const id = placeOf(check.metric);
+    const button = element(
+      'button',
+      'entry',
+      element('b', '', `${id}: ${whatOf(words, model, part, check)}`),
+      badge(signOf(check)),
+      element('em', '', words.fit.both(simulatedOf(words, check), measuredOf(words, check))),
+      element('em', '', saidOf(words, check)),
+    );
+    button.addEventListener('click', () => {
+      const { index } = model.byId.get(id)!;
+      this.#actions.select(index);
+      this.#actions.goTo(index);
+    });
+    return button;
+  }
+
   #one(part: Part): View {
     const words = this.#words;
     const { model } = this.#recording;
@@ -565,6 +669,7 @@ export class Panel {
       big,
       why,
       ...this.#tried(part),
+      ...this.#fitted(part),
       people.node,
       pieces.node,
       wanting.node,

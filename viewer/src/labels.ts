@@ -52,7 +52,7 @@ export class Labels {
   readonly #parts: readonly Part[];
   readonly #actions: LabelActions;
   readonly #plates: Plates;
-  /** What to change first, by the id of the component. */
+  /** What to change first, or what does not fit the measured data, by the id of the component. */
   readonly #marks: ReadonlyMap<string, Mark>;
 
   constructor(

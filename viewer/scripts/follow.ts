@@ -4,6 +4,7 @@
 // And whether its clock shows the weekday, date and time of each shift, in any time zone of the browser.
 // And whether its list of orders is the one of `taktsim run`, and a click on one leads to when it was complete.
 // And whether the results of each station, each kind of stop and each shift are those that `taktsim run` prints.
+// And whether each value, error and verdict against measured data is the one of `taktsim calibrate` and `compare`.
 // And whether a long list stays unfolded in another language.
 // With the real program, each reference model in turn, in a browser without a graphics card.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,6 +16,7 @@ import { parse } from 'yaml';
 import { amount } from '../src/amount.ts';
 import { replay } from '../src/connection.ts';
 import type { LoadError } from '../src/error.ts';
+import type { Check } from '../src/fit.ts';
 import type { ModelDocument } from '../src/generated/model.ts';
 import { moment } from '../src/format.ts';
 import { seconds } from '../src/model.ts';
@@ -26,7 +28,21 @@ import { ORDER_STATES } from '../src/result.ts';
 import type { OrderState, Result } from '../src/result.ts';
 import { eachInside } from '../src/tracks.ts';
 import { english } from '../src/words.ts';
-import { answer, browse, causing, fileOf, MODELS, printed, referenceModels, saved, view } from './program.ts';
+import {
+  answer,
+  browse,
+  calibrated,
+  causing,
+  fileOf,
+  found,
+  MEASURED,
+  measuredBy,
+  MODELS,
+  printed,
+  referenceModels,
+  saved,
+  view,
+} from './program.ts';
 
 /** From saving the file to the new drawing, in milliseconds. */
 const LIMIT = 1000;
@@ -268,6 +284,7 @@ async function readSaved(url: string): Promise<{ recording: BlockRecording; orde
     layout: nothing,
     shapes: nothing,
     explained: nothing,
+    fit: nothing,
     warnings: nothing,
     link: nothing,
   });
@@ -635,6 +652,156 @@ async function finished(browser: Browser, file: string, edit?: (text: string) =>
   }
 }
 
+/** What the page says of how well the line fits: its answer, its lists with each value, and its notes. */
+const fitOn = (page: Page): Promise<{ says: string[]; lists: [string, string[][]][]; marked: string[] }> =>
+  page.evaluate(() => {
+    const said = (node: Element): string => node.textContent.replaceAll('\u00a0', ' ');
+    const host = document.querySelector('.fit')!;
+    return {
+      says: [...host.querySelectorAll(':scope > p')].map(said),
+      lists: [...host.querySelectorAll('details')].map((list): [string, string[][]] => [
+        said(list.querySelector('summary')!),
+        [...list.querySelectorAll('.entry')].map((entry) => [
+          ...[...entry.querySelectorAll(':scope > :not(.row)')].map(said),
+          ...[...entry.querySelectorAll(':scope > .row > :last-child')].map(said),
+        ]),
+      ]),
+      marked: [...document.querySelectorAll('#labels .label .rank')]
+        .filter((mark) => mark.textContent === '≠')
+        .map((mark) => mark.parentElement!.lastChild!.textContent!)
+        .sort(),
+    };
+  });
+
+interface Calibration {
+  readonly verdict: string;
+  readonly held_out_periods: { readonly checks: readonly Check[] };
+  readonly fitted_periods: { readonly checks: readonly Check[] };
+}
+
+/** What `compare` prints above the values of each verdict. */
+const PRINTED_VERDICTS = { differs: 'Doesn’t match', cannot_tell_yet: 'Can’t tell yet', agrees: 'Matches' } as const;
+const PAGE_VERDICTS: Readonly<Record<string, readonly [string, string]>> = {
+  differs: ['≠', 'doesn’t match'],
+  cannot_tell_yet: ['?', 'can’t tell yet'],
+  agrees: ['=', 'matches'],
+};
+
+/**
+ * What is wrong with the values against measured data on an open page: of the line and of each component, against the
+ * document that `calibrate` made, and against the names and verdicts that `compare` prints of the periods kept back.
+ */
+async function measured(
+  page: Page,
+  components: readonly string[],
+  report: Calibration,
+  text: string,
+): Promise<string[]> {
+  const wrong: string[] = [];
+  const same = (what: string, shows: unknown, expected: unknown): void => {
+    if (JSON.stringify(shows) !== JSON.stringify(expected))
+      wrong.push(`${what}: the page has ${JSON.stringify(shows)}, not ${JSON.stringify(expected)}`);
+  };
+  const number = (unit: string, value: number, half?: number): string =>
+    amount(english, unit, value, half ?? null).replaceAll('\u00a0', ' ');
+  const values = ({ unit, simulated, measured, gap }: Check): string[] => {
+    const [model, data] = [simulated, measured].map(({ value, accuracy }) =>
+      number(unit, value!, accuracy.find(({ interval }) => interval !== undefined)?.interval!.half_width),
+    );
+    return [model!, data!, `${gap!.value > 0 ? '+' : ''}${number(unit, gap!.value, gap!.half_width)}`];
+  };
+  const parts = [report.held_out_periods.checks, report.fitted_periods.checks];
+  const placeOf = ({ metric }: Check): string => /\((.*)\)$/.exec(metric)![1]!;
+  await page.locator('.fit').waitFor();
+  // The names come with the first pictures.
+  await page.waitForFunction(
+    (count) => document.querySelectorAll('#labels .label').length === count,
+    components.length,
+  );
+  const line = await fitOn(page);
+  if (!line.says[0]!.startsWith(report.verdict === 'rejected' ? 'Rejected: ' : 'Partially calibrated: '))
+    wrong.push(`the verdict is ${report.verdict}, but the page says "${line.says[0]!}"`);
+  const missing = new Set(
+    parts.flatMap((checks) => checks.filter(({ verdict }) => verdict === 'differs')).map(placeOf),
+  );
+  same('the marks', line.marked, [...missing].sort());
+  // The values of the periods kept back, below each verdict as `compare` prints them.
+  const rows = Object.entries(PRINTED_VERDICTS).flatMap(([verdict, title]) =>
+    table(text, new RegExp(`^${title.replace('’', "['’]")}(: .*)?$`)).map((row) => {
+      const [place, what] = row.trim().split(/ {2,}/);
+      return [`${place!}: ${what!}`, ...PAGE_VERDICTS[verdict]!].join(' | ');
+    }),
+  );
+  const shown = line.lists[0]![1].map(([what, sign, , verdict]) => [what, sign, verdict].join(' | '));
+  same('the values of the line', shown.sort(), rows.sort());
+
+  for (const id of components) {
+    await page.evaluate((part) => {
+      const names = [...document.querySelectorAll<HTMLElement>('#labels .label')];
+      names.find((label) => label.querySelector('b')!.lastChild!.textContent === part)!.click();
+    }, id);
+    await page.locator('.head b', { hasText: new RegExp(`^${id}$`) }).waitFor();
+    const { says, lists } = await fitOn(page);
+    const expected = parts.map((checks) => checks.filter((check) => placeOf(check) === id));
+    same(`the lists of ${id}`, lists.length, expected.filter((checks) => checks.length > 0).length);
+    if (lists.length === 0) same(`what ${id} says`, says, [`No measured value of ${id} was compared.`]);
+    for (const [i, checks] of expected.entries()) {
+      if (checks.length === 0) continue;
+      same(
+        `the values of ${id}`,
+        lists[i]![1].map(([, sign, verdict, ...numbers]) => [sign, verdict, ...numbers.slice(0, 3)].join(' | ')).sort(),
+        checks.map((check) => [...PAGE_VERDICTS[check.verdict]!, ...values(check)].join(' | ')).sort(),
+      );
+    }
+  }
+  await page.keyboard.press('Escape');
+  return wrong;
+}
+
+/** What is wrong with a fitted line beside its data: as it is followed, after an edit and back, and saved. */
+async function fits(browser: Browser, name: 'days' | 'later'): Promise<string[]> {
+  const folder = mkdtempSync(join(tmpdir(), 'taktsim-fits-'));
+  const page = await browser.newPage({ locale: 'en', viewport: { width: 1280, height: 800 } });
+  try {
+    const store = join(folder, 'runs');
+    const { text, fit } = calibrated(name, store);
+    const components = (parse(text) as ModelDocument).components!.map(({ id }) => id);
+    const document = JSON.parse(fit) as Calibration & { readonly experiment: string };
+    const checks = join(MEASURED, 'line.checks.yaml');
+    const compared = found('compare', document.experiment, measuredBy(name), '--checks', checks, '--store', store);
+    const wrong = await view({ text, fit }, async (url, file) => {
+      await page.goto(url);
+      const wrongs = await measured(page, components, document, compared);
+      const edit = async (to: string, says: RegExp): Promise<void> => {
+        writeFileSync(file, to);
+        await page.locator('.fit > p', { hasText: says }).first().waitFor();
+      };
+      await edit(text.replace('cycle_time: 35s', 'cycle_time: 36s'), /^The values were those of the line before/);
+      const { lists, marked } = await fitOn(page);
+      if (lists.length + marked.length > 0) wrongs.push('the values of the line before are beside the new one');
+      await edit(text, /^(Rejected|Partially calibrated): /);
+      return [...wrongs, ...(await measured(page, components, document, compared))];
+    });
+    const [line, said] = [join(folder, 'line.yaml'), join(folder, 'fit.json')];
+    writeFileSync(line, text);
+    writeFileSync(said, fit);
+    const alone = await saved(
+      line,
+      async (url) => {
+        await page.goto(url);
+        return measured(page, components, document, compared);
+      },
+      said,
+    );
+    return [...wrong, ...alone];
+  } catch (error) {
+    return [String(error)];
+  } finally {
+    await page.close();
+    rmSync(folder, { recursive: true, maxRetries: 10 });
+  }
+}
+
 /** Any model will do: what differs is the page, not the line. */
 const SAVED = 'paced_line';
 
@@ -671,6 +838,12 @@ failed.push(...unfolds);
 for (const name of ['results-by-hand', 'after-warm-up']) {
   const wrongs = await finished(browser, fileURLToPath(new URL(`../test/${name}.yaml`, import.meta.url)));
   console.log(`${name.padEnd(28)} results: ${wrongs.length === 0 ? 'as the run prints them' : 'wrong'}`);
+  for (const one of wrongs) console.error(`  ${name}: ${one}`);
+  failed.push(...wrongs);
+}
+for (const name of ['days', 'later'] as const) {
+  const wrongs = await fits(browser, name);
+  console.log(`${name.padEnd(28)} measured data: ${wrongs.length === 0 ? 'as the report has it' : 'wrong'}`);
   for (const one of wrongs) console.error(`  ${name}: ${one}`);
   failed.push(...wrongs);
 }

@@ -181,7 +181,7 @@ main {
 #labels.far .label {
   visibility: hidden;
 }
-/* What to change first stays in sight from far away, as its number alone. */
+/* What to change first, or does not match the measured data, stays in sight from far away, as its number or sign alone. */
 #labels.far .label.first {
   visibility: visible;
   padding: 0;

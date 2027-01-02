@@ -10,6 +10,8 @@ import { canStop, findEvent, stopBeside } from './events.ts';
 import { asArgument, clock, day, moment, timeOfDay } from './format.ts';
 import { Answers, marksOf } from './first.ts';
 import type { Explained } from './first.ts';
+import { missesOf } from './fit.ts';
+import type { Fit } from './fit.ts';
 import { hand } from './icons.ts';
 import { Labels } from './labels.ts';
 import { canMove, isAside, isBuffer, layOut, nudged, settle, shapeUnder } from './layout.ts';
@@ -98,7 +100,8 @@ export class App implements Listener {
   readonly #warnings = this.#foldable();
   /** What they say, to notice that it changes. */
   #warnedOf = '';
-  readonly #answers = new Answers();
+  readonly #answers = new Answers<Explained>();
+  readonly #fits = new Answers<Fit>();
   /** What came out of each run that has ended, with its orders if it has any. */
   readonly #results = new WeakMap<BlockRecording, { readonly results: Results; readonly orders: Orders | null }>();
   /** From the hand to the middle of the component it holds. */
@@ -262,8 +265,17 @@ export class App implements Listener {
   }
 
   explained(answer: Explained | null): void {
+    this.#learn(this.#answers, answer);
+  }
+
+  fit(fit: Fit | null): void {
+    this.#learn(this.#fits, fit);
+  }
+
+  /** Something was found of the newest run: the names and the panel say it. */
+  #learn<T extends object>(all: Answers<T>, found: T | null): void {
     const { newest } = this.#playback;
-    if (newest === null || !this.#answers.tell(newest, answer)) return;
+    if (newest === null || !all.tell(newest, found)) return;
     const shown = this.#shown;
     if (shown?.recording === newest) {
       Object.assign(shown, this.#wordy(shown.recording, shown.layout));
@@ -393,12 +405,14 @@ export class App implements Listener {
       },
     };
     const explained = this.#answers.of(recording);
+    const fit = this.#fits.of(recording);
+    const marks = new Map([...missesOf(fit), ...marksOf(explained)]);
     // In another language the lists stay as a person unfolded them.
     const folds = this.#shown?.recording === recording ? this.#shown.panel.folds : undefined;
-    const panel = new Panel(byId('panel'), recording, this.#words, actions, explained, folds);
+    const panel = new Panel(byId('panel'), recording, this.#words, actions, explained, fit, folds);
     this.#tell(recording, panel);
     return {
-      labels: new Labels(byId('labels'), recording.model, layout, this.#words, actions, marksOf(explained)),
+      labels: new Labels(byId('labels'), recording.model, layout, this.#words, actions, marks),
       panel,
     };
   }

@@ -1,5 +1,5 @@
 // What the scripts beside this share: the real program with a model, and a browser on its page.
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -72,11 +72,40 @@ export const browse = async (): Promise<Browser> =>
 export const printed = (...args: string[]): string =>
   execFileSync(PROGRAM, args, { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 2 ** 28 }).toString();
 
+/** What a command prints that says by its exit code what it found, such as `compare`. */
+export function found(...args: string[]): string {
+  const { stdout, stderr } = spawnSync(PROGRAM, args, { encoding: 'utf8', maxBuffer: 2 ** 28 });
+  if (stdout === '') throw new Error(`${args[0]!} has no answer: ${stderr}`);
+  return stdout;
+}
+
 /** What it prints as JSON for these arguments. */
 export const answer = (...args: string[]): unknown => JSON.parse(printed(...args, '--format', 'json'));
 
-/** A reference model, or a model as text, with the shapes of its stations and units. */
-export type Shown = string | { readonly text: string; readonly shapes?: string };
+/**
+ * A reference model, or a model as text, with the shapes of its stations and units, and what `calibrate` or `compare`
+ * said of it.
+ */
+export type Shown = string | { readonly text: string; readonly shapes?: string; readonly fit?: string };
+
+/** A line with measured data that it was fitted to, and the same where the last days went worse. */
+export const MEASURED = here('../../crates/taktsim-cli/tests/fit');
+export const measuredBy = (name: 'days' | 'later'): string => join(MEASURED, `${name}.csv`);
+
+/** The line of `MEASURED` after `taktsim calibrate`, with its document, whatever the verdict is. */
+export function calibrated(name: 'days' | 'later', store?: string): { readonly text: string; readonly fit: string } {
+  const folder = mkdtempSync(join(tmpdir(), 'taktsim-fit-'));
+  try {
+    const out = join(folder, 'line.yaml');
+    const limits = ['--seed', '1..5', '--max-runs', '400', '--max-seconds', '600'];
+    const files = [join(MEASURED, 'line.yaml'), measuredBy(name), '--checks', join(MEASURED, 'line.checks.yaml')];
+    const kept = ['--out', out, '--store', store ?? join(folder, 'runs'), '--format', 'json-summary'];
+    const fit = found('calibrate', ...files, ...limits, ...kept);
+    return { text: readFileSync(out, 'utf8'), fit };
+  } finally {
+    rmSync(folder, { recursive: true, maxRetries: 10 });
+  }
+}
 
 export const fileOf = (name: string): string => join(MODELS, `${name}.yaml`);
 
@@ -87,12 +116,13 @@ export function moment(model: Shown, part: number): number {
   return Math.round(seconds(experiment.horizon) * part);
 }
 
-/** The page that `taktsim view --save` writes for a model, as an address on the disk. */
-export async function saved<T>(file: string, use: (url: string) => Promise<T>): Promise<T> {
+/** The page that `taktsim view --save` writes for a model, as an address on the disk; `fit` is the file for `--fit`. */
+export async function saved<T>(file: string, use: (url: string) => Promise<T>, fit?: string): Promise<T> {
   const folder = mkdtempSync(join(tmpdir(), 'taktsim-saved-'));
   try {
     const page = join(folder, 'line.html');
-    execFileSync(PROGRAM, ['view', file, '--save', page], { stdio: ['ignore', 'ignore', 'inherit'] });
+    const more = fit === undefined ? [] : ['--fit', fit];
+    execFileSync(PROGRAM, ['view', file, '--save', page, ...more], { stdio: ['ignore', 'ignore', 'inherit'] });
     return await use(pathToFileURL(page).href);
   } finally {
     rmSync(folder, { recursive: true, maxRetries: 10 });
@@ -114,7 +144,9 @@ export async function view<T>(
   if (typeof model !== 'string') {
     writeFileSync(file, model.text);
     if (model.shapes !== undefined) writeFileSync(join(folder, 'line.shapes.yaml'), model.shapes);
+    if (model.fit !== undefined) writeFileSync(join(folder, 'fit.json'), model.fit);
   }
+  const fit = typeof model === 'string' || model.fit === undefined ? [] : ['--fit', join(folder, 'fit.json')];
   file = file.replaceAll('\\', '/');
   const store = ['--store', join(folder, 'runs'), '--format', 'json'];
   const experiment = (): string => {
@@ -126,7 +158,7 @@ export async function view<T>(
   };
   const args = explain
     ? ['explain', experiment(), '--view', '--no-open', ...store]
-    : ['view', file, '--no-open', '--format', 'json', ...(at === undefined ? [] : ['--at', `${String(at)}s`])];
+    : ['view', file, '--no-open', '--format', 'json', ...fit, ...(at === undefined ? [] : ['--at', `${String(at)}s`])];
   const program = spawn(PROGRAM, args, { stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     const url = await new Promise<string>((resolve, reject) => {
