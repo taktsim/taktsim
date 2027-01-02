@@ -300,6 +300,9 @@ export interface Words {
   readonly weibull: (scale: string, shape: string) => string;
   readonly eventBefore: string;
   readonly eventAfter: string;
+  /** On buttons of their own, where there is no Shift key. */
+  readonly toStopBefore: string;
+  readonly toStopAfter: string;
   readonly stopsAndWaits: string;
   readonly play: string;
   readonly pause: string;
@@ -828,6 +831,8 @@ export const english: Words = {
   weibull: (scale, shape) => `Weibull, scale ${scale}, shape ${shape}`,
   eventBefore: 'To the event before; with Shift, to the stop before',
   eventAfter: 'To the event after; with Shift, to the stop after',
+  toStopBefore: 'To the stop before',
+  toStopAfter: 'To the stop after',
   stopsAndWaits: 'Stops and waits',
   play: 'Play',
   pause: 'Pause',

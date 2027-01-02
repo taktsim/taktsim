@@ -42,12 +42,14 @@ export const PATHS: Readonly<Record<Sign, string>> = {
   gear: PALLET,
 };
 
-/** The hands of the clock: to play, to pause, and to step to the event before and after. */
+/** The hands of the clock: to play, to pause, and to step to the event or the stop before and after. */
 const HANDS = {
   play: 'M3 1l9 6-9 6z',
   pause: 'M3 1h3v12H3zM8 1h3v12H8z',
   back: 'M10 2L4 7l6 5zM2 2h1v10H2z',
   on: 'M4 2l6 5-6 5zM11 2h1v10h-1z',
+  'stop-back': 'M7 2L2 7l5 5zM12 2L7 7l5 5z',
+  'stop-on': 'M2 2l5 5-5 5zM7 2l5 5-5 5z',
 };
 export type Hand = keyof typeof HANDS;
 
