@@ -147,3 +147,54 @@ fn a_report_without_warnings_reads() {
     let read = taktsim_model::decode_str::<ValidationReport>(&text, Format::Json).unwrap();
     assert_eq!(read, report);
 }
+
+/// Exceptions of which none is in the run, as when the year is mistyped, are a warning at the
+/// first date; with one in the run, there is none. The run goes from Monday 2 March 2026 at
+/// 06:00 to Wednesday at 06:00, and a shift of two dates before may reach into it.
+#[test]
+fn exceptions_that_are_all_outside_the_run_are_a_warning() {
+    let registry = standard().unwrap();
+    let warnings = |dates: &[&str], horizon: &str| {
+        let mut text = line("shifts:\n- {calendar: day, applies_to: [weld], work: pause}\n")
+            .replace("horizon: 2d", &format!("horizon: {horizon}"))
+            .replace("[mon, tue]", "[mon, tue, wed, thu, fri, sat, sun]");
+        if !dates.is_empty() {
+            text.push_str("exceptions:\n");
+        }
+        for date in dates {
+            text.push_str("- {date: \"");
+            text.push_str(date);
+            text.push_str("\", calendar: day, closed: true}\n");
+        }
+        let report = validate(&registry, ModelSource::Text(&text, Format::Yaml));
+        assert!(report.valid, "{:?}", report.errors);
+        report.warnings
+    };
+    let wrong_year = warnings(&["2025-03-03", "2025-03-04"], "2d");
+    let [warning] = wrong_year.as_slice() else {
+        panic!("one warning: {wrong_year:?}");
+    };
+    assert_eq!(warning.type_name, "model.exceptions_outside_run");
+    assert_eq!(warning.path.as_deref(), Some("exceptions[0].date"));
+    assert_eq!(warning.found.as_deref(), Some("2025-03-03"));
+    assert!(warning.line.is_some() && warning.column.is_some());
+    let allowed = warning.allowed.as_deref().unwrap();
+    assert!(
+        allowed.starts_with("a date from 2026-03-02 to 2026-03-04"),
+        "{allowed}"
+    );
+    for quiet in [
+        &[][..],
+        &["2025-03-03", "2026-03-04"],
+        &["2026-03-02"],
+        &["2026-02-28"],
+    ] {
+        assert_eq!(warnings(quiet, "2d"), [], "{quiet:?}");
+    }
+    for outside in ["2026-02-27", "2026-03-05"] {
+        assert_eq!(warnings(&[outside], "2d").len(), 1, "{outside}");
+    }
+    // Until midnight, the run has nothing of Tuesday.
+    assert_eq!(warnings(&["2026-03-03"], "18h").len(), 1);
+    assert_eq!(warnings(&["2026-03-03"], "19h"), []);
+}

@@ -32,7 +32,8 @@ exceptions:
 - `shift` names the shift. Only `closed` and `missing` may leave it out; they are then about every
   shift of the date. A switch is `true` or not written.
 - One entry per date, calendar or group, and shift. Their order has no meaning: normalized, they are
-  sorted. At most 65,535. Dates outside the run are allowed, so that one list serves many runs.
+  sorted. At most 65,535. Dates outside the run are allowed, so that one list serves many runs; if all are, `validate`
+  and `run` warn of it (`model.exceptions_outside_run`).
 - A model with exceptions needs `experiment.start`.
 
 ### 2. Other hours

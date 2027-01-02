@@ -289,7 +289,8 @@
       "warning_types": [
         "model.unused_calendar",
         "model.stop_at_start",
-        "model.source_without_orders"
+        "model.source_without_orders",
+        "model.exceptions_outside_run"
       ],
       "writes": "nothing"
     },
@@ -559,6 +560,7 @@
         "model.unused_calendar",
         "model.stop_at_start",
         "model.source_without_orders",
+        "model.exceptions_outside_run",
         "run.flag_unused",
         "run.large_traces",
         "run.seed_unused",
@@ -906,6 +908,7 @@
         "model.unused_calendar",
         "model.stop_at_start",
         "model.source_without_orders",
+        "model.exceptions_outside_run",
         "run.no_signal_handler",
         "view.lines_left_out"
       ],
@@ -1553,6 +1556,7 @@
         "model.unused_calendar",
         "model.stop_at_start",
         "model.source_without_orders",
+        "model.exceptions_outside_run",
         "run.flag_unused",
         "run.large_traces",
         "run.seed_unused",
@@ -1786,6 +1790,7 @@
         "model.unused_calendar",
         "model.stop_at_start",
         "model.source_without_orders",
+        "model.exceptions_outside_run",
         "explain.not_judged",
         "run.flag_unused",
         "run.large_traces",

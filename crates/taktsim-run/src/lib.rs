@@ -493,8 +493,8 @@ pub fn validate_with<D: Domain>(
 }
 
 /// What a valid model says and may not mean: a calendar that stops nothing, a planned stop
-/// that is due just as the run starts, and a Source with `releases: orders` that no order
-/// reaches. [`validate`] and [`run`] give the same.
+/// that is due just as the run starts, a Source with `releases: orders` that no order reaches,
+/// and exceptions of which none is on a date of the run. [`validate`] and [`run`] give the same.
 ///
 /// ```
 /// use taktsim_model::{Format, Loader};
@@ -522,6 +522,7 @@ pub fn model_warnings(model: &Model) -> Vec<Diagnostic> {
     let mut warnings = unused_calendars(document);
     warnings.extend(stops_due_at_the_start(document));
     warnings.extend(sources_without_orders(document));
+    warnings.extend(exceptions_outside_the_run(document));
     warnings
 }
 
@@ -531,6 +532,25 @@ fn placed(mut line: Diagnostic, place: &taktsim_model::Place) -> Diagnostic {
     line.line = u64::try_from(place.location().line()).ok();
     line.column = u64::try_from(place.location().column()).ok();
     line
+}
+
+/// The exceptions, if none of them is on a date of the run (ADR-0074 §1).
+fn exceptions_outside_the_run(document: &Document) -> Option<Diagnostic> {
+    let (first, last) = taktsim_components::exceptions_outside_the_run(document)?;
+    let exception = document.exceptions().first()?;
+    let (place, path) = exception.value("date", None);
+    let line = Diagnostic::warning(
+        "model.exceptions_outside_run",
+        format!(
+            "no entry of `exceptions` is on a date of the run, which goes from {first} to {last}, so they change nothing"
+        ),
+    )
+    .at(path.to_string())
+    .found(exception.date().to_string())
+    .allowed(format!(
+        "a date from {first} to {last}, or an `experiment.start` and `horizon` that reach the dates. If the list is for other runs of this model, nothing needs to change"
+    ));
+    Some(placed(line, &place))
 }
 
 /// The Sources with `releases: orders` whose material no order needs as its main part

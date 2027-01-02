@@ -222,6 +222,24 @@ fn a_night_shift_belongs_to_the_date_it_usually_starts_on() {
     );
 }
 
+/// Friday's night shift moved as far as it goes: it begins on Saturday at 05:00 and ends on
+/// Sunday at 04:00, two dates after its own. A run that starts on Sunday is still in it.
+#[test]
+fn a_shift_can_end_two_dates_after_its_own() {
+    let from = |start: &str| {
+        calendar(&model(
+            &format!("start: \"{start}:00+01:00\", horizon: 2d"),
+            "pattern: [{shift: night, days: [fri], from: \"22:00\", to: \"06:00\"}]",
+            &["date: \"2026-03-06\", calendar: cal, shift: night, from: \"05:00\", to: \"04:00\""],
+        ))
+    };
+    assert_eq!(
+        from("2026-03-06T12:00"),
+        ["0 off", "17 working 0", "40 off"]
+    );
+    assert_eq!(from("2026-03-08T00:00"), ["0 working 0", "4 off"]);
+}
+
 /// Europe's spring change, Sunday 29 March 2026: the clock skips from 02:00 to 03:00. From
 /// Saturday 12:00 (+01:00), 01:00 is 13 h away, the change 14 h and 06:00 17 h. A shift that
 /// would begin in the skipped hour begins at the change, as the pattern's would
@@ -419,6 +437,38 @@ fn a_run_can_end_as_a_shift_begins() {
         last(&[missing(4, "", 1), missing(5, "early", 1)]),
         ["48 0 missing", "64 0 off", "72 0 missing"]
     );
+}
+
+/// Shifts on Mondays only, and an extra one on Tuesday, in which one of two is missing: from
+/// 24 h to 32 h. Nobody can be missing in a shift of that date which does not take place.
+#[test]
+fn people_are_missing_in_an_extra_shift() {
+    let yaml = |shift: &str| {
+        let extra = "date: \"2026-03-03\", calendar: two, shift: early, extra: true".to_owned();
+        let yaml = fitters(
+            2,
+            Some("finish"),
+            [NEVER, NEVER],
+            &[extra, missing(3, shift, 1)],
+        );
+        yaml.replace("[mon, tue, wed, thu, fri, sat, sun]", "[mon]")
+    };
+    for shift in ["early", ""] {
+        assert_eq!(
+            people(&run(&yaml(shift), 1)),
+            [
+                "0 0 free",
+                "0 1 free",
+                "16 0 off",
+                "16 1 off",
+                "24 0 free",
+                "24 1 missing",
+                "32 0 off",
+                "32 1 off",
+            ]
+        );
+    }
+    assert!(try_load(&yaml("late")).is_err());
 }
 
 /// Without a calendar a date is from midnight to midnight, 18 h to 42 h for Tuesday; of two
