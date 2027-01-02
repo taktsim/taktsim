@@ -300,6 +300,7 @@ applies, in this order.
 | `after_end` | lies after the last period |
 | `excepted_period` | lies in a period that `except` leaves out |
 | `fitted_period` | from v0.6, lies in a period that `fit` leaves to `calibrate` (ADR-0073 §1) |
+| `held_out_period` | from v0.6, in `calibrate`'s comparison of the fitted periods: lies in one held out |
 | `between_periods` | lies between two periods |
 | `outside_shifts` | with a calendar, lies outside every compared shift, and is not the held value at one's start |
 | `in_warm_up` | lies in a period before its metrics' window |

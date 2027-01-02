@@ -15,6 +15,7 @@ use taktsim_units::{Rate, Ratio, SimDuration};
 
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::facts::Places;
+use crate::fit::{self, Fit, RawFit};
 use crate::metrics::{FACTORS, ORDER, STOP};
 use crate::result::format_word;
 use crate::what_if::{MetricSelector, SELECTOR_GRAMMAR};
@@ -138,7 +139,7 @@ fn quoted(text: &str) -> String {
 }
 
 /// Where a value was written, if it was.
-fn at(fields: &Fields<'_, '_>, key: &str) -> Option<Location> {
+pub(crate) fn at(fields: &Fields<'_, '_>, key: &str) -> Option<Location> {
     fields.entry(key).map(|entry| entry.value().start())
 }
 
@@ -844,6 +845,8 @@ struct ChecksFile {
     periods: Option<RawPeriods>,
     periods_at: Option<Location>,
     checks: Vec<RawCheck>,
+    fit: Option<RawFit>,
+    fit_at: Option<Location>,
 }
 
 impl Record for ChecksFile {
@@ -855,20 +858,24 @@ impl Record for ChecksFile {
     );
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
-        let periods_at = at(fields, "periods");
+        let (periods_at, fit_at) = (at(fields, "periods"), at(fields, "fit"));
         let format = fields.required::<ChecksFormat>("format");
         let observations = fields.optional("observations");
         let periods = fields.optional("periods");
         let checks = fields.required::<CheckList>("checks");
+        let fit = fields.optional("fit");
         fields.describe_key("observations", "How to read the data file.");
         fields.describe_key("periods", "The periods of the data to compare, each compared with one run of the model from its start or, with `calendar`, with the same shift of that run; without it, one period from the model's start.");
         fields.describe_key("checks", "What to compare. The values are judged at once at one error rate of 5 %, so each check added makes every verdict a little stricter, and may turn a `differs` or `agrees` into `cannot_tell_yet`.");
+        fields.describe_key("fit", "What `taktsim calibrate` may change so that the model fits the data, and how many periods it keeps back to judge the result. With it `compare` compares only those.");
         format?;
         Some(Self {
             observations: observations?,
             periods: periods?,
             periods_at,
             checks: checks?.0,
+            fit: fit?,
+            fit_at,
         })
     }
 }
@@ -1071,17 +1078,19 @@ pub(crate) struct Checks {
     pub(crate) naive: NaiveTimestamps,
     pub(crate) periods: Periods,
     pub(crate) list: Vec<Check>,
+    /// What to fit, if the file says so.
+    pub(crate) fit: Option<Fit>,
     /// The checks file's bytes.
     pub(crate) bytes: Vec<u8>,
 }
 
 /// Where errors in the checks file point.
-struct Place<'a> {
+pub(crate) struct Place<'a> {
     file: Option<&'a str>,
 }
 
 impl Place<'_> {
-    fn error(
+    pub(crate) fn error(
         &self,
         type_name: &str,
         message: String,
@@ -1209,6 +1218,37 @@ fn duplicate(
         .example("one entry per metric")
 }
 
+/// `fit` against the model, and what does not go with the periods.
+fn fit_of<D: Domain>(
+    raw: &ChecksFile,
+    document: &Document,
+    (periods, checks): (Option<&Periods>, &[Check]),
+    place: &Place<'_>,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<Fit> {
+    let Some(fit) = &raw.fit else {
+        errors.extend(orders_over_periods(
+            checks,
+            periods,
+            place,
+            raw.periods_at,
+            document.experiment().horizon(),
+        ));
+        return None;
+    };
+    // `fit` says of a check of orders all there is to say. Periods that do not resolve have
+    // their own error.
+    if raw.periods.is_some() && periods.is_none() {
+        return None;
+    }
+    fit::resolve::<D>(
+        fit,
+        (document, periods, checks),
+        (place, raw.fit_at),
+        errors,
+    )
+}
+
 /// Reads and checks a checks file against `document`: every error of the first stage
 /// that has any (decoding, then the checks against the model).
 pub(crate) fn load_checks<D: Domain>(
@@ -1287,13 +1327,13 @@ pub(crate) fn load_checks<D: Domain>(
             errors.extend(repeated);
         }
     }
-    errors.extend(orders_over_periods(
-        &checks,
-        periods.as_ref(),
+    let fit = fit_of::<D>(
+        &raw,
+        document,
+        (periods.as_ref(), &checks),
         &place,
-        raw.periods_at,
-        document.experiment().horizon(),
-    ));
+        &mut errors,
+    );
     if !errors.is_empty() {
         return Err(invalid(errors));
     }
@@ -1315,6 +1355,7 @@ pub(crate) fn load_checks<D: Domain>(
             except: BTreeSet::new(),
         }),
         list: checks,
+        fit,
         bytes,
     })
 }
@@ -1635,7 +1676,7 @@ fn resolve_calendar_periods(
 }
 
 /// The metric's KPI name and component, from its canonical text.
-fn metric_call(text: &str) -> Option<(String, Vec<String>)> {
+pub(crate) fn metric_call(text: &str) -> Option<(String, Vec<String>)> {
     let expr = parse_expr(text).ok()?;
     let ExprKind::Call(call) = expr.into_kind() else {
         return None;

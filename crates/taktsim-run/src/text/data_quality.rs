@@ -102,6 +102,18 @@ fn answer(document: &DataQualityDocument) -> String {
 /// The longest time that can be a hole and that no share counts, and how many more there
 /// are: whoever reads only the first line must not miss it.
 fn perhaps_missing(faults: &[DataFault]) -> Option<String> {
+    let (longest, more) = longest_hole(faults)?;
+    let (more, these) = match more {
+        0 => (String::new(), "this time"),
+        more => (format!(", and {more} more below"), "these times"),
+    };
+    Some(format!(
+        "in {these}: {longest}{more}. taktsim cannot tell, and the percentages leave it out."
+    ))
+}
+
+/// That time in words, `Weld state has no usable row from … to …`, and the number of others.
+pub(super) fn longest_hole(faults: &[DataFault]) -> Option<(String, usize)> {
     let times = || {
         faults.iter().filter_map(|fault| {
             let what = match fault.kind.as_str() {
@@ -115,17 +127,14 @@ fn perhaps_missing(faults: &[DataFault]) -> Option<String> {
     };
     // The first one of the longest.
     let (fault, what, (_, from, to)) = times().reduce(|a, b| if b.2.0 > a.2.0 { b } else { a })?;
-    let (more, these) = match times().count() - 1 {
-        0 => (String::new(), "this time"),
-        more => (format!(", and {more} more below"), "these times"),
-    };
-    Some(format!(
-        "in {these}: {} {} {what} from {} to {}{more}. taktsim cannot tell, and the percentages leave it out.",
+    let words = format!(
+        "{} {} {what} from {} to {}",
         fault.entity.as_deref().unwrap_or_default(),
         fault.signal.as_deref().unwrap_or_default(),
         to_the_second(from),
         to_the_second(to)
-    ))
+    );
+    Some((words, times().count() - 1))
 }
 
 /// An instant of the document without the fraction of its second, as the faults name it.

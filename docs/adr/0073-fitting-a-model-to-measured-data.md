@@ -1,14 +1,13 @@
 # ADR-0073: Fitting a model to measured data
 
-- Status: accepted (2027-01-02, PR #373)
+- Status: accepted (2027-01-02, PR #373); §1, §4 completed
 - Blocks: M49 to M51
 - Amends: spec §4 to §7, §10, §15; ADR-0019 §3, §7; ADR-0020 §8; ADR-0036 §3, §8, §9
 - Evidence: `benchmarks/statistics/adr-0073/`
 
 ## Context
 
-`compare` says that a model is off; `calibrate` changes its numbers until it is not. M51 builds on it: a
-cycle time 5 % too short made it report missing parts on 38 of 40 good days.
+`compare` says that a model is off; `calibrate` changes its numbers until it is not. M51 needs it.
 
 ```sh
 taktsim calibrate line.yaml weeks.csv --checks line.checks.yaml --seed 1..20 \
@@ -28,7 +27,7 @@ fit:
 ```
 
 - `value` is a path as in `--set`, or several that move together: of cycle and setup times, a stop's
-  `every` and `duration`, and shares of scrap and rework, up to 100 %.
+  `every` and `duration`, `mtbf`, `mttr`, and shares of scrap and rework, up to 100 %.
 - **One factor is fitted for each,** `within` the limits. A distribution keeps its shape.
 - **A shape** (`sigma`, `cv`, `shape`) is fitted for a stop's `duration` only, by maximum likelihood
   from the rows of its `stop_length` check. A stop that waits for people is refused: its rows include
@@ -36,21 +35,22 @@ fit:
 - `held_out` counts after `periods.except`. At least two periods are fitted and two held out.
 - **`compare` then judges the held-out periods only.** Its document says so in `held_out`; other rows
   are unused, `fitted_period`.
-- **Poor data are refused before any run:** `calibrate.data_quality`, exit 1, if M48's report scores the
-  file below `fit.quality`. M48 sets the scale and the default.
+- **Poor data are refused before any run:** `calibrate.data_quality`, exit 1, if `check-data` scores the
+  file below `fit.quality` (0.98, ADR-0075 §3). What it cannot tell stands beside the verdict.
 
 ### 2. The search: Gauss-Newton steps, in our own Rust
 
 - **The score** of a value is its gap in standard errors of both sides (ADR-0036 §7); that of a model is
-  the root of their mean square. It only steers and proves nothing.
+  the root of their mean square. To steer, a standard error is at least 1e-4 of the value, and a value
+  without spread counts as 0; the report shows `compare`'s score.
 - Each round tries each factor a tenth up and solves for the step with the smallest score, a shorter one
-  if that fails. The seeds stay, so chance mostly cancels. A check without spread on either side does
-  not steer.
+  if that fails. The seeds stay.
 - **It stops when a step changes the gaps by less than a tenth of a standard error,** not once within
   the thresholds.
 - **The model judged has the fitted values rounded to four significant digits.** The same inputs give
   the same model, byte for byte, on every platform, unless `--max-seconds` ends the search.
 - `--max-runs` and `--max-seconds` are required (ADR-0019 §4). The search stores no runs.
+  `precision` and `mser5` are refused: seeds and warm-up must stay.
 
 ### 3. How sure a fitted value is
 
@@ -59,15 +59,15 @@ fit:
   less one. It held 694 of 720 true values.
 - **Each value is also run at both limits of `within`.** If the equations read the change of the gaps
   there as no more than the half-width, or as less than a quarter of the way towards it, or if the model
-  gives no value there, the interval reaches to that limit, in logarithms of the factor: where a station
-  stops limiting the line, slopes claim too much.
+  gives no value there, the interval reaches to that limit, in logarithms of the factor: slopes
+  claim too much where a station stops limiting the line.
 - **A value's growth** is how many times wider its interval is because the others are free too: |Jᵢ|
   over the length of what other columns leave of it, with J the change of each gap per factor. In trials
   it was at most 2.7 where the checks suffice, else at least 24.
 - **No model is written if a growth is above 10, or an interval covers the whole of `within`.** The
   answer names the values, and the metric of their components that in the runs already made brings the
   growth below 10, if one does.
-- **An imprecise value is still written:** growth hardly depends on the amount of data.
+- **An imprecise value is still written.**
 - In 180 trials with a fast station beside a bottleneck and only the latter's checks, 129 gave no model
   and none could be `calibrated`. With about 8 stops a day, 57 of 60 gave one.
 - **Where an interval reaches a limit, document, certificate and text say that the others may be too
@@ -83,7 +83,8 @@ held-out periods. The first row that applies holds:
 | `reason` | When | `verdict` | Exit |
 | --- | --- | --- | --- |
 | `not_told_apart` | §3; nothing was judged | `cannot_tell_yet` | 5 |
-| `budget` | it ended before the verdict; likewise | `cannot_tell_yet` | 3 |
+| `budget`, `cancelled` | it ended before the verdict; likewise | `cannot_tell_yet` | 3, 4 |
+| `not_settled` | 50 rounds and still moving; likewise | `cannot_tell_yet` | 5 |
 | `differs` | a value differs, on either part | `rejected` | 5 |
 | `not_judged`, `too_few_readings`, `readings_fall_short` | as in `compare` | `cannot_tell_yet` | 5 |
 | `at_bound` | an interval reaches a limit of `within` | `partially_calibrated` | 0 |
@@ -139,8 +140,8 @@ Fixed before the code:
 ## Rejected
 
 - `fit` in the model: it would change every run id.
-- The three searches of spec §6, each slower; Python optimizers, no self-contained build.
-- Keeping a value that is not told at its start: a guess that looks measured.
+- The three searches of spec §6, each slower; Python optimizers.
+- Keeping a value that is not told at its start.
 
 ## Hard to reverse
 

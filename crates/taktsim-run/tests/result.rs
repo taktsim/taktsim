@@ -640,6 +640,7 @@ fn every_listed_schema_name_gives_a_schema() {
             "what-if",
             "sweep",
             "explain",
+            "calibration",
             "result-summary",
             "comparison-summary",
             "what-if-summary",

@@ -40,6 +40,8 @@
 #![deny(missing_docs)]
 
 mod admin;
+mod calibrate;
+mod calibration_document;
 mod checks;
 mod compare;
 mod compare_advice;
@@ -55,6 +57,8 @@ mod experiment;
 mod explain;
 mod explain_document;
 mod facts;
+mod fit;
+mod fitted_values;
 mod id;
 mod layout;
 mod memory;
@@ -107,11 +111,16 @@ pub use admin::{
     list_store, removal_schema, remove_from_store, remove_selected, show_stored,
     store_listing_schema, traces_missing_text,
 };
+pub use calibrate::{CalibrateRequest, CalibrateResponse, JUDGING_SEEDS, calibrate};
+pub use calibration_document::{
+    CALIBRATION_FORMAT, CalibratedCheck, CalibratedValue, CalibrationData, CalibrationDocument,
+    CalibrationInputs, CalibrationRuns, FittedPlaceEntry, FittedSize, ToldBy, calibration_schema,
+};
 pub use checks::{CHECKS_FORMAT, checks_schema};
 pub use compare::{CompareRequest, CompareResponse, ObservationSource, compare};
 pub use comparison::{
     Against, COMPARISON_FORMAT, CheckEntry, CheckRef, ChecksFileHash, Compared, ComparisonDocument,
-    Counts, Coverage, CoverageCheck, CoverageWanted, DataEntry, ErrorRate, Gap, NextStep,
+    Counts, Coverage, CoverageCheck, CoverageWanted, DataEntry, ErrorRate, Gap, HeldOut, NextStep,
     NotCompared, ObservationsSummary, OrderNotCompared, PeriodEntry, RowEntry, ShiftValue,
     SideEntry, ThresholdEntry, Undefined, UnusedGroup, comparison_schema, observations_schema,
 };

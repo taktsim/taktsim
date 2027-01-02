@@ -1,6 +1,6 @@
 # ADR-0075: What is wrong in a plant's data
 
-- Status: accepted (2027-01-02, PR #375)
+- Status: accepted (2027-01-02, PR #375); limit of §3 from M49
 - Blocks: M48, M49
 - Amends: spec §5, §8 and §10; ADR-0017 ("Not now"); ADR-0019 (one more command)
 
@@ -59,7 +59,7 @@ station whose states are checked explains a time without events or changes if on
 fills more than half of it, or if it worked in it for no longer than four times the median; many short
 standstills do not. The rule needs no number from the user, because
 nobody knows one for each signal. It misses a hole shorter than four times the longest ordinary
-standstill, and a log with many holes. A logger that stops while the last state is "down" hides its
+standstill, and a log with many holes: 48 minutes daily made cycle times 6 % longer. A logger that stops while the last state is "down" hides its
 own hole.
 
 **A list of finished orders** (`order_completion()`) is judged as one check. It has no silence: nobody
@@ -83,13 +83,12 @@ Faulty rows are those of the first line of the first table, unless they lie in t
 already: rows without a value cost no more than rows that are not there. The file has the score of its
 worst check, because a fit needs every value it was given.
 
-The witness can be wrong: behind a large buffer, a station works on while the line after it stands
-still. Checking the states of the last station too settles it.
+The witness can be wrong: a station before a large buffer works on while the line after it stands.
+Checking the last station's states too settles it.
 
-It passes from **0.9** on. A hole of a tenth of the time shifts a count by about a tenth, twice the
-5 % that most checks allow. It is an initial target: M49's second pull request tries it on data with
-holes and writes the result here. `calibrate` takes another one from `fit.quality`. Here there is no
-flag for it: whoever wants another limit reads `score`.
+It passes from **0.98** on. Fits of three generated lines made cycle times 2, 5 and 11 % too long without
+2, 5 and 10 % of the counted parts, and no check noticed; a right fit is within 2 % (ADR-0073 §8).
+`calibrate` takes another limit from `fit.quality`; here, read `score`.
 
 ### 4. The document `taktsim-data-quality/1`
 

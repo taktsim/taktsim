@@ -10,7 +10,7 @@ use taktsim_units::SimDuration;
 
 use crate::comparison::{
     CheckEntry, Compared, ComparisonDocument, Counts, DataEntry, GAPS_BEYOND_THRESHOLD, Gap,
-    NextStep, RowEntry, SCORE, ThresholdEntry, record,
+    HeldOut, NextStep, RowEntry, SCORE, ThresholdEntry, record,
 };
 use crate::diagnostic::Diagnostic;
 use crate::id::{ExperimentId, RunId};
@@ -1245,6 +1245,8 @@ pub struct ComparisonSummary {
     pub score: Option<f64>,
     /// How often a `differs` may be wrong.
     pub error_rate: SummaryCompareRate,
+    /// Which part of the periods was compared, if the checks file fits a model to the others.
+    pub held_out: Option<HeldOut>,
     /// The warnings but `compare.not_shown_within`, whose facts are in its value.
     pub warnings: Vec<Diagnostic>,
 }
@@ -1280,6 +1282,7 @@ impl ComparisonSummary {
                 stated: document.error_rate.stated,
                 judged: document.error_rate.judged,
             },
+            held_out: document.held_out.clone(),
             warnings: document
                 .warnings
                 .iter()
@@ -1320,6 +1323,7 @@ impl Encode for ComparisonSummary {
             .with_optional("gaps_beyond_threshold", self.gaps_beyond_threshold.as_ref())
             .with_optional("score", self.score.as_ref())
             .with("error_rate", &self.error_rate)
+            .with_optional("held_out", self.held_out.as_ref())
             .with_optional(
                 "warnings",
                 (!self.warnings.is_empty()).then_some(&self.warnings),
@@ -1366,6 +1370,11 @@ impl Record for ComparisonSummary {
                 ),
             ],
         );
+        let held_out = fields.optional("held_out");
+        fields.describe_key(
+            "held_out",
+            "With `fit` in the checks file: which part of the periods was compared.",
+        );
         let warnings = fields.optional::<Vec<Diagnostic>>("warnings");
         fields.describe_key(
             "warnings",
@@ -1382,6 +1391,7 @@ impl Record for ComparisonSummary {
             gaps_beyond_threshold: gaps_beyond_threshold?,
             score: score?,
             error_rate: error_rate?,
+            held_out: held_out?,
             warnings: warnings?.unwrap_or_default(),
         })
     }

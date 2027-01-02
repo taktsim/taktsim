@@ -117,7 +117,7 @@ fn no_budget(flag: &str, why: &str) -> Diagnostic {
 }
 
 /// What `budget` lacks for `why`: one line per missing flag.
-fn missing_flags(budget: Budget, why: &str) -> Vec<Diagnostic> {
+pub(crate) fn missing_flags(budget: Budget, why: &str) -> Vec<Diagnostic> {
     let runs = budget
         .max_runs
         .is_none()

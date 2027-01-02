@@ -26,9 +26,9 @@ use crate::{ModelSource, text::numbers::number_plain};
 /// The least score with which `check-data` passes (ADR-0075 §3).
 ///
 /// ```
-/// assert_eq!(taktsim_run::DATA_QUALITY_WANTED, 0.9);
+/// assert_eq!(taktsim_run::DATA_QUALITY_WANTED, 0.98);
 /// ```
-pub const DATA_QUALITY_WANTED: f64 = 0.9;
+pub const DATA_QUALITY_WANTED: f64 = 0.98;
 
 /// A stretch without a reading, or without a change, stands out when it is more than this
 /// many times as long as the next shorter one.
