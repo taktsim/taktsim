@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use taktsim_components::{Creation, Domain, Kpi, Registry};
+use taktsim_components::{Creation, Domain, Kpi, NO_KIND_NAME, Registry};
 use taktsim_units::{Ratio, SimDuration};
 
 use super::Detail;
@@ -1052,6 +1052,7 @@ fn held_up(rows: &[Row<'_>], lines: &mut Vec<(String, String)>, style: Style) {
             .map(|(station, v)| format!("{station} {}", share_text(v, style)))
             .chain(own.iter().map(|(stop, v)| {
                 let more = stops_text(rows, row.place(), stop, style);
+                let stop = stop_name(stop);
                 format!("{stop} {}{more}", share_text(v, style))
             }))
             .collect();
@@ -1064,6 +1065,15 @@ fn held_up(rows: &[Row<'_>], lines: &mut Vec<(String, String)>, style: Style) {
                 causes.join(" · ")
             ),
         ));
+    }
+}
+
+/// A kind of stop in words: its name, or that `recorded` gives none (ADR-0077 §7).
+fn stop_name(stop: &str) -> &str {
+    if stop == NO_KIND_NAME {
+        "no kind given"
+    } else {
+        stop
     }
 }
 
@@ -1882,7 +1892,7 @@ fn undefined_note(name: &str, value: &MetricValue, undefined: u32, of: u32) -> O
     if stop.is_some() && label(STATISTIC).is_some_and(|word| word == "max") {
         return None;
     }
-    let kind = stop.map_or_else(String::new, |stop| format!(": {stop}"));
+    let kind = stop.map_or_else(String::new, |stop| format!(": {}", stop_name(stop)));
     Some(format!(
         "{name}{kind}: no value in {undefined} of {of} runs; the value is over the others."
     ))

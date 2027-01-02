@@ -45,9 +45,14 @@ pub(crate) enum Command {
         #[arg(value_name = "COMMAND")]
         command: Vec<String>,
     },
-    /// Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `calibration`, `certificate`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
+    /// Print the JSON Schema of a model file, a part of one, or a document that a command reads or prints.
     Schema {
-        /// What to print the schema of.
+        /// What to print the schema of: `all` or `model`, a section of a model file such as
+        /// `orders`, a component type, or a document: `result`, `validation`, `error`,
+        /// `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`,
+        /// `layout`, `shapes`, `shapes-check`, `data-quality`, `comparison`, `what-if`, `sweep`,
+        /// `explain`, `stop-costs`, `result-summary`, `comparison-summary`, `what-if-summary`,
+        /// `view-focus` or `describe`.
         #[arg(value_name = "TYPE")]
         name: String,
     },
@@ -91,7 +96,9 @@ pub(crate) enum Command {
     Compare(CompareArgs),
     /// Fit values of a model to measured data, and judge it by data kept back.
     Calibrate(CalibrateArgs),
-    /// Run a model with one value at several settings and compare them side by side, each with its accuracy: which is best, or cannot be told from the best.
+    /// Say what each recorded stop of a day cost in parts, and how many parts are missing beside them.
+    StopCosts(StopCostsArgs),
+    /// Run a model with one value at several settings, and say which is best or cannot be told from the best.
     Sweep(SweepArgs),
     /// Say which change brings most in a model that was run: try a small improvement of each part of it and rank them by what each gains.
     Explain(ExplainArgs),
@@ -384,6 +391,48 @@ pub(crate) struct CompareArgs {
     /// and what the comparison assumes. `--format json` holds all of it either way.
     #[arg(long)]
     pub(crate) details: bool,
+}
+
+/// The arguments of `stop-costs`.
+#[derive(Debug, Args)]
+pub(crate) struct StopCostsArgs {
+    /// The model file, `.yaml`, `.yml` or `.json`, fitted to the line, with
+    /// `experiment.start` where the data begin.
+    #[arg(value_name = "MODEL")]
+    pub(crate) model: PathBuf,
+    /// The measured data with the count and the stops, of at least ten days before the day
+    /// asked about: an observation CSV (`taktsim schema observations`).
+    #[arg(value_name = "OBSERVATIONS")]
+    pub(crate) observations: PathBuf,
+    /// The checks file: which data are the count and the stops, and what a day is
+    /// (`taktsim schema checks`).
+    #[arg(long, value_name = "PATH")]
+    pub(crate) checks: PathBuf,
+    /// The day: its date, or a time in it. Without it, the last day with data.
+    #[arg(long, value_name = "DAY")]
+    pub(crate) day: Option<String>,
+    /// The check that counts the parts, such as `throughput(sink)`; needed if several do.
+    #[arg(long, value_name = "METRIC")]
+    pub(crate) metric: Option<String>,
+    /// A kind of stop that the data never list, `<STATION>.<STOP>`, such as `weld.short`: it
+    /// stays drawn by chance. Repeat it for more.
+    #[arg(long, value_name = "STOP")]
+    pub(crate) drawn: Vec<String>,
+    /// The seeds, such as `1..20`, which is the default; a model that draws nothing has none.
+    /// Repeat it for more.
+    #[arg(long, value_name = "SEEDS")]
+    pub(crate) seed: Vec<SeedSpec>,
+    /// The most stops to try, the longest first; the others are named.
+    #[arg(long, value_name = "STOPS", default_value_t = taktsim_run::DEFAULT_STOPS)]
+    pub(crate) max_stops: usize,
+    /// The most seconds of wall-clock time; then the answer is of the stops that were tried.
+    /// A run that has started is finished.
+    #[arg(long, value_name = "SECONDS")]
+    pub(crate) max_seconds: Option<NonZeroU64>,
+    /// Also play the day without these stops together: their numbers in an earlier answer,
+    /// such as `3,5`.
+    #[arg(long, value_name = "NUMBERS", value_delimiter = ',')]
+    pub(crate) without: Vec<u32>,
 }
 
 /// The arguments of `what-if`.

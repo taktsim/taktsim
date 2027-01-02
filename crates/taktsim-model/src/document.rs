@@ -104,6 +104,8 @@ pub struct Document {
     pub(crate) exceptions: Vec<crate::exceptions::Exception>,
     /// The `fill` section in its own order, empty when absent (ADR-0076 §1).
     pub(crate) fill: Vec<crate::fill::Filled>,
+    /// The `recorded` section in its own order, empty when absent (ADR-0077 §1).
+    pub(crate) recorded: Vec<crate::recorded::Recorded>,
 }
 
 impl Document {
@@ -260,6 +262,19 @@ impl Document {
         &self.fill
     }
 
+    /// The `recorded` section: the stops that stations had at stated times, in the order
+    /// they are written; empty when every station draws its own.
+    ///
+    /// ```
+    /// fn draws_all_stops(doc: &taktsim_model::Document) -> bool {
+    ///     doc.recorded().is_empty()
+    /// }
+    /// ```
+    #[must_use]
+    pub fn recorded(&self) -> &[crate::recorded::Recorded] {
+        &self.recorded
+    }
+
     /// The ids of `materials` and `products` together, sorted: empty for a model without
     /// either section.
     ///
@@ -331,10 +346,15 @@ impl Document {
         } else {
             doc.with("exceptions", &self.exceptions)
         };
-        Ok(if self.fill.is_empty() {
+        let doc = if self.fill.is_empty() {
             doc
         } else {
             doc.with("fill", &self.fill)
+        };
+        Ok(if self.recorded.is_empty() {
+            doc
+        } else {
+            doc.with("recorded", &self.recorded)
         })
     }
 }
@@ -2013,6 +2033,8 @@ pub(crate) struct MainFile {
     pub(crate) exceptions: Option<Vec<crate::exceptions::Exception>>,
     /// The `fill` section; `None` if it could not be read.
     pub(crate) fill: Option<Vec<crate::fill::Filled>>,
+    /// The `recorded` section; `None` if it could not be read.
+    pub(crate) recorded: Option<Vec<crate::recorded::Recorded>>,
     /// `None` if `include:` could not be read: the files it names may hold
     /// the sections the checks across files would report as missing.
     pub(crate) includes: Option<Vec<IncludeSpec>>,
@@ -2087,6 +2109,11 @@ pub(crate) fn read_main_fields(fields: &mut Fields<'_, '_>, catalog: &Catalog) -
     } else {
         Some(None)
     };
+    let recorded = if catalog.recorded() {
+        fields.optional::<crate::recorded::RecordedStops>("recorded")
+    } else {
+        Some(None)
+    };
     Some(MainFile {
         model,
         experiment,
@@ -2096,6 +2123,7 @@ pub(crate) fn read_main_fields(fields: &mut Fields<'_, '_>, catalog: &Catalog) -
         orders: orders.map(|orders| orders.unwrap_or(crate::orders::Orders::List(Vec::new()))),
         exceptions: exceptions.map(|e| e.map(|e| e.0).unwrap_or_default()),
         fill: fill.map(|f| f.map(|f| f.0).unwrap_or_default()),
+        recorded: recorded.map(|r| r.map(|r| r.0).unwrap_or_default()),
         includes: includes.map(|read| read.map(|i| i.0).unwrap_or_default()),
         parts,
         start: Location::new(1, 1),

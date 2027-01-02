@@ -64,6 +64,8 @@ pub(crate) struct Places(
     Option<ClassesAt>,
     Vec<ItemGroup>,
     Filling,
+    /// Whether what ends at a shift's bound counts before it for every component.
+    bool,
 );
 
 /// How many units of the start of the run each component still puts in its place, by its
@@ -126,7 +128,7 @@ impl Places {
                     ideal: registry.ideal_time(entry),
                     judged_later: judged.contains(entry.id()),
                     members: members::<D>(document, entry),
-                    stops: D::own_stops(entry),
+                    stops: D::own_stops(document, entry),
                     unattended: roles.wait_roles(entry.type_name()).people,
                     people: D::people(entry).or_else(|| D::pieces(entry)),
                     equipment: D::equipment(entry),
@@ -144,7 +146,17 @@ impl Places {
             D::classes_at(document, roles).into_iter().next(),
             D::groups(document),
             Filling::of(document),
+            false,
         )
+    }
+
+    /// The same components, with the windows of `days` in place of the model's calendars.
+    /// If a day `holds_its_end`, what happens at the end of one counts in it, as a period
+    /// of `every` has it (ADR-0036 §5).
+    pub(crate) fn over_days(mut self, days: CalendarShifts, holds_its_end: bool) -> Self {
+        self.1 = vec![days];
+        self.6 = holds_its_end;
+        self
     }
 
     /// Whether some variant of the component at `index` takes its mean time as its
@@ -234,6 +246,9 @@ impl Places {
     /// in [`Places::calendars`]: what it finishes at a shift's bound counts in the shift
     /// before it (ADR-0037 §8).
     pub(crate) fn follows(&self, index: usize, calendar: usize) -> bool {
+        if self.6 {
+            return true;
+        }
         let followed = self.0.get(index).and_then(|place| place.calendar.as_ref());
         followed.is_some_and(|id| self.1.get(calendar).is_some_and(|c| c.calendar == *id))
     }

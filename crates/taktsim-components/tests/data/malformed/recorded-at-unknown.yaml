@@ -1,0 +1,14 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h, start: "2026-03-17T06:00:00+01:00"}
+recorded:
+  - {at: weld, times: []}
+components:
+  - {id: source, type: Source}
+  - {id: buf, type: Buffer, capacity: 5 parts}
+  - {id: m, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {cycles: 9}, duration: 2min}]}
+  - {id: old, type: Machine, cycle_time: 1min, mtbf: 2h, mttr: 5min}
+  - {id: sink, type: Sink}
+flow:
+  - [source, buf, m, old, sink]
+# expect: recorded[0].at @ 5:10 UnknownComponent

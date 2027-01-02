@@ -74,6 +74,8 @@ mod schemas;
 mod seeds;
 mod shapes;
 mod shell;
+mod stop_costs;
+mod stop_costs_document;
 mod store;
 mod stored;
 mod summary;
@@ -163,6 +165,12 @@ pub use schemas::{SCHEMA_NAMES, schema_named, schema_names};
 pub use seeds::{MAX_SEEDS, MAX_SHORT_LIST, ParseSeedError, SeedSpec, expand_seeds};
 pub use shapes::{
     SHAPES_CHECK_FORMAT, Shapes, ShapesCheck, StationShape, UnitShape, check_shapes, shapes_file,
+};
+pub use stop_costs::{DEFAULT_STOPS, STOP_COSTS_SEEDS, StopCostsRequest, stop_costs};
+pub use stop_costs_document::{
+    CostIfWaiting, CountedParts, DayParts, LineDay, OrdinaryDays, ReplayedDay, STOP_COSTS_FORMAT,
+    StillDrawn, StopCost, StopCostsDocument, StopsNotTried, StopsTogether, UnusedName, UsualGap,
+    stop_costs_schema,
 };
 pub use store::Store;
 pub use stored::{StoredRun, open_stored_run};
@@ -539,7 +547,61 @@ pub fn model_warnings(model: &Model) -> Vec<Diagnostic> {
     warnings.extend(stops_due_at_the_start(document));
     warnings.extend(sources_without_orders(document));
     warnings.extend(exceptions_outside_the_run(document));
+    warnings.extend(stops_not_drawn(document));
+    warnings.extend(recorded_outside_the_run(document));
     warnings
+}
+
+/// The stations of `recorded` with kinds of stop that it neither draws nor lists
+/// (ADR-0077 §1).
+fn stops_not_drawn(document: &Document) -> Vec<Diagnostic> {
+    let lines = taktsim_components::stops_not_drawn(document);
+    lines
+        .into_iter()
+        .map(|(entry, kinds)| {
+            let (id, kind) = (entry.at().id(), kinds.first().copied().unwrap_or_default());
+            let named = kinds
+                .iter()
+                .map(|kind| format!("`{kind}`"))
+                .collect::<Vec<_>>();
+            let line = Diagnostic::warning(
+                "model.stops_not_drawn",
+                format!(
+                    "`recorded` names `{id}` and has no entry for its stops {}, so the run has none of them",
+                    named.join(", ")
+                ),
+            )
+            .at(entry.at().path().to_string())
+            .found(format!("no entry for {}", named.join(", ")))
+            .allowed(format!(
+                "`{{at: {id}, stop: {kind}, drawn: true}}` for a kind that nobody wrote down, or `{{at: {id}, stop: {kind}, times: []}}` for one that did not happen"
+            ));
+            placed(line, entry.at().place())
+        })
+        .collect()
+}
+
+/// The stops of `recorded`, if none of them is in the run (ADR-0077 §1).
+fn recorded_outside_the_run(document: &Document) -> Option<Diagnostic> {
+    if !taktsim_components::recorded_outside_the_run(document) {
+        return None;
+    }
+    let entry = document
+        .recorded()
+        .iter()
+        .find(|entry| !entry.times().is_empty())?;
+    let from = entry.times().first()?.from();
+    let (place, path) = entry.value("times");
+    let line = Diagnostic::warning(
+        "model.recorded_outside_run",
+        "no stop of `recorded` begins in the run, so its stations have no stops at all",
+    )
+    .at(path.to_string())
+    .found(from.to_string())
+    .allowed(
+        "a `from` at or after `experiment.start` and before the end of the `horizon`, or a `start` and `horizon` that reach the stops",
+    );
+    Some(placed(line, &place))
 }
 
 /// `line` at `place`: its file, line and column.
@@ -1055,15 +1117,14 @@ fn run_metrics<D: Domain>(
 /// The `shifts` block of one fold (ADR-0037 §8): `None` without a calendar.
 fn run_shifts<D: Domain>(
     registry: &Registry<D>,
-    document: &Document,
+    (document, places): (&Document, &Places),
     fold: &Fold,
     seed: Option<u64>,
     end: SimDuration,
 ) -> Option<Vec<ShiftEntry>> {
-    let places = Places::of(registry, document);
     let specs = metrics::kpi_specs(registry, document);
     fold.shifts(
-        &places,
+        places,
         (document, registry.roles()),
         &specs,
         end,
@@ -1191,6 +1252,17 @@ fn result_document<D: Domain>(
     model: &Model,
     finished: &Finished<'_>,
 ) -> Result<ResultDocument, Failure> {
+    let places = Places::of(registry, model.document());
+    result_over(registry, model, finished, &places)
+}
+
+/// The result of a run that was folded over the shifts of `places`.
+fn result_over<D: Domain>(
+    registry: &Registry<D>,
+    model: &Model,
+    finished: &Finished<'_>,
+    places: &Places,
+) -> Result<ResultDocument, Failure> {
     let Finished {
         id,
         seed,
@@ -1222,7 +1294,7 @@ fn result_document<D: Domain>(
         stream_hash: written.hash,
     });
     let metrics = run_metrics(registry, document, fold, *seed, end);
-    let shifts = run_shifts(registry, document, fold, *seed, end);
+    let shifts = run_shifts(registry, (document, places), fold, *seed, end);
     Ok(ResultDocument {
         complete: *complete,
         experiment_id,

@@ -40,10 +40,11 @@ use crate::run::{
 use crate::sink::Sink;
 use crate::source::Source;
 use crate::split::{Split, SplitPlan};
-use crate::stops::StopKinds;
+use crate::stops::{Listed, NO_KIND, NO_KIND_NAME, StopKinds};
 
 pub use self::orders::sources_without_orders;
 pub(crate) use self::orders::{Plan, plans};
+pub use self::recorded::{recorded_outside_the_run, stations, stops_drawn, stops_not_drawn};
 
 mod fill;
 mod fixes;
@@ -51,6 +52,7 @@ mod lines;
 mod materials;
 mod observed;
 mod orders;
+mod recorded;
 
 pub(crate) use fill::stated_attrs;
 pub(crate) use materials::material_id;
@@ -348,6 +350,8 @@ pub struct FlowShared {
     equipment: Option<Arc<EquipmentPlan>>,
     /// What is where when the run starts (ADR-0076).
     fill: FillPlan,
+    /// What the stations that `recorded` names play (ADR-0077).
+    recorded: BTreeMap<String, Arc<Listed>>,
 }
 
 impl FlowShared {
@@ -437,6 +441,11 @@ impl FlowShared {
     /// The equipment and what each station has to do with it.
     pub(crate) const fn equipment(&self) -> Option<&Arc<EquipmentPlan>> {
         self.equipment.as_ref()
+    }
+
+    /// The stops that `recorded` lists for the station `id`, if it names it.
+    pub(crate) fn recorded(&self, id: &str) -> Option<&Listed> {
+        self.recorded.get(id).map(Arc::as_ref)
     }
 
     /// What is at `id` when the run starts, if anything is.
@@ -2197,6 +2206,7 @@ impl Domain for Flow {
     const MATERIALS: bool = true;
     const ORDERS: bool = true;
     const FILL: bool = true;
+    const RECORDED: bool = true;
 
     const PACKAGE: &'static str = "taktsim-components";
     const PACKAGE_VERSION: &'static str = env!("CARGO_PKG_VERSION");
@@ -2233,6 +2243,7 @@ impl Domain for Flow {
         }
         check_kits(document, &graph, &facts, holds, findings);
         observed::check(document, findings);
+        recorded::check(document, findings);
         lines::check(document, &graph, &facts, findings);
         if holds && findings.is_empty() {
             fill::check(document, &graph, &facts, findings);
@@ -2241,11 +2252,8 @@ impl Domain for Flow {
 
     fn prepare(document: &Document, roles: &Roles) -> Result<FlowShared, BuildError> {
         let graph = Graph::new(document);
-        let types: BTreeMap<&str, &str> = document
-            .components()
-            .iter()
-            .map(|c| (c.id(), c.type_name()))
-            .collect();
+        let types = document.components().iter();
+        let types: BTreeMap<&str, &str> = types.map(|c| (c.id(), c.type_name())).collect();
         let is_station = |id: &str| types.get(id).is_some_and(|t| roles.is_station(t));
         let near = near_sources(document, roles, &graph, is_station);
         let variants: Arc<Vec<String>> = Arc::new(variant_names(document));
@@ -2268,8 +2276,8 @@ impl Domain for Flow {
                 );
             }
         }
-        let materials: Vec<&str> = document.material_ids().into_iter().collect();
-        let materials = Arc::new(materials.into_iter().map(str::to_owned).collect::<Vec<_>>());
+        let materials = document.material_ids().into_iter().map(str::to_owned);
+        let materials: Arc<Vec<String>> = Arc::new(materials.collect());
         let assemblies = materials::plans(
             document,
             &facts,
@@ -2324,6 +2332,7 @@ impl Domain for Flow {
             .collect();
         Ok(FlowShared {
             fill: fill::plan(document, &graph, &facts, (&variants, &materials)),
+            recorded: recorded::plan(document),
             variants,
             idle,
             routes,
@@ -2392,17 +2401,21 @@ impl Domain for Flow {
         crate::shifts::loss_stops(document, component)
     }
 
-    /// The kinds of stop of a station (ADR-0067).
-    fn own_stops(component: &Entry) -> Vec<OwnStop> {
-        stop_kinds(component).map_or_else(Vec::new, |kinds| {
-            kinds
-                .iter()
-                .map(|kind| OwnStop {
-                    name: kind.name().to_owned(),
-                    planned: kind.is_planned(),
-                })
-                .collect()
-        })
+    /// The kinds of stop of a station (ADR-0067), and after them the one of its stops of no
+    /// kind, if `recorded` names it (ADR-0077 §7).
+    fn own_stops(document: &Document, component: &Entry) -> Vec<OwnStop> {
+        let kinds = stop_kinds(component).into_iter().flat_map(StopKinds::iter);
+        let kinds = (0..NO_KIND).zip(kinds).map(|(place, kind)| OwnStop {
+            place,
+            name: kind.name().to_owned(),
+            planned: kind.is_planned(),
+        });
+        let of_no_kind = recorded::names(document, component.id()).then(|| OwnStop {
+            place: NO_KIND,
+            name: NO_KIND_NAME.to_owned(),
+            planned: false,
+        });
+        kinds.chain(of_no_kind).collect()
     }
 
     /// How many people a group has.
@@ -2503,10 +2516,10 @@ impl Domain for Flow {
 
     /// A Line is held up only on a takt, and changes over only with a `setup` (ADR-0058
     /// §5). A station has figures of its stops only with `stops` (ADR-0067 §6).
-    fn needs_key(component: &Entry, kpi: Kpi) -> Option<&'static str> {
+    fn needs_key(document: &Document, component: &Entry, kpi: Kpi) -> Option<&'static str> {
         match component.params::<Line>() {
             Some(line) => lines::needs_key(line, kpi),
-            None => observed::station_needs(component, kpi),
+            None => observed::station_needs(document, component, kpi),
         }
     }
 
@@ -2856,6 +2869,14 @@ fn check_kits(
 /// Whether a component is of a type that may have `stops`.
 fn can_stop(component: &Entry) -> bool {
     machine_keys(component).is_some() || component.params::<Inspection>().is_some()
+}
+
+/// Whether a station stops by `mtbf` and `mttr`.
+fn has_mtbf(component: &Entry) -> bool {
+    match component.params::<Inspection>() {
+        Some(inspection) => inspection.has_mtbf(),
+        None => machine_keys(component).is_some_and(Machine::has_mtbf),
+    }
 }
 
 /// The `stops` of a station, if it has them (ADR-0067 §1).

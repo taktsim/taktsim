@@ -1074,6 +1074,60 @@ const CALIBRATE: &[&str] = &[
     "60",
 ];
 
+/// A line of an hour a day whose welder's stops are in `d.csv`, with `$start` in its
+/// experiment and `$more` at its end.
+macro_rules! stopped {
+    ($start:literal, $more:literal) => {
+        concat!(
+            "format: \"1.0\"\nmodel: {name: stopped}\n",
+            "experiment: {type: terminating, horizon: 1h",
+            $start,
+            "}\ncomponents:\n",
+            "  - {id: source, type: Source}\n",
+            "  - {id: weld, type: Machine, cycle_time: {dist: normal, mean: 1min, sd: 5s}, stops: [{stop: jam, every: {cycles: 50}, duration: 5min}, {stop: short, every: {cycles: 20}, duration: 30s}]}\n",
+            "  - {id: sink, type: Sink}\n",
+            "flow: [[source, weld, sink]]\n",
+            $more
+        )
+    };
+}
+
+/// Two hours of it, each with its count, and a stop in the second.
+const STOPS: &str = "timestamp,entity,signal,value,unit\n\
+2026-03-02T06:59:00Z,Line,good,58,parts\n\
+2026-03-02T07:10:00Z,Weld,jam,10,min\n\
+2026-03-02T07:59:00Z,Line,good,50,parts\n";
+
+/// Its checks file, with a day every `$every` and `$checks`.
+macro_rules! stop_checks {
+    ($every:literal, $checks:literal) => {
+        concat!(
+            "format: taktsim-checks/1\nperiods: {every: ",
+            $every,
+            ", count: 2}\nchecks:\n",
+            $checks
+        )
+    };
+}
+
+/// A `stop-costs` of them.
+macro_rules! stop_costs {
+    ($name:literal, $model:expr, $checks:expr, [$($more:literal),*]) => {
+        Case {
+            name: $name,
+            files: &[("d.yaml", $model), ("d.csv", STOPS), ("d.checks.yaml", $checks)],
+            args: &["stop-costs", "d.yaml", "d.csv", "--checks", "d.checks.yaml" $(, $more)*],
+        }
+    };
+}
+
+/// The line with its start, and the checks that fit it.
+const STOPPED: &str = stopped!(", start: \"2026-03-02T06:00:00Z\"", "");
+const STOP_CHECKS: &str = stop_checks!(
+    "1h",
+    "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}\n  - {metric: \"stops(weld)[stop=jam]\", data: {entity: Weld, signal: jam, kind: events}, threshold: {relative: 50%}}\n"
+);
+
 /// The cases beside the corpora of malformed models.
 const CASES: &[Case] = &[
     // Arguments, for every command (ADR-0019 item 3).
@@ -2300,6 +2354,100 @@ const CASES: &[Case] = &[
         files: &[],
         args: &["explain", "{OLD}", "--store", "old"],
     },
+    // What each stop of a day cost (ADR-0077).
+    stop_costs!(
+        "stop costs without a start",
+        stopped!("", ""),
+        STOP_CHECKS,
+        []
+    ),
+    stop_costs!(
+        "stop costs of a model that lists stops",
+        stopped!(
+            ", start: \"2026-03-02T06:00:00Z\"",
+            "recorded: [{at: weld, times: []}]\n"
+        ),
+        STOP_CHECKS,
+        []
+    ),
+    stop_costs!(
+        "stop costs of a day without data",
+        STOPPED,
+        STOP_CHECKS,
+        ["--day", "2026-03-09"]
+    ),
+    stop_costs!(
+        "stop costs of no day",
+        STOPPED,
+        STOP_CHECKS,
+        ["--day", "Tuesday"]
+    ),
+    stop_costs!(
+        "stop costs of a date with two days",
+        STOPPED,
+        STOP_CHECKS,
+        ["--day", "2026-03-02"]
+    ),
+    stop_costs!(
+        "stop costs with an unknown kind drawn",
+        STOPPED,
+        STOP_CHECKS,
+        ["--drawn", "weld"]
+    ),
+    stop_costs!(
+        "stop costs with an unknown stop left out",
+        STOPPED,
+        STOP_CHECKS,
+        ["--without", "5"]
+    ),
+    stop_costs!(
+        "stop costs by one seed",
+        STOPPED,
+        STOP_CHECKS,
+        ["--seed", "4"]
+    ),
+    stop_costs!(
+        "stop costs by an unknown count",
+        STOPPED,
+        STOP_CHECKS,
+        ["--metric", "throughput(weld)"]
+    ),
+    stop_costs!(
+        "stop costs without a count",
+        STOPPED,
+        stop_checks!(
+            "1h",
+            "  - {metric: \"stops(weld)[stop=jam]\", data: {entity: Weld, signal: jam, kind: events}, threshold: {relative: 50%}}\n"
+        ),
+        []
+    ),
+    stop_costs!(
+        "stop costs without stops",
+        STOPPED,
+        stop_checks!(
+            "1h",
+            "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}\n"
+        ),
+        []
+    ),
+    stop_costs!(
+        "stop costs with a reason for two kinds",
+        STOPPED,
+        stop_checks!(
+            "1h",
+            "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}\n  - {metric: \"stops(weld)[stop=jam]\", data: {entity: Weld, signal: jam, kind: events}, threshold: {relative: 50%}}\n  - {metric: \"stops(weld)[stop=short]\", data: {entity: Weld, signal: jam, kind: events}, threshold: {relative: 50%}}\n"
+        ),
+        []
+    ),
+    stop_costs!(
+        "stop costs of a line that works between days",
+        STOPPED,
+        stop_checks!(
+            "2h",
+            "  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}\n  - {metric: \"stops(weld)[stop=jam]\", data: {entity: Weld, signal: jam, kind: events}, threshold: {relative: 50%}}\n"
+        ),
+        []
+    ),
     // What-if (ADR-0038).
     Case {
         name: "a what-if metric of no syntax",
@@ -2569,6 +2717,26 @@ const BY_HAND: &[(&str, &str, &str)] = &[
         "the example is the model's `warm_up`, a file the error does not name; checked by hand \
          to run with `--no-traces`",
     ),
+    (
+        "stop costs without a count",
+        "stop_costs.metric",
+        "the example is a check more, which the list takes as it stands; the test of the same name in `taktsim-run` has it",
+    ),
+    (
+        "stop costs without stops",
+        "stop_costs.no_stops",
+        "the same",
+    ),
+    (
+        "stop costs with a reason for two kinds",
+        "stop_costs.reason_twice",
+        "the fix is to take the reason out of one of the two checks, as the example's list has it once",
+    ),
+    (
+        "stop costs of a line that works between days",
+        "stop_costs.time_between_days",
+        "the example names a calendar, which this model has not",
+    ),
 ];
 
 /// The loader's errors that have neither an example nor a fix, over the same models: a
@@ -2771,6 +2939,15 @@ const REACHED: &[&str] = &[
     "run.no_seed",
     "run.seed_list_with_precision",
     "run.seed_out_of_range",
+    "stop_costs.day",
+    "stop_costs.drawn",
+    "stop_costs.metric",
+    "stop_costs.no_day",
+    "stop_costs.no_start",
+    "stop_costs.one_seed",
+    "stop_costs.recorded",
+    "stop_costs.several_days",
+    "stop_costs.without",
     "store.run_in_experiment",
     "store.unknown_id",
     "sweep.settings",

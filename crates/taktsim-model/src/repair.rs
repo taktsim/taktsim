@@ -818,6 +818,7 @@ impl Repairer<'_> {
             | LoadErrorKind::DuplicateKey { .. }
             | LoadErrorKind::IncludeUnavailable
             | LoadErrorKind::Normalize { .. }
+            | LoadErrorKind::StopNotDrawn { .. }
             | LoadErrorKind::Override { .. } => {}
             LoadErrorKind::WrongType { .. }
             | LoadErrorKind::MissingField { .. }

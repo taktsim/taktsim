@@ -10,7 +10,7 @@ use taktsim_adapters::csv::{
     read_observations,
 };
 use taktsim_adapters::observation::{
-    Measurement, Name, Quantity, SourceOffset, Timestamp, TimestampError, Unit,
+    Measurement, Name, Quantity, SourceOffset, Timestamp, TimestampError, Unit, UtcOffset,
 };
 use taktsim_components::{CalendarShifts, Domain, Kpi, Registry};
 use taktsim_model::{Document, Format, Json, Model, Start, Value, parse, suggest_part};
@@ -1863,7 +1863,7 @@ impl Rows {
     }
 
     /// The duration row `r` gives, in nanoseconds; 0 for a value that is none.
-    fn nanos(&self, r: usize) -> u64 {
+    pub(crate) fn nanos(&self, r: usize) -> u64 {
         match self.quantity(r) {
             Some(Quantity::Duration(time)) => time.as_nanos(),
             Some(
@@ -1875,7 +1875,7 @@ impl Rows {
 
     /// The rows against the checks: units and codes (ADR-0036 §4), and one reported
     /// value per span (ADR-0039 §10).
-    fn check_against(&self, checks: &Checks, file: Option<&str>) -> Result<(), Failure> {
+    pub(crate) fn check_against(&self, checks: &Checks, file: Option<&str>) -> Result<(), Failure> {
         let mut lines = Vec::new();
         self.repeated_reports(checks, file, &mut lines);
         self.misfits(checks, file, &mut lines);
@@ -2081,6 +2081,8 @@ struct Frame {
     other_part: BTreeSet<u32>,
     /// Which part is compared.
     part: Part,
+    /// Whether what is stamped with the end of a shift counts in it, as with `every`.
+    holds_its_end: bool,
 }
 
 /// Where the span of a `reported` row lies (ADR-0039 §10).
@@ -2240,7 +2242,44 @@ impl Frame {
             not_compared,
             other_part,
             part,
+            holds_its_end: false,
         })
+    }
+
+    /// The whole shifts of `days`, without those of `except`.
+    fn of_days(days: &Days<'_>, except: &BTreeSet<u32>) -> Self {
+        let offset = |(instant, offset): (Timestamp, UtcOffset)| {
+            let unix = i128::from(instant.as_unix_nanos());
+            (unix, instant_text(unix, offset))
+        };
+        let shifts = days.calendar.shifts.iter().enumerate().map(|(entry, s)| {
+            let ((from, from_text), (to, to_text)) = (offset(s.from), offset(s.to));
+            let whole = s.start >= 0 && s.end <= days.horizon;
+            FrameShift {
+                number: s.number,
+                name: s.name.clone(),
+                from,
+                to,
+                from_text,
+                to_text,
+                state: match (whole, except.contains(&s.number)) {
+                    (false, _) => ShiftState::Cut,
+                    (true, true) => ShiftState::Excepted,
+                    (true, false) => ShiftState::Compared,
+                },
+                entry,
+            }
+        });
+        Self {
+            start: days.start,
+            horizon: days.horizon,
+            kind: FrameKind::Shifts(shifts.collect()),
+            not_compared: Vec::new(),
+            // The days are divided by the day asked for, not by what was fitted.
+            other_part: BTreeSet::new(),
+            part: Part::Whole,
+            holds_its_end: days.holds_its_end,
+        }
     }
 
     /// The period whose window, for a check of window `(from, to)` from a period's
@@ -2387,10 +2426,12 @@ impl Frame {
                 if t < self.start {
                     return Placement::Before;
                 }
-                if t >= self.start + self.horizon {
+                let end = self.start + self.horizon;
+                if t > end || (t == end && !self.holds_its_end) {
                     return Placement::After;
                 }
-                let k = shifts.partition_point(|s| s.to <= t);
+                let is_over = |s: &FrameShift| s.to < t || (s.to == t && !self.holds_its_end);
+                let k = shifts.partition_point(is_over);
                 match shifts.get(k) {
                     Some(s) if s.from <= t && s.state != ShiftState::Cut => Placement::In(s.number),
                     Some(_) | None => Placement::Between,
@@ -3104,6 +3145,97 @@ fn reported_check(rows: &Rows, checks: &Checks, r: usize) -> Option<usize> {
         .iter()
         .copied()
         .find(|&c| matches!(checks.list[c].kind, DataKind::Reported { .. }))
+}
+
+/// The days of a run that `stop-costs` reads (ADR-0077 §2): the shifts of one calendar, or
+/// periods of `every` written as such.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Days<'a> {
+    pub(crate) calendar: &'a CalendarShifts,
+    /// Whether what happens at the end of a day counts in it.
+    pub(crate) holds_its_end: bool,
+    /// The start of the run and its length, in nanoseconds: Unix time, and a time.
+    pub(crate) start: i128,
+    pub(crate) horizon: i128,
+    pub(crate) offset: UtcOffset,
+}
+
+/// What the data say of a day.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct DayRead {
+    pub(crate) number: u32,
+    /// Whether any row that a check names lies in it.
+    pub(crate) has_rows: bool,
+    /// The value of the check asked for, or the word for why there is none.
+    pub(crate) value: Result<f64, String>,
+}
+
+/// What the data say of each whole day, and the value of the check at `of` in it.
+pub(crate) fn read_days(
+    import: &Import,
+    checks: &Checks,
+    of: usize,
+    days: &Days<'_>,
+) -> Vec<DayRead> {
+    let rows = Rows::of(import, checks);
+    let frame = Frame::of_days(days, &BTreeSet::new());
+    let windows = vec![(0, days.horizon); checks.list.len()];
+    let evidence = Evidence::of(&rows, &frame, checks, &windows, days.offset);
+    let column = evidence.measured.get(of).and_then(|m| m.values.first());
+    let why = |number: u32| {
+        let undefined = evidence.measured.get(of).map(|m| m.undefined.iter());
+        let found = undefined.into_iter().flatten().find(|u| u.period == number);
+        found.map_or_else(String::new, |u| u.reason.clone())
+    };
+    let compared = frame.compared().into_iter().enumerate();
+    compared
+        .map(|(p, number)| DayRead {
+            number,
+            has_rows: !evidence.measure.no_rows.contains(&number),
+            value: column
+                .and_then(|values| values.get(p).copied().flatten())
+                .ok_or_else(|| why(number)),
+        })
+        .collect()
+}
+
+/// Judges the values of `checks` over the days that are not in `except`, as `compare` does
+/// over shifts (ADR-0042); `shifts` are those of `days` in the model's runs.
+pub(crate) fn judge_days(
+    import: &Import,
+    checks: &Checks,
+    (days, except): (&Days<'_>, &BTreeSet<u32>),
+    (model, result): (&Model, &ResultDocument),
+) -> Result<Vec<CheckEntry>, Failure> {
+    let rows = Rows::of(import, checks);
+    let frame = Frame::of_days(days, except);
+    let windows = vec![(0, days.horizon); checks.list.len()];
+    let evidence = Evidence::of(&rows, &frame, checks, &windows, days.offset);
+    let draws = !result.provenance.seeds.is_empty();
+    let judged = judge_all(
+        checks,
+        &[],
+        &Data {
+            measured: &evidence.measured,
+            original: evidence.original.as_deref(),
+            readings: evidence.readings,
+            incomplete: evidence.coverage.is_some() || !evidence.measure.no_rows.is_empty(),
+            misplaced: &rows.misplaced(checks, &frame),
+        },
+        result,
+        &frame,
+        &Steps {
+            seeds: SeedsRun::of_model(model.document(), draws),
+            wanted: frame.wanted(days.offset),
+        },
+    )?;
+    Ok(judged.entries)
+}
+
+/// The value of `check` in the metrics of one run, per second for a rate.
+pub(crate) fn value_in(metrics: &[Metric], check: &Check) -> Option<f64> {
+    let found = simulated(metrics, check, None);
+    found.values.first().copied().flatten()
 }
 
 /// The verdicts of every value.
@@ -4304,7 +4436,7 @@ fn one_value(check: &Check, value: &Value_) -> (NoIntervalReason, &'static str) 
     }
 }
 
-fn internal(error: &taktsim_stats::StatsError) -> Failure {
+pub(crate) fn internal(error: &taktsim_stats::StatsError) -> Failure {
     Failure::one(
         FailureClass::Internal,
         Diagnostic::error("internal.compare", error.to_string()),

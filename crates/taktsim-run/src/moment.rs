@@ -818,7 +818,8 @@ impl<D: Domain> Moment<D> {
     #[must_use]
     pub fn stopped_by(&self, id: ComponentId) -> Option<&OwnStop> {
         let (kind, _) = self.component(id)?.stop?;
-        self.places.stops(id.index()).get(usize::from(kind))
+        let mut stops = self.places.stops(id.index()).iter();
+        stops.find(|stop| stop.place == kind)
     }
 
     /// The position of that stop among the component's.

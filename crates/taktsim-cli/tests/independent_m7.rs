@@ -2099,6 +2099,26 @@ const COMMAND_TABLE: &[CommandRow] = &[
         writes: false,
         long_running: false,
     },
+    // M51 (ADR-0077 §2): runs a model many times, keeps none of it, and says nothing with 5.
+    CommandRow {
+        name: "stop-costs",
+        flags: &[
+            "<model>",
+            "<observations>",
+            "--checks",
+            "--day",
+            "--metric",
+            "--drawn",
+            "--seed",
+            "--max-stops",
+            "--max-seconds",
+            "--without",
+            "--format",
+        ],
+        codes: &[0, 1, 2, 3, 5, 7, 101],
+        writes: false,
+        long_running: true,
+    },
     // M37 (ADR-0070 §6): what `run` takes and how it ends, for each setting.
     CommandRow {
         name: "sweep",
@@ -2324,6 +2344,27 @@ fn example_here(dir: &Path, example: &str) -> String {
     if example.starts_with("taktsim calibrate") {
         return calibrate_here(dir, example);
     }
+    // M51: `stop-costs` needs the ten days before, each with its stops.
+    if example.starts_with("taktsim stop-costs") {
+        let files = [
+            ("line.yaml", "stopped.yaml"),
+            ("march.csv", "march.csv"),
+            ("line.checks.yaml", "stops.checks.yaml"),
+        ];
+        let folder =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../benchmarks/try-it/yesterday");
+        for (from, to) in files {
+            write(
+                dir,
+                to,
+                &std::fs::read_to_string(folder.join(from)).unwrap(),
+            );
+        }
+        return example
+            .replace("line.yaml", "stopped.yaml")
+            .replace("measured.csv", "march.csv")
+            .replace("line.checks.yaml", "stops.checks.yaml");
+    }
     let placeholder = format!("taktsim-core-{}", "0".repeat(64));
     let example = if example.contains(&placeholder) {
         let ran = taktsim(
@@ -2464,6 +2505,7 @@ fn describe_states_the_table_of_commands() {
                 .collect();
             let own = match *name {
                 "explain" => "--max-changes",
+                "stop-costs" => "--max-stops",
                 _ => "--max-runs",
             };
             assert_eq!(budget, [own, "--max-seconds"], "{name}");

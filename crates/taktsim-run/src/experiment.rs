@@ -1831,6 +1831,23 @@ fn experiment_document(
     })
 }
 
+/// The shifts of `runs`, results of one model with different seeds, each value with the
+/// values of every run: as an experiment over them has it.
+pub(crate) fn shifts_of_runs<D: Domain>(
+    registry: &Registry<D>,
+    document: &Document,
+    runs: Vec<ResultDocument>,
+) -> Result<Vec<ShiftEntry>, Failure> {
+    let plan = RowPlan::of(registry, document);
+    let (names, transit) = (plan.names(), plan.transit());
+    let mut counted = Counted::default();
+    for run in runs {
+        counted.push(&names, &transit, run, false)?;
+    }
+    let shifts = experiment_shifts(document, &plan, (&counted.labels, &counted.runs), false)?;
+    Ok(shifts.unwrap_or_default())
+}
+
 /// Each shift across the counted runs (ADR-0037 §8). Every run lists the same
 /// shifts, since they share their calendar, KPI window and end; the first run's
 /// list names them.

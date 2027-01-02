@@ -128,7 +128,7 @@ fn the_refusals_say_why() {
         assert!(kind.allowed().is_some_and(|a| a.contains("RFC 3339")));
         assert_eq!(
             kind.example().as_deref(),
-            Some("start: \"2026-03-02T06:00:00+01:00\"")
+            Some("\"2026-03-02T06:00:00+01:00\"")
         );
     }
 }

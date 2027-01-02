@@ -63,6 +63,9 @@
     "products": {
       "$ref": "#/$defs/Products"
     },
+    "recorded": {
+      "$ref": "#/$defs/RecordedStops"
+    },
     "shifts": {
       "$ref": "#/$defs/Shifts"
     }
@@ -2856,6 +2859,89 @@
       ],
       "pattern": "^[0-9]+(\\.[0-9]+)? ?%$",
       "type": "string"
+    },
+    "Recorded": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "times"
+              ]
+            },
+            {
+              "required": [
+                "drawn"
+              ]
+            }
+          ]
+        },
+        {
+          "if": {
+            "required": [
+              "drawn"
+            ]
+          },
+          "then": {
+            "required": [
+              "stop"
+            ]
+          }
+        }
+      ],
+      "description": "The stops that one station had, of one kind, or of none without `stop`. A station with an entry draws none of its own stops in the whole run: what the entries list are all it had, except a kind with `drawn: true`.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/ComponentId",
+          "description": "The Machine, Assembly, Inspection or Split."
+        },
+        "drawn": {
+          "const": true,
+          "description": "This kind is drawn as in a model without `recorded`: for stops that the plant never lists, such as those under two minutes."
+        },
+        "stop": {
+          "$ref": "#/$defs/ComponentId",
+          "description": "The kind, as the station's `stops` names it. Left out: stops of no kind."
+        },
+        "times": {
+          "description": "The stops, each as the plant lists it. Empty: the station had none. One outside the run is not played.",
+          "items": {
+            "$ref": "#/$defs/RecordedStop"
+          },
+          "maxItems": 65535,
+          "type": "array"
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "type": "object"
+    },
+    "RecordedStop": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/Start",
+          "description": "When the stop began."
+        },
+        "lasts": {
+          "$ref": "#/$defs/Duration",
+          "description": "How long the station stood, without its time off and with any wait for people."
+        }
+      },
+      "required": [
+        "from",
+        "lasts"
+      ],
+      "type": "object"
+    },
+    "RecordedStops": {
+      "description": "The stops that stations had at stated times, played as they were. It is not part of the system hash, as another day is not another line. Needs `experiment.start`.",
+      "items": {
+        "$ref": "#/$defs/Recorded"
+      },
+      "type": "array"
     },
     "ShiftPatternEntry": {
       "additionalProperties": false,

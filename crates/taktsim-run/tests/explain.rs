@@ -1138,3 +1138,20 @@ fn each_change_is_a_line_of_progress() {
         )
     );
 }
+
+/// Recorded stops come as they came: fewer or shorter ones cannot be tried, and the answer
+/// says so instead of failing (ADR-0077 §1).
+#[test]
+fn recorded_stops_are_not_changed() {
+    let model = "format: \"1.0\"\nmodel: {name: listed}\n\
+        experiment: {type: terminating, horizon: 8h, start: \"2026-03-02T06:00:00Z\"}\n\
+        components:\n- {id: source, type: Source}\n\
+        - {id: cut, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {cycles: 50}, duration: 5min}]}\n\
+        - {id: sink, type: Sink}\nflow: [[source, cut, sink]]\n\
+        recorded: [{at: cut, stop: jam, times: [{from: \"2026-03-02T07:00:00Z\", lasts: 20min}]}]\n";
+    let document = first_of(model, &[]);
+    let left = not_tried(&document, "recorded");
+    assert!(!left.is_empty(), "{:?}", document.not_tried);
+    assert!(left.iter().all(|change| change.contains("jam")), "{left:?}");
+    assert_eq!(name(&document.changes[0]), "cut cycle_time");
+}

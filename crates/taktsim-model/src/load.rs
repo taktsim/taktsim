@@ -816,6 +816,7 @@ impl Run<'_> {
             orders,
             exceptions,
             fill,
+            recorded,
             parts: own,
             start,
             ..
@@ -839,8 +840,15 @@ impl Run<'_> {
         let shifts = shifts.unwrap_or_default();
         let exceptions = exceptions.unwrap_or_default();
         let fill = fill.unwrap_or_default();
+        let recorded = recorded.unwrap_or_default();
         self.check_ids(&components);
-        self.check_references(&components, &flow, &control, &shifts, (&exceptions, &fill));
+        self.check_references(
+            &components,
+            &flow,
+            &control,
+            &shifts,
+            (&exceptions, &fill, &recorded),
+        );
         let (materials, products) = materials.unwrap_or_default();
         for (place, path, kind) in crate::materials::check(&materials, &products) {
             self.error(&place, path, kind);
@@ -850,18 +858,7 @@ impl Run<'_> {
         let env = self.environment(&components);
         let observe = self.observables(&observe, &env, Expected::Any);
         let (model, experiment) = (model?, experiment?);
-        let targets: Vec<RawExpr> = experiment
-            .precision
-            .iter()
-            .map(|p| p.observable.clone())
-            .collect();
-        let checked = self.observables(&targets, &env, Expected::Numeric)?;
-        let mut precision: Vec<Precision> = checked
-            .into_iter()
-            .zip(&experiment.precision)
-            .map(|(observable, raw)| Precision::new(observable, raw.target))
-            .collect();
-        precision.sort_by(|a, b| a.observable().text().cmp(b.observable().text()));
+        let precision = self.precision(&experiment, &env)?;
         let observe = observe?;
         let experiment = experiment.finish(precision);
         let ids: Vec<&str> = materials
@@ -871,6 +868,9 @@ impl Run<'_> {
             .collect();
         let orders = orders?;
         for (place, path, kind) in crate::orders::check(&orders, &experiment, &main_place, &ids) {
+            self.error(&place, path, kind);
+        }
+        for (place, path, kind) in crate::recorded::check(&recorded, &experiment) {
             self.error(&place, path, kind);
         }
         if !self.errors.is_empty() {
@@ -889,6 +889,7 @@ impl Run<'_> {
             orders,
             exceptions,
             fill,
+            recorded,
         };
         self.finish(document, included, &main_place)
     }
@@ -906,6 +907,11 @@ impl Run<'_> {
         self.catalog.check(&document, &mut findings);
         if !findings.is_empty() {
             self.errors.extend(findings.into_errors());
+            return None;
+        }
+        let not_drawn = self.pending.stops_not_drawn(document.recorded());
+        if !not_drawn.is_empty() {
+            self.errors.extend(not_drawn);
             return None;
         }
         match Model::normalized(document, included) {
@@ -1249,7 +1255,11 @@ impl Run<'_> {
         flow: &[Edge],
         control: &Control,
         shifts: &[crate::shifts::ShiftRule],
-        (exceptions, filled): (&[crate::exceptions::Exception], &[crate::fill::Filled]),
+        (exceptions, filled, recorded): (
+            &[crate::exceptions::Exception],
+            &[crate::fill::Filled],
+            &[crate::recorded::Recorded],
+        ),
     ) {
         let known: Vec<&str> = components.iter().map(Component::id).collect();
         let declared: BTreeSet<&str> = known.iter().copied().collect();
@@ -1264,7 +1274,8 @@ impl Run<'_> {
                     .flat_map(|s| std::iter::once(s.calendar()).chain(s.applies_to())),
             )
             .chain(exceptions.iter().map(crate::exceptions::Exception::of))
-            .chain(filled.iter().map(crate::fill::Filled::at));
+            .chain(filled.iter().map(crate::fill::Filled::at))
+            .chain(recorded.iter().map(crate::recorded::Recorded::at));
         // A chain's inner ids belong to two edges: report each place once.
         let mut unknown: Vec<crate::component::ComponentRef> = Vec::new();
         let mut reported = BTreeSet::new();
@@ -1355,6 +1366,27 @@ impl Run<'_> {
                 }
             }
         }
+    }
+
+    /// The targets of `experiment.precision`, checked, in the order of their observables.
+    fn precision(
+        &mut self,
+        experiment: &crate::document::RawExperiment,
+        env: &TypeEnv,
+    ) -> Option<Vec<Precision>> {
+        let targets: Vec<RawExpr> = experiment
+            .precision
+            .iter()
+            .map(|p| p.observable.clone())
+            .collect();
+        let checked = self.observables(&targets, env, Expected::Numeric)?;
+        let mut precision: Vec<Precision> = checked
+            .into_iter()
+            .zip(&experiment.precision)
+            .map(|(observable, raw)| Precision::new(observable, raw.target))
+            .collect();
+        precision.sort_by(|a, b| a.observable().text().cmp(b.observable().text()));
+        Some(precision)
     }
 
     /// The expression environment: the catalog's observables and the

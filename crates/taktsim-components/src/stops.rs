@@ -5,8 +5,11 @@
 //! in calendar time, in running time or in cycles; what falls due during another stop
 //! follows it. The station counts each clock once for all its kinds, so only the kind that
 //! is due first has a timer.
+//!
+//! A station that `recorded` names plays the stops listed there instead (ADR-0077 §1): each
+//! falls due at its time and ends when the list says, whoever comes to it.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 use taktsim_core::random::{DurationDistribution, Stream};
 use taktsim_core::{ComponentError, Context};
@@ -330,22 +333,45 @@ impl StopKinds {
                     },
                     duration: sampler(&kind.duration, path)?,
                     needs_people: kind.by.is_some(),
+                    draws: true,
                     streams: None,
                     mark: None,
                 })
             })
             .collect::<Result<_, BuildError>>()?;
-        Ok(Stops {
-            kinds,
-            calendar: Counter::default(),
-            running: Counter::default(),
-            cycles: 0,
-            due: VecDeque::new(),
-            current: None,
-            clock_end: clock_end.clone(),
-        })
+        Ok(Stops::of(kinds, clock_end))
     }
 }
+
+/// A stop that `recorded` lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ListedStop {
+    /// When it begins, in the run.
+    pub(crate) at: SimTime,
+    /// How long it takes, without the station's time off.
+    pub(crate) lasts: SimDuration,
+    /// Its kind, by its place among the station's; `None` for a stop of no kind.
+    pub(crate) kind: Option<u16>,
+}
+
+/// The stops that `recorded` lists for a station, in the order of their times.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Listed {
+    pub(crate) stops: Vec<ListedStop>,
+    /// The kinds that are drawn all the same, by their places.
+    pub(crate) drawn: BTreeSet<u16>,
+}
+
+/// The place of a stop of no kind in the trace: no kind has it, as there are at most
+/// [`MAX_KINDS`].
+pub(crate) const NO_KIND: u16 = u16::MAX;
+
+/// The name of a stop of no kind in the results, which no kind can have (ADR-0077 §7).
+///
+/// ```
+/// assert_eq!(taktsim_components::NO_KIND_NAME, "(none)");
+/// ```
+pub const NO_KIND_NAME: &str = "(none)";
 
 impl Decode for StopKinds {
     const EXPECTED: &'static str = "a list of kinds of stop";
@@ -504,6 +530,9 @@ struct Kind {
     duration: DurationDistribution,
     /// Whether it waits for people, who end it.
     needs_people: bool,
+    /// Whether its stops are drawn: not those of a station that `recorded` names, unless it
+    /// says so of this kind.
+    draws: bool,
     /// The streams `stop/<name>/after` and `stop/<name>/duration`, once started.
     streams: Option<(Stream, Stream)>,
     /// `None` from when it falls due to the end of its stop, and past the clock's end.
@@ -563,9 +592,22 @@ impl Counter {
     }
 }
 
+/// A stop that is due.
+#[derive(Debug, Clone, Copy)]
+enum Due {
+    /// One of this kind, to be drawn as it begins.
+    Drawn(usize),
+    /// A listed one, of this place, which ends when the time worked has counted this much.
+    Listed(u16, SimDuration),
+}
+
 /// The stop under way.
 struct Current {
-    kind: usize,
+    /// The place of its kind.
+    kind: u16,
+    /// Whether `recorded` lists it: then it ends when the list says, with its people or
+    /// without them.
+    is_listed: bool,
     /// Its end; standing still while the station is off, where `repairs` says so.
     timer: Timer,
     /// Whether a note says that it began, and then whether it counts now: not while the
@@ -580,28 +622,75 @@ pub(crate) struct Stops {
     running: Counter,
     /// Cycles ended so far.
     cycles: u64,
+    /// The time so far without the station's time off, which a listed stop ends by.
+    planned: Counter,
+    /// The listed stops still to come, and whether the first has its message.
+    listed: VecDeque<ListedStop>,
     /// Fallen due and not begun, in the order they fell due.
-    due: VecDeque<usize>,
+    due: VecDeque<Due>,
     current: Option<Current>,
     clock_end: ClockEnd,
 }
 
 /// A kind's place in the trace: at most 65,535 kinds (`MAX_KINDS`).
 fn place(kind: usize) -> u16 {
-    u16::try_from(kind).unwrap_or(u16::MAX)
+    u16::try_from(kind).unwrap_or(NO_KIND)
 }
 
 impl Stops {
+    fn of(kinds: Vec<Kind>, clock_end: &ClockEnd) -> Self {
+        Self {
+            kinds,
+            calendar: Counter::default(),
+            running: Counter::default(),
+            cycles: 0,
+            planned: Counter::default(),
+            listed: VecDeque::new(),
+            due: VecDeque::new(),
+            current: None,
+            clock_end: clock_end.clone(),
+        }
+    }
+
+    /// The stops of a station that `recorded` names; `kinds` are those of its `stops`.
+    pub(crate) fn listed(
+        kinds: Option<&StopKinds>,
+        listed: &Listed,
+        path: &FieldPath,
+        clock_end: &ClockEnd,
+    ) -> Result<Self, BuildError> {
+        let mut stops = match kinds {
+            Some(kinds) => kinds.at_run_time(path, clock_end)?,
+            None => Self::of(Vec::new(), clock_end),
+        };
+        for (i, kind) in stops.kinds.iter_mut().enumerate() {
+            kind.draws = listed.drawn.contains(&place(i));
+        }
+        stops.listed = listed.stops.iter().copied().collect();
+        Ok(stops)
+    }
+
+    /// Asks for a message when the next listed stop begins.
+    fn await_listed(&self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        if let Some(next) = self.listed.front() {
+            let after = next.at.checked_duration_since(ctx.now())?;
+            ctx.schedule(after, FlowMessage::StopDue)?;
+        }
+        Ok(())
+    }
+
     /// Takes the streams, writes the names and draws when each kind falls due first.
     pub(crate) fn start(
         &mut self,
         ctx: &mut Context<'_, FlowMessage>,
     ) -> Result<(), ComponentError> {
         for (i, kind) in self.kinds.iter_mut().enumerate() {
-            kind.streams = Some((
-                ctx.stream(&format!("stop/{}/after", kind.name))?,
-                ctx.stream(&format!("stop/{}/duration", kind.name))?,
-            ));
+            if kind.draws {
+                kind.streams = Some((
+                    ctx.stream(&format!("stop/{}/after", kind.name))?,
+                    ctx.stream(&format!("stop/{}/duration", kind.name))?,
+                ));
+            }
             ctx.note(&FlowMessage::StationStopName {
                 stop: place(i),
                 planned: kind.planned,
@@ -611,12 +700,12 @@ impl Stops {
         for i in 0..self.kinds.len() {
             self.count_anew(i)?;
         }
-        Ok(())
+        self.await_listed(ctx)
     }
 
     /// Draws when the kind at `i` falls due next, from now on. Past the clock's end, never.
     fn count_anew(&mut self, i: usize) -> Result<(), ComponentError> {
-        let Some(kind) = self.kinds.get_mut(i) else {
+        let Some(kind) = self.kinds.get_mut(i).filter(|kind| kind.draws) else {
             return Ok(());
         };
         kind.mark = match (&kind.counts, &mut kind.streams) {
@@ -665,8 +754,12 @@ impl Stops {
             .set(calendar_runs, first_calendar, &self.clock_end, ctx)?;
         self.running
             .set(busy, first_running, &self.clock_end, ctx)?;
+        self.planned.set(!off, None, &self.clock_end, ctx)?;
         if let Some(current) = &mut self.current {
-            if !attended || stands(follow.and_then(|f| f.repairs)) {
+            if current.is_listed && off {
+                // One that ends with the working time ends all the same.
+                current.timer.pause_unless_due(ctx)?;
+            } else if !current.is_listed && (!attended || stands(follow.and_then(|f| f.repairs))) {
                 current.timer.pause(ctx)?;
             } else {
                 current
@@ -715,19 +808,55 @@ impl Stops {
             });
             if reached {
                 kind.mark = None;
-                self.due.push_back(i);
+                self.due.push_back(Due::Drawn(i));
             }
         }
+        self.listed_fall_due(ctx)?;
         if self.current.is_none() {
             self.begin_next(ctx)?;
         }
         Ok(())
     }
 
-    /// Begins the stop whose turn it is, if any is due.
+    /// The listed stops that begin now are due, each with the end that it has.
+    fn listed_fall_due(
+        &mut self,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        self.planned.count(ctx.now())?;
+        let mut came = false;
+        while let Some(stop) = self.listed.pop_front_if(|stop| stop.at <= ctx.now()) {
+            let ends = self.planned.counted.checked_add(stop.lasts)?;
+            let kind = stop.kind.unwrap_or(NO_KIND);
+            self.due.push_back(Due::Listed(kind, ends));
+            came = true;
+        }
+        if came {
+            self.await_listed(ctx)?;
+        }
+        Ok(())
+    }
+
+    /// Begins the stop whose turn it is, if any is due. A listed one that is over by now,
+    /// as another went on for longer, is left out.
     fn begin_next(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
-        let Some(i) = self.due.pop_front() else {
-            return Ok(());
+        self.planned.count(ctx.now())?;
+        let i = loop {
+            match self.due.pop_front() {
+                None => return Ok(()),
+                Some(Due::Drawn(i)) => break i,
+                Some(Due::Listed(_, ends)) if ends <= self.planned.counted => {}
+                Some(Due::Listed(kind, ends)) => {
+                    let left = ends.checked_sub(self.planned.counted)?;
+                    self.current = Some(Current {
+                        kind,
+                        is_listed: true,
+                        timer: Timer::standing(Some(left), &self.clock_end),
+                        noted: None,
+                    });
+                    return Ok(());
+                }
+            }
         };
         if let Some(Kind {
             duration,
@@ -738,7 +867,8 @@ impl Stops {
         {
             let lasts = clock::draw(duration, stream)?;
             self.current = Some(Current {
-                kind: i,
+                kind: place(i),
+                is_listed: false,
                 timer: if *needs_people {
                     Timer::standing(lasts, &self.clock_end)
                 } else {
@@ -761,13 +891,15 @@ impl Stops {
         };
         if current.noted.is_some() {
             ctx.note(&FlowMessage::StationStop {
-                stop: place(current.kind),
+                stop: current.kind,
                 step: StopStep::Ends,
             });
         }
         self.calendar.count(ctx.now())?;
         self.running.count(ctx.now())?;
-        self.count_anew(current.kind)?;
+        if !current.is_listed {
+            self.count_anew(usize::from(current.kind))?;
+        }
         self.begin_next(ctx)?;
         Ok(true)
     }
@@ -787,14 +919,21 @@ impl Stops {
         };
         current.noted = Some(!off);
         ctx.note(&FlowMessage::StationStop {
-            stop: place(current.kind),
+            stop: current.kind,
             step,
         });
     }
 
     /// The kind of the stop under way, by its place.
     pub(crate) fn current(&self) -> Option<u16> {
-        self.current.as_ref().map(|current| place(current.kind))
+        self.current.as_ref().map(|current| current.kind)
+    }
+
+    /// Whether `recorded` lists the stop under way, which then waits for nobody.
+    pub(crate) fn is_listed(&self) -> bool {
+        self.current
+            .as_ref()
+            .is_some_and(|current| current.is_listed)
     }
 
     /// Whether the timer of the stop under way runs.
@@ -813,7 +952,7 @@ impl Stops {
     pub(crate) fn is_planned(&self) -> bool {
         self.current
             .as_ref()
-            .and_then(|current| self.kinds.get(current.kind))
+            .and_then(|current| self.kinds.get(usize::from(current.kind)))
             .is_some_and(|kind| kind.planned)
     }
 

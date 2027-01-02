@@ -97,7 +97,8 @@ pub use equipment::Equipment;
 pub use equipment_message::{EquipmentMessage, PieceStateNote};
 pub use flow::{
     Flow, FlowShared, IdealTime, MeanTimes, RENAMED_KPIS, SetupMeans, StationFacts, StatusFact,
-    sources_without_orders, standard, standard_schema,
+    recorded_outside_the_run, sources_without_orders, standard, standard_schema, stations,
+    stops_drawn, stops_not_drawn,
 };
 pub use inspection::Inspection;
 pub use line::Line;
@@ -117,8 +118,9 @@ pub use run::{
     PlaceClasses, Ports, Prepared, Registry, Roles, RunFailure, RunOptions, RunReport, ShiftWindow,
     TIMERS_PER_INSTANT, TaskOfPeople, TimeRoles, WaitRoles, Wiring,
 };
-pub use shifts::{stops_due_at_the_start, unused_calendars};
+pub use shifts::{WorkingTime, stops_due_at_the_start, unused_calendars, working_times};
 pub use sink::Sink;
 pub use source::Source;
 pub use split::Split;
 pub use state::{CalendarState, LineState, MachineState, PersonState, PieceState, SourceState};
+pub use stops::NO_KIND_NAME;

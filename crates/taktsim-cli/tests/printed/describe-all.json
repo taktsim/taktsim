@@ -15,6 +15,7 @@
             "check-data",
             "compare",
             "calibrate",
+            "stop-costs",
             "sweep",
             "explain",
             "what-if",
@@ -115,6 +116,7 @@
             "explain",
             "calibration",
             "certificate",
+            "stop-costs",
             "result-summary",
             "comparison-summary",
             "what-if-summary",
@@ -142,9 +144,10 @@
             "observe",
             "orders",
             "products",
+            "recorded",
             "shifts"
           ],
-          "help": "What to print the schema of",
+          "help": "What to print the schema of: `all` or `model`, a section of a model file such as `orders`, a component type, or a document: `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `data-quality`, `comparison`, `what-if`, `sweep`, `explain`, `stop-costs`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
           "name": "<type>",
           "positional": true,
           "repeatable": false,
@@ -197,7 +200,7 @@
       "long_running": false,
       "name": "schema",
       "needs_person": false,
-      "purpose": "Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `calibration`, `certificate`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
+      "purpose": "Print the JSON Schema of a model file, a part of one, or a document that a command reads or prints",
       "result_schemas": [
         {
           "document": "https://json-schema.org/draft/2020-12/schema",
@@ -294,7 +297,9 @@
         "model.unused_calendar",
         "model.stop_at_start",
         "model.source_without_orders",
-        "model.exceptions_outside_run"
+        "model.exceptions_outside_run",
+        "model.stops_not_drawn",
+        "model.recorded_outside_run"
       ],
       "writes": "nothing"
     },
@@ -567,6 +572,8 @@
         "model.stop_at_start",
         "model.source_without_orders",
         "model.exceptions_outside_run",
+        "model.stops_not_drawn",
+        "model.recorded_outside_run",
         "run.flag_unused",
         "run.large_traces",
         "run.seed_unused",
@@ -935,6 +942,8 @@
         "model.stop_at_start",
         "model.source_without_orders",
         "model.exceptions_outside_run",
+        "model.stops_not_drawn",
+        "model.recorded_outside_run",
         "run.no_signal_handler",
         "view.lines_left_out"
       ],
@@ -1551,11 +1560,243 @@
         "model.unused_calendar",
         "model.stop_at_start",
         "model.source_without_orders",
+        "model.exceptions_outside_run",
+        "model.stops_not_drawn",
+        "model.recorded_outside_run",
         "run.no_signal_handler",
         "calibrate.written_anew",
         "calibrate.drifted"
       ],
       "writes": "the fitted model to `--out` with its certificate beside it, and the runs that judge it to the run store"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
+          "help": "The model file, `.yaml`, `.yml` or `.json`, fitted to the line, with `experiment.start` where the data begin",
+          "name": "<model>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "The measured data with the count and the stops, of at least ten days before the day asked about: an observation CSV (`taktsim schema observations`)",
+          "name": "<observations>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "The checks file: which data are the count and the stops, and what a day is (`taktsim schema checks`)",
+          "name": "--checks",
+          "positional": false,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "The day: its date, or a time in it. Without it, the last day with data",
+          "name": "--day",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "string"
+        },
+        {
+          "allowed": [],
+          "help": "The check that counts the parts, such as `throughput(sink)`; needed if several do",
+          "name": "--metric",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "metric"
+        },
+        {
+          "allowed": [],
+          "help": "A kind of stop that the data never list, `<STATION>.<STOP>`, such as `weld.short`: it stays drawn by chance. Repeat it for more",
+          "name": "--drawn",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "string"
+        },
+        {
+          "allowed": [],
+          "help": "The seeds, such as `1..20`, which is the default; a model that draws nothing has none. Repeat it for more",
+          "name": "--seed",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "seeds"
+        },
+        {
+          "allowed": [],
+          "default": "20",
+          "help": "The most stops to try, the longest first; the others are named",
+          "name": "--max-stops",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "The most seconds of wall-clock time; then the answer is of the stops that were tried. A run that has started is finished",
+          "name": "--max-seconds",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "integer"
+        },
+        {
+          "allowed": [],
+          "help": "Also play the day without these stops together: their numbers in an earlier answer, such as `3,5`",
+          "name": "--without",
+          "positional": false,
+          "repeatable": true,
+          "required": false,
+          "takes_value": true,
+          "type": "string"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "budget": {
+        "flags": [
+          "--max-stops",
+          "--max-seconds"
+        ],
+        "required": "never: without them the 20 longest stops are tried"
+      },
+      "example": "taktsim stop-costs line.yaml measured.csv --checks line.checks.yaml --day 2026-03-17 --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "model.*",
+            "checks.*",
+            "observations.*",
+            "compare.unit_mismatch",
+            "compare.unmapped_state",
+            "run.seed_out_of_range",
+            "run.duplicate_seed",
+            "run.build",
+            "stop_costs.*"
+          ]
+        },
+        {
+          "code": 2,
+          "error_types": [
+            "run.component_failed",
+            "run.invariant_violated",
+            "run.conservation_violated",
+            "run.item_not_received",
+            "run.engine",
+            "run.failed",
+            "run.metrics_differ",
+            "run.stalled",
+            "run.standstill",
+            "run.clock_stopped",
+            "run.too_many_items",
+            "run.no_draw_claim_false",
+            "run.store_differs",
+            "run.stored_run_differs",
+            "run.trace_format",
+            "run.replay_differs",
+            "run.kpi_conservation",
+            "run.kpi_undeclared_state",
+            "run.kpi_no_end",
+            "run.windows_differ",
+            "run.thread_pool"
+          ]
+        },
+        {
+          "code": 3,
+          "error_types": []
+        },
+        {
+          "code": 5,
+          "error_types": []
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "model.io",
+            "checks.io",
+            "observations.io"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [
+        {
+          "argument": "<model>",
+          "schema_command": "taktsim schema model"
+        },
+        {
+          "argument": "<observations>",
+          "schema_command": "taktsim schema observations"
+        },
+        {
+          "argument": "--checks",
+          "schema_command": "taktsim schema checks"
+        }
+      ],
+      "long_running": true,
+      "name": "stop-costs",
+      "needs_person": false,
+      "purpose": "Say what each recorded stop of a day cost in parts, and how many parts are missing beside them",
+      "result_schemas": [
+        {
+          "document": "taktsim-stop-costs/1",
+          "format": "json",
+          "schema_command": "taktsim schema stop-costs"
+        }
+      ],
+      "warning_types": [
+        "stop_costs.no_length",
+        "stop_costs.uneven_days",
+        "stop_costs.uneven_hours"
+      ],
+      "writes": "nothing"
     },
     {
       "arguments": [
@@ -1826,7 +2067,7 @@
       "progress_types": [
         "sweep.setting"
       ],
-      "purpose": "Run a model with one value at several settings and compare them side by side, each with its accuracy: which is best, or cannot be told from the best",
+      "purpose": "Run a model with one value at several settings, and say which is best or cannot be told from the best",
       "result_schemas": [
         {
           "document": "taktsim-sweep/1",
@@ -1839,6 +2080,8 @@
         "model.stop_at_start",
         "model.source_without_orders",
         "model.exceptions_outside_run",
+        "model.stops_not_drawn",
+        "model.recorded_outside_run",
         "run.flag_unused",
         "run.large_traces",
         "run.seed_unused",
@@ -2073,6 +2316,8 @@
         "model.stop_at_start",
         "model.source_without_orders",
         "model.exceptions_outside_run",
+        "model.stops_not_drawn",
+        "model.recorded_outside_run",
         "explain.not_judged",
         "run.flag_unused",
         "run.large_traces",

@@ -676,6 +676,28 @@ export type Products = (Product)[];
 /** A percentage. */
 export type Ratio = string;
 
+/** The stops that one station had, of one kind, or of none without `stop`. A station with an entry draws none of its own stops in the whole run: what the entries list are all it had, except a kind with `drawn: true`. */
+export type Recorded = {
+  /** The Machine, Assembly, Inspection or Split. */
+  at: ComponentId;
+  /** This kind is drawn as in a model without `recorded`: for stops that the plant never lists, such as those under two minutes. */
+  drawn?: true;
+  /** The kind, as the station's `stops` names it. Left out: stops of no kind. */
+  stop?: ComponentId;
+  /** The stops, each as the plant lists it. Empty: the station had none. One outside the run is not played. */
+  times?: (RecordedStop)[];
+};
+
+export type RecordedStop = {
+  /** When the stop began. */
+  from: Start;
+  /** How long the station stood, without its time off and with any wait for people. */
+  lasts: Duration;
+};
+
+/** The stops that stations had at stated times, played as they were. It is not part of the system hash, as another day is not another line. Needs `experiment.start`. */
+export type RecordedStops = (Recorded)[];
+
 /** One shift of the week: the days it starts on, its local start and end (an end at or before the start is the next day) and its breaks. */
 export type ShiftPatternEntry = {
   breaks?: ({
@@ -753,5 +775,6 @@ export type ModelDocument = {
   observe?: (Observable)[];
   orders?: Orders;
   products?: Products;
+  recorded?: RecordedStops;
   shifts?: Shifts;
 };

@@ -583,6 +583,8 @@ struct Weekly {
     orders: bool,
     /// `fill` (ADR-0076 §1).
     fill: bool,
+    /// `recorded` (ADR-0077 §1).
+    recorded: bool,
 }
 
 /// A check over a whole document that a catalog's domain supplies
@@ -684,6 +686,7 @@ impl fmt::Debug for Catalog {
             .field("materials", &self.materials)
             .field("orders", &self.weekly.orders)
             .field("fill", &self.weekly.fill)
+            .field("recorded", &self.weekly.recorded)
             .finish_non_exhaustive()
     }
 }
@@ -1007,6 +1010,32 @@ impl Catalog {
     #[must_use]
     pub const fn fill(&self) -> bool {
         self.weekly.fill
+    }
+
+    /// Honours the `recorded` section (ADR-0077 §1); elsewhere `recorded` is an unknown key
+    /// and the model schema leaves it out.
+    ///
+    /// ```
+    /// use taktsim_model::{Catalog, Json, model_schema};
+    ///
+    /// let schema = model_schema(&Catalog::new().with_recorded());
+    /// assert_ne!(schema["properties"]["recorded"], Json::Null);
+    /// assert_eq!(model_schema(&Catalog::new())["properties"]["recorded"], Json::Null);
+    /// ```
+    #[must_use]
+    pub const fn with_recorded(mut self) -> Self {
+        self.weekly.recorded = true;
+        self
+    }
+
+    /// Whether it honours `recorded`.
+    ///
+    /// ```
+    /// assert!(!taktsim_model::Catalog::new().recorded());
+    /// ```
+    #[must_use]
+    pub const fn recorded(&self) -> bool {
+        self.weekly.recorded
     }
 
     /// Runs the check of [`with_check`](Self::with_check), if there is one,

@@ -913,6 +913,17 @@ pub enum LoadErrorKind {
         /// The longest horizon that fits.
         longest: String,
     },
+    /// An override sets a value of stops that the run does not draw, as `recorded` lists
+    /// the stops of their station (ADR-0077 §1).
+    #[error(
+        "`{path}` changes nothing: `recorded` lists the stops of `{at}`, so this run does not draw them"
+    )]
+    StopNotDrawn {
+        /// The path set.
+        path: String,
+        /// The station.
+        at: String,
+    },
     /// A component type's parameters have no normalized form.
     #[error("the parameters of component type `{type_name}` cannot be normalized: {problem}")]
     Normalize {
@@ -995,6 +1006,7 @@ impl LoadErrorKind {
             | Self::InvalidOffsetChange { found, .. } => Some(found.clone()),
             Self::Overlap { found, other, .. } => Some(format!("{found}, overlapping {other}")),
             Self::TooManyShifts { count, .. } => Some(format!("{count} shifts")),
+            Self::StopNotDrawn { path, .. } => Some(path.clone()),
             Self::Override { problem, .. } => problem.found(),
         }
     }
@@ -1095,6 +1107,12 @@ impl LoadErrorKind {
             Self::TooManyShifts { limit, .. } => {
                 return Some(format!("at most {limit} shifts of one calendar in a run"));
             }
+            Self::StopNotDrawn { at, .. } => {
+                return Some(format!(
+                    "a value of stops that are drawn: take the entries of `{at}` out of \
+                     `recorded`, or write `drawn: true` in place of the `times` of this kind"
+                ));
+            }
             Self::Override { problem, .. } => return problem.allowed(),
         };
         Some(text.to_owned())
@@ -1128,14 +1146,17 @@ impl LoadErrorKind {
             | Self::IncludeSelf { .. }
             | Self::DuplicateInclude { .. }
             | Self::Normalize { .. } => return None,
-            Self::InvalidStart { .. } | Self::StartOutOfRange { .. } => {
-                "start: \"2026-03-02T06:00:00+01:00\""
-            }
+            // Also of the `from` of a recorded stop, so without its key.
+            Self::InvalidStart { .. } => "\"2026-03-02T06:00:00+01:00\"",
+            Self::StartOutOfRange { .. } => "start: \"2026-03-02T06:00:00+01:00\"",
             Self::InvalidTime { found } if found.starts_with("24:") => "\"00:00\"",
             Self::InvalidTime { .. } => "\"06:00\"",
             Self::InvalidDate { .. } => "\"2026-04-03\"",
             Self::InvalidOffsetChange { .. } => "\"2026-03-29T03:00:00+02:00\"",
             Self::TooManyShifts { longest, .. } => return Some(format!("horizon: {longest}")),
+            Self::StopNotDrawn { at, .. } => {
+                return Some(format!("components.{at}.cycle_time=42s"));
+            }
             Self::Empty | Self::UnsupportedFormat { .. } => "format: \"1.0\"",
             Self::Tag { .. } => "cycle_time: 42s",
             Self::NonStringKey { .. } => "\"1\": value",
@@ -1264,6 +1285,7 @@ impl LoadErrorKind {
             Self::Overlap { .. } => "model.overlap",
             Self::InvalidOffsetChange { .. } => "model.invalid_offset_change",
             Self::TooManyShifts { .. } => "model.too_many_shifts",
+            Self::StopNotDrawn { .. } => "model.stop_not_drawn",
             Self::Override { problem, .. } => problem.name(),
         }
     }
@@ -1991,6 +2013,10 @@ mod tests {
                 limit: 10_000,
                 longest: "5000d".into(),
             },
+            LoadErrorKind::StopNotDrawn {
+                path: "components.weld.mtbf".into(),
+                at: "weld".into(),
+            },
             LoadErrorKind::Override {
                 index: 0,
                 problem: crate::overrides::OverrideProblem::NotSettable {
@@ -2059,6 +2085,7 @@ mod tests {
             LoadErrorKind::InvalidOffsetChange { .. } => 51,
             LoadErrorKind::TooManyShifts { .. } => 52,
             LoadErrorKind::Override { .. } => 53,
+            LoadErrorKind::StopNotDrawn { .. } => 54,
         }
     }
 
@@ -2068,7 +2095,7 @@ mod tests {
         let positions: Vec<usize> = kinds.iter().map(position).collect();
         let mut sorted = positions.clone();
         sorted.sort_unstable();
-        assert_eq!(sorted, (0..54).collect::<Vec<_>>(), "{positions:?}");
+        assert_eq!(sorted, (0..55).collect::<Vec<_>>(), "{positions:?}");
         kinds
     }
 

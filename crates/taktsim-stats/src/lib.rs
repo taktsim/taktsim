@@ -52,6 +52,7 @@
 #![deny(missing_docs)]
 
 mod beta;
+mod chi_squared;
 mod difference;
 mod error;
 mod f_dist;
@@ -72,6 +73,7 @@ mod student_t;
 mod time_weighted;
 mod warm_up;
 
+pub use chi_squared::chi_squared_upper_quantile;
 pub use difference::{
     Difference, DifferenceJudgement, DifferenceMethod, DifferenceVerdict, NoInterval,
     VerdictInterval, paired_difference, verdict, welch_difference,

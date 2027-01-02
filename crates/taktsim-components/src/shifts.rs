@@ -17,6 +17,7 @@ use crate::kit::KitKeys;
 use crate::line::Line;
 use crate::operator::Operator;
 use crate::run::{CalendarShifts, Roles, ShiftWindow};
+use crate::state::CalendarState;
 use crate::stops::StopKinds;
 
 /// What a component that follows a calendar does when working time ends, and whether
@@ -516,6 +517,74 @@ pub(crate) fn prepare(document: &Document) -> Prepared {
         follows,
         absences,
     }
+}
+
+/// When a station or a group of people works in a run, by its calendar: its shifts without
+/// their breaks. The planned stops of a calendar, which a run draws, are not left out.
+///
+/// ```
+/// use taktsim_components::WorkingTime;
+///
+/// let early = WorkingTime { id: "cut".into(), spans: vec![(0, 60)], people_missing: false };
+/// assert_eq!(early.spans.len(), 1);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkingTime {
+    /// The id of the component.
+    pub id: String,
+    /// The stretches of it, as start and end in nanoseconds of simulation time, in order.
+    pub spans: Vec<(u64, u64)>,
+    /// Whether some of a group are missing at times.
+    pub people_missing: bool,
+}
+
+/// The working time of each station and each group of people of `document`, in the order of
+/// its components; the whole run for one that follows no calendar.
+///
+/// ```
+/// use taktsim_model::{Format, Loader};
+///
+/// let registry = taktsim_components::standard()?;
+/// let model = Loader::new(registry.catalog()).load_str(
+///     "format: \"1.0\"\nmodel: {name: m}\n\
+///      experiment: {type: terminating, horizon: 1h}\n\
+///      components: [{id: source, type: Source}, {id: cut, type: Machine, cycle_time: 1min}, {id: sink, type: Sink}]\n\
+///      flow: [[source, cut, sink]]\n",
+///     Format::Yaml,
+/// )?;
+/// let times = taktsim_components::working_times(model.document());
+/// assert_eq!((times.len(), &times[0].spans[..]), (1, &[(0, 3_600_000_000_000)][..]));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[must_use]
+pub fn working_times(document: &Document) -> Vec<WorkingTime> {
+    let prepared = prepare(document);
+    let end = document.experiment().horizon().as_nanos();
+    let of = |id: &str| -> Vec<(u64, u64)> {
+        let mut plans = prepared.plans.values();
+        let Some(plan) = plans.find(|plan| plan.followers.iter().any(|f| f == id)) else {
+            return vec![(0, end)];
+        };
+        let ends = plan.segments.iter().skip(1).map(|next| next.at);
+        let stretches = plan.segments.iter().zip(ends.chain([end]));
+        stretches
+            .filter(|(stretch, _)| stretch.note.state() == CalendarState::Working)
+            .map(|(stretch, until)| (stretch.at, until.min(end)))
+            .filter(|(from, to)| from < to)
+            .collect()
+    };
+    let stations = crate::flow::stations(document);
+    let works = |c: &&taktsim_model::Component| {
+        c.params::<Operator>().is_some() || stations.iter().any(|s| s.id() == c.id())
+    };
+    let components = document.components().iter().filter(works);
+    components
+        .map(|c| WorkingTime {
+            id: c.id().to_owned(),
+            spans: of(c.id()),
+            people_missing: prepared.absences.contains_key(c.id()),
+        })
+        .collect()
 }
 
 /// Whether a station has a planned stop of its own (ADR-0067 §4).

@@ -40,7 +40,7 @@ use crate::run::{BuildError, ClockEnd, ComponentType, Creation, TimeRoles, WaitR
 use crate::shifts::Follow;
 use crate::split::Splitter;
 use crate::state::MachineState;
-use crate::stops::{self, StopKinds, Stops};
+use crate::stops::{self, NO_KIND, StopKinds, Stops};
 use taktsim_model::{ClockRule, WorkRule};
 
 /// One entry of a setup's `matrix`: the time of one change of variant.
@@ -545,6 +545,11 @@ impl Machine {
     /// Its `capacity`, if written.
     pub(crate) const fn capacity(&self) -> Option<Count> {
         self.capacity
+    }
+
+    /// Whether it stops by `mtbf` and `mttr`.
+    pub(crate) const fn has_mtbf(&self) -> bool {
+        self.mtbf.is_some()
     }
 
     /// Its `stops`, if written.
@@ -1155,8 +1160,9 @@ impl MachineBehaviour {
         wiring: &Wiring<'_, FlowShared>,
     ) -> Result<Self, BuildError> {
         let path = wiring.path();
+        let recorded = wiring.shared().recorded(wiring.id());
         let failures = match (station.mtbf, station.mttr) {
-            (Some(mtbf), Some(mttr)) => Some(FailureProcess {
+            (Some(mtbf), Some(mttr)) if recorded.is_none() => Some(FailureProcess {
                 up: sampler(mtbf, path)?,
                 repair: sampler(mttr, path)?,
                 streams: None,
@@ -1164,7 +1170,7 @@ impl MachineBehaviour {
                 clock: Timer::Never,
                 repairing: false,
             }),
-            (Some(_) | None, None) | (None, Some(_)) => None,
+            (Some(_) | None, _) => None,
         };
         let shared = wiring.shared();
         let follow = shared.follow(wiring.id());
@@ -1180,11 +1186,14 @@ impl MachineBehaviour {
             cycle_times: BTreeMap::new(),
             cycle_stream: None,
             failures,
-            stops: station
-                .stops
-                .map(|kinds| kinds.at_run_time(path, wiring.clock_end()))
-                .transpose()?
-                .map(Box::new),
+            stops: match (recorded, station.stops) {
+                (Some(listed), kinds) => {
+                    let end = wiring.clock_end();
+                    Some(Box::new(Stops::listed(kinds, listed, path, end)?))
+                }
+                (None, Some(kinds)) => Some(Box::new(kinds.at_run_time(path, wiring.clock_end())?)),
+                (None, None) => None,
+            },
             setup_times: match shared.member(wiring.id()).and_then(|m| m.setup.as_ref()) {
                 Some(setup) => setup.times(wiring)?,
                 None => SetupTimes::default(),
@@ -1312,8 +1321,16 @@ impl MachineBehaviour {
         if !self.down {
             return None;
         }
+        // A stop of no kind is what `mtbf` and `mttr` draw: a repair, if people do any.
         let stop = self.stops.as_deref().and_then(Stops::current);
+        let stop = stop.filter(|kind| *kind != NO_KIND);
         Some(stop.map_or(StationTask::Repair, StationTask::Stop))
+    }
+
+    /// Whether it is in a stop that `recorded` lists: it holds its people while they are
+    /// there, and ends without them (ADR-0077 §1).
+    fn is_in_a_listed_stop(&self) -> bool {
+        self.stops.as_deref().is_some_and(Stops::is_listed)
     }
 
     /// The task that goes on now, or would if its people were there. One that stands still
@@ -1321,7 +1338,8 @@ impl MachineBehaviour {
     fn task_now(&self) -> Option<StationTask> {
         let off = self.is_off();
         if let Some(stop) = self.stop_now() {
-            let stands = off && self.follow.and_then(|f| f.repairs) == Some(ClockRule::Pause);
+            let pauses = self.follow.and_then(|f| f.repairs) == Some(ClockRule::Pause);
+            let stands = off && (pauses || self.is_in_a_listed_stop());
             return (!stands).then_some(stop);
         }
         let ends_now = |changeover: &Changeover| matches!(changeover.timer, Timer::Due);
@@ -1332,7 +1350,9 @@ impl MachineBehaviour {
 
     /// Whether the task under way waits for people.
     fn is_unattended(&self) -> bool {
-        self.people.is_some() && self.task_now().is_some_and(|task| !self.attends(task))
+        self.people.is_some()
+            && !self.is_in_a_listed_stop()
+            && self.task_now().is_some_and(|task| !self.attends(task))
     }
 
     /// Asks for the people of the task that goes on now, and lets all others go.
@@ -2573,6 +2593,9 @@ impl MachineBehaviour {
                 invariant: "a station asks for as many people as its task needs, while it goes on",
                 detail: format!("asks for {:?}, needs {wanted:?}", people.asks_for()),
             });
+        }
+        if self.is_in_a_listed_stop() {
+            return Ok(());
         }
         let runs = match self.task_now() {
             Some(StationTask::Stop(_)) => self.stops.as_deref().is_some_and(Stops::runs_down),

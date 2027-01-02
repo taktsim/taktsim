@@ -43,6 +43,30 @@ fn words(example: &str) -> Vec<String> {
     words
 }
 
+/// The data and the checks of `calibrate`'s example: six days of eight hours, two of them held
+/// out.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn write_days_to_fit(dir: &Dir) {
+    let mut csv = "timestamp,entity,signal,value,unit\n".to_owned();
+    for day in 2..8 {
+        for hour in 7..15 {
+            let count = 50 + (day * hour) % 5;
+            writeln!(
+                csv,
+                "2026-03-{day:02}T{hour:02}:00:00+01:00,Line,good,{count},parts"
+            )
+            .unwrap();
+        }
+    }
+    dir.write("days.csv", &csv);
+    dir.write(
+        "fit.checks.yaml",
+        "format: taktsim-checks/1\nperiods: {every: 24h, count: 6}\n\
+         checks: [{metric: throughput(sink), data: {entity: Line, signal: good, kind: interval_counts, interval: 1h, stamped: end}, threshold: {relative: 50%}}]\n\
+         fit: {held_out: 2, values: [{value: components.cut.cycle_time, within: [0.5, 2]}]}\n",
+    );
+}
+
 #[test]
 fn every_example_in_describe_runs() {
     let dir = Dir::new().with_line();
@@ -88,25 +112,7 @@ fn every_example_in_describe_runs() {
         "format: taktsim-checks/1\nperiods: {every: 24h, count: 3}\n\
          checks: [{metric: throughput(sink), data: {entity: Line, signal: good, kind: interval_counts, interval: 8h, stamped: end}, threshold: {relative: 50%}}]\n",
     );
-    // `calibrate`'s: six days of eight hours, two of them held out.
-    let mut csv = "timestamp,entity,signal,value,unit\n".to_owned();
-    for day in 2..8 {
-        for hour in 7..15 {
-            let count = 50 + (day * hour) % 5;
-            writeln!(
-                csv,
-                "2026-03-{day:02}T{hour:02}:00:00+01:00,Line,good,{count},parts"
-            )
-            .unwrap();
-        }
-    }
-    dir.write("days.csv", &csv);
-    dir.write(
-        "fit.checks.yaml",
-        "format: taktsim-checks/1\nperiods: {every: 24h, count: 6}\n\
-         checks: [{metric: throughput(sink), data: {entity: Line, signal: good, kind: interval_counts, interval: 1h, stamped: end}, threshold: {relative: 50%}}]\n\
-         fit: {held_out: 2, values: [{value: components.cut.cycle_time, within: [0.5, 2]}]}\n",
-    );
+    write_days_to_fit(&dir);
     let experiment_placeholder = format!("exp-{}", "0".repeat(64));
     // `what-if`'s second experiment.
     let second = dir
@@ -138,6 +144,21 @@ fn every_example_in_describe_runs() {
                 .replace("line.checks.yaml", "fit.checks.yaml")
         } else {
             example
+        };
+        // `stop-costs` needs the ten days before, each with its stops: step 32 of Explore more.
+        let yesterday = Dir::new();
+        let dir = if example.starts_with("taktsim stop-costs") {
+            for (from, to) in [
+                ("line.yaml", "line.yaml"),
+                ("march.csv", "measured.csv"),
+                ("line.checks.yaml", "line.checks.yaml"),
+            ] {
+                let from = repo(&["benchmarks", "try-it", "yesterday", from]);
+                yesterday.write(to, &std::fs::read_to_string(from).unwrap());
+            }
+            &yesterday
+        } else {
+            &dir
         };
         let words = words(&example);
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
