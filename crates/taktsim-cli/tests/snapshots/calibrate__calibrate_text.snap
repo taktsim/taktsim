@@ -13,7 +13,7 @@ On the 4 periods held out: The model matches the data on the one value checked.
 Matches
   sink   parts per hour   model 70.1   measured 69.6
 
-The fitted model is in line.fitted.yaml.
+The fitted model is in line.fitted.yaml, and its certificate beside it in line.fitted.certificate.json.
 Every interval on the periods held out:
   taktsim compare <experiment id> weeks.csv --checks line.checks.yaml --details
 --- stderr ---

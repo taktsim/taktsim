@@ -43,3 +43,4 @@ Every digit: --format json
 Run id: <run id>
 --- stderr ---
 progress[run.store]: ran in the store <tmp>/.taktsim
+progress[run.no_certificate]: the model has no certificate: nothing says that it was fitted to measured data

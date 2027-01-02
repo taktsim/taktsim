@@ -83,6 +83,7 @@ pub(crate) struct RawFit {
     values: Vec<RawFitted>,
     quality: Option<Ratio>,
     quality_at: Option<Location>,
+    drift: Option<Ratio>,
 }
 
 impl Record for RawFit {
@@ -96,15 +97,18 @@ impl Record for RawFit {
         let values = fields.required("values");
         let quality_at = at(fields, "quality");
         let quality = fields.optional("quality");
+        let drift = fields.optional("drift");
         fields.describe_key("held_out", "How many of the last periods are kept back from the fit and judge it, at least 2; at least 2 others must be left to fit. `compare` then compares only these.");
         fields.describe_key("values", "The values that may change.");
         fields.describe_key("quality", "How much of the data must be usable, by the score of `taktsim check-data`; less is refused. When left out, 98% where every row counts or divides the time (parts as `events`, stops, `state_shares`), and 90% for the other checks. Of parts that a counter missed, a fit makes a longer cycle time, and no check can notice.");
+        fields.describe_key("drift", "How far apart the intervals of a value may be between this fit and the one that made the model, as its certificate has it; more is the warning that the value has drifted. 10% when left out.");
         Some(Self {
             held_out: held_out?,
             held_out_at,
             values: values?,
             quality: quality?,
             quality_at,
+            drift: drift?,
         })
     }
 }
@@ -119,6 +123,8 @@ pub(crate) struct Fit {
     pub(crate) values: Vec<Fitted>,
     /// The least score of the data, if the file states one.
     pub(crate) quality: Option<f64>,
+    /// How far apart the intervals of two fits may be, if the file states it.
+    pub(crate) drift: Option<f64>,
 }
 
 /// A value to fit, or several that change by one factor.
@@ -247,6 +253,7 @@ pub(crate) fn resolve<D: Domain>(
         held_out: last.iter().copied().collect(),
         values,
         quality: raw.quality.map(|share| share.as_percent() / 100.0),
+        drift: raw.drift.map(|share| share.as_percent() / 100.0),
     })
 }
 

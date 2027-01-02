@@ -456,7 +456,14 @@ fn compared(document: &ComparisonDocument, which: &str) -> String {
 fn next(response: &CalibrateResponse) -> Vec<String> {
     let mut all = Vec::new();
     match (&response.written, &response.model) {
-        (Some(path), _) => all.push(format!("The fitted model is in {}.", path.display())),
+        (Some(path), _) => all.push(match &response.certificate_written {
+            Some(certificate) => format!(
+                "The fitted model is in {}, and its certificate beside it in {}.",
+                path.display(),
+                certificate.display()
+            ),
+            None => format!("The fitted model is in {}.", path.display()),
+        }),
         (None, Some(_)) if response.not_written.is_some() => {
             all.push("The fitted model could not be written, and the error says why; the numbers to set are under --details.".to_owned());
         }

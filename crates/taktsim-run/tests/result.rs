@@ -641,6 +641,7 @@ fn every_listed_schema_name_gives_a_schema() {
             "sweep",
             "explain",
             "calibration",
+            "certificate",
             "result-summary",
             "comparison-summary",
             "what-if-summary",

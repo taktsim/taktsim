@@ -57,7 +57,7 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 ## Commands
 
 - [`describe`](#taktsim-describe): Print the commands and the exit codes, or all about one command, as one JSON document
-- [`schema`](#taktsim-schema): Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `calibration`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`
+- [`schema`](#taktsim-schema): Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `calibration`, `certificate`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`
 - [`validate`](#taktsim-validate): Check a model without running it
 - [`run`](#taktsim-run): Run a model and keep the run in the run store
 - [`render`](#taktsim-render): Draw a model's flow as a Mermaid diagram, for a person to check
@@ -103,7 +103,7 @@ taktsim describe run
 
 ## `taktsim schema`
 
-Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `calibration`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
+Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `calibration`, `certificate`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
 
 - Writes: nothing.
 - Long-running: no.
@@ -111,7 +111,7 @@ Print a JSON Schema: `all` or `model`, a section of a model file such as `orders
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `data-quality`, `comparison`, `what-if`, `sweep`, `explain`, `calibration`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Equipment`, `Inspection`, `Line`, `Machine`, `Operator`, `ShiftCalendar`, `Sink`, `Source`, `Split`, `components`, `control`, `exceptions`, `experiment`, `fill`, `flow`, `include`, `materials`, `observe`, `orders`, `products`, `shifts` | What to print the schema of |
+| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `data-quality`, `comparison`, `what-if`, `sweep`, `explain`, `calibration`, `certificate`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Equipment`, `Inspection`, `Line`, `Machine`, `Operator`, `ShiftCalendar`, `Sink`, `Source`, `Split`, `components`, `control`, `exceptions`, `experiment`, `fill`, `flow`, `include`, `materials`, `observe`, `orders`, `products`, `shifts` | What to print the schema of |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:
@@ -199,9 +199,9 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.format`, `store.not_a_store`, `store.read`, `store.result`, `store.write`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`, `model.exceptions_outside_run`, `run.flag_unused`, `run.large_traces`, `run.seed_unused`, `run.no_signal_handler`.
+Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`, `model.exceptions_outside_run`, `run.flag_unused`, `run.large_traces`, `run.seed_unused`, `run.no_signal_handler`, `run.certificate_stale`, `run.certificate_unreadable`.
 
-Progress lines: `run.store`, `run.traces_missing`, `run.traces_kept`, `run.threads`, `run.ended`.
+Progress lines: `run.store`, `run.traces_missing`, `run.traces_kept`, `run.threads`, `run.ended`, `run.certificate`, `run.no_certificate`.
 
 ```sh
 taktsim run line.yaml --seed 1..10 --format json-summary
@@ -413,7 +413,7 @@ taktsim compare exp-000000000000000000000000000000000000000000000000000000000000
 
 Fit values of a model to measured data, and judge it by data kept back.
 
-- Writes: the fitted model to `--out`, and the runs that judge it to the run store.
+- Writes: the fitted model to `--out` with its certificate beside it, and the runs that judge it to the run store.
 - Long-running: yes.
 - Budget: `--max-runs`, `--max-seconds` (both; 200 of `--max-runs` judge the fitted model).
 - With `--format json`: `taktsim-calibration/1` (`taktsim schema calibration`).
@@ -426,7 +426,7 @@ Fit values of a model to measured data, and judge it by data kept back.
 | `--seed …` | seeds | no |  |  | The seeds of every model tried: two or more, at best `1..20`. New ones judge the result |
 | `--max-runs` | integer | no |  |  | The most runs in all. 200 of them are kept to judge the fitted model |
 | `--max-seconds` | integer | no |  |  | The most seconds of wall-clock time in all |
-| `--out` | path | no |  |  | A new file for the fitted model, `.yaml`, `.yml` or `.json`: the model as it is written, with other numbers. Without it the model is only described |
+| `--out` | path | no |  |  | A new file for the fitted model, `.yaml`, `.yml` or `.json`: the model as it is written, with other numbers. Its certificate goes beside it. Without it the model is only described |
 | `--threads` | integer | no |  |  | The most replications at once; otherwise as many as there are cores |
 | `--max-memory-mib` | integer | no |  |  | The memory replications at once may take, in MiB; 2048 otherwise |
 | `--store` | path | no |  |  | The run store, which gets the runs that judge the fitted model; otherwise the nearest `.taktsim/` upward, else one here |
@@ -450,7 +450,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `checks.io`, `observations.io`, `calibrate.read`, `calibrate.write`, `store.*`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`, `run.no_signal_handler`, `calibrate.written_anew`.
+Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`, `run.no_signal_handler`, `calibrate.written_anew`, `calibrate.drifted`.
 
 Progress lines: `calibrate.runs`.
 

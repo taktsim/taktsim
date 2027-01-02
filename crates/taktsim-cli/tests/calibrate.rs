@@ -102,6 +102,47 @@ fn the_fitted_model_is_written_and_used() {
     };
     assert!(after.ends_with("sigma: 0.2}   # guessed"), "{after}");
 
+    // `run` knows how the model was fitted, and says so without being asked.
+    let run = |file: &str, more: &[&str]| {
+        let fixed = ["run", file, "--seed", "1..2", "--no-traces"];
+        dir.taktsim(&[&fixed[..], more].concat())
+    };
+    let fitted = run("line.fitted.yaml", &[]);
+    assert_eq!(fitted.code, 0);
+    assert!(
+        fitted
+            .stderr
+            .contains("progress[run.certificate]: the model is calibrated"),
+        "{}",
+        fitted.stderr
+    );
+    // That a model has none is a technical line.
+    assert!(!run("line.yaml", &[]).stderr.contains("certificate"));
+    assert!(
+        run("line.yaml", &["--details"])
+            .stderr
+            .contains("run.no_certificate")
+    );
+    assert!(
+        run("line.yaml", &["--format", "json"])
+            .stderr
+            .contains("run.no_certificate")
+    );
+    let short = run("line.fitted.yaml", &["--format", "json-summary"]);
+    assert!(!short.stderr.contains("certificate"), "{}", short.stderr);
+    dir.write(
+        "line.fitted.yaml",
+        &written.replace("sigma: 0.2", "sigma: 0.3"),
+    );
+    let stale = run("line.fitted.yaml", &[]);
+    assert_eq!(stale.code, 0);
+    assert!(
+        stale.stderr.contains("warning[run.certificate_stale]"),
+        "{}",
+        stale.stderr
+    );
+    dir.write("line.fitted.yaml", &written);
+
     // A file is never replaced.
     let again = calibrate(&dir, &out);
     assert_eq!(again.code, 1);
@@ -182,6 +223,15 @@ fn a_spent_budget_exits_3() {
         "{}",
         outcome.stdout
     );
+    // Nothing was found out about the value yet, which is no fault of the data.
+    assert!(
+        outcome.stdout.contains("not known yet"),
+        "{}",
+        outcome.stdout
+    );
+    for wrong in ["a guess", "No check reacts"] {
+        assert!(!outcome.stdout.contains(wrong), "{}", outcome.stdout);
+    }
     assert!(!dir.path().join("line.fitted.yaml").exists());
 }
 

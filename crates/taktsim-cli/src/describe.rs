@@ -167,7 +167,7 @@ const fn more_value_types(value_name: &str) -> Option<ValueType> {
         }),
         b"TYPE" => Some(ValueType {
             word: "string",
-            allowed: "`all`, `model`, a section of a model file (`experiment`, `flow`, `orders` and the other top-level keys), a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `data-quality`, `comparison`, `calibration`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
+            allowed: "`all`, `model`, a section of a model file (`experiment`, `flow`, `orders` and the other top-level keys), a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `data-quality`, `comparison`, `calibration`, `certificate`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
             example: "Machine",
         }),
         _ => None,
@@ -866,7 +866,7 @@ fn sweep_facts() -> Facts {
 /// The facts of `calibrate` (ADR-0073).
 fn calibrate_facts() -> Facts {
     Facts {
-        writes: "the fitted model to `--out`, and the runs that judge it to the run store",
+        writes: "the fitted model to `--out` with its certificate beside it, and the runs that judge it to the run store",
         long_running: true,
         budget: Some(Json::object([
             (
@@ -993,6 +993,8 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "run.large_traces",
             "run.seed_unused",
             "run.no_signal_handler",
+            "run.certificate_stale",
+            "run.certificate_unreadable",
         ],
         Command::View(ViewArgs { command: None, .. }) => &[
             "model.unused_calendar",
@@ -1020,6 +1022,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "model.source_without_orders",
             "run.no_signal_handler",
             "calibrate.written_anew",
+            "calibrate.drifted",
         ],
         Command::Explain(_) => &[
             "model.unused_calendar",
@@ -1080,6 +1083,8 @@ const fn progress_lines(command: &Command) -> &'static [&'static str] {
             "run.traces_kept",
             "run.threads",
             "run.ended",
+            "run.certificate",
+            "run.no_certificate",
         ],
         Command::Sweep(_) => &["sweep.setting"],
         Command::Calibrate(_) => &["calibrate.runs"],

@@ -20,6 +20,7 @@ use std::num::NonZeroU32;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
+use std::time::SystemTime;
 
 use clap::FromArgMatches;
 use taktsim_components::{Flow, Registry, standard, standard_schema};
@@ -28,6 +29,7 @@ use taktsim_run::{
     Budget, Diagnostic, Ended, Failure, ModelSource, RunId, RunRequest, Store, TraceQuery,
     schema_named,
 };
+use taktsim_units::instant::Date;
 
 use crate::args::{
     CalibrateArgs, CheckDataArgs, Cli, Command, CompareArgs, ExplainArgs, Format, RunArgs,
@@ -630,6 +632,7 @@ fn calibrate(args: &CalibrateArgs, format: Format) -> u8 {
         observations: taktsim_run::ObservationSource::Path(&args.observations),
         checks: ModelSource::Path(&args.checks),
         out: args.out.as_deref(),
+        date: today(),
         run: RunRequest {
             seed_specs: &args.seed,
             budget: Budget {
@@ -661,8 +664,8 @@ fn calibrate(args: &CalibrateArgs, format: Format) -> u8 {
     };
     let printed = print(&text, format);
     for warning in &response.warnings {
-        // The text says them itself.
-        if format != Format::Text {
+        // The text says this one itself.
+        if format != Format::Text || warning.type_name != "calibrate.written_anew" {
             write_stderr(&render::line(warning, format));
         }
     }
@@ -674,6 +677,13 @@ fn calibrate(args: &CalibrateArgs, format: Format) -> u8 {
         (0, 0) if !response.result.passed() => CHECK_NOT_PASSED,
         (0, code) | (code, _) => code,
     }
+}
+
+/// The day it is, in UTC.
+fn today() -> Date {
+    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    let days = since.map_or(0, |since| since.as_secs() / 86_400);
+    Date::from_days_since_epoch(i64::try_from(days).unwrap_or(0))
 }
 
 /// Tries small improvements of a model that was run and ranks them (ADR-0071).
@@ -839,6 +849,7 @@ fn run(args: &RunArgs, format: Format) -> u8 {
         early.borrow_mut().push(warning.clone());
     };
     let source = ModelSource::Path(&args.model);
+    let certified = taktsim_run::certificate_says(&registry, source, &overrides);
     let response =
         match taktsim_run::run_with_early_warnings(&registry, source, &request, &store, &say) {
             Ok(response) => response,
@@ -867,6 +878,9 @@ fn run(args: &RunArgs, format: Format) -> u8 {
     if progress {
         write_progress(&response, &store, format);
     }
+    if let Some(line) = certified.filter(|line| is_said(line, format, args.details)) {
+        write_stderr(&render::line(&line, format));
+    }
     let text = match format {
         Format::Json => response.text.clone(),
         Format::JsonSummary => taktsim_run::ResultSummary::of(&response.result).to_text(),
@@ -879,6 +893,18 @@ fn run(args: &RunArgs, format: Format) -> u8 {
     match print(&text, format) {
         0 => exit_for_result(response.ended),
         code => code,
+    }
+}
+
+/// Whether `run` prints what it knows of the model's certificate (ADR-0073 §6): a warning
+/// always, its verdict but in the short form, and that there is none only where every line is
+/// asked for.
+fn is_said(line: &Diagnostic, format: Format, details: bool) -> bool {
+    match (line.type_name.as_str(), format) {
+        ("run.certificate_stale" | "run.certificate_unreadable", _) => true,
+        (_, Format::JsonSummary) => false,
+        ("run.no_certificate", Format::Text) => details,
+        (_, Format::Text | Format::Json) => true,
     }
 }
 
