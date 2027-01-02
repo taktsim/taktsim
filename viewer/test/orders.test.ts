@@ -71,6 +71,20 @@ test('each order has its state, its due date, how late it was, and when it was c
   );
 });
 
+test('an order that is complete just when it is due is on time', () => {
+  const order: Order = {
+    id: 'a',
+    due: '2026-03-02T07:00',
+    state: 'on_time',
+    late: 0,
+    complete: 3600,
+    left: null,
+    scrapped: 0,
+  };
+  assert.deepEqual([latenessOf(english, order), latenessOf(german, order)], ['on time', 'pünktlich']);
+  assert.equal(latenessOf(english, { ...order, late: -0.5 }), '0.50\u00a0s early');
+});
+
 test('the latest come first, and the others stay as the model lists them', () => {
   const ids = ['a', 'b', 'c', 'd', 'e'];
   const orders = readOrders(

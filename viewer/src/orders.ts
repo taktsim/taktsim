@@ -88,6 +88,7 @@ export const momentOf = ({ complete }: Order): number | null => (complete === nu
 /** How late an order was, or how early. */
 export function latenessOf(words: Words, { state, late }: Order): string {
   if (late === null) return '';
+  if (state === 'on_time' && late === 0) return words.orders.justOnTime;
   const time = amount(words, 's', Math.abs(late), null);
   if (state === 'open') return words.orders.lateSoFar(time);
   return state === 'late' ? words.orders.lateBy(time) : words.orders.earlyBy(time);

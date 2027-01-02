@@ -390,7 +390,9 @@ export class App implements Listener {
       },
     };
     const explained = this.#answers.of(recording);
-    const panel = new Panel(byId('panel'), recording, this.#words, actions, explained);
+    // In another language the lists stay as a person unfolded them.
+    const folds = this.#shown?.recording === recording ? this.#shown.panel.folds : undefined;
+    const panel = new Panel(byId('panel'), recording, this.#words, actions, explained, folds);
     this.#tell(recording, panel);
     return {
       labels: new Labels(byId('labels'), recording.model, layout, this.#words, actions, marksOf(explained)),
