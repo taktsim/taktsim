@@ -116,6 +116,8 @@ export interface Stop {
 export class Overview {
   /** Up to where the run has been read, in seconds. */
   till = 0;
+  /** Where the stretches and the stops to jump to begin: later than the run where only its last day is of interest. */
+  readonly from: number;
   readonly courses: readonly Course[];
   /** Oldest first. */
   readonly stops: Stop[] = [];
@@ -133,9 +135,10 @@ export class Overview {
   /** Per component and look: seconds in the stretch under way; for a Buffer the most units in it. */
   readonly #sum: Float64Array;
 
-  constructor(model: Model, states: readonly (readonly string[])[], horizon: number) {
+  constructor(model: Model, states: readonly (readonly string[])[], horizon: number, from = 0) {
     const count = model.parts.length;
-    this.#stretch = (horizon > 0 ? horizon : 1) / STRETCHES;
+    this.from = from;
+    this.#stretch = (horizon > from ? horizon - from : 1) / STRETCHES;
     this.courses = model.parts.map((part) => ({
       shares: [],
       fill: part.type === 'Buffer' ? new Uint8Array(STRETCHES) : null,
@@ -212,7 +215,8 @@ export class Overview {
     // something else: what took no time was no start.
     if (!same) this.#takeBack(component, time);
     // People who are part of each cycle are waited for all the time: that is lost time, but nothing to jump to.
-    if (begins && STOPS.includes(look) && !STEPS.includes(stop)) this.stops.push({ time, component });
+    if (time >= this.from && begins && STOPS.includes(look) && !STEPS.includes(stop))
+      this.stops.push({ time, component });
   }
 
   /** Forgets the start that a component has at this very instant, if it has one. */
@@ -226,10 +230,15 @@ export class Overview {
     const now = this.#now[component]!;
     const row = component * LOOKS.length;
     const buffer = this.#places[component]! > 0;
-    let at = this.#at[component]!;
+    let at = Math.max(this.from, this.#at[component]!);
+    // Before that only the look is kept, which may go on.
+    if (time <= this.from) {
+      this.#at[component] = time;
+      return;
+    }
     if (now >= 0 && !buffer && LOST.includes(now)) this.lost[component]! += time - at;
     for (;;) {
-      const end = (this.#index(at) + 1) * this.#stretch;
+      const end = this.from + (this.#index(at) + 1) * this.#stretch;
       const last = time < end || this.#index(at) === STRETCHES - 1;
       if (buffer) this.#sum[row] = Math.max(this.#sum[row]!, now);
       else if (now >= 0) this.#sum[row + now]! += (last ? time : end) - at;
@@ -243,7 +252,7 @@ export class Overview {
 
   /** The stretch a moment is in. A moment that a division puts a hair before its stretch belongs to it. */
   #index(time: number): number {
-    return Math.min(STRETCHES - 1, Math.floor(time / this.#stretch + HAIR));
+    return Math.min(STRETCHES - 1, Math.max(0, Math.floor((time - this.from) / this.#stretch + HAIR)));
   }
 
   #write(component: number, stretch = this.#index(this.#at[component]!)): void {

@@ -14,6 +14,10 @@ function texts(value: unknown, path = ''): Map<string, string> {
       '.fix': [[marks[0], marks[1]]],
       '.number': [1.25, 1],
       '.date': [1, 30, 2, 2026],
+      '.stops.ifWaiting': [marks[0], [marks[1], marks[2]]],
+      '.stops.trying': [marks],
+      '.stops.notKnown': [marks],
+      '.stops.without': [[marks[0], marks[1]], marks[2]],
     };
     return new Map([[path, call(...(given[path] ?? marks))]]);
   }

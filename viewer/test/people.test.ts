@@ -99,7 +99,7 @@ test('of a large group those without a mark are drawn while they are at a statio
 test('the shares of a group add what was before the window to what is in it', () => {
   // From 25 s on: the first is on the way until 30 s and at work until 40 s, the second free. 75 s went before.
   const before = { busy: 10, walking: 25, free: 15, missing: 0, off: 0 };
-  const share = peopleSoFar({ from: 25 } as unknown as Tracks, { ...crew, before }, 40);
+  const share = peopleSoFar({ from: 25, begins: 0 } as unknown as Tracks, { ...crew, before }, 40);
   assert.deepEqual(share, { busy: 20 / 80, walking: 30 / 80, free: 30 / 80, missing: 0, off: 0 });
 });
 

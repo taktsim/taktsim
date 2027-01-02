@@ -178,6 +178,38 @@ export interface Words {
     readonly madeWith: (version: string) => string;
   };
   /** The orders at the end of the run. */
+  /** What each stop of a day cost. */
+  readonly stops: {
+    readonly title: (day: string) => string;
+    /** Beside the parts since the start of the day. */
+    readonly delivered: string;
+    /** What the data count, and what the model makes with the same stops; null where there is no number. */
+    readonly made: (counted: string | null, replayed: string | null) => string;
+    readonly missing: (parts: string) => string;
+    readonly more: (parts: string) => string;
+    readonly explained: string;
+    /** Why nothing can be said, by the word of `reason`, with how many ordinary days there are. */
+    readonly cannotTell: Readonly<Record<string, (days: number) => string>>;
+    readonly noAnswer: string;
+    readonly none: string;
+    readonly list: (stops: number) => string;
+    readonly howTo: string;
+    /** The mark at a stop that the day has it. */
+    readonly has: (stop: number) => string;
+    readonly at: (time: string) => string;
+    readonly notTried: string;
+    readonly ifWaiting: (parts: string, waited: readonly number[]) => string;
+    readonly trying: (stops: readonly number[]) => string;
+    readonly notKnown: (stops: readonly number[]) => string;
+    readonly without: (stops: readonly number[], parts: string) => string;
+    readonly all: (parts: string) => string;
+    readonly hid: (sum: string) => string;
+    readonly wonTwice: (sum: string) => string;
+    readonly putAllBack: string;
+    readonly tooHigh: (runs: number) => string;
+    readonly stillDrawn: (stations: string) => string;
+    readonly unused: (names: string) => string;
+  };
   readonly orders: {
     readonly title: string;
     /** What the list is about, and what a click does. */
@@ -217,6 +249,8 @@ export interface Words {
     readonly timeTo: (sink: string) => string;
     readonly stations: string;
     readonly factors: Readonly<Record<Factor, string>>;
+    /** A stop that has none of the kinds of its station. */
+    readonly noKind: string;
     readonly stops: string;
     readonly lineStops: string;
     readonly all: string;
@@ -321,6 +355,12 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const counted = (n: number, what: string): string => (n === 1 ? `1 ${what}` : `${String(n)} ${what}s`);
 const periodsOf = (n: number, shifts: boolean): string => counted(n, shifts ? 'shift' : 'period');
+
+/** `stop 4`, or `stops 4, 5 and 7`. */
+function stopsNamed(stops: readonly number[]): string {
+  const last = String(stops.at(-1) ?? '');
+  return stops.length < 2 ? `stop ${last}` : `stops ${stops.slice(0, -1).join(', ')} and ${last}`;
+}
 
 export const english: Words = {
   language: 'en',
@@ -612,6 +652,51 @@ export const english: Words = {
       `The data may have gaps or mistakes that only the plant can judge (${String(faults)}): taktsim check-data names each.`,
     madeWith: (version) => `This was judged with taktsim ${version}, another version than the one that shows it.`,
   },
+  stops: {
+    title: (day) => `What each stop cost on ${day}`,
+    delivered: 'delivered so far this day',
+    made: (counted, replayed) =>
+      [
+        counted === null ? 'The data do not count what the line made.' : `The line made ${counted} parts.`,
+        ...(replayed === null ? [] : [`With the same stops the model makes ${replayed}.`]),
+      ].join(' '),
+    missing: (parts) =>
+      `${parts} parts are missing that no stop explains, more than usual. Look first for a stop that nobody wrote down, then for slower cycles and missing people.`,
+    more: (parts) =>
+      `The line made ${parts} parts more than the stops and a usual day explain. Look first for a stop that was shorter than written down.`,
+    explained: 'These stops explain the day: no more is missing than on a usual one.',
+    cannotTell: {
+      too_few_days: (days) =>
+        `What the stops cost can’t be told yet: that needs at least 10 ordinary days before this one, and the data have ${String(days)}.`,
+      differs: () =>
+        'What the stops cost can’t be told: on the ordinary days before, the model does not match the line. Calibrate it first.',
+      not_shown_within: () =>
+        'What the stops cost can’t be told yet: the ordinary days before are too few to show that the model matches the line.',
+      no_count: () => 'Without a count of the parts nothing can be said of what is missing.',
+      max_seconds: () => 'The time ran out before the day was played. Give it more with --max-seconds.',
+    },
+    noAnswer: 'What the stops cost can’t be told.',
+    none: 'No stop is recorded on this day.',
+    list: (stops) => `${counted(stops, 'stop')}, and the parts each cost`,
+    howTo: 'Untick a stop to play the day without it. Click one to go to its station when it began.',
+    has: (stop) => `The day has stop ${String(stop)}`,
+    at: (time) => time,
+    notTried: 'not tried',
+    ifWaiting: (parts, waited) => `or ${parts} if ${stopsNamed(waited)} waited for its people`,
+    trying: (stops) => `The day is shown without ${stopsNamed(stops)}. What it makes more is being worked out…`,
+    notKnown: (stops) => `The day is shown without ${stopsNamed(stops)}. What it makes more could not be worked out.`,
+    without: (stops, parts) => `Without ${stopsNamed(stops)} the day makes ${parts} parts more.`,
+    all: (parts) => `All stops together cost ${parts} parts.`,
+    hid: (sum) => `One by one they add up to ${sum}: one stop hid behind another.`,
+    wonTwice: (sum) => `One by one they add up to ${sum}: without either of two stops the line wins the same parts.`,
+    putAllBack: 'All stops as they were',
+    tooHigh: (runs) =>
+      `What is shown here is one run. A cost is what the day makes more without the stop${runs > 1 ? `, on average over ${String(runs)} runs` : ''}, with all others as recorded. It is too high, because without it the line would have run longer and stopped more often.`,
+    stillDrawn: (stations) =>
+      `Not every stop of this day is known: some at ${stations} are drawn by chance, as on any other day.`,
+    unused: (names) =>
+      `The data of the day also have ${names}, which no check uses. If that is a reason for a stop, add it to the checks.`,
+  },
   orders: {
     title: 'Orders at the end of the run',
     wholeRun:
@@ -651,6 +736,7 @@ export const english: Words = {
     timeTo: (sink) => `Time from start to finish at ${sink}, on average`,
     stations: 'OEE of each station',
     factors: { availability: 'availability', performance: 'performance', quality: 'quality' },
+    noKind: 'of no kind',
     stops: 'Its stops in the run, as a share of planned time',
     lineStops: 'What stopped the line, as a share of planned time',
     all: 'all together',

@@ -103,8 +103,8 @@ function changes(
   return found;
 }
 
-/** The last stops and waits of a component, latest first. */
-export function lastStops(component: ComponentTrack, time: number, most: number): Happening[] {
+/** The last stops and waits of a component that began no earlier than `from`, latest first. */
+export function lastStops(component: ComponentTrack, time: number, most: number, from = 0): Happening[] {
   const found: Happening[] = [];
   const track = stateTrack(component);
   if (track === null) return found;
@@ -116,5 +116,5 @@ export function lastStops(component: ComponentTrack, time: number, most: number)
     found.push(...changes(component, track.at[i]!, track.at[i + 1] ?? Infinity, time, state));
     found.push({ time: track.since[i]!, state });
   }
-  return found.slice(0, most);
+  return found.filter((one) => one.time >= from).slice(0, most);
 }

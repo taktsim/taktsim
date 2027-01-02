@@ -45,6 +45,9 @@ export interface Result {
   };
 }
 
+/** What the label `stop` calls a stop that has none of the kinds of its station (ADR-0077 §7). */
+export const NO_KIND = '(none)';
+
 /** The rows of a metric; none if the result does not have it. */
 export const valuesOf = (result: Result, metric: string): readonly Value[] =>
   result.metrics.find(({ name }) => name === metric)?.values ?? [];

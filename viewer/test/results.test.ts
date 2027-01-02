@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
+import { NO_KIND } from '../src/result.ts';
 import type { Metric, Result, ShiftResult, Value } from '../src/result.ts';
 import { aboutOf, averageOf, cellOf, dateOf, factorsOf, headsOf, notesOf, readResults, shown } from '../src/results.ts';
 import type { Results } from '../src/results.ts';
@@ -144,6 +145,32 @@ test('a run without any result has no number at all', () => {
     'press, jam: no value; no value; no value',
     'press, tool: no value; no value; no value',
   ]);
+});
+
+test('a recorded stop without a reason has a row of its own, also beside kinds of the model', () => {
+  const found = readResults(
+    model,
+    {
+      metrics: [
+        metric('stop_share(press)', 'share', [row(0.05, { stop: 'jam' }), row(0.1, { stop: NO_KIND })]),
+        metric('stops(press)', 'stops', [row(1, { stop: 'jam' }), row(3, { stop: NO_KIND })]),
+      ],
+    },
+    END,
+  );
+  const press = found.losses.get('press')!;
+  assert.deepEqual(
+    press.map(({ name, share, count }) => [name, share, count]),
+    [
+      [null, null, null],
+      [NO_KIND, 0.1, 3],
+      ['jam', 0.05, 1],
+      ['tool', null, null],
+    ],
+  );
+  const columns = [{ metric: 'stop_share(press)', unit: 'share', labels: { stop: NO_KIND } }];
+  assert.match(headsOf(english, model, columns)[0]!, /, of no kind$/);
+  assert.match(headsOf(german, model, columns)[0]!, /, ohne Art$/);
 });
 
 test('only a stop that the whole run does not have never came', () => {

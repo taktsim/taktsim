@@ -2099,7 +2099,8 @@ const COMMAND_TABLE: &[CommandRow] = &[
         writes: false,
         long_running: false,
     },
-    // M51 (ADR-0077 §2): runs a model many times, keeps none of it, and says nothing with 5.
+    // M51 (ADR-0077 §2, §8): runs a model many times, keeps none of it, and says nothing with 5.
+    // Its page writes where a person puts a station, as that of `view`.
     CommandRow {
         name: "stop-costs",
         flags: &[
@@ -2113,10 +2114,13 @@ const COMMAND_TABLE: &[CommandRow] = &[
             "--max-stops",
             "--max-seconds",
             "--without",
+            "--view",
+            "--port",
+            "--no-open",
             "--format",
         ],
         codes: &[0, 1, 2, 3, 5, 7, 101],
-        writes: false,
+        writes: true,
         long_running: true,
     },
     // M37 (ADR-0070 §6): what `run` takes and how it ends, for each setting.

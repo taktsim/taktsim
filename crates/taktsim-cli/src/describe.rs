@@ -528,7 +528,13 @@ const STOP_COSTS_EXITS: &[(u32, &[&str])] = &[
     (5, &[]),
     (
         7,
-        &["io.stdout", "model.io", "checks.io", "observations.io"],
+        &[
+            "io.stdout",
+            "model.io",
+            "checks.io",
+            "observations.io",
+            "view.port",
+        ],
     ),
     INTERNAL,
 ];
@@ -911,7 +917,7 @@ fn compare_facts() -> Facts {
 /// The facts of `stop-costs` (ADR-0077 §2).
 fn stop_costs_facts() -> Facts {
     Facts {
-        writes: "nothing",
+        writes: "nothing; with `--view` the file `<model>.layout.json`, when a person moves a station in the page",
         long_running: true,
         budget: Some(Json::object([
             (
@@ -1207,6 +1213,7 @@ const fn progress_lines(command: &Command) -> &'static [&'static str] {
         Command::Sweep(_) => &["sweep.setting"],
         Command::Calibrate(_) => &["calibrate.runs"],
         Command::Explain(_) => &["explain.change", "view.ready"],
+        Command::StopCosts(_) => &["view.ready"],
         Command::View(ViewArgs { command: None, .. }) => &["view.ready", "view.saved"],
         Command::View(ViewArgs {
             command: Some(ViewCommand::Focus(_)),
@@ -1214,7 +1221,6 @@ const fn progress_lines(command: &Command) -> &'static [&'static str] {
         })
         | Command::CheckData(_)
         | Command::Compare(_)
-        | Command::StopCosts(_)
         | Command::WhatIf(_)
         | Command::Store { .. }
         | Command::Validate { .. }
@@ -1328,6 +1334,11 @@ fn stop_costs_command() -> Command {
         max_stops: taktsim_run::DEFAULT_STOPS,
         max_seconds: None,
         without: Vec::new(),
+        page: crate::args::StopCostsPage {
+            view: false,
+            port: None,
+            no_open: false,
+        },
     })
 }
 

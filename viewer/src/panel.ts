@@ -26,7 +26,7 @@ import { localAt } from './model.ts';
 import type { Part } from './model.ts';
 import { datesOf, latenessOf, momentOf } from './orders.ts';
 import type { Order, Orders } from './orders.ts';
-import { FACTORS, ORDER_STATES } from './result.ts';
+import { FACTORS, NO_KIND, ORDER_STATES } from './result.ts';
 import {
   aboutOf,
   averageOf,
@@ -41,6 +41,22 @@ import {
 import type { Results } from './results.ts';
 import { PERSON_STATES, PIECE_STATES, STATION_STATES } from './run.ts';
 import type { ComponentTrack, Recording, Tracks } from './run.ts';
+import {
+  aboutStop,
+  allTogether,
+  answerOfDay,
+  costOf,
+  dayNotes,
+  hasCosts,
+  ifWaiting,
+  madeOn,
+  markOf,
+  momentOfStop,
+  stopsOf,
+  titleOfDay,
+  withoutStruck,
+} from './stops.ts';
+import type { Day, DayStop, Strike } from './stops.ts';
 import { doingAt, lasted, sentence, taskName, whoWants } from './sentence.ts';
 import {
   countInside,
@@ -70,6 +86,15 @@ export interface PanelActions {
   moved(part: number): boolean;
   /** Back to where the layout puts it by itself; with -1 everything. */
   putBack(part: number): void;
+  /** Plays the day without some of its stops, or with them again. */
+  strike(change: Strike): void;
+}
+
+/** What was found of the run beside it, each null if nobody asked for it. */
+export interface Found {
+  readonly explained: Explained | null;
+  readonly fit: Fit | null;
+  readonly day: Day | null;
 }
 
 type Child = Node | string;
@@ -149,6 +174,7 @@ export class Panel {
   readonly #actions: PanelActions;
   readonly #explained: Explained | null;
   readonly #fit: Fit | null;
+  readonly #day: Day | null;
   readonly #line: View;
   /** In the whole line: empty until the run has ended. */
   readonly #orders = element('div', 'lists orders');
@@ -161,20 +187,20 @@ export class Panel {
     recording: Recording,
     words: Words,
     actions: PanelActions,
-    explained: Explained | null,
-    fit: Fit | null,
+    { explained, fit, day }: Found,
     folds: Folds = new Map(),
   ) {
     this.folds = folds;
     this.#explained = explained;
     this.#fit = fit;
+    this.#day = day;
     this.#host = host;
     this.#recording = recording;
     this.#words = words;
     this.#actions = actions;
     this.#line = this.#whole();
     this.#view = this.#line;
-    host.replaceChildren(this.#view.node);
+    this.#put();
   }
 
   /** Shows one component, or with -1 the whole line. */
@@ -183,7 +209,14 @@ export class Panel {
     // The whole line is made once: it can have hundreds of rows.
     this.#view = chosen === undefined ? this.#line : this.#one(chosen);
     if (this.#view !== this.#line && this.#results !== null) this.#view.tell(this.#results);
+    this.#put();
+  }
+
+  /** Puts the view on the page. The mark of a stop that has the focus keeps it: the day is played anew with each of them. */
+  #put(): void {
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['stop'] : undefined;
     this.#host.replaceChildren(this.#view.node);
+    if (focused !== undefined) this.#host.querySelector<HTMLElement>(`[data-stop='${focused}']`)?.focus();
   }
 
   update(tracks: Tracks | null, time: number): void {
@@ -269,12 +302,20 @@ export class Panel {
     const results = element('div', 'lists results');
     results.hidden = true;
     const note = element('p', 'note', words.noErrorBar);
+    note.hidden = this.#day !== null;
     const node = element(
       'div',
       'view',
       ...this.#first(),
       ...this.#fitted(null),
-      element('div', 'big', total, element('small', '', words.delivered), rate),
+      ...this.#stopsOfDay(),
+      element(
+        'div',
+        'big',
+        total,
+        element('small', '', this.#day === null ? words.delivered : words.stops.delivered),
+        rate,
+      ),
       element('div', 'two', element('div', '', inside, words.onTheLine), element('div', '', down, words.brokenDown)),
       this.#orders,
       results,
@@ -295,7 +336,8 @@ export class Panel {
       if (tracks === null) return;
       const count = sinks.reduce((sum, part) => sum + delivered(tracks.components[part.index]!, time), 0);
       put(total, String(count));
-      put(rate, time > 600 ? words.perHour(words.number((count / time) * 3600, 1)) : '');
+      const so = time - this.#recording.from;
+      put(rate, so > 600 ? words.perHour(words.number((count / so) * 3600, 1)) : '');
       let units = 0;
       let broken = 0;
       for (const part of parts) {
@@ -437,7 +479,7 @@ export class Panel {
       const rows = new Rows(part.type === 'Line' ? say.lineStops : say.stops);
       rows.set(
         losses.flatMap((loss): Row[] => [
-          [loss.name ?? say.all, shownAs(words, 'share', loss.share)],
+          [loss.name === NO_KIND ? say.noKind : (loss.name ?? say.all), shownAs(words, 'share', loss.share)],
           ...(loss.count === undefined ? [] : [[say.count, shownAs(words, 'stops', loss.count), 'part'] as const]),
           ...(loss.average === undefined ? [] : [[say.average, averageOf(words, loss), 'part'] as const]),
         ]),
@@ -612,6 +654,95 @@ export class Panel {
     return button;
   }
 
+  /** What each stop of the day cost, each with a way to strike it out. */
+  #stopsOfDay(): HTMLElement[] {
+    const day = this.#day;
+    if (day === null) return [];
+    const words = this.#words;
+    const say = words.stops;
+    const all = allTogether(words, day);
+    const back = element('button', '', say.putAllBack);
+    back.addEventListener('click', () => {
+      this.#actions.strike({ out: [], back: day.struck });
+    });
+    const stops = stopsOf(day);
+    return [
+      element(
+        'div',
+        'lists costs',
+        element('h2', '', titleOfDay(words, day)),
+        element('p', '', madeOn(words, day)),
+        element('p', '', answerOfDay(words, day)),
+        ...(stops.length === 0 ? [element('p', '', say.none)] : []),
+        ...(hasCosts(day) && stops.length > 0 ? [element('p', 'note', say.howTo)] : []),
+        ...this.#struck(day),
+        ...(day.struck.length > 1 ? [back] : []),
+        ...(stops.length === 0
+          ? []
+          : [this.#fold('stops of the day', say.list(stops.length), true, stops, (stop) => this.#stop(day, stop))]),
+        ...(all === null ? [] : [element('p', '', all)]),
+        ...dayNotes(words, day).map((text) => element('p', 'note', text)),
+      ),
+    ];
+  }
+
+  /** The stops of the day at one station. */
+  #stopsHere(part: Part): HTMLElement[] {
+    const day = this.#day;
+    if (day === null) return [];
+    const stops = stopsOf(day, part.id);
+    if (stops.length === 0) return [];
+    const list = element('ul', '', ...stops.map((stop) => element('li', '', this.#stop(day, stop))));
+    return [element('div', 'lists costs', element('h2', '', titleOfDay(this.#words, day)), ...this.#struck(day), list)];
+  }
+
+  /** What the day makes without the stops that are struck out: a screen reader says it when it comes. */
+  #struck(day: Day): HTMLElement[] {
+    const text = withoutStruck(this.#words, day);
+    if (text === null) return [];
+    const said = element('p', 'struck', text);
+    said.setAttribute('role', 'status');
+    return [said];
+  }
+
+  /** A stop, a click from its station at the moment it began, and its mark that the day has it. */
+  #stop(day: Day, stop: DayStop): HTMLElement {
+    const words = this.#words;
+    const part = this.#recording.model.byId.get(stop.station);
+    const waiting = ifWaiting(words, stop);
+    const row = element(
+      'button',
+      'station',
+      badge(words, markOf(day, stop)),
+      element('b', '', stop.station),
+      element('span', 'share', costOf(words, stop)),
+      element('em', '', aboutStop(words, day, stop)),
+      ...(waiting === null ? [] : [element('em', '', waiting)]),
+    );
+    row.addEventListener('click', () => {
+      if (part !== undefined) {
+        this.#actions.select(part.index);
+        this.#actions.goTo(part.index);
+      }
+      this.#actions.seek(momentOfStop(day, stop));
+    });
+    const isOut = day.struck.includes(stop.number);
+    const both = element('div', isOut ? 'stop out' : 'stop', row);
+    if (hasCosts(day)) {
+      const has = element('input', '');
+      has.type = 'checkbox';
+      has.checked = !isOut;
+      has.dataset['stop'] = String(stop.number);
+      has.setAttribute('aria-label', words.stops.has(stop.number));
+      has.addEventListener('change', () => {
+        const one = [stop.number];
+        this.#actions.strike(has.checked ? { out: [], back: one } : { out: one, back: [] });
+      });
+      both.prepend(has);
+    }
+    return both;
+  }
+
   #one(part: Part): View {
     const words = this.#words;
     const { model } = this.#recording;
@@ -660,6 +791,7 @@ export class Panel {
     const results = element('div', 'lists results');
     results.hidden = true;
     const note = element('p', 'note', words.noErrorBar);
+    note.hidden = this.#day !== null;
     const place = this.#place(part.index);
     const head = element('div', 'head', element('b', '', sign, part.id), back);
     const node = element(
@@ -670,6 +802,7 @@ export class Panel {
       why,
       ...this.#tried(part),
       ...this.#fitted(part),
+      ...this.#stopsHere(part),
       people.node,
       pieces.node,
       wanting.node,
@@ -722,7 +855,7 @@ export class Panel {
       people.set(isGroup ? this.#crew(part, tracks, at) : this.#here(part, crews, tracks, at));
       pieces.set(this.#pieces(part, gears, tracks, at));
       wanting.set(isGear ? this.#some(whoWants(words, model.parts, part, tracks, at)) : []);
-      const happened = part.type === 'Source' ? [] : lastStops(track, at, 8);
+      const happened = part.type === 'Source' ? [] : lastStops(track, at, 8, this.#recording.from);
       const key = happened.map((one) => String(one.time)).join();
       if (key !== told) {
         told = key;

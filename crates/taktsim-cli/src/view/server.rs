@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use taktsim_model::Json;
 
+use super::day::Wishes;
 use super::focus;
 use super::http::{self, Asked, Refusal};
 use super::layout::{LayoutFile, Written};
@@ -53,13 +54,17 @@ fn listen_on(port: u16) -> io::Result<(TcpListener, u16)> {
     Ok((listener, port))
 }
 
+/// What the page may ask to have done.
+#[derive(Clone, Default)]
+pub(super) struct Desk {
+    /// The layout file to write, if the page shows a model that has one.
+    pub(super) layout: Option<(Arc<LayoutFile>, Voice)>,
+    /// The stops to strike out, if it shows a day with stops.
+    pub(super) without: Option<Arc<Wishes>>,
+}
+
 /// Answers whoever connects, until the process ends.
-pub(super) fn serve(
-    listener: &TcpListener,
-    port: u16,
-    shown: &Arc<Shown>,
-    layout: Option<&(Arc<LayoutFile>, Voice)>,
-) {
+pub(super) fn serve(listener: &TcpListener, port: u16, shown: &Arc<Shown>, desk: &Desk) {
     let open = Arc::new(AtomicUsize::new(0));
     loop {
         let Ok((stream, _)) = listener.accept() else {
@@ -72,10 +77,10 @@ pub(super) fn serve(
             continue;
         }
         let (shown, count) = (Arc::clone(shown), Arc::clone(&open));
-        let layout = layout.cloned();
+        let desk = desk.clone();
         let answering = std::thread::Builder::new().spawn(move || {
             // An error means that whoever asked is gone.
-            let _ = answer(stream, port, &shown, layout.as_ref());
+            let _ = answer(stream, port, &shown, &desk);
             count.fetch_sub(1, Ordering::Relaxed);
         });
         if answering.is_err() {
@@ -84,12 +89,7 @@ pub(super) fn serve(
     }
 }
 
-fn answer(
-    mut stream: TcpStream,
-    port: u16,
-    shown: &Shown,
-    layout: Option<&(Arc<LayoutFile>, Voice)>,
-) -> io::Result<()> {
+fn answer(mut stream: TcpStream, port: u16, shown: &Shown, desk: &Desk) -> io::Result<()> {
     stream.set_write_timeout(Some(STUCK))?;
     let request = http::read_request(&mut http::Hurried {
         stream: &stream,
@@ -112,7 +112,11 @@ fn answer(
                 None => http::refuse(&mut stream, Refusal::Malformed),
             }
         }
-        Ok(Asked::Layout(body)) => match layout {
+        Ok(Asked::Without(body)) => match &desk.without {
+            Some(wishes) => say_written(&mut stream, wishes.take_down(body)),
+            None => http::refuse(&mut stream, Refusal::NotFound),
+        },
+        Ok(Asked::Layout(body)) => match &desk.layout {
             Some((layout, voice)) => say_written(&mut stream, layout.write(body, shown, voice)),
             None => http::refuse(&mut stream, Refusal::NotFound),
         },
@@ -126,7 +130,7 @@ fn answer(
     }
 }
 
-/// Tells the page what came of its wish to have the layout file written.
+/// Tells the page what came of its wish to have something written, or stops struck out.
 fn say_written(stream: &mut impl io::Write, written: Written) -> io::Result<()> {
     let (status, key, said) = match written {
         Written::Done(version) => ("200 OK", "version", version),

@@ -465,7 +465,7 @@ taktsim calibrate line.yaml measured.csv --checks line.checks.yaml --seed 1..20 
 
 Say what each recorded stop of a day cost in parts, and how many parts are missing beside them.
 
-- Writes: nothing.
+- Writes: nothing; with `--view` the file `<model>.layout.json`, when a person moves a station in the page.
 - Long-running: yes.
 - Budget: `--max-stops`, `--max-seconds` (never: without them the 20 longest stops are tried).
 - With `--format json`: `taktsim-stop-costs/1` (`taktsim schema stop-costs`).
@@ -482,6 +482,9 @@ Say what each recorded stop of a day cost in parts, and how many parts are missi
 | `--max-stops` | integer | no | `20` |  | The most stops to try, the longest first; the others are named |
 | `--max-seconds` | integer | no |  |  | The most seconds of wall-clock time; then the answer is of the stops that were tried. A run that has started is finished |
 | `--without …` | string | no |  |  | Also play the day without these stops together: their numbers in an earlier answer, such as `3,5` |
+| `--view` | boolean | no |  |  | Then show the day in the browser with what each stop cost, until Ctrl+C. There stops can be struck out, as with `--without` |
+| `--port` | integer | no |  |  | The port of this machine that the page of `--view` is on; without it 8300, or any free one if that is taken |
+| `--no-open` | boolean | no |  |  | With `--view`, only say the page's address, and open no browser |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
 
 Input schemas:
@@ -497,10 +500,12 @@ Exit codes:
 - **2**: run failed: invariant or conservation violation, engine error. Errors: `run.component_failed`, `run.invariant_violated`, `run.conservation_violated`, `run.item_not_received`, `run.engine`, `run.failed`, `run.metrics_differ`, `run.stalled`, `run.standstill`, `run.clock_stopped`, `run.too_many_items`, `run.no_draw_claim_false`, `run.store_differs`, `run.stored_run_differs`, `run.trace_format`, `run.replay_differs`, `run.kpi_conservation`, `run.kpi_undeclared_state`, `run.kpi_no_end`, `run.windows_differ`, `run.thread_pool`.
 - **3**: budget exhausted: partial result printed, with the stop reason.
 - **5**: check not passed; the result itself is complete and valid.
-- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `checks.io`, `observations.io`.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `checks.io`, `observations.io`, `view.port`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
 Warnings: `stop_costs.no_length`, `stop_costs.orders_done`, `stop_costs.uneven_days`, `stop_costs.uneven_hours`.
+
+Progress lines: `view.ready`.
 
 ```sh
 taktsim stop-costs line.yaml measured.csv --checks line.checks.yaml --day 2026-03-17 --format json

@@ -13,6 +13,8 @@ export const PATIENCE = 400;
 export interface Playable {
   /** Seconds of the run that have arrived. */
   readonly end: number;
+  /** The first moment that is shown; without it the start. */
+  readonly from?: number;
   /** Nothing more comes. */
   complete: boolean;
   /** Where its local time comes from. */
@@ -102,6 +104,7 @@ export class Playback<R extends Playable> {
     if (wait && now - since < PATIENCE) return null;
     this.#next = null;
     this.shown = recording;
+    this.time = Math.max(this.time, recording.from ?? 0);
     this.remark = null;
     return recording;
   }
@@ -141,7 +144,7 @@ export class Playback<R extends Playable> {
     this.movedOn = false;
     if (time === null) return;
     this.playing = false;
-    this.time = Math.max(0, time);
+    this.time = Math.max(this.shown?.from ?? 0, time);
     this.remark = null;
   }
 
@@ -157,7 +160,7 @@ export class Playback<R extends Playable> {
 
   seek(time: number): void {
     if (this.shown === null) return;
-    this.time = Math.max(0, Math.min(this.shown.end, time));
+    this.time = Math.max(this.shown.from ?? 0, Math.min(this.shown.end, time));
     this.remark = null;
     this.movedOn = true;
   }

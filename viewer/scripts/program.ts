@@ -86,7 +86,16 @@ export const answer = (...args: string[]): unknown => JSON.parse(printed(...args
  * A reference model, or a model as text, with the shapes of its stations and units, and what `calibrate` or `compare`
  * said of it.
  */
-export type Shown = string | { readonly text: string; readonly shapes?: string; readonly fit?: string };
+export type Shown =
+  | string
+  | { readonly text: string; readonly shapes?: string; readonly fit?: string; readonly day?: MeasuredDay };
+
+/** A day with its stops for `taktsim stop-costs`, and the measured data and checks it is in. */
+export interface MeasuredDay {
+  readonly date: string;
+  readonly data: string;
+  readonly checks: string;
+}
 
 /** A line with measured data that it was fitted to, and the same where the last days went worse. */
 export const MEASURED = here('../../crates/taktsim-cli/tests/fit');
@@ -131,7 +140,8 @@ export async function saved<T>(file: string, use: (url: string) => Promise<T>, f
 
 /**
  * `taktsim view` with a model, for as long as `use` takes. With a time the page opens at that moment and stands. With
- * `explain` it is the page of `taktsim explain --view` for five runs, which opens at the start.
+ * `explain` it is the page of `taktsim explain --view` for five runs, and for a model with a day that of `taktsim
+ * stop-costs --view`: these open at the start.
  */
 export async function view<T>(
   model: Shown,
@@ -156,9 +166,27 @@ export async function view<T>(
     });
     return (JSON.parse(said.toString()) as { experiment_id: string }).experiment_id;
   };
-  const args = explain
-    ? ['explain', experiment(), '--view', '--no-open', ...store]
-    : ['view', file, '--no-open', '--format', 'json', ...fit, ...(at === undefined ? [] : ['--at', `${String(at)}s`])];
+  const costs = (day: MeasuredDay): string[] => {
+    const [data, checks] = [join(folder, 'data.csv'), join(folder, 'line.checks.yaml')];
+    writeFileSync(data, day.data);
+    writeFileSync(checks, day.checks);
+    return ['stop-costs', file, data, '--checks', checks, '--day', day.date, '--view', '--no-open', '--format', 'json'];
+  };
+  const day = typeof model === 'string' ? undefined : model.day;
+  const args =
+    day !== undefined
+      ? costs(day)
+      : explain
+        ? ['explain', experiment(), '--view', '--no-open', ...store]
+        : [
+            'view',
+            file,
+            '--no-open',
+            '--format',
+            'json',
+            ...fit,
+            ...(at === undefined ? [] : ['--at', `${String(at)}s`]),
+          ];
   const program = spawn(PROGRAM, args, { stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     const url = await new Promise<string>((resolve, reject) => {

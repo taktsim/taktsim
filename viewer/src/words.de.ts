@@ -7,6 +7,12 @@ const zeitraeume = (n: number, shifts: boolean): string =>
   shifts ? (n === 1 ? '1 Schicht' : `${String(n)} Schichten`) : n === 1 ? '1 Zeitraum' : `${String(n)} Zeiträume`;
 const two = (x: number): string => String(x).padStart(2, '0');
 
+/** `Halt 4`, or `Halt 4, 5 und 7`. */
+function halteNamed(stops: readonly number[]): string {
+  const last = String(stops.at(-1) ?? '');
+  return `Halt ${stops.length < 2 ? last : `${stops.slice(0, -1).join(', ')} und ${last}`}`;
+}
+
 export const german: Words = {
   language: 'de',
   number: (value, digits) => value.toFixed(digits).replace('.', ','),
@@ -300,6 +306,55 @@ export const german: Words = {
       `Die Daten haben vielleicht Lücken oder Fehler, die nur die Fabrik beurteilen kann (${String(faults)}): taktsim check-data nennt jede Stelle.`,
     madeWith: (version) => `Geprüft mit taktsim ${version}, einer anderen Version als der, die es zeigt.`,
   },
+  stops: {
+    title: (day) => `Was jeder Halt gekostet hat, ${day}`,
+    delivered: 'an diesem Tag bisher fertig',
+    made: (counted, replayed) =>
+      [
+        counted === null
+          ? 'Die Daten zählen nicht, was die Linie gemacht hat.'
+          : `Die Linie hat ${counted} Teile gemacht.`,
+        ...(replayed === null ? [] : [`Mit denselben Halten macht das Modell ${replayed}.`]),
+      ].join(' '),
+    missing: (parts) =>
+      `Es fehlen ${parts} Teile, die kein Halt erklärt, mehr als sonst. Suche zuerst nach einem Halt, den niemand notiert hat, dann nach langsameren Takten und fehlenden Leuten.`,
+    more: (parts) =>
+      `Die Linie hat ${parts} Teile mehr gemacht, als die Halte und ein üblicher Tag erklären. Suche zuerst nach einem Halt, der kürzer war als notiert.`,
+    explained: 'Diese Halte erklären den Tag: Es fehlt nicht mehr als an einem üblichen.',
+    cannotTell: {
+      too_few_days: (days) =>
+        `Was die Halte gekostet haben, ist noch nicht zu sagen: Dafür braucht es mindestens 10 gewöhnliche Tage davor, und die Daten haben ${String(days)}.`,
+      differs: () =>
+        'Was die Halte gekostet haben, ist nicht zu sagen: An den gewöhnlichen Tagen davor passt das Modell nicht zur Linie. Kalibriere es zuerst.',
+      not_shown_within: () =>
+        'Was die Halte gekostet haben, ist noch nicht zu sagen: Die gewöhnlichen Tage davor sind zu wenige, um zu zeigen, dass das Modell zur Linie passt.',
+      no_count: () => 'Ohne eine Zählung der Teile ist nicht zu sagen, ob welche fehlen.',
+      max_seconds: () => 'Die Zeit war um, bevor der Tag gespielt war. Gib mit --max-seconds mehr.',
+    },
+    noAnswer: 'Was die Halte gekostet haben, ist nicht zu sagen.',
+    none: 'An diesem Tag ist kein Halt notiert.',
+    list: (stops) => `${stops === 1 ? '1 Halt' : `${String(stops)} Halte`} und die Teile, die jeder gekostet hat`,
+    howTo:
+      'Nimm das Häkchen weg, um den Tag ohne einen Halt zu sehen. Ein Klick auf einen Halt geht zu seiner Station, als er begann.',
+    has: (stop) => `Der Tag hat Halt ${String(stop)}`,
+    at: (time) => `${time} Uhr`,
+    notTried: 'nicht geprüft',
+    ifWaiting: (parts, waited) =>
+      `oder ${parts}, wenn ${halteNamed(waited)} auf seine Leute gewartet ${waited.length === 1 ? 'hat' : 'haben'}`,
+    trying: (stops) => `Der Tag läuft ohne ${halteNamed(stops)}. Wie viel er mehr macht, wird noch gerechnet …`,
+    notKnown: (stops) => `Der Tag läuft ohne ${halteNamed(stops)}. Wie viel er mehr macht, ließ sich nicht rechnen.`,
+    without: (stops, parts) => `Ohne ${halteNamed(stops)} macht der Tag ${parts} Teile mehr.`,
+    all: (parts) => `Alle Halte zusammen haben ${parts} Teile gekostet.`,
+    hid: (sum) => `Einzeln ergeben sie ${sum}: Ein Halt war hinter einem anderen versteckt.`,
+    wonTwice: (sum) => `Einzeln ergeben sie ${sum}: Ohne den einen oder den anderen gewinnt die Linie dieselben Teile.`,
+    putAllBack: 'Alle Halte wie gewesen',
+    tooHigh: (runs) =>
+      `Gezeigt wird ein Lauf. Die Kosten sind, was der Tag ohne den Halt mehr macht${runs > 1 ? `, im Mittel über ${String(runs)} Läufe` : ''}, alle anderen wie notiert. Sie sind zu hoch, denn ohne ihn wäre die Linie länger gelaufen und hätte öfter gestanden.`,
+    stillDrawn: (stations) =>
+      `Nicht jeder Halt dieses Tages ist bekannt: Manche von ${stations} sind ausgelost, wie an jedem anderen Tag.`,
+    unused: (names) =>
+      `Die Daten des Tages haben auch ${names}, was keine Prüfung verwendet. Wenn das ein Grund für einen Halt ist, trage es in die Prüfungen ein.`,
+  },
   orders: {
     title: 'Aufträge am Ende des Laufs',
     wholeRun:
@@ -341,6 +396,7 @@ export const german: Words = {
     timeTo: (sink) => `Durchlaufzeit bis ${sink} im Mittel`,
     stations: 'OEE jeder Station',
     factors: { availability: 'Verfügbarkeit', performance: 'Leistung', quality: 'Qualität' },
+    noKind: 'ohne Art',
     stops: 'Ihre Stillstände im Lauf, als Anteil der geplanten Zeit',
     lineStops: 'Was die Linie angehalten hat, als Anteil der geplanten Zeit',
     all: 'alle zusammen',

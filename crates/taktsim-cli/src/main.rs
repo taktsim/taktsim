@@ -307,10 +307,17 @@ fn stop_costs(args: &StopCostsArgs, format: Format) -> u8 {
             ModelSource::Path(&args.checks),
         )
     };
-    let document = match taktsim_run::stop_costs(&registry, &request) {
-        Ok(document) => document,
+    // Before anything is played: where the page will be.
+    let place = args.page.view.then(|| view::Place::find(args.page.port));
+    let place = match place.transpose() {
+        Ok(place) => place,
         Err(failure) => return fail(&failure, format),
     };
+    let day = match taktsim_run::DayOfStops::play(&registry, &request) {
+        Ok(day) => day,
+        Err(failure) => return fail(&failure, format),
+    };
+    let document = day.document();
     // `json-summary` prints the same document, which has them (ADR-0052 §1).
     if format != Format::JsonSummary {
         for warning in &document.warnings {
@@ -319,12 +326,26 @@ fn stop_costs(args: &StopCostsArgs, format: Format) -> u8 {
     }
     let text = match format {
         Format::Json | Format::JsonSummary => document.to_text(),
-        Format::Text => taktsim_run::text::stop_costs(&document),
+        Format::Text => taktsim_run::text::stop_costs(document),
     };
-    match print(&text, format) {
+    let code = match print(&text, format) {
         0 if !document.complete => exit_for_result(Ended::BudgetExhausted),
         0 if !document.has_an_answer() => CHECK_NOT_PASSED,
-        code => code,
+        0 => 0,
+        code => return code,
+    };
+    let Some(place) = place else {
+        return code;
+    };
+    let shown = ViewArgs {
+        port: args.page.port,
+        no_open: args.page.no_open,
+        ..plain_view()
+    };
+    let what = (args.model.as_path(), args.without.as_slice());
+    match view::show_day((registry, day), what, place, &shown, format) {
+        0 => code,
+        other => other,
     }
 }
 
@@ -837,14 +858,25 @@ fn to_view(
 /// `view --run` with what `explain --view` was given.
 fn view_of(args: &ExplainArgs, run: RunId) -> ViewArgs {
     ViewArgs {
-        command: None,
-        model: None,
         run: Some(run),
-        at: None,
         store: args.store.clone(),
-        set: Vec::new(),
         port: args.page.port,
         no_open: args.page.no_open,
+        ..plain_view()
+    }
+}
+
+/// `view` with nothing said.
+const fn plain_view() -> ViewArgs {
+    ViewArgs {
+        command: None,
+        model: None,
+        run: None,
+        at: None,
+        store: None,
+        set: Vec::new(),
+        port: None,
+        no_open: false,
         fit: None,
         save: None,
     }

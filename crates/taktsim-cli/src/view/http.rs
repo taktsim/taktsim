@@ -20,6 +20,9 @@ const MAX_LAYOUT_BODY: usize = MAX_LAYOUT + 1024;
 /// Where the layout file is written.
 const LAYOUT: &str = "/layout";
 
+/// Which stops of a day are struck out.
+const WITHOUT: &str = "/without";
+
 /// What the page may do: ask its own address, and nothing else (D6). A browser refuses
 /// everything not named here, so a mistake in the page cannot send anything away.
 const PAGE_RULE: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
@@ -48,6 +51,8 @@ pub(super) enum Asked<'a> {
     Focus(&'a [u8]),
     /// That the layout file is written, as this body says.
     Layout(&'a [u8]),
+    /// That the day is played without some of its stops, as this body says.
+    Without(&'a [u8]),
 }
 
 /// Why a request is not answered.
@@ -203,8 +208,8 @@ impl Request {
         if !matches!(site, None | Some("same-origin" | "none")) && !opens_the_page {
             return Err(Refusal::OtherPage);
         }
-        if path == LAYOUT {
-            return self.layout(origin.is_some());
+        if path == LAYOUT || path == WITHOUT {
+            return self.of_the_page(origin.is_some());
         }
         if self.method != "GET" {
             return Err(Refusal::Method("GET"));
@@ -215,10 +220,10 @@ impl Request {
         })
     }
 
-    /// Only the page itself may have the file written: a browser says `Origin` where
+    /// Only the page itself may have the layout file written or stops struck out: a browser says `Origin` where
     /// something is sent, so a request without one is not the page's. That it is this
     /// server's was looked at before.
-    fn layout(&self, has_origin: bool) -> Result<Asked<'_>, Refusal> {
+    fn of_the_page(&self, has_origin: bool) -> Result<Asked<'_>, Refusal> {
         if self.method != "PUT" {
             return Err(Refusal::Method("PUT"));
         }
@@ -231,7 +236,11 @@ impl Request {
         if self.too_long {
             return Err(Refusal::TooLong);
         }
-        Ok(Asked::Layout(&self.body))
+        Ok(if self.path() == WITHOUT {
+            Asked::Without(&self.body)
+        } else {
+            Asked::Layout(&self.body)
+        })
     }
 
     fn focus(&self) -> Result<Asked<'_>, Refusal> {
@@ -334,6 +343,7 @@ mod tests {
             Asked::Recording => "/recording".to_owned(),
             Asked::Focus(body) => format!("focus {}", body.len()),
             Asked::Layout(body) => format!("layout {}", body.len()),
+            Asked::Without(body) => format!("without {}", body.len()),
         })
     }
 
@@ -436,7 +446,9 @@ mod tests {
             let request = read_request(&mut text.as_bytes()).ok_or(Refusal::Malformed)?;
             request.allowed(8300).map(|asked| match asked {
                 Asked::Focus(body) => body.to_vec(),
-                Asked::File(_) | Asked::Recording | Asked::Layout(_) => Vec::new(),
+                Asked::File(_) | Asked::Recording | Asked::Layout(_) | Asked::Without(_) => {
+                    Vec::new()
+                }
             })
         };
         let focus = |more: &str| ask(format!("{head}{more}Content-Length: 2\r\n\r\n{{}}"));
@@ -504,6 +516,14 @@ mod tests {
         ] {
             assert_eq!(put(more), Err(refusal), "{more:?}");
         }
+        // The stops of a day are struck out under the same rules (ADR-0077).
+        let strike = |origin: &str| {
+            asked(&format!(
+                "PUT /without HTTP/1.1\nHost: 127.0.0.1:8300\n{origin}\n{JSON}"
+            ))
+        };
+        assert_eq!(strike(OWN).as_deref(), Ok("without 0"));
+        assert_eq!(strike("Origin: null"), Err(Refusal::OtherPage));
         for method in ["GET", "POST", "DELETE"] {
             let request = format!("{method} /layout HTTP/1.1\nHost: 127.0.0.1:8300\n{OWN}\n{JSON}");
             assert_eq!(asked(&request), Err(Refusal::Method("PUT")), "{method}");

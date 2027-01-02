@@ -62,14 +62,15 @@ export function shares(
   return into;
 }
 
-/** The share of each state from the start of the run to `time`. */
+/** The share of each state from the first moment shown to `time`. */
 export function sharesSoFar(tracks: Tracks, component: ComponentTrack, time: number): Record<StationState, number> {
   const total = noTime();
   const track = component.station;
-  if (track === null || time <= 0) return total;
+  const length = time - tracks.begins;
+  if (track === null || length <= 0) return total;
   const inWindow = shares(track, tracks.from, time, noTime());
   for (const state of STATION_STATES)
-    total[state] = (component.before[state] + inWindow[state] * Math.max(0, time - tracks.from)) / time;
+    total[state] = (component.before[state] + inWindow[state] * Math.max(0, time - tracks.from)) / length;
   return total;
 }
 
@@ -161,14 +162,15 @@ function allSoFar<S extends string>(
   time: number,
 ): Record<S, number> {
   const total = Object.fromEntries(states.map((state) => [state, 0])) as Record<S, number>;
-  if (time <= 0 || all.length === 0) return total;
+  const length = time - tracks.begins;
+  if (length <= 0 || all.length === 0) return total;
   for (const { at, state } of all)
     for (let i = lastAt(at, time), end = time; i >= 0 && end > tracks.from; i--) {
       const start = Math.max(tracks.from, at[i]!);
       total[state[i]!] += end - start;
       end = start;
     }
-  for (const state of states) total[state] = (total[state] + before[state]) / (time * all.length);
+  for (const state of states) total[state] = (total[state] + before[state]) / (length * all.length);
   return total;
 }
 

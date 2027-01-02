@@ -45,7 +45,7 @@ export interface Explained {
   readonly changes: readonly Change[];
 }
 
-/** What was found of each run: what to change first, as `taktsim explain` showed it, or how well it fits measured data. */
+/** What was found of each run: what to change first, as `taktsim explain` showed it, how well it fits measured data, or what each stop of a day cost. */
 export class Answers<T extends object> {
   readonly #known = new WeakMap<object, T>();
 

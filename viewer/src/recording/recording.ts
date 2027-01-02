@@ -18,7 +18,17 @@ import type {
   VisitEnd,
   Wait,
 } from '../run.ts';
-import { lastAt, noPeople, noPieces, noTime } from '../tracks.ts';
+import {
+  delivered,
+  lastAt,
+  noPeople,
+  noPieces,
+  noTime,
+  peopleSoFar,
+  piecesSoFar,
+  scrapped,
+  sharesSoFar,
+} from '../tracks.ts';
 import { BeatKeeper } from './beats.ts';
 import * as blocks from './blocks.ts';
 import { Overview } from './overview.ts';
@@ -81,6 +91,28 @@ interface Window {
   } | null;
 }
 
+/** What had happened at a component by a moment. */
+interface Before {
+  readonly delivered: number;
+  readonly scrapped: number;
+  /** Seconds in each state, of a group or a pool those of all its members together. */
+  readonly seconds: Readonly<Record<string, number>>;
+}
+
+function beforeOf(tracks: Tracks, track: ComponentTrack, time: number): Before {
+  const { crew, gear } = track;
+  const so: Record<string, number> = {
+    ...(crew !== null
+      ? peopleSoFar(tracks, crew, time)
+      : gear !== null
+        ? piecesSoFar(tracks, gear, time)
+        : sharesSoFar(tracks, track, time)),
+  };
+  const many = crew?.people.length ?? gear?.pieces.length ?? 1;
+  for (const state of Object.keys(so)) so[state]! *= time * many;
+  return { delivered: delivered(track, time), scrapped: scrapped(track, time), seconds: so };
+}
+
 export class BlockRecording implements Recording {
   readonly run: number;
   readonly seed: number | null;
@@ -90,7 +122,10 @@ export class BlockRecording implements Recording {
   /** The model as the program wrote it. */
   readonly document: ModelDocument;
   readonly names: Recording['names'];
-  readonly overview: Overview;
+  overview: Overview;
+  from = 0;
+  /** What had happened at each component by `from`, once that has arrived: counts and shares leave it out. */
+  #before: readonly Before[] | null = null;
   end = 0;
   complete = false;
   #packed: Uint8Array[] = [];
@@ -122,6 +157,26 @@ export class BlockRecording implements Recording {
     this.#moves = this.model.parts.map((part) => movesWithLine(this.model, part));
     this.overview = new Overview(this.model, header.states, header.horizon);
     this.#beatsOf = new Set(this.model.parts.keys());
+  }
+
+  /** Shows the run only from this moment on, such as the last of its days. It is said before the first block. */
+  showFrom(time: number): void {
+    if (time === this.from) return;
+    this.from = time;
+    this.overview = new Overview(this.model, this.#states, this.horizon, time);
+    this.#surveyed = 0;
+  }
+
+  /** Learns what happened before the part that is shown. */
+  #leaveOut(): void {
+    if (this.from === 0 || this.#before !== null || this.end < this.from) return;
+    this.#read(this.#aside, this.from);
+    const { from } = this;
+    const tracks = this.#aside.tracks!;
+    tracks.begins = 0;
+    this.#before = tracks.components.map((track) => beforeOf(tracks, track, from));
+    this.#window = { tracks: null, fresh: null };
+    this.#aside = { tracks: null, fresh: null };
   }
 
   /** From now on the tracks hold the beats of these components only, which makes a jump on a large line quicker. */
@@ -161,6 +216,7 @@ export class BlockRecording implements Recording {
 
   at(time: number): Tracks | null {
     if (this.#packed.length === 0 || time > this.end) return null;
+    this.#leaveOut();
     this.#adopt(time);
     this.#read(this.#window, time);
     this.#ready = time;
@@ -170,6 +226,7 @@ export class BlockRecording implements Recording {
   /** The tracks around a moment for somebody who only looks for something: what `moment` tells stays as it was. */
   peek(time: number): Tracks | null {
     if (this.#packed.length === 0 || time > this.end) return null;
+    this.#leaveOut();
     if (this.#holds(this.#window, time)) return this.#window.tracks;
     this.#read(this.#aside, time);
     return this.#aside.tracks;
@@ -291,6 +348,7 @@ export class BlockRecording implements Recording {
     const tracks: Building = {
       from: block.start,
       till: block.end,
+      begins: this.from,
       first: index,
       last: index,
       components: [],
@@ -332,6 +390,9 @@ export class BlockRecording implements Recording {
           before[this.#station(i, name)] += times[time + k]! * NANO;
       });
       time += states.length;
+      const gone = this.#before?.[i];
+      const all: Partial<Record<string, number>> = crew?.before ?? gear?.before ?? before;
+      for (const [name, seconds] of Object.entries(gone?.seconds ?? {})) all[name]! -= seconds;
       const advance = advanceOf[i]!;
       const component: ComponentTrack = {
         station: null,
@@ -344,8 +405,8 @@ export class BlockRecording implements Recording {
         visits: { arrived: [], left: [], leftMax: [], unit: [], from: [], end: [] },
         cycles: { start: [], work: [], done: [], end: [], unit: [] },
         beats: null,
-        deliveredBefore: delivered[i]!,
-        scrappedBefore: scrapped[i]!,
+        deliveredBefore: delivered[i]! - (gone?.delivered ?? 0),
+        scrappedBefore: scrapped[i]! - (gone?.scrapped ?? 0),
         advances: advance > 0 ? [moment(1 - advance)] : [],
       };
       wait += 2 + block.waits[wait + 1]!;

@@ -6,6 +6,7 @@ import type { Fit } from './fit.ts';
 import type { LayoutFile } from './positions.ts';
 import type { Result } from './result.ts';
 import type { ShapesFile } from './shapes.ts';
+import type { Day } from './stops.ts';
 
 /** `lost`: nobody answers. `unreadable`: something came that this page cannot read. */
 export type Link = 'connected' | 'lost' | 'unreadable';
@@ -31,6 +32,11 @@ export interface Listener {
   explained(answer: Explained | null): void;
   /** How well the line of this run fits measured data, before its first block; null if nobody asked for it. */
   fit(fit: Fit | null): void;
+  /**
+   * What each stop of the day cost that is shown, before the first block of its run, and again once it is known what the day
+   * makes without those struck out; null if no day is shown.
+   */
+  day(day: Day | null): void;
   /** What the model says and may not mean, as `taktsim validate` warns of it: with every run, and when an edit changes it. */
   warnings(file: string, warnings: readonly LoadError[]): void;
   link(state: Link): void;
@@ -46,6 +52,7 @@ const SHAPES = 7;
 const EXPLAINED = 8;
 const WARNINGS = 9;
 const FIT = 10;
+const STOPS = 11;
 
 /** Cuts a stream of bytes into frames. */
 export class Frames {
@@ -99,8 +106,9 @@ export function deliver(listener: Listener): (kind: number, payload: Uint8Array)
     if (kind === BLOCK || kind === END) {
       if (awaited.delete(EXPLAINED)) listener.explained(null);
       if (awaited.delete(FIT)) listener.fit(null);
+      if (awaited.delete(STOPS)) listener.day(null);
     }
-    if (kind === HEADER) awaited.add(EXPLAINED).add(FIT);
+    if (kind === HEADER) awaited.add(EXPLAINED).add(FIT).add(STOPS);
     else awaited.delete(kind);
     if (kind === HEADER) listener.start(json(payload));
     else if (kind === BLOCK) listener.block(payload);
@@ -114,6 +122,7 @@ export function deliver(listener: Listener): (kind: number, payload: Uint8Array)
     else if (kind === SHAPES) listener.shapes(json(payload) as ShapesFile);
     else if (kind === EXPLAINED) listener.explained(json(payload) as Explained);
     else if (kind === FIT) listener.fit(json(payload) as Fit);
+    else if (kind === STOPS) listener.day(json(payload) as Day);
     else if (kind === WARNINGS) {
       const { file, warnings } = json(payload) as { file: string; warnings: LoadError[] };
       listener.warnings(file, warnings);

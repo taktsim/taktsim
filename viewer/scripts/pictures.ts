@@ -47,6 +47,29 @@ const RESULTS = { text: readFileSync(new URL('../test/results-by-hand.yaml', imp
 /** A line that was fitted to measured days, of which the last ones went worse: made when a picture needs it. */
 let fitted: Shown | null = null;
 const REJECTED = (): Shown => (fitted ??= calibrated('later'));
+/** The day on which nobody counted that the wire ran out: what each stop cost. */
+const YESTERDAY = {
+  text: example('yesterday/line.yaml'),
+  day: {
+    date: '2026-03-17',
+    data: example('yesterday/march.csv'),
+    checks: example('yesterday/wire.checks.yaml'),
+  },
+};
+/** Goes to when a stop of the day began, and plays the day without it. */
+const without = (stop: number) => async (page: Page) => {
+  await page.click(`.costs .stop:has([data-stop="${String(stop)}"]) .station`);
+  await page.click(`[data-stop="${String(stop)}"]`);
+  await workedOut(page);
+};
+/** Until it is worked out what the day makes more: the page is told of that a moment after it is played. */
+const workedOut = async (page: Page): Promise<void> => {
+  for (let turn = 0; (await page.locator('.struck:has-text("±")').count()) === 0; turn++) {
+    if (turn > 3000) throw new Error('what the day makes more does not arrive');
+    await page.clock.runFor(17);
+    await sleep(10);
+  }
+};
 /** The file as it was before: other shapes, of another size, for fewer stations. */
 const BEFORE = `format: "0.1"
 shapes:
@@ -196,6 +219,25 @@ const ALL: readonly Picture[] = [
     height: 800,
     settings: { theme: 'light', language: 'de' },
     does: press('.fit button.entry:has-text("weld")'),
+  },
+  // What each stop of a day cost; and the day without one of them (ADR-0077).
+  {
+    name: 'day',
+    model: YESTERDAY,
+    at: 0,
+    height: 800,
+    does: async (page) => {
+      await page.click('.costs .stop:has([data-stop="6"]) .station');
+      await page.click('#panel button:has-text("Whole line")');
+    },
+  },
+  {
+    name: 'day_without',
+    model: YESTERDAY,
+    at: 0,
+    height: 800,
+    settings: { theme: 'light', language: 'de' },
+    does: without(6),
   },
   {
     name: 'broken',

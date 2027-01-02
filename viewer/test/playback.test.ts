@@ -320,3 +320,14 @@ test('an included file with the name of the model is named, and errors of a run 
   play.report(FILE, full);
   assert.deepEqual(lines(), ['The run of line.yaml stopped at 00:16:40.', 'no space']);
 });
+
+test('a run that is shown from a later moment on opens there, and goes no further back', () => {
+  const play = new Playback<Playable>();
+  play.start({ ...run(1000, true), from: 600 }, 0);
+  play.change(0);
+  assert.equal(play.time, 600);
+  play.seek(100);
+  assert.equal(play.time, 600);
+  play.seek(700);
+  assert.equal(play.time, 700);
+});
