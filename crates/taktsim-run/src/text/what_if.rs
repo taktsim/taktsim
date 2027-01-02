@@ -12,14 +12,15 @@ use taktsim_units::SimDuration;
 
 use super::Detail;
 use super::numbers::{
-    MAX_DECIMALS, decimals_for, duration, duration_places, duration_plain, duration_rounded,
+    MAX_DECIMALS, Reads, decimals_for, duration, duration_places, duration_plain, duration_rounded,
     first_digit, fixed, half_width, number, number_plain, percent_places, percent_rounded,
-    plain_places, rounded, scale, trimmed,
+    plain_places, reads, rounded, scale, trimmed,
 };
 use super::words::{self, count, without_references};
 use crate::diagnostic::Diagnostic;
 use crate::metrics::ORDER;
 use crate::result::Accuracy;
+use crate::vocabulary::{MetricUnit, NoIntervalReason};
 use crate::what_if::{SHARE_OF_ORDERS, WhatIfResponse};
 use crate::what_if_document::{
     ChangeEntry, LabelMap, Pairing, TargetSide, ValueEntry, WhatIfDocument, WhatIfRun,
@@ -300,25 +301,25 @@ fn said(value: &ValueEntry) -> Said {
 }
 
 /// The reason the document gives for a difference without an interval.
-fn no_interval(value: &ValueEntry) -> Option<&str> {
+fn no_interval(value: &ValueEntry) -> Option<&NoIntervalReason> {
     value
         .difference
         .accuracy
         .iter()
-        .find_map(|a| a.reason.as_deref())
+        .find_map(|a| a.reason.as_ref())
 }
 
 /// Whether every pair's difference is 0, so the value did not move with the change; for
 /// models that draw no random numbers, whether the one difference is 0.
 fn same_in_every_pair(value: &ValueEntry) -> bool {
     value.verdict_interval.is_none()
-        && (no_interval(value) == Some("no_variation_observed")
+        && (no_interval(value) == Some(&NoIntervalReason::NoVariationObserved)
             || (exact(value) && value.difference.value == Some(0.0)))
 }
 
 /// Whether the difference is exact: the models draw no random numbers.
 fn exact(value: &ValueEntry) -> bool {
-    no_interval(value) == Some("no_random_draws")
+    no_interval(value) == Some(&NoIntervalReason::NoRandomDraws)
 }
 
 /// One sentence of the plain view for `value`: its verdict, what it is, both values,
@@ -355,7 +356,7 @@ fn sentence(value: &ValueEntry, with: &str, fix: bool) -> String {
             None => format!("No difference: {subject}, {sides}."),
         },
         Said::NotJudged => {
-            let (why, remedy) = not_judged_words(no_interval(value).unwrap_or("no interval"));
+            let (why, remedy) = not_judged_words(no_interval(value));
             match remedy {
                 Some(remedy) if fix => format!("Not judged: {subject}, {sides}: {why}; {remedy}."),
                 Some(_) | None => format!("Not judged: {subject}, {sides}: {why}."),
@@ -389,31 +390,41 @@ pub(super) fn push_new(list: &mut Vec<String>, line: String) {
 }
 
 /// Why a value was not judged, in plain words, and the fix if there is one.
-fn not_judged_words(reason: &str) -> (String, Option<&'static str>) {
+fn not_judged_words(reason: Option<&NoIntervalReason>) -> (String, Option<&'static str>) {
+    let Some(reason) = reason else {
+        return ("no interval".to_owned(), None);
+    };
     match reason {
-        "too_few_pairs" => (
+        NoIntervalReason::TooFewPairs => (
             "fewer than two pairs of runs have it".to_owned(),
             Some(SEEDS_FIX),
         ),
-        "single_replication" => (
+        NoIntervalReason::SingleReplication => (
             "one side is a single run, so how much it varies is unknown".to_owned(),
             Some(SEEDS_FIX),
         ),
-        "no_spread" => (
+        NoIntervalReason::NoSpread => (
             "every pair differs by the same amount, so there is no spread to judge by".to_owned(),
             Some("run both with more seeds"),
         ),
-        "undefined_in_run" => (
+        NoIntervalReason::UndefinedInRun => (
             "one side has no value for it in any run".to_owned(),
             Some("run longer, or ask about another value"),
         ),
-        "unpaired_share" => (
+        NoIntervalReason::UnpairedShare => (
             "a share or number of orders takes few values in a run, so without the same seeds in \
              both it would be judged wrong too often"
                 .to_owned(),
             Some("run both with the same --seed list"),
         ),
-        other => (other.replace('_', " "), None),
+        NoIntervalReason::NoRandomDraws
+        | NoIntervalReason::NoVariationObserved
+        | NoIntervalReason::OneDefinedValue
+        | NoIntervalReason::Undefined
+        | NoIntervalReason::NoInterval
+        | NoIntervalReason::SinglePeriod
+        | NoIntervalReason::SingleRealization
+        | NoIntervalReason::Other(_) => (reason.as_str().replace('_', " "), None),
     }
 }
 
@@ -453,7 +464,7 @@ fn subject(value: &ValueEntry) -> String {
 }
 
 /// What the value of `metric` with `labels`, in `unit`, is, as [`subject`] says it.
-pub(super) fn named(metric: &str, labels: &LabelMap, unit: &str) -> String {
+pub(super) fn named(metric: &str, labels: &LabelMap, unit: &MetricUnit) -> String {
     let (kind, place) = kind_and_place(metric);
     let all = labels;
     let labels = &labels.0;
@@ -480,7 +491,7 @@ pub(super) fn named(metric: &str, labels: &LabelMap, unit: &str) -> String {
     };
     let Some(what) = what else {
         let named = format!("{metric}{}", labels_text(all));
-        return if unit.ends_with("/s") {
+        return if unit.per_second().is_some() {
             format!("{named}, per hour")
         } else {
             named
@@ -517,15 +528,20 @@ fn seconds(x: f64) -> Option<SimDuration> {
 /// A side's value as the plain view prints it (ADR-0049 §3): without its `±`, to the
 /// digits its error bar allows, in the units people use. With `places`, to that many
 /// decimal places of the unit printed instead.
-fn side_value(unit: &str, x: Option<f64>, half_width: Option<f64>, places: Option<i32>) -> String {
+fn side_value(
+    unit: &MetricUnit,
+    x: Option<f64>,
+    half_width: Option<f64>,
+    places: Option<i32>,
+) -> String {
     let Some(x) = x else {
         return "no value".to_owned();
     };
     let number = |x: f64, hw: Option<f64>| places.map_or_else(|| rounded(x, hw), |p| fixed(x, p));
-    match unit {
-        "share" => places.map_or_else(|| percent_rounded(x), |p| percent_places(x, p)),
+    match reads(unit) {
+        Reads::Share => places.map_or_else(|| percent_rounded(x), |p| percent_places(x, p)),
         // A lateness below zero is early.
-        "s" => match seconds(x.abs()) {
+        Reads::Time => match seconds(x.abs()) {
             Some(time) => {
                 let time = places.map_or_else(
                     || duration_rounded(time, half_width.and_then(seconds)),
@@ -535,9 +551,9 @@ fn side_value(unit: &str, x: Option<f64>, half_width: Option<f64>, places: Optio
             }
             None => format!("{} s", number(x, half_width)),
         },
-        "items" | "orders" | "" | "1" => number(x, half_width),
-        unit if unit.ends_with("/s") => number(x * 3600.0, half_width.map(|h| h * 3600.0)),
-        unit => format!("{} {}", number(x, half_width), words::unit(unit)),
+        Reads::Number => number(x, half_width),
+        Reads::Rate => number(x * 3600.0, half_width.map(|h| h * 3600.0)),
+        Reads::Named(unit) => format!("{} {}", number(x, half_width), words::unit(unit)),
     }
 }
 
@@ -549,7 +565,7 @@ fn side_value(unit: &str, x: Option<f64>, half_width: Option<f64>, places: Optio
 /// nor `16.5 → 16.6` beside a difference of at most 0.008; and the two sides of a value
 /// that is higher or lower never print the same.
 fn sides_text(value: &ValueEntry) -> String {
-    let unit = value.unit.as_str();
+    let unit = &value.unit;
     let (base_hw, other_hw) = (
         half_width(&value.base.accuracy),
         half_width(&value.other.accuracy),
@@ -599,8 +615,8 @@ fn sides_text(value: &ValueEntry) -> String {
 /// The places a side keeps as the plain view rounds it, in the units printed: whole
 /// percent for a share, its error bar's first digit otherwise; `None` for a side
 /// without an error bar.
-fn side_places(unit: &str, x: f64, half_width: Option<f64>) -> Option<i32> {
-    if unit == "share" {
+fn side_places(unit: &MetricUnit, x: f64, half_width: Option<f64>) -> Option<i32> {
+    if *unit == MetricUnit::Share {
         return Some(0);
     }
     let s = scale(unit);
@@ -660,34 +676,34 @@ fn outward(x: f64, places: i32, up: bool) -> f64 {
 
 /// The size of a difference `d`, with its `±`, in the units people use: `2.2 ± 0.5`,
 /// `6.9 ± 0.4 percentage points` for a share, `1 min 40 s ± 1 min 10 s` for a time.
-fn size(unit: &str, d: f64, half_width: Option<f64>) -> String {
+fn size(unit: &MetricUnit, d: f64, half_width: Option<f64>) -> String {
     let size = d.abs();
-    match unit {
-        "share" => format!(
+    match reads(unit) {
+        Reads::Share => format!(
             "{} percentage points",
             number(size * 100.0, half_width.map(|h| h * 100.0))
         ),
-        "s" => match seconds(size) {
+        Reads::Time => match seconds(size) {
             Some(time) => duration(time, half_width.and_then(seconds)),
             None => format!("{} s", number(size, half_width)),
         },
-        "items" | "orders" | "" | "1" => number(size, half_width),
-        unit if unit.ends_with("/s") => number(size * 3600.0, half_width.map(|h| h * 3600.0)),
-        unit => format!("{} {}", number(size, half_width), words::unit(unit)),
+        Reads::Number => number(size, half_width),
+        Reads::Rate => number(size * 3600.0, half_width.map(|h| h * 3600.0)),
+        Reads::Named(unit) => format!("{} {}", number(size, half_width), words::unit(unit)),
     }
 }
 
 /// An end of a difference's range, signed, to the places its half-width allows and
 /// rounded outward (`up` for the upper end), so the range printed is never narrower
 /// than the document's: `-0.1`, `+3.6`, `+3 min 40 s`, `-0.4 percentage points`.
-fn bound(unit: &str, x: f64, half_width: f64, up: bool) -> String {
+fn bound(unit: &MetricUnit, x: f64, half_width: f64, up: bool) -> String {
     let s = scale(unit);
     let places = decimals_for(half_width * s);
     let v = places.map_or(x * s, |p| outward(x * s, p, up));
     let size = v.abs();
-    let magnitude = match (unit, places, seconds(size)) {
-        ("s", Some(p), Some(time)) => duration_places(time, p),
-        ("s", None, Some(time)) => duration_plain(time),
+    let magnitude = match (reads(unit), places, seconds(size)) {
+        (Reads::Time, Some(p), Some(time)) => duration_places(time, p),
+        (Reads::Time, None, Some(time)) => duration_plain(time),
         (_, Some(p), _) => fixed(size, p),
         (_, None, _) => number_plain(size),
     };
@@ -697,11 +713,10 @@ fn bound(unit: &str, x: f64, half_width: f64, up: bool) -> String {
         (false, true) => "-",
         (false, false) => "+",
     };
-    let suffix = match unit {
-        "share" => " percentage points".to_owned(),
-        "s" | "items" | "orders" | "" | "1" => String::new(),
-        unit if unit.ends_with("/s") => String::new(),
-        unit => format!(" {}", words::unit(unit)),
+    let suffix = match reads(unit) {
+        Reads::Share => " percentage points".to_owned(),
+        Reads::Time | Reads::Number | Reads::Rate => String::new(),
+        Reads::Named(unit) => format!(" {}", words::unit(unit)),
     };
     format!("{sign}{magnitude}{suffix}")
 }
@@ -800,7 +815,7 @@ fn share_plain(side: &TargetSide, label: Option<&str>) -> String {
     };
     let mut range = String::new();
     for accuracy in &side.accuracy {
-        match (&accuracy.interval, accuracy.reason.as_deref()) {
+        match (&accuracy.interval, accuracy.reason.as_ref()) {
             (Some(i), _) => {
                 let _ = write!(
                     range,
@@ -810,7 +825,7 @@ fn share_plain(side: &TargetSide, label: Option<&str>) -> String {
                     fixed(outward(100.0 * i.upper, 0, true), 0)
                 );
             }
-            (None, Some("no_random_draws")) => range.push_str(", exactly"),
+            (None, Some(NoIntervalReason::NoRandomDraws)) => range.push_str(", exactly"),
             (None, _) => {}
         }
     }
@@ -846,9 +861,7 @@ fn plain_notes(document: &WhatIfDocument) -> Vec<String> {
     let rate = &document.error_rate;
     notes.extend(level_note(document));
     let inline_fix = match document.values.as_slice() {
-        [one] if said(one) == Said::NotJudged => {
-            not_judged_words(no_interval(one).unwrap_or("no interval")).1
-        }
+        [one] if said(one) == Said::NotJudged => not_judged_words(no_interval(one)).1,
         _ => None,
     };
     let mut given = inline_fix.into_iter().collect::<Vec<_>>();
@@ -860,7 +873,7 @@ fn plain_notes(document: &WhatIfDocument) -> Vec<String> {
             if said(value) != Said::NotJudged {
                 continue;
             }
-            if let (_, Some(fix)) = not_judged_words(no_interval(value).unwrap_or("no interval"))
+            if let (_, Some(fix)) = not_judged_words(no_interval(value))
                 && !given.contains(&fix)
             {
                 given.push(fix);
@@ -904,7 +917,10 @@ fn plain_notes(document: &WhatIfDocument) -> Vec<String> {
         let mut names = Vec::new();
         for entry in &document.not_compared {
             if entry.reason.strip_prefix("only_in_") == Some(side) {
-                push_new(&mut names, named(&entry.metric, &entry.labels, ""));
+                push_new(
+                    &mut names,
+                    named(&entry.metric, &entry.labels, &MetricUnit::from("")),
+                );
             }
         }
         if !names.is_empty() {
@@ -1328,7 +1344,7 @@ fn verdict_notes(document: &WhatIfDocument) -> String {
         .filter(|v| v.verdict != "not_judged" && v.verdict_interval.is_none())
         .map(|v| {
             let why = match no_interval(v) {
-                Some("no_variation_observed") => "the same in every pair",
+                Some(NoIntervalReason::NoVariationObserved) => "the same in every pair",
                 Some(_) | None => "exact",
             };
             format!("{}{} ({why})", v.metric, labels_text(&v.labels))
@@ -1399,13 +1415,13 @@ fn labels_text(labels: &LabelMap) -> String {
 
 /// The scale and units the details' table reads a row in: a rate per hour, a share in
 /// percent and its difference in points.
-fn table_scale(unit: &str) -> (f64, String, String) {
-    match unit {
-        "share" => (100.0, "%".to_owned(), "points".to_owned()),
-        "s" => (1.0, "s".to_owned(), "s".to_owned()),
-        unit => match unit.strip_suffix("/s") {
+fn table_scale(unit: &MetricUnit) -> (f64, String, String) {
+    match reads(unit) {
+        Reads::Share => (100.0, "%".to_owned(), "points".to_owned()),
+        Reads::Time => (1.0, "s".to_owned(), "s".to_owned()),
+        Reads::Rate | Reads::Number | Reads::Named(_) => match unit.per_second() {
             Some(per) => (3600.0, format!("{per}/h"), format!("{per}/h")),
-            None => (1.0, unit.to_owned(), unit.to_owned()),
+            None => (1.0, unit.to_string(), unit.to_string()),
         },
     }
 }
@@ -1440,7 +1456,7 @@ fn values_table(values: &[ValueEntry]) -> String {
             let verdict = match v.verdict.as_str() {
                 "no_significant_difference" => "no significant difference".to_owned(),
                 "not_judged" => {
-                    let reason = no_interval(v).unwrap_or("no interval");
+                    let reason = no_interval(v).map_or("no interval", NoIntervalReason::as_str);
                     format!("not judged: {}", reason.replace('_', " "))
                 }
                 other => other.to_owned(),
@@ -1494,7 +1510,7 @@ fn share_text(side: &TargetSide) -> String {
         number_plain(value * 100.0)
     );
     for accuracy in &side.accuracy {
-        match (&accuracy.interval, accuracy.reason.as_deref()) {
+        match (&accuracy.interval, accuracy.reason.as_ref()) {
             (Some(i), _) => {
                 let _ = write!(
                     text,
@@ -1503,7 +1519,9 @@ fn share_text(side: &TargetSide) -> String {
                     number_plain(i.upper * 100.0)
                 );
             }
-            (None, Some("no_random_draws")) => text.push_str("; exact, the model draws nothing"),
+            (None, Some(NoIntervalReason::NoRandomDraws)) => {
+                text.push_str("; exact, the model draws nothing");
+            }
             (None, _) => {}
         }
     }

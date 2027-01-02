@@ -18,6 +18,7 @@ use taktsim_units::{Ratio, SimDuration};
 
 use crate::diagnostic::Diagnostic;
 use crate::id::{ExperimentId, RunId};
+use crate::vocabulary::{MetricUnit, NoIntervalReason};
 use crate::what_if_document::ShareIntervalEntry;
 
 /// The format of a [`ResultDocument`]. A new major number only for a breaking
@@ -1064,7 +1065,7 @@ impl Record for TraceRef {
 ///     values: vec![MetricValue {
 ///         value: Scalar::Integer(639),
 ///         labels: None,
-///         accuracy: vec![Accuracy::none("single_replication", "one replication has no interval")],
+///         accuracy: vec![Accuracy::none(taktsim_run::NoIntervalReason::SingleReplication, "one replication has no interval")],
 ///         per_replication: None,
 ///     }],
 /// };
@@ -1076,7 +1077,7 @@ pub struct Metric {
     /// Its name.
     pub name: String,
     /// Its one declared unit (ADR-0014 §6).
-    pub unit: String,
+    pub unit: MetricUnit,
     /// What span it covers.
     pub over: Over,
     /// Every declared text this metric answers, sorted; left out when empty. One
@@ -1436,7 +1437,7 @@ impl Decode for Labels {
 /// let value = MetricValue {
 ///     value: Scalar::Number(0.5),
 ///     labels: Some([("state".to_owned(), "busy".to_owned())].into()),
-///     accuracy: vec![Accuracy::none("no_random_draws", "the model draws nothing")],
+///     accuracy: vec![Accuracy::none(taktsim_run::NoIntervalReason::NoRandomDraws, "the model draws nothing")],
 ///     per_replication: None,
 /// };
 /// assert_eq!(value.accuracy.len(), 1);
@@ -1544,7 +1545,7 @@ impl PerReplication {
     #[must_use]
     pub fn single() -> Accuracy {
         Accuracy::none(
-            "single_replication",
+            NoIntervalReason::SingleReplication,
             "each value is one run's; the interval beside it is over these",
         )
     }
@@ -1632,7 +1633,7 @@ impl Decode for MaybeScalar {
 /// ```
 /// use taktsim_run::{Accuracy, AccuracyKind};
 ///
-/// let none = Accuracy::none("single_replication", "one replication has no interval");
+/// let none = Accuracy::none(taktsim_run::NoIntervalReason::SingleReplication, "one replication has no interval");
 /// assert!(matches!(none.kind, AccuracyKind::None { .. }));
 /// assert_eq!(none.target, None);
 /// ```
@@ -1652,15 +1653,15 @@ impl Accuracy {
     /// ```
     /// use taktsim_model::Encode;
     ///
-    /// let none = taktsim_run::Accuracy::none("single_replication", "one replication has no interval");
+    /// let none = taktsim_run::Accuracy::none(taktsim_run::NoIntervalReason::SingleReplication, "one replication has no interval");
     /// assert_eq!(none.encode()["kind"], "none");
     /// assert_eq!(none.encode()["reason"], "single_replication");
     /// ```
     #[must_use]
-    pub fn none(reason: &str, detail: &str) -> Self {
+    pub fn none(reason: NoIntervalReason, detail: &str) -> Self {
         Self {
             kind: AccuracyKind::None {
-                reason: reason.to_owned(),
+                reason,
                 detail: detail.to_owned(),
             },
             target: None,
@@ -1875,7 +1876,7 @@ impl Accuracy {
             (interval.mean(), statement)
         } else if count >= 2 {
             let mut statement = Self::none(
-                "no_variation_observed",
+                NoIntervalReason::NoVariationObserved,
                 &format!(
                     "all {count} replications gave this value; an interval of width zero would \
                      not be certainty, since a rarer outcome may not have shown"
@@ -1885,14 +1886,14 @@ impl Accuracy {
             (first, statement)
         } else if runs == 1 {
             let mut statement = Self::none(
-                "single_replication",
+                NoIntervalReason::SingleReplication,
                 "one replication has no interval; run several seeds",
             );
             statement.reached = gamma.map(|_| false);
             (first, statement)
         } else {
             let mut statement = Self::none(
-                "one_defined_value",
+                NoIntervalReason::OneDefinedValue,
                 &format!(
                     "{runs} replications ran and one defines this value; more seeds may not \
                      help if the event that defines it is rare"
@@ -2030,8 +2031,8 @@ pub enum AccuracyKind {
     Sampling(SamplingInterval),
     /// No statement, and why.
     None {
-        /// Why: an open set of words.
-        reason: String,
+        /// Why.
+        reason: NoIntervalReason,
         /// The same for a person.
         detail: String,
     },
@@ -2272,7 +2273,7 @@ struct AccuracyKeys {
     interval: Option<SamplingInterval>,
     share: Option<ShareIntervalEntry>,
     stopping: Option<String>,
-    reason: Option<String>,
+    reason: Option<NoIntervalReason>,
     detail: Option<String>,
     units_inside: Option<f64>,
     undefined: Option<u32>,

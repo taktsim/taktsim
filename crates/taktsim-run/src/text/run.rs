@@ -27,6 +27,7 @@ use crate::result::{
     Accuracy, AccuracyKind, Metric, MetricValue, Over, ResultDocument, SamplingInterval, Scalar,
     WarmUpReport,
 };
+use crate::vocabulary::{MetricUnit, NoIntervalReason};
 use crate::{Diagnostic, RunResponse};
 
 /// The label of a state share's state.
@@ -474,7 +475,7 @@ fn draws_nothing(response: &RunResponse) -> bool {
         .flat_map(|m| &m.values)
         .flat_map(|v| &v.accuracy)
         .any(
-            |a| matches!(&a.kind, AccuracyKind::None { reason, .. } if reason == "no_random_draws"),
+            |a| matches!(&a.kind, AccuracyKind::None { reason, .. } if *reason == NoIntervalReason::NoRandomDraws),
         );
     said || response.warnings.iter().any(run_says)
 }
@@ -606,7 +607,7 @@ fn how_sure(
         ));
     }
     let same = statements().any(
-        |s| matches!(&s.kind, AccuracyKind::None { reason, .. } if reason == "no_variation_observed"),
+        |s| matches!(&s.kind, AccuracyKind::None { reason, .. } if *reason == NoIntervalReason::NoVariationObserved),
     );
     same.then(|| format!("It was the same in {}.", all_runs(runs)))
 }
@@ -1264,11 +1265,39 @@ fn variants(rows: &[Row<'_>], lines: &mut Vec<(String, String)>, style: Style) {
     }
 }
 
+/// The note on values without an error bar for `reason`, where one note is for all of them;
+/// `None` where each value has its own.
+fn once_note(reason: &NoIntervalReason, more_seeds: &str, runs: usize) -> Option<String> {
+    match reason {
+        NoIntervalReason::SingleReplication => {
+            Some(format!("One run, so no error bar. For one: {more_seeds}"))
+        }
+        NoIntervalReason::NoRandomDraws => Some(
+            "Exact: the model draws no random numbers, so every seed gives these numbers."
+                .to_owned(),
+        ),
+        NoIntervalReason::NoVariationObserved => Some(format!(
+            "Values without ± were the same in {}.",
+            all_runs(runs)
+        )),
+        NoIntervalReason::OneDefinedValue
+        | NoIntervalReason::Undefined
+        | NoIntervalReason::NoInterval
+        | NoIntervalReason::SinglePeriod
+        | NoIntervalReason::SingleRealization
+        | NoIntervalReason::NoSpread
+        | NoIntervalReason::TooFewPairs
+        | NoIntervalReason::UndefinedInRun
+        | NoIntervalReason::UnpairedShare
+        | NoIntervalReason::Other(_) => None,
+    }
+}
+
 /// `parts per hour`, for a metric whose unit is per second.
 fn rate_words(metric: &Metric) -> Option<String> {
     metric
         .unit
-        .strip_suffix("/s")
+        .per_second()
         .map(|per| format!("{} per hour", words::unit(per)))
 }
 
@@ -1733,14 +1762,15 @@ fn plain_notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
             for statement in &value.accuracy {
                 let note = match &statement.kind {
                     AccuracyKind::Sampling(_) | AccuracyKind::Binomial { .. } => None,
-                    AccuracyKind::None { reason, detail } => match reason.as_str() {
-                        "single_replication" | "no_random_draws" | "no_variation_observed" => None,
-                        // The document's words, not its code.
-                        _ => Some(format!(
-                            "{name}: no error bar: {}.",
-                            words::without_references(detail).trim_end_matches('.')
-                        )),
-                    },
+                    AccuracyKind::None { reason, detail } => {
+                        once_note(reason, "", 0).is_none().then(|| {
+                            // The document's words, not its code.
+                            format!(
+                                "{name}: no error bar: {}.",
+                                words::without_references(detail).trim_end_matches('.')
+                            )
+                        })
+                    }
                     AccuracyKind::Censored { units_inside, .. } if row.section == Section::Oee => {
                         Some(unjudged_note(
                             row.place().unwrap_or(""),
@@ -1910,23 +1940,15 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>], more_seeds: &str) -> Vec<Str
             for statement in value.accuracy.iter().filter(|a| !orders_say(row, a)) {
                 let (list, note) = match &statement.kind {
                     AccuracyKind::Sampling(interval) => (&mut first, sampling_note(interval)),
-                    AccuracyKind::None { reason, .. } => match reason.as_str() {
-                        "single_replication" => (
-                            &mut first,
-                            format!("One run, so no error bar. For one: {more_seeds}"),
-                        ),
-                        "no_random_draws" => (
-                            &mut first,
-                            "Exact: the model draws no random numbers, so every seed gives \
-                             these numbers."
-                                .to_owned(),
-                        ),
-                        "no_variation_observed" => (
-                            &mut same,
-                            format!("Values without ± were the same in {}.", all_runs(runs)),
-                        ),
-                        other => (&mut caveats, format!("{name}: no error bound ({other}).")),
-                    },
+                    AccuracyKind::None { reason, .. } => {
+                        match once_note(reason, more_seeds, runs) {
+                            Some(note) if *reason == NoIntervalReason::NoVariationObserved => {
+                                (&mut same, note)
+                            }
+                            Some(note) => (&mut first, note),
+                            None => (&mut caveats, format!("{name}: no error bound ({reason}).")),
+                        }
+                    }
                     AccuracyKind::Binomial { interval, .. } => {
                         (&mut first, binomial_note(interval.level, runs))
                     }
@@ -2084,15 +2106,15 @@ fn id_line(result: &ResultDocument) -> String {
 /// details; in the plain view, without it and to the digits that matter (ADR-0049 §3),
 /// in plain units (`parts per hour`).
 pub(super) fn value_text(metric: &Metric, value: &MetricValue, style: Style) -> String {
-    let unit = metric.unit.as_str();
+    let unit = &metric.unit;
     let Some(x) = value.value.as_f64() else {
         return scalar_text(value);
     };
     let hw = half_width(&value.accuracy);
-    if unit == "share" {
+    if *unit == MetricUnit::Share {
         return share_text(value, style);
     }
-    if unit == "s"
+    if *unit == MetricUnit::Seconds
         && let Ok(time) = SimDuration::from_secs_f64(x)
     {
         let hw = hw.and_then(|h| SimDuration::from_secs_f64(h).ok());
@@ -2101,7 +2123,7 @@ pub(super) fn value_text(metric: &Metric, value: &MetricValue, style: Style) -> 
             Style::Answer | Style::Technical => duration(time, hw),
         };
     }
-    if let Some(per) = unit.strip_suffix("/s") {
+    if let Some(per) = unit.per_second() {
         let (x, hw) = (x * 3600.0, hw.map(|h| h * 3600.0));
         return match style {
             Style::Technical => format!("{} {per}/h", number(x, hw)),
@@ -2115,8 +2137,8 @@ pub(super) fn value_text(metric: &Metric, value: &MetricValue, style: Style) -> 
         (Scalar::Number(_) | Scalar::Flag(_), Style::Answer | Style::Technical) => number(x, hw),
     };
     let unit = match style {
-        Style::Technical => unit,
-        Style::Plain | Style::Answer => words::unit(unit),
+        Style::Technical => unit.as_str(),
+        Style::Plain | Style::Answer => words::unit(unit.as_str()),
     };
     match unit {
         "" | "1" => amount,
@@ -2130,10 +2152,10 @@ fn bare_text(metric: &Metric, value: &MetricValue, style: Style) -> String {
     let text = value_text(metric, value, style);
     let unit = metric.unit.as_str();
     // The seconds of a time are a part of it, as in `57 min 30 s`.
-    if unit == "s" {
+    if metric.unit == MetricUnit::Seconds {
         return text;
     }
-    let suffix = match (style, unit.strip_suffix("/s")) {
+    let suffix = match (style, metric.unit.per_second()) {
         (Style::Technical, _) => format!(" {unit}"),
         (Style::Plain | Style::Answer, Some(per)) => format!(" {} per hour", words::unit(per)),
         (Style::Plain | Style::Answer, None) => format!(" {}", words::unit(unit)),
@@ -2172,7 +2194,7 @@ mod tests {
         };
         let metric = |unit: &str| Metric {
             name: "m".to_owned(),
-            unit: unit.to_owned(),
+            unit: unit.into(),
             over: Over::At {
                 at: SimDuration::ZERO,
             },
@@ -2190,7 +2212,7 @@ mod tests {
     fn columns_with_the_same_words_are_named_technically() {
         let metric = |name: &str| Metric {
             name: name.to_owned(),
-            unit: "items/s".to_owned(),
+            unit: MetricUnit::ItemsPerSecond,
             over: Over::At {
                 at: SimDuration::ZERO,
             },

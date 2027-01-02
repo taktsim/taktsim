@@ -6,6 +6,7 @@ use taktsim_model::{Encode, Fields, Json, Record, record_schema};
 use crate::comparison::record;
 use crate::result::{Accuracy, format_word};
 use crate::sweep_document::SweepFailure;
+use crate::vocabulary::MetricUnit;
 use crate::what_if_document::{DifferenceAccuracy, LabelMap, VerdictIntervalEntry};
 
 /// The format of an [`ExplainDocument`].
@@ -60,7 +61,7 @@ record! {
     pub struct ExplainEvidence ("a value of the run", "{metric: state_shares(cut), labels: {resource: cut, state: busy}, unit: share, value: 0.8, accuracy: []}") {
         req metric: String => "The metric, as in the result.",
         req labels: LabelMap => "Which row of the metric; empty for its only row.",
-        req unit: String => "The unit, the results' base unit.",
+        req unit: MetricUnit => "The unit, the results' base unit.",
         opt value: Option<f64> => "The value in the run that was explained; absent where it is undefined.",
         req accuracy: Vec<Accuracy> => "Its accuracy, as in that result.",
     }
@@ -140,7 +141,7 @@ pub struct ExplainDocument {
     /// Which row of it.
     pub labels: LabelMap,
     /// Its unit.
-    pub unit: String,
+    pub unit: MetricUnit,
     /// Which way is better: `higher` or `lower`.
     pub better: String,
     /// Its value today.

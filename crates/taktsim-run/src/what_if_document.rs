@@ -8,6 +8,7 @@ use taktsim_units::SimDuration;
 
 use crate::comparison::{Maybe, encode_values, record};
 use crate::result::{Accuracy, AnyJson, Labels, Over, Provenance, format_word};
+use crate::vocabulary::{MetricUnit, NoIntervalReason};
 
 /// The format of a [`WhatIfDocument`].
 ///
@@ -272,7 +273,7 @@ record! {
     pub struct DifferenceAccuracy ("a difference's accuracy", "{kind: paired, interval: {mean: 1.0, half_width: 0.5, level: 0.95}}") {
         req kind: String => "`paired`, `welch`, `one_side_exact`, `none`; or a note carried from a side, `censored` or `partly_undefined`.",
         opt interval: Option<DifferenceInterval> => "The 95 % interval.",
-        opt reason: Option<String> => "Why there is no interval.",
+        opt reason: Option<NoIntervalReason> => "Why there is no interval.",
         opt detail: Option<String> => "In words.",
         opt side: Option<String> => "The side a carried note comes from: `base` or `other`.",
         opt units_inside: Option<f64> => "A censored note's units inside at the end.",
@@ -362,7 +363,7 @@ pub struct ValueEntry {
     /// The row's labels, empty for a metric's only row.
     pub labels: LabelMap,
     /// The unit, the results' base unit.
-    pub unit: String,
+    pub unit: MetricUnit,
     /// The base's side.
     pub base: WhatIfSide,
     /// The other's side.
@@ -555,7 +556,7 @@ record! {
         req kind: String => "`binomial`, or `none`.",
         opt method: Option<String> => "`clopper_pearson`.",
         opt interval: Option<ShareIntervalEntry> => "The interval.",
-        opt reason: Option<String> => "Why there is none: `no_random_draws` or `undefined_in_run`.",
+        opt reason: Option<NoIntervalReason> => "Why there is none: `no_random_draws` or `undefined_in_run`.",
         opt detail: Option<String> => "In words.",
         opt stopping: Option<String> => "`sequential`, when the side stopped on its precision: the level is nominal.",
     }
@@ -591,7 +592,7 @@ record! {
         req labels: LabelMap => "The row's labels.",
         req operator: String => "`at_least` or `at_most`.",
         req value: f64 => "The value, in the row's base unit.",
-        req unit: String => "The row's unit.",
+        req unit: MetricUnit => "The row's unit.",
         req base: TargetSide => "The base run's share.",
         opt other: Option<TargetSide> => "The other run's share, with `<OTHER>`.",
     }

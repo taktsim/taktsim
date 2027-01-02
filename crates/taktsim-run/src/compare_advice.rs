@@ -14,6 +14,7 @@ use taktsim_stats::{
 use crate::compare::{
     FEWEST_READINGS, NOT_SHOWN_WITHIN, READINGS_FALL_SHORT, TOO_FEW_READINGS, fixed, short,
 };
+use crate::vocabulary::NoIntervalReason;
 use taktsim_model::Document;
 
 use crate::comparison::{CheckEntry, ComparisonDocument, CoverageWanted, NextStep};
@@ -302,7 +303,7 @@ pub(crate) fn too_little(e: &CheckEntry, readings: Option<u64>) -> String {
 /// Whether the model draws no random numbers for `e`, so that seeds change nothing.
 fn draws_nothing(e: &CheckEntry) -> bool {
     e.simulated.accuracy.iter().any(
-        |a| matches!(&a.kind, AccuracyKind::None { reason, .. } if reason == "no_random_draws"),
+        |a| matches!(&a.kind, AccuracyKind::None { reason, .. } if *reason == NoIntervalReason::NoRandomDraws),
     )
 }
 
@@ -740,6 +741,7 @@ mod tests {
         ThresholdEntry,
     };
     use crate::result::Accuracy;
+    use crate::vocabulary::NoIntervalReason;
 
     fn entry(gap: f64, half: f64, method: &str, simulated: &[f64], measured: &[f64]) -> CheckEntry {
         let side = |values: &[f64]| SideEntry {
@@ -1333,7 +1335,7 @@ mod tests {
         let mut of = |reason: &str, incomplete: bool, exact: bool| {
             e.reason = Some(reason.into());
             e.simulated.accuracy = if exact {
-                vec![Accuracy::none("no_random_draws", "…")]
+                vec![Accuracy::none(NoIntervalReason::NoRandomDraws, "…")]
             } else {
                 vec![]
             };

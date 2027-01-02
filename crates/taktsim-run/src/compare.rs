@@ -36,6 +36,7 @@ use crate::metrics::{ORDER, STOP};
 use crate::result::{Accuracy, AccuracyKind, Metric, Over, ResultDocument, SamplingInterval};
 use crate::store::{MODEL_FILE, RESULT_FILE, Store};
 use crate::text::numbers;
+use crate::vocabulary::{MetricUnit, NoIntervalReason};
 use crate::{ModelSource, check_filed_under, stored_model, stored_run_differs};
 
 /// The most errors one stage reports, as the CSV reader collects (ADR-0017).
@@ -3175,7 +3176,7 @@ pub(crate) fn short(v: f64) -> String {
 }
 
 /// A threshold in words: `5 % (0.000742 items/s)` or `0.05 share`.
-pub(crate) fn threshold_text(threshold: &ThresholdEntry, unit: &str) -> String {
+pub(crate) fn threshold_text(threshold: &ThresholdEntry, unit: &MetricUnit) -> String {
     match (threshold.relative, threshold.value) {
         (Some(r), Some(value)) => format!("{} % ({} {unit})", short(r * 100.0), short(value)),
         // Without a measured value, a relative threshold has none in the unit.
@@ -3222,7 +3223,8 @@ struct Simulated {
     exact: bool,
     /// The stored statement of a single row, carried over.
     accuracy: Option<Vec<Accuracy>>,
-    unit: String,
+    /// Without a word when the result does not have the metric.
+    unit: MetricUnit,
 }
 
 fn simulated(metrics: &[Metric], check: &Check, states: Option<&[String]>) -> Simulated {
@@ -3231,7 +3233,7 @@ fn simulated(metrics: &[Metric], check: &Check, states: Option<&[String]>) -> Si
             values: vec![],
             exact: false,
             accuracy: None,
-            unit: String::new(),
+            unit: MetricUnit::from(""),
         };
     };
     let rows: Vec<_> = metric
@@ -3284,7 +3286,7 @@ fn simulated(metrics: &[Metric], check: &Check, states: Option<&[String]>) -> Si
         .collect();
     let exact = rows.iter().any(|v| {
         v.accuracy.iter().any(
-            |a| matches!(&a.kind, AccuracyKind::None { reason, .. } if reason == "no_random_draws"),
+            |a| matches!(&a.kind, AccuracyKind::None { reason, .. } if *reason == NoIntervalReason::NoRandomDraws),
         )
     });
     let replications = rows
@@ -3320,10 +3322,14 @@ fn simulated(metrics: &[Metric], check: &Check, states: Option<&[String]>) -> Si
 }
 
 /// What can be said about one side's error, from its values (ADR-0024 §4).
-fn side_accuracy(values: &[Option<f64>], exact: bool, one: (&str, &str)) -> Vec<Accuracy> {
+fn side_accuracy(
+    values: &[Option<f64>],
+    exact: bool,
+    one: (NoIntervalReason, &str),
+) -> Vec<Accuracy> {
     if exact {
         return vec![Accuracy::none(
-            "no_random_draws",
+            NoIntervalReason::NoRandomDraws,
             "the model draws nothing, so the number is exact for this model",
         )];
     }
@@ -3331,10 +3337,13 @@ fn side_accuracy(values: &[Option<f64>], exact: bool, one: (&str, &str)) -> Vec<
     let mut out = Vec::new();
     let all_equal = defined.windows(2).all(|w| w[0].to_bits() == w[1].to_bits());
     match defined.len() {
-        0 => out.push(Accuracy::none("undefined", "no value is defined")),
+        0 => out.push(Accuracy::none(
+            NoIntervalReason::Undefined,
+            "no value is defined",
+        )),
         1 => out.push(Accuracy::none(one.0, one.1)),
         _ if all_equal => out.push(Accuracy::none(
-            "no_variation_observed",
+            NoIntervalReason::NoVariationObserved,
             "every value is the same; an interval of width zero would not be certainty",
         )),
         _ => out.push(
@@ -3346,7 +3355,7 @@ fn side_accuracy(values: &[Option<f64>], exact: bool, one: (&str, &str)) -> Vec<
                 },
                 // A number without a word on its error is not a result (spec §2).
                 Err(error) => Accuracy::none(
-                    "no_interval",
+                    NoIntervalReason::NoInterval,
                     &format!("an interval could not be computed: {error}"),
                 ),
             },
@@ -3559,8 +3568,8 @@ fn over_shifts(
         unit: each
             .iter()
             .map(|s| s.unit.clone())
-            .find(|u| !u.is_empty())
-            .unwrap_or_default(),
+            .find(|u| *u != "")
+            .unwrap_or_else(|| MetricUnit::from("")),
     };
     let per_shift = j
         .iter()
@@ -3586,8 +3595,8 @@ fn over_shifts(
 }
 
 /// The statement of one replication's value.
-const SINGLE_REPLICATION: (&str, &str) = (
-    "single_replication",
+const SINGLE_REPLICATION: (NoIntervalReason, &str) = (
+    NoIntervalReason::SingleReplication,
     "one replication has no interval; run several seeds",
 );
 
@@ -4008,20 +4017,20 @@ fn entry(
 }
 
 /// Why one measured value has no interval of its own: the word and the sentence.
-fn one_value(check: &Check, value: &Value_) -> (&'static str, &'static str) {
+fn one_value(check: &Check, value: &Value_) -> (NoIntervalReason, &'static str) {
     if value.per_shift.is_some() {
         (
-            "single_realization",
+            NoIntervalReason::SingleRealization,
             "the compared shifts of the data are one realization of a run, so one value; it is judged against the spread of the replications' means and, over two or more shifts, the plant's own spread beyond the model's",
         )
     } else if check.order().is_some() {
         (
-            "single_realization",
+            NoIntervalReason::SingleRealization,
             "an order is finished once, which has no interval; it is judged against how much the model's runs vary",
         )
     } else {
         (
-            "single_period",
+            NoIntervalReason::SinglePeriod,
             "one period has no interval; compare more periods",
         )
     }
@@ -4040,7 +4049,9 @@ mod tests {
 
     use taktsim_stats::Method;
 
-    use super::{PeriodUndefined, fixed, secs, shift_assumption, short, side_accuracy};
+    use super::{
+        NoIntervalReason, PeriodUndefined, fixed, secs, shift_assumption, short, side_accuracy,
+    };
     use crate::result::AccuracyKind;
 
     /// The rates of ADR-0043's table and ADR-0042 §4 at the edges of each band of shifts:
@@ -4079,13 +4090,17 @@ mod tests {
     #[test]
     fn a_failed_interval_is_said() {
         let values = [Some(f64::MAX), Some(-f64::MAX), Some(1.0)];
-        let accuracy = side_accuracy(&values, false, ("one", "one value"));
+        let accuracy = side_accuracy(
+            &values,
+            false,
+            (NoIntervalReason::SinglePeriod, "one value"),
+        );
         let [one] = accuracy.as_slice() else {
             unreachable!("{accuracy:?}")
         };
         assert!(
             matches!(&one.kind, AccuracyKind::None { reason, detail }
-                if reason == "no_interval" && detail.starts_with("an interval could not be computed: ")),
+                if *reason == NoIntervalReason::NoInterval && detail.starts_with("an interval could not be computed: ")),
             "{one:?}"
         );
     }
@@ -4097,7 +4112,7 @@ mod tests {
             values in proptest::collection::vec(proptest::option::of(any::<f64>()), 0..6),
             exact in any::<bool>(),
         ) {
-            prop_assert!(!side_accuracy(&values, exact, ("one", "one value")).is_empty());
+            prop_assert!(!side_accuracy(&values, exact, (NoIntervalReason::SinglePeriod, "one value")).is_empty());
         }
     }
 

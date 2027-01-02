@@ -223,7 +223,10 @@ fn a_side_that_draws_nothing_is_exact() {
     let throughput = value(&document, "throughput(sink)");
     assert_eq!(throughput.difference.accuracy[0].kind, "none");
     assert_eq!(
-        throughput.difference.accuracy[0].reason.as_deref(),
+        throughput.difference.accuracy[0]
+            .reason
+            .as_ref()
+            .map(taktsim_run::NoIntervalReason::as_str),
         Some("no_random_draws")
     );
     assert_eq!(throughput.verdict, "lower");
@@ -321,7 +324,13 @@ fn a_target_that_equals_the_value_is_reached() {
         assert_eq!(response.result.targets[0].base.of, 1);
         let accuracy = &response.result.targets[0].base.accuracy[0];
         assert_eq!(accuracy.kind, "none");
-        assert_eq!(accuracy.reason.as_deref(), Some("no_random_draws"));
+        assert_eq!(
+            accuracy
+                .reason
+                .as_ref()
+                .map(taktsim_run::NoIntervalReason::as_str),
+            Some("no_random_draws")
+        );
         // An exact model's one value: the hour delivers this many.
         exact_delivered(&store, &base)
     };

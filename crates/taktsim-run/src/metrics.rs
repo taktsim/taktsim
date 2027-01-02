@@ -20,42 +20,25 @@ use crate::order_metrics::order_rows;
 use crate::result::{
     Accuracy, AccuracyTarget, Metric, MetricValue, Over, Scalar, ShiftEntry, Unreported,
 };
+use crate::vocabulary::MetricUnit;
 
 /// The events an error shows.
 const RECENT: usize = 32;
-/// The unit of every metric here: the engine's items, in any domain. A lot of a
-/// continuous material is one item (spec §4); a quantity in a material's own unit
-/// is a declared KPI.
-pub(crate) const ITEMS: &str = "items";
-/// The unit of a rate of delivery.
-const ITEMS_PER_SECOND: &str = "items/s";
-/// The unit of a share of the window.
-const SHARE: &str = "share";
-/// The unit of a lead time.
-const SECONDS: &str = "s";
-/// The unit of a count of outcomes: a part inspected twice counts twice (ADR-0035 §8).
-const OUTCOMES: &str = "outcomes";
 /// The label of an outcome's row.
 const OUTCOME: &str = "outcome";
 /// The label of a lead time's statistic.
 pub(crate) const STATISTIC: &str = "statistic";
-/// The unit of a count of changeovers (ADR-0039 §7).
-const SETUPS: &str = "setups";
 /// The label of an OEE row (ADR-0039 §5).
 const FACTOR: &str = "factor";
 /// The label of a row of a line's station (ADR-0057 §6).
 const STATION: &str = "station";
 /// The label of a row of a kind of stop of a station (ADR-0067 §6).
 pub(crate) const STOP: &str = "stop";
-/// The unit of a count of those stops.
-const STOPS: &str = "stops";
 /// The factors of OEE, in the order of their rows; the last is their product.
 pub(crate) const FACTORS: [&str; 4] = ["availability", "performance", "quality", "oee"];
 /// The statistic a target on a lead time is about.
 pub(crate) const MEAN: &str = "mean";
 
-/// The unit of a count of orders (ADR-0056 §5).
-const ORDERS: &str = "orders";
 /// The label of an order's row.
 pub(crate) const ORDER: &str = "order";
 /// The metrics that say whether an order was on time and how late it was.
@@ -81,10 +64,10 @@ pub(crate) const STATUSES: [&str; 4] = ["on_time", "late", "open", "not_due"];
 pub(crate) const MAX: &str = "max";
 
 /// The unit of the rows of a KPI of kind `kpi`.
-pub(crate) const fn kpi_unit(kpi: Kpi) -> &'static str {
+pub(crate) const fn kpi_unit(kpi: Kpi) -> MetricUnit {
     match kpi {
-        Kpi::Deliveries => ITEMS_PER_SECOND,
-        Kpi::Occupancy | Kpi::AwaitingRelease | Kpi::GroupLosses => ITEMS,
+        Kpi::Deliveries => MetricUnit::ItemsPerSecond,
+        Kpi::Occupancy | Kpi::AwaitingRelease | Kpi::GroupLosses => MetricUnit::Items,
         Kpi::StateShares
         | Kpi::InProgress
         | Kpi::OutcomeShares
@@ -92,16 +75,16 @@ pub(crate) const fn kpi_unit(kpi: Kpi) -> &'static str {
         | Kpi::ChangeoverShare
         | Kpi::HeldUpShare
         | Kpi::GroupsOnTime
-        | Kpi::GroupsOnTimeInFull => SHARE,
+        | Kpi::GroupsOnTimeInFull => MetricUnit::Share,
         Kpi::Transit
         | Kpi::StopLengths
         | Kpi::GroupLateness
         | Kpi::GroupCompletion
-        | Kpi::GroupLeadTime => SECONDS,
-        Kpi::GroupStatuses => ORDERS,
-        Kpi::Outcomes => OUTCOMES,
-        Kpi::Changeovers => SETUPS,
-        Kpi::Stops => STOPS,
+        | Kpi::GroupLeadTime => MetricUnit::Seconds,
+        Kpi::GroupStatuses => MetricUnit::Orders,
+        Kpi::Outcomes => MetricUnit::Outcomes,
+        Kpi::Changeovers => MetricUnit::Setups,
+        Kpi::Stops => MetricUnit::Stops,
     }
 }
 
@@ -618,7 +601,7 @@ impl View<'_> {
         let (window, kpi_window, end) = (self.counted, self.kpi_window, self.at);
         let metric = |name: String, over: Over, count: u64| Metric {
             name,
-            unit: ITEMS.to_owned(),
+            unit: MetricUnit::Items,
             over,
             observables: Vec::new(),
             values: vec![MetricValue {
@@ -661,7 +644,7 @@ impl View<'_> {
             if !values.is_empty() {
                 metrics.push(Metric {
                     name: spec.metric.clone(),
-                    unit: spec.unit().to_owned(),
+                    unit: spec.unit(),
                     over: kpi_window,
                     observables: spec.observables.clone(),
                     values,
@@ -739,7 +722,7 @@ pub(crate) fn possible_unit(
     specs: &[KpiSpec],
     metric: &str,
     labels: &[(String, String)],
-) -> Option<&'static str> {
+) -> Option<MetricUnit> {
     // What a component did is counted once it did it (`View::metrics`).
     let is_count = ["created", "consumed", "delivered", "scrapped"]
         .iter()
@@ -751,7 +734,7 @@ pub(crate) fn possible_unit(
         })
         .any(|id| document.components().iter().any(|entry| entry.id() == id));
     if is_count {
-        return Some(ITEMS);
+        return Some(MetricUnit::Items);
     }
     let spec = specs.iter().find(|spec| spec.metric == metric)?;
     let is_fixed = spec.fixed_rows().iter().any(|row| {
@@ -1133,7 +1116,7 @@ pub(crate) struct KpiSpec {
 
 impl KpiSpec {
     /// The unit of its rows.
-    pub(crate) const fn unit(&self) -> &'static str {
+    pub(crate) const fn unit(&self) -> MetricUnit {
         kpi_unit(self.kpi)
     }
 

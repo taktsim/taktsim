@@ -714,7 +714,10 @@ fn a_model_against_itself_gives_no_significant_difference() {
             value.metric
         );
         assert_eq!(
-            value.difference.accuracy[0].reason.as_deref(),
+            value.difference.accuracy[0]
+                .reason
+                .as_ref()
+                .map(taktsim_run::NoIntervalReason::as_str),
             Some("no_variation_observed")
         );
     }

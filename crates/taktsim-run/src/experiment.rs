@@ -28,6 +28,7 @@ use crate::result::{
 };
 use crate::store::{Store, StoredResult, TRACE_FILE};
 use crate::trace_space::{Asked, TraceSpace};
+use crate::vocabulary::MetricUnit;
 use crate::warm_up::{self, PILOT, Rule};
 use crate::{One, Ready, RunRequest, RunResponse, Worked};
 
@@ -405,7 +406,7 @@ enum RowKind {
 #[derive(Debug, Clone)]
 struct PlanMetric {
     name: String,
-    unit: &'static str,
+    unit: MetricUnit,
     at_end: bool,
     kind: RowKind,
     required: bool,
@@ -432,16 +433,13 @@ pub(crate) struct RowPlan {
     targets: Targets,
 }
 
-/// The unit of M7's counters.
-const ITEMS: &str = "items";
-
 impl RowPlan {
     pub(crate) fn of<D: Domain>(registry: &Registry<D>, document: &Document) -> Self {
         let roles = registry.roles();
         let mut metrics = Vec::new();
         let count = |name: String, required: bool| PlanMetric {
             name,
-            unit: ITEMS,
+            unit: MetricUnit::Items,
             at_end: false,
             kind: RowKind::Zero,
             required,
@@ -685,7 +683,7 @@ impl RowPlan {
             }
             out.push(Metric {
                 name: metric.name.clone(),
-                unit: metric.unit.to_owned(),
+                unit: metric.unit.clone(),
                 over: if metric.at_end {
                     Over::At { at: end }
                 } else {
