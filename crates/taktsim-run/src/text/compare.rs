@@ -637,7 +637,7 @@ fn cells(entry: &CheckEntry, checks: &[CheckEntry]) -> [String; 5] {
 /// The model's and the measured value, rounded for a person (ADR-0049 §3). The measured
 /// one is a fact its reader knows, such as 15 stops a week, so it keeps two digits at least,
 /// however much it varies. The model's has the same places, so that the two can be compared,
-/// or its own where the data have no interval; of it, too, two digits are kept.
+/// or its own where the data have no interval or are zero; of it, too, two digits are kept.
 fn sides(entry: &CheckEntry) -> (String, String) {
     let unit = &entry.unit;
     let (simulated, measured) = (&entry.simulated, &entry.measured);

@@ -7,7 +7,7 @@
 //! Without it ([`rounded`], [`percent_rounded`], [`duration_rounded`]), as the plain
 //! views print a value, it keeps only the place of the error bar's first digit, and
 //! never more than three significant digits: the digits a reader can act on. Beside
-//! measured data ([`places_kept`]), it keeps two digits at least.
+//! measured data (`places_kept`), it keeps two digits at least.
 
 use taktsim_units::{Ratio, SimDuration};
 
@@ -215,7 +215,7 @@ pub(super) fn places_kept(x: f64, places: i32) -> Option<i32> {
     let most = first_digit(x)? + PLAIN_DIGITS - 1;
     let text = format!("{x:.1e}");
     let (_, exponent) = text.split_once('e')?;
-    let least = 1 - exponent.parse::<i32>().ok()?;
+    let least = (1 - exponent.parse::<i32>().ok()?).min(MAX_DECIMALS);
     Some(places.min(most).max(least))
 }
 
@@ -620,6 +620,8 @@ mod tests {
             (1234.5, 2, Some(-1)),
             (1.24, 0, Some(1)),
             (-0.034, 1, Some(3)),
+            // What a rounding error leaves of a zero.
+            (1e-17, 1, Some(MAX_DECIMALS)),
             (0.0, 1, None),
             (f64::NAN, 1, None),
         ] {

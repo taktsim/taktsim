@@ -64,7 +64,8 @@ A share is in percent, a rate per hour, a time in hours, minutes and seconds. Ro
 - A value with no interval keeps a few digits.
 - In `compare`, what was measured is a fact its reader knows: it keeps at least two significant
   digits however wide its interval, so 15 stops a week never read as 20. The model's value has the
-  same places, within two and three digits of its own.
+  same places, but never fewer than two digits or more than three; where the data have no interval
+  or are zero, the places of its own interval count.
 - On a row that does not match, the two values never print the same; both keep the places that
   first tell them apart.
 - In a what-if, the two sides agree with the difference printed beside them: where the usual
