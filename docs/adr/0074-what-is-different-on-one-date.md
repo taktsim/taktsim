@@ -1,6 +1,6 @@
 # ADR-0074: What is different on one date, and who is missing
 
-- Status: accepted (2027-01-02, PR #376)
+- Status: accepted (2027-01-02, PR #376 and, for §6, PR #377)
 - Blocks: M46
 - Amends: spec §4, §14; ADR-0020 §8; ADR-0037 §2, §3, §7; ADR-0068 §3, §6, §7
 
@@ -67,9 +67,8 @@ night that repeats the hour it is the first 02:30. So an exception that writes t
 - If more are on a task than will be there, `work` decides, as at the end of a shift (ADR-0068 §3):
   with `finish` they finish it and are missing then; with `pause` the task that came last loses its
   people first, and keeps its place and the time it has left.
-- A task that needs more people than are there waits. That is no error, as the next shift may have them.
-  Nor is it at the end of a run: who is missing in its last shift comes back after it, so the run
-  reached its horizon and did not stall, also if it ends just as a shift begins.
+- A task that needs more people than are there waits. That is no error, as the next shift may have them;
+  and a run that ends before they are back did not stall.
 
 ### 5. Trace and results
 
@@ -104,8 +103,9 @@ night that repeats the hour it is the first 02:30. So an exception that writes t
 - The draws say how many are missing, not who: §4 holds, and the last numbers are marked.
 - **An entry of `exceptions` never changes who is missing in another shift.** So the draws follow the
   calendar without its exceptions. A number stated for a date replaces the draw, and a closed shift
-  takes its own all the same. An extra shift has none: who was missing in the usual shift before it
-  still is, or in the first one if none came before.
+  takes its own all the same. An extra shift has none: who was drawn for the usual shift before it
+  is missing, or for the first one if none came before. Beyond 10,000 usual shifts of a calendar in one
+  run, which only closed shifts make possible, the draws follow the calendar with its exceptions.
 - The group follows a calendar in `shifts`, or the model is refused: without one there is no shift.
 - The key is part of the component, so of the system hash.
 
@@ -114,6 +114,7 @@ night that repeats the hour it is the first 02:30. So an exception that writes t
 | Instead of | Rejected | Because |
 | --- | --- | --- |
 | a section of its own | `exceptions` in the calendar, as spec §4 had it | every new week would end every fitted model |
+| a section of its own | `exceptions` in `experiment` | a run with another horizon would have to repeat them |
 | `extra: true` | an entry on a day without the shift adds it | a mistyped date would silently add a shift |
 | `to: "12:00"` and the late shift closed | `closed_from: "12:00"` for the whole calendar | no later start, no overtime, and with a night shift the date is unclear |
 | `missing: 1` | `people: 2`, the number there | another size of the group would change every exception |
