@@ -6,6 +6,7 @@ import type { Part } from './model.ts';
 import { column, STRETCHES } from './recording/overview.ts';
 import type { Course, Look, Overview } from './recording/overview.ts';
 import type { BlockRecording } from './recording/recording.ts';
+import { momentAt, placeOf } from './run.ts';
 import type { Words } from './words.ts';
 
 /** More rows than this would be too thin to read. */
@@ -131,8 +132,7 @@ export class Strip {
     const top = this.#top;
     const row = Math.floor(((y - top) / (height - CLOCK - top)) * this.#rows.length);
     const part = this.#recording.model.parts[this.#rows[Math.max(0, Math.min(this.#rows.length - 1, row))] ?? -1];
-    const { from, horizon } = this.#recording;
-    const time = from + Math.max(0, Math.min(1, x / width)) * (horizon - from);
+    const time = momentAt(this.#recording, x / width);
     const when = moment(time, this.#recording.model.local, this.#words, false);
     this.#tip.textContent = part === undefined ? when : `${when}  ${part.id}`;
     this.#tip.hidden = false;
@@ -174,8 +174,7 @@ export class Strip {
     const colour = (name: string): string => style.getPropertyValue(`--${name}`).trim();
     const paint = new Paint(g, colour, 1 / ratio);
     // What has not been read yet stays empty, without the line that a waiting station stands on.
-    const { from, horizon } = this.#recording;
-    const known = width * Math.max(0, Math.min(1, (till - from) / (horizon - from || 1)));
+    const known = width * Math.max(0, Math.min(1, placeOf(this.#recording, till)));
     const tall = (height - CLOCK - top) / Math.max(1, this.#rows.length);
     if (this.#calendar >= 0) this.#row(paint, courses[this.#calendar]!, 0, BAND - 3, width, known);
     this.#rows.forEach((part, i) => {
@@ -214,7 +213,7 @@ export class Strip {
     const all = marks(horizon, whole * (APART / width), model.local, this.#words).filter(({ time }) => time >= from);
     const shown = all.map(({ time, text }) => {
       const wide = g.measureText(text).width;
-      const x = ((time - from) / whole) * width;
+      const x = placeOf(this.#recording, time) * width;
       const middle = x - wide / 2;
       // A text at an edge moves inside.
       const left = Math.max(0, Math.min(width - wide, middle));

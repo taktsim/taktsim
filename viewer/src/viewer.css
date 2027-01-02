@@ -415,17 +415,34 @@ div.entry > .row {
 .station .share {
   color: var(--ink-muted);
 }
+/* Only for a screen reader. */
+#heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 /* A stop of a day: whether the day has it, and what it cost. */
 .stop {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 10px;
   border-top: 1px solid var(--line);
 }
-.stop > input {
+/* The whole left side of the row is pressed, not only the box. */
+.stop > label {
+  display: grid;
+  place-content: start;
+  width: 28px;
+  min-height: 44px;
+  padding-top: 13px;
+  cursor: pointer;
+}
+.stop input {
   width: 18px;
   height: 18px;
-  margin: 13px 0 0;
+  margin: 0;
   accent-color: var(--ink);
   cursor: pointer;
 }

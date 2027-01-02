@@ -27,6 +27,9 @@ export interface DayStop {
   readonly if_waiting?: { readonly parts: DayParts; readonly waited: readonly number[] };
 }
 
+/** A stop that began in the working time before the day and went on into it. */
+export type EarlierStop = Pick<DayStop, 'station' | 'reason' | 'from' | 'lasts'>;
+
 /** What several stops cost together, and the sum of what each costs by itself. */
 export interface Together {
   readonly stops: readonly number[];
@@ -44,10 +47,15 @@ export interface StopCosts {
   readonly replayed: { readonly seeds: readonly number[]; readonly parts?: number };
   /** What is missing beside the stops; below 0 the line made more. */
   readonly missing?: DayParts;
+  /** How many more the model usually makes than the line, in the hours of this day. */
+  readonly usual_gap?: { readonly parts: number };
   readonly ordinary_days: { readonly days: readonly unknown[] };
   /** What cost the most first. */
   readonly stops: readonly DayStop[];
+  readonly from_before: readonly EarlierStop[];
   readonly all_together?: Together;
+  /** Stops without a cost, and why, such as `max_stops`. */
+  readonly not_tried: readonly { readonly reason: string; readonly stops: readonly number[] }[];
   readonly still_drawn: readonly { readonly station: string; readonly stops: readonly string[] }[];
   readonly unused_names: readonly { readonly entity: string; readonly signal: string }[];
   readonly warnings: readonly { readonly message: string }[];
@@ -102,11 +110,18 @@ export const costOf = (words: Words, { cost }: DayStop): string =>
   cost === undefined ? words.stops.notTried : partsOf(words, cost);
 
 /** What a stop was: its reason, when it began and how long it took. */
-export const aboutStop = (words: Words, { document: { day } }: Day, { reason, from, lasts }: DayStop): string => {
-  // A day is a shift, which can go on after midnight.
-  const time = from.startsWith(day) ? from.slice(11, 16) : `${from.slice(0, 10)} ${from.slice(11, 16)}`;
-  return `${reason}, ${words.stops.at(time)}, ${amount(words, 's', lasts, null)}`;
-};
+export const aboutStop = (words: Words, day: Day, { reason, from, lasts }: EarlierStop): string =>
+  `${reason}, ${timeIn(words, day, from)}, ${amount(words, 's', lasts, null)}`;
+
+/** A time of the day; one of another date has it, as a day is a shift, which can go on after midnight. */
+const timeIn = (words: Words, { document: { day } }: Day, from: string): string =>
+  words.stops.at(from.startsWith(day) ? from.slice(11, 16) : `${from.slice(0, 10)} ${from.slice(11, 16)}`);
+
+/** The stops from before the day that go on into it, of one station or of all: they are played, and have no cost. */
+export const fromBefore = (words: Words, day: Day, only?: string): string[] =>
+  day.document.from_before
+    .filter(({ station }) => only === undefined || station === only)
+    .map((stop) => words.stops.fromBefore(stop.station, stop.reason, timeIn(words, day, stop.from)));
 
 /** What it cost if others waited for its people. */
 export const ifWaiting = (words: Words, { if_waiting }: DayStop): string | null =>
@@ -125,13 +140,20 @@ export function madeOn(words: Words, { document: { counted, replayed } }: Day): 
 
 /** The answer on the day: whether something is missing that no stop explains. */
 export function answerOfDay(words: Words, { document }: Day): string {
-  const { answer, reason = '', missing, ordinary_days } = document;
+  const { answer, reason = '', missing, ordinary_days, usual_gap } = document;
   const say = words.stops;
   if (missing === undefined) return say.cannotTell[reason]?.(ordinary_days.days.length) ?? say.noAnswer;
   const turned = { value: Math.abs(missing.value), upper: Math.abs(missing.value) + half(missing) };
   const parts = partsOf(words, turned);
-  if (answer === 'missing') return say.missing(parts);
-  return answer === 'more_than_explained' ? say.more(parts) : say.explained;
+  const said =
+    answer === 'missing'
+      ? say.missing(parts)
+      : answer === 'more_than_explained'
+        ? say.more(parts)
+        : say.explained(parts, missing.value < 0);
+  if (usual_gap === undefined) return said;
+  const usual = amount(words, 'parts', Math.abs(usual_gap.parts), null);
+  return `${said} ${say.usually(usual, usual_gap.parts < 0)}`;
 }
 
 const half = ({ value, upper = value }: DayParts): number => upper - value;
@@ -161,15 +183,23 @@ function sumOf(words: Words, { stops, parts, one_by_one }: Together): string {
 /** What one has to know of the costs. */
 export function dayNotes(words: Words, day: Day): string[] {
   const say = words.stops;
-  const { stops, still_drawn, unused_names, warnings, replayed } = day.document;
+  const { stops, not_tried, still_drawn, unused_names, warnings } = day.document;
   const names = (all: readonly string[]): string => [...new Set(all)].join(', ');
   return [
     ...(unused_names.length > 0 ? [say.unused(names(unused_names.map((one) => `${one.entity}: ${one.signal}`)))] : []),
-    ...(stops.some(({ cost }) => cost !== undefined) ? [say.tooHigh(replayed.seeds.length)] : []),
+    ...tooHigh(words, day, stops),
+    // Where nothing can be said the answer says why.
+    ...(hasCosts(day)
+      ? not_tried.flatMap(({ reason, stops: left }) => say.whyNotTried[reason]?.(left.length) ?? [])
+      : []),
     ...(still_drawn.length > 0 ? [say.stillDrawn(names(still_drawn.map(({ station }) => station)))] : []),
     ...warnings.map(({ message }) => message),
   ];
 }
+
+/** That the costs are too high, and why, where any of these stops has one. */
+export const tooHigh = (words: Words, { document: { replayed } }: Day, stops: readonly DayStop[]): string[] =>
+  stops.some(({ cost }) => cost !== undefined) ? [words.stops.tooHigh(replayed.seeds.length)] : [];
 
 /** What a person changes: stops to strike out, and stops to bring back. */
 export interface Strike {
@@ -177,19 +207,25 @@ export interface Strike {
   readonly back: readonly number[];
 }
 
+/** What a tick asks for: a stop that the day has again, or no longer. */
+export const tick = ({ number }: DayStop, has: boolean): Strike =>
+  has ? { out: [], back: [number] } : { out: [number], back: [] };
+
 /**
- * Asks the program to play the day so; the answer comes with the recording. The program knows what is struck out, so that
+ * Asks the program to play the day so, and tells whether it takes that; the answer comes with the recording. The program knows what is struck out, so that
  * two quick clicks, or two open pages, add up.
  */
-export async function strike(change: Strike): Promise<void> {
+export async function strike(change: Strike): Promise<boolean> {
   try {
-    await fetch('without', {
+    const { ok } = await fetch('without', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(change),
     });
+    return ok;
   } catch (error) {
     // The line above the drawing says that the program is gone.
     console.warn('taktsim view:', error);
+    return false;
   }
 }

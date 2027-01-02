@@ -36,12 +36,13 @@ import { readResults } from './results.ts';
 import type { Results } from './results.ts';
 import { batchesFor, lightMap, SceneBuilder } from './scene.ts';
 import type { Frame } from './scene.ts';
+import { isMissed, momentAt, placeOf } from './run.ts';
 import { keep, setting } from './settings.ts';
 import { STEP } from './shaders.ts';
 import { NO_SHAPES, Shapes } from './shapes.ts';
 import type { ShapesFile } from './shapes.ts';
-import { marksOfDay, strike } from './stops.ts';
-import type { Day, Strike } from './stops.ts';
+import { marksOfDay, strike, withoutStruck } from './stops.ts';
+import type { Day } from './stops.ts';
 import { Strip } from './strip.ts';
 import { THEMES } from './theme.ts';
 import type { ThemeName } from './theme.ts';
@@ -279,6 +280,10 @@ export class App implements Listener {
     // The days before only lead to the one that is asked about.
     if (day !== null) this.#playback.newest?.showFrom(day.begins);
     this.#learn(this.#days, day);
+    // The panel is made anew with each recording, and a screen reader only follows an element that stays.
+    const said = (day === null ? null : withoutStruck(this.#words, day)) ?? '';
+    const heard = byId('heard');
+    if (heard.textContent !== said) heard.textContent = said;
   }
 
   /** Something was found of the newest run: the names and the panel say it. */
@@ -409,9 +414,7 @@ export class App implements Listener {
         );
         this.#layOut(true);
       },
-      strike: (change: Strike): void => {
-        void strike(change);
-      },
+      strike,
       wholeLine: (): void => {
         this.#select(-1);
         this.#fit();
@@ -755,10 +758,7 @@ export class App implements Listener {
     const camera = this.#camera;
     const follow = calm ? 1 : 1 - Math.exp(-seconds * 9);
     for (const key of ['x', 'z', 'zoom'] as const) camera[key] += (this.#goal[key] - camera[key]) * follow;
-    this.#slider.style.setProperty(
-      '--played',
-      String((this.#playback.time - recording.from) / (recording.horizon - recording.from || 1)),
-    );
+    this.#slider.style.setProperty('--played', String(placeOf(recording, this.#playback.time)));
     // A jump with much to read takes a few turns, and until then the last picture stays.
     const time = recording.moment(this.#playback.time);
     if (time !== this.#playback.time) {
@@ -767,7 +767,7 @@ export class App implements Listener {
     }
     const tracks = recording.at(time);
     byId('waiting').textContent =
-      tracks !== null || this.#playback.problem !== null
+      tracks !== null || this.#playback.problem !== null || isMissed(recording)
         ? ''
         : this.#playback.time > recording.end
           ? this.#words.waitingForMoment(moment(this.#playback.time, recording.model.local, this.#words))
@@ -1210,8 +1210,7 @@ export class App implements Listener {
       const { left, width } = slider.getBoundingClientRect();
       const recording = this.#shown?.recording;
       if (recording === undefined) return;
-      const { from, horizon } = recording;
-      this.#seek(from + ((event.clientX - left) / width) * (horizon - from));
+      this.#seek(momentAt(recording, (event.clientX - left) / width));
     };
     slider.addEventListener('pointerdown', (event) => {
       this.#playback.held = true;

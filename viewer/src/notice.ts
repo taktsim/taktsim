@@ -59,6 +59,7 @@ export function noticeLines<R extends Playable>(words: Words, playback: Playback
     for (const error of errors) lines.push(...describe(words, file, error));
   }
   if (shown !== null && remark === 'ends before') lines.push(words.runEndsBefore(end(shown)));
+  if (shown !== null && remark === 'ends before day') lines.push(words.runEndsBeforeDay(end(shown)));
   if (shown !== null && remark === 'ends' && problem?.ofRun !== true) lines.push(words.runEnds(end(shown)));
   return lines;
 }

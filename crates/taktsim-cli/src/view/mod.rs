@@ -821,9 +821,21 @@ fn shown_part(result: &Json) -> Json {
 }
 
 fn recording_too_long(purpose: Purpose, limit: usize) -> Failure {
-    let what = match purpose {
-        Purpose::Follows | Purpose::Stored | Purpose::Day => "the run is shown up to here",
-        Purpose::Saved => "no page is saved",
+    let shorter = (
+        "experiment.horizon",
+        "a run whose recording fits, such as one with a shorter horizon",
+    );
+    let (what, (at, allowed)) = match purpose {
+        Purpose::Follows | Purpose::Stored => ("the run is shown up to here", shorter),
+        Purpose::Saved => ("no page is saved", shorter),
+        // The horizon is not the model's: the run goes on to the end of the day.
+        Purpose::Day => (
+            "the run to the day is shown up to here",
+            (
+                "experiment.start",
+                "a run whose recording fits, such as one with a later `experiment.start`, nearer to the day",
+            ),
+        ),
     };
     let line = Diagnostic::error(
         "view.recording_too_long",
@@ -832,8 +844,8 @@ fn recording_too_long(purpose: Purpose, limit: usize) -> Failure {
             limit / MIB
         ),
     )
-    .at("experiment.horizon")
-    .allowed("a run whose recording fits, such as one with a shorter horizon");
+    .at(at)
+    .allowed(allowed);
     Failure::new(FailureClass::RunFailed, vec![line])
 }
 
@@ -879,5 +891,9 @@ mod tests {
         assert_eq!((end[4], errors[4]), (2, 3));
         let said = String::from_utf8(errors[5..].to_vec()).unwrap();
         assert!(said.contains("view.recording_too_long"), "{said}");
+        // The horizon of a day is not the model's to change.
+        let of = |purpose| recording_too_long(purpose, MIB).diagnostics[0].path.clone();
+        assert_eq!(of(Purpose::Follows).as_deref(), Some("experiment.horizon"));
+        assert_eq!(of(Purpose::Day).as_deref(), Some("experiment.start"));
     }
 }

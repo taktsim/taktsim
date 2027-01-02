@@ -321,6 +321,28 @@ test('an included file with the name of the model is named, and errors of a run 
   assert.deepEqual(lines(), ['The run of line.yaml stopped at 00:16:40.', 'no space']);
 });
 
+test('a recording that ended before the day: the clock stays where the day begins, and a line says why', () => {
+  const play = new Playback<Playable>();
+  const cut: Playable = { ...run(500), from: 600 };
+  play.start(cut, 0);
+  play.change(PATIENCE);
+  play.advance(0.1);
+  assert.deepEqual([play.time, play.remark], [600, null], 'it may still come');
+  play.play(true);
+  play.finish([]);
+  play.advance(0.1);
+  assert.deepEqual([play.time, play.playing], [600, false]);
+  for (const [words, said] of [
+    [english, /^The recording ended at 00:08:20, before this day/],
+    [german, /^Die Aufnahme endete bei 00:08:20, vor diesem Tag/],
+  ] as const)
+    assert.match(noticeLines(words, play)[0]!, said);
+  play.seek(100);
+  play.play(true);
+  play.advance(0.1);
+  assert.deepEqual([play.time, play.playing, play.remark], [600, false, 'ends before day']);
+});
+
 test('a run that is shown from a later moment on opens there, and goes no further back', () => {
   const play = new Playback<Playable>();
   play.start({ ...run(1000, true), from: 600 }, 0);

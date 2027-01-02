@@ -3,7 +3,7 @@
 //! stops of the data and without one of them, and writes nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use taktsim_adapters::csv::Import;
@@ -194,7 +194,7 @@ pub fn stop_costs<D: Domain>(
 /// fn without_two(registry: &Registry<Flow>, request: &StopCostsRequest<'_>) -> Result<Option<f64>, Failure> {
 ///     let day = DayOfStops::play(registry, request)?;
 ///     let worst = day.document().stops.first().map_or(1, |stop| stop.number);
-///     Ok(day.without(registry, &[1, worst])?.map(|both| both.parts.value))
+///     Ok(day.without(registry, &[1, worst], None)?.map(|both| both.parts.value))
 /// }
 /// ```
 pub struct DayOfStops {
@@ -294,7 +294,8 @@ impl DayOfStops {
     }
 
     /// What the day makes more without the stops of these numbers, all together; `None` where
-    /// the day has no costs, because the model was not shown to fit its line or time ran out.
+    /// the day has no costs, because the model was not shown to fit its line or time ran out, and
+    /// where `cancel` was set meanwhile: no run starts after that.
     ///
     /// # Errors
     ///
@@ -306,13 +307,14 @@ impl DayOfStops {
     /// use taktsim_run::{DayOfStops, Failure};
     ///
     /// fn more(registry: &Registry<Flow>, day: &DayOfStops) -> Result<Option<f64>, Failure> {
-    ///     Ok(day.without(registry, &[3, 5])?.map(|both| both.parts.value))
+    ///     Ok(day.without(registry, &[3, 5], None)?.map(|both| both.parts.value))
     /// }
     /// ```
     pub fn without<D: Domain>(
         &self,
         registry: &Registry<D>,
         numbers: &[u32],
+        cancel: Option<&AtomicBool>,
     ) -> Result<Option<StopsTogether>, Failure> {
         self.line.check_without(numbers)?;
         let stops: Vec<u32> = BTreeSet::from_iter(numbers.iter().copied())
@@ -325,7 +327,10 @@ impl DayOfStops {
             registry,
             seeds: &self.seeds,
             check: self.line.check(),
-            deadline: None,
+            until: Until {
+                deadline: None,
+                cancel,
+            },
         };
         let variant = [self.line.left_out(&stops)];
         let parts = self.line.parts_without(&runs, &variant, &self.made)?;
@@ -989,7 +994,10 @@ impl Line {
             registry,
             seeds,
             check: self.check(),
-            deadline,
+            until: Until {
+                deadline,
+                cancel: None,
+            },
         };
         let mut document = self.document::<D>(&hours, seeds);
         let Some(base) = self.base(&runs)? else {
@@ -1236,7 +1244,7 @@ impl Line {
         let days = calendar.shifts.len();
         let places = Places::of(runs.registry, self.base.document())
             .over_days(calendar, self.all.of_periods);
-        let found = in_parallel(runs.seeds.len(), runs.deadline, |at| {
+        let found = in_parallel(runs.seeds.len(), &runs.until, |at| {
             runs.whole(&self.base, &places, runs.seeds[at])
         });
         let found: Option<Vec<ResultDocument>> = found
@@ -1622,7 +1630,7 @@ impl Line {
         specs.retain(|spec| spec.metric == runs.check.metric);
         let each = runs.seeds.len();
         let window = self.window(self.day);
-        let made = in_parallel(models.len() * each, runs.deadline, |job| {
+        let made = in_parallel(models.len() * each, &runs.until, |job| {
             let (model, seed) = (&models[job / each], runs.seeds[job % each]);
             let rate = runs.only_the_count(model, &places, &specs, seed)?;
             Ok(parts(rate, window))
@@ -1966,7 +1974,7 @@ struct Runs<'a, D: Domain> {
     seeds: &'a [Option<u64>],
     /// The check that counts.
     check: &'a Check,
-    deadline: Option<Instant>,
+    until: Until<'a>,
 }
 
 impl<D: Domain> Runs<'_, D> {
@@ -2026,11 +2034,29 @@ impl<D: Domain> Runs<'_, D> {
     }
 }
 
+/// Until when runs may start.
+#[derive(Clone, Copy)]
+struct Until<'a> {
+    deadline: Option<Instant>,
+    /// Nobody wants the answer any more.
+    cancel: Option<&'a AtomicBool>,
+}
+
+impl Until<'_> {
+    fn is_over(&self) -> bool {
+        self.deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+            || self
+                .cancel
+                .is_some_and(|cancel| cancel.load(Ordering::Relaxed))
+    }
+}
+
 /// `job` for each number below `jobs`, on all processors, each started only before the
 /// deadline: its answer, or `None` for one not started.
 fn in_parallel<T: Send>(
     jobs: usize,
-    deadline: Option<Instant>,
+    until: &Until<'_>,
     job: impl Fn(usize) -> Result<T, Failure> + Sync,
 ) -> Vec<Option<Result<T, Failure>>> {
     let next = AtomicUsize::new(0);
@@ -2039,7 +2065,7 @@ fn in_parallel<T: Send>(
         let mut done = Vec::new();
         loop {
             let at = next.fetch_add(1, Ordering::Relaxed);
-            if at >= jobs || deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            if at >= jobs || until.is_over() {
                 return done;
             }
             done.push((at, job(at)));

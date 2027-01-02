@@ -209,6 +209,27 @@ export interface Tracks {
 
 export const pathKey = (from: number, to: number): number => from * 2 ** 21 + to;
 
+/** What of a run is shown: from `from` to `horizon`, as far as it has arrived. */
+export interface Extent {
+  /** The first moment that is shown; without it the start. */
+  readonly from?: number;
+  /** Seconds the run is to last. */
+  readonly horizon: number;
+}
+
+/** Nothing of what is to be shown will come: the recording has ended before it begins, such as at its limit. */
+export const isMissed = ({ from = 0, end, complete }: { from?: number; end: number; complete: boolean }): boolean =>
+  from > 0 && complete && end <= from;
+
+/** Where a moment stands in what is shown, from 0 to 1, and back. */
+export const placeOf = ({ from = 0, horizon }: Extent, time: number): number => (time - from) / (horizon - from || 1);
+export const momentAt = ({ from = 0, horizon }: Extent, place: number): number =>
+  from + Math.max(0, Math.min(1, place)) * (horizon - from);
+
+/** So many since `from`, in an hour; null while that says little. */
+export const hourly = (count: number, { from = 0 }: { from?: number }, time: number): number | null =>
+  time - from > 600 ? (count / (time - from)) * 3600 : null;
+
 /** One run that arrives in blocks. */
 export interface Recording {
   readonly run: number;

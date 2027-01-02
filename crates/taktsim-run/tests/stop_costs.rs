@@ -2,6 +2,7 @@
 //! chance in them, one part per minute and no buffer, so a minute lost is a part lost.
 
 use std::fmt::Write as _;
+use std::sync::atomic::AtomicBool;
 
 use taktsim_model::{Format, decode_str};
 use taktsim_run::{
@@ -272,11 +273,17 @@ fn a_day_is_played_again_without_any_of_its_stops() {
     near(day.begins().as_secs_f64(), 11.0 * 3600.0);
     // The order and a number that comes twice change nothing.
     let asked = ask(&model, &csv, |r| r.without = &[1, 3]).unwrap();
-    assert_eq!(day.without(&registry, &[3, 1, 3]).unwrap(), asked.without);
-    assert_eq!(day.without(&registry, &[]).unwrap(), None);
+    assert_eq!(
+        day.without(&registry, &[3, 1, 3], None).unwrap(),
+        asked.without
+    );
+    assert_eq!(day.without(&registry, &[], None).unwrap(), None);
+    let cancel = AtomicBool::new(true);
+    let cut = day.without(&registry, &[3, 1], Some(&cancel));
+    assert_eq!(cut.unwrap(), None);
     assert!(day.model(&registry, &[2]).is_ok());
     for refused in [
-        day.without(&registry, &[4]).unwrap_err(),
+        day.without(&registry, &[4], None).unwrap_err(),
         day.model(&registry, &[0]).unwrap_err(),
     ] {
         assert_eq!(refused.diagnostics[0].type_name, "stop_costs.without");

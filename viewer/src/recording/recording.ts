@@ -2,7 +2,7 @@
 import { movesWithLine, readModel } from '../model.ts';
 import type { Model } from '../model.ts';
 import type { ModelDocument } from '../generated/model.ts';
-import { pathKey, WAIT_REASONS } from '../run.ts';
+import { isMissed, pathKey, WAIT_REASONS } from '../run.ts';
 import type {
   ComponentTrack,
   Crew,
@@ -215,7 +215,7 @@ export class BlockRecording implements Recording {
   }
 
   at(time: number): Tracks | null {
-    if (this.#packed.length === 0 || time > this.end) return null;
+    if (this.#packed.length === 0 || time > this.end || isMissed(this)) return null;
     this.#leaveOut();
     this.#adopt(time);
     this.#read(this.#window, time);
@@ -225,7 +225,7 @@ export class BlockRecording implements Recording {
 
   /** The tracks around a moment for somebody who only looks for something: what `moment` tells stays as it was. */
   peek(time: number): Tracks | null {
-    if (this.#packed.length === 0 || time > this.end) return null;
+    if (this.#packed.length === 0 || time > this.end || isMissed(this)) return null;
     this.#leaveOut();
     if (this.#holds(this.#window, time)) return this.#window.tracks;
     this.#read(this.#aside, time);

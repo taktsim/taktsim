@@ -39,7 +39,7 @@ import {
   shown as shownAs,
 } from './results.ts';
 import type { Results } from './results.ts';
-import { PERSON_STATES, PIECE_STATES, STATION_STATES } from './run.ts';
+import { hourly, isMissed, PERSON_STATES, PIECE_STATES, STATION_STATES } from './run.ts';
 import type { ComponentTrack, Recording, Tracks } from './run.ts';
 import {
   aboutStop,
@@ -48,12 +48,15 @@ import {
   costOf,
   dayNotes,
   hasCosts,
+  fromBefore,
   ifWaiting,
   madeOn,
   markOf,
   momentOfStop,
   stopsOf,
+  tick,
   titleOfDay,
+  tooHigh,
   withoutStruck,
 } from './stops.ts';
 import type { Day, DayStop, Strike } from './stops.ts';
@@ -86,8 +89,8 @@ export interface PanelActions {
   moved(part: number): boolean;
   /** Back to where the layout puts it by itself; with -1 everything. */
   putBack(part: number): void;
-  /** Plays the day without some of its stops, or with them again. */
-  strike(change: Strike): void;
+  /** Plays the day without some of its stops, or with them again; `false` if that is refused. */
+  strike(change: Strike): Promise<boolean>;
 }
 
 /** What was found of the run beside it, each null if nobody asked for it. */
@@ -303,20 +306,22 @@ export class Panel {
     results.hidden = true;
     const note = element('p', 'note', words.noErrorBar);
     note.hidden = this.#day !== null;
+    const since = element('small', '', this.#day === null ? words.delivered : words.stops.delivered);
+    const big = element('div', 'big', total, since, rate);
+    const two = element(
+      'div',
+      'two',
+      element('div', '', inside, words.onTheLine),
+      element('div', '', down, words.brokenDown),
+    );
     const node = element(
       'div',
       'view',
       ...this.#first(),
       ...this.#fitted(null),
       ...this.#stopsOfDay(),
-      element(
-        'div',
-        'big',
-        total,
-        element('small', '', this.#day === null ? words.delivered : words.stops.delivered),
-        rate,
-      ),
-      element('div', 'two', element('div', '', inside, words.onTheLine), element('div', '', down, words.brokenDown)),
+      big,
+      two,
       this.#orders,
       results,
       element('div', '', element('h2', '', words.stations), list),
@@ -333,11 +338,12 @@ export class Panel {
     };
     const update = (tracks: Tracks | null, time: number): void => {
       place.update();
+      big.hidden = two.hidden = isMissed(this.#recording);
       if (tracks === null) return;
       const count = sinks.reduce((sum, part) => sum + delivered(tracks.components[part.index]!, time), 0);
       put(total, String(count));
-      const so = time - this.#recording.from;
-      put(rate, so > 600 ? words.perHour(words.number((count / so) * 3600, 1)) : '');
+      const perHour = hourly(count, this.#recording, time);
+      put(rate, perHour === null ? '' : words.perHour(words.number(perHour, 1)));
       let units = 0;
       let broken = 0;
       for (const part of parts) {
@@ -661,9 +667,13 @@ export class Panel {
     const words = this.#words;
     const say = words.stops;
     const all = allTogether(words, day);
+    const earlier = fromBefore(words, day);
+    const refused = this.#refused();
     const back = element('button', '', say.putAllBack);
+    // It goes once all are back: then the focus is on the first of them.
+    back.dataset['stop'] = String(day.struck[0]);
     back.addEventListener('click', () => {
-      this.#actions.strike({ out: [], back: day.struck });
+      this.#strike({ out: [], back: day.struck }, refused);
     });
     const stops = stopsOf(day);
     return [
@@ -673,13 +683,19 @@ export class Panel {
         element('h2', '', titleOfDay(words, day)),
         element('p', '', madeOn(words, day)),
         element('p', '', answerOfDay(words, day)),
-        ...(stops.length === 0 ? [element('p', '', say.none)] : []),
+        ...(stops.length + earlier.length === 0 ? [element('p', '', say.none)] : []),
+        ...earlier.map((text) => element('p', '', text)),
         ...(hasCosts(day) && stops.length > 0 ? [element('p', 'note', say.howTo)] : []),
         ...this.#struck(day),
+        refused,
         ...(day.struck.length > 1 ? [back] : []),
         ...(stops.length === 0
           ? []
-          : [this.#fold('stops of the day', say.list(stops.length), true, stops, (stop) => this.#stop(day, stop))]),
+          : [
+              this.#fold('stops of the day', say.list(stops.length, hasCosts(day)), true, stops, (stop) =>
+                this.#stop(day, stop, refused),
+              ),
+            ]),
         ...(all === null ? [] : [element('p', '', all)]),
         ...dayNotes(words, day).map((text) => element('p', 'note', text)),
       ),
@@ -690,23 +706,52 @@ export class Panel {
   #stopsHere(part: Part): HTMLElement[] {
     const day = this.#day;
     if (day === null) return [];
+    const words = this.#words;
     const stops = stopsOf(day, part.id);
-    if (stops.length === 0) return [];
-    const list = element('ul', '', ...stops.map((stop) => element('li', '', this.#stop(day, stop))));
-    return [element('div', 'lists costs', element('h2', '', titleOfDay(this.#words, day)), ...this.#struck(day), list)];
+    const earlier = fromBefore(words, day, part.id);
+    if (stops.length + earlier.length === 0) return [];
+    const refused = this.#refused();
+    return [
+      element(
+        'div',
+        'lists costs',
+        element('h2', '', titleOfDay(words, day)),
+        ...earlier.map((text) => element('p', '', text)),
+        ...this.#struck(day),
+        refused,
+        element('ul', '', ...stops.map((stop) => element('li', '', this.#stop(day, stop, refused)))),
+        ...tooHigh(words, day, stops).map((text) => element('p', 'note', text)),
+      ),
+    ];
   }
 
-  /** What the day makes without the stops that are struck out: a screen reader says it when it comes. */
+  /** What the day makes without the stops that are struck out. */
   #struck(day: Day): HTMLElement[] {
     const text = withoutStruck(this.#words, day);
-    if (text === null) return [];
-    const said = element('p', 'struck', text);
-    said.setAttribute('role', 'status');
-    return [said];
+    return text === null ? [] : [element('p', 'struck', text)];
+  }
+
+  /** Where it is said that the program does not take a change. */
+  #refused(): HTMLElement {
+    const line = element('p', 'struck');
+    line.setAttribute('role', 'alert');
+    line.hidden = true;
+    return line;
+  }
+
+  /** Asks for the day so; `back` is done where the program refuses it. */
+  #strike(change: Strike, refused: HTMLElement, back?: () => void): void {
+    refused.hidden = true;
+    void this.#actions.strike(change).then((taken) => {
+      if (taken) return;
+      back?.();
+      refused.hidden = false;
+      refused.textContent = this.#words.stops.refused;
+    });
   }
 
   /** A stop, a click from its station at the moment it began, and its mark that the day has it. */
-  #stop(day: Day, stop: DayStop): HTMLElement {
+  #stop(day: Day, stop: DayStop, refused: HTMLElement): HTMLElement {
     const words = this.#words;
     const part = this.#recording.model.byId.get(stop.station);
     const waiting = ifWaiting(words, stop);
@@ -715,7 +760,7 @@ export class Panel {
       'station',
       badge(words, markOf(day, stop)),
       element('b', '', stop.station),
-      element('span', 'share', costOf(words, stop)),
+      ...(hasCosts(day) ? [element('span', 'share', costOf(words, stop))] : []),
       element('em', '', aboutStop(words, day, stop)),
       ...(waiting === null ? [] : [element('em', '', waiting)]),
     );
@@ -735,10 +780,11 @@ export class Panel {
       has.dataset['stop'] = String(stop.number);
       has.setAttribute('aria-label', words.stops.has(stop.number));
       has.addEventListener('change', () => {
-        const one = [stop.number];
-        this.#actions.strike(has.checked ? { out: [], back: one } : { out: one, back: [] });
+        this.#strike(tick(stop, has.checked), refused, () => {
+          has.checked = !isOut;
+        });
       });
-      both.prepend(has);
+      both.prepend(element('label', '', has));
     }
     return both;
   }
@@ -823,6 +869,8 @@ export class Panel {
 
     const update = (tracks: Tracks | null, at: number): void => {
       place.update();
+      if (isMissed(this.#recording))
+        for (const moment of [people, pieces, wanting, trays, front, inside, { node: time }]) moment.node.hidden = true;
       if (tracks === null) return;
       const track = tracks.components[part.index]!;
       const now = doingAt(words, part, tracks, at);
