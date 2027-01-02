@@ -515,7 +515,7 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         assert!(e.to_string().contains(text), "{e} for {bytes:?}");
     };
     // The first tag after the last one in use.
-    reject(&[79], "FlowMessage tag");
+    reject(&[81], "FlowMessage tag");
     // A stop that is planned by a flag of 2, and one that takes a step of none.
     reject(&[54, 0, 0, 2, 1, 0, b'a'], "planned flag");
     reject(&[55, 0, 0, 4], "0 to 3");
@@ -794,6 +794,8 @@ fn priorities_keep_their_order() {
                         | FlowMessage::PersonArrived { .. }
                         | FlowMessage::PeopleLeft { .. }
                         | FlowMessage::GroupWorks { .. }
+                        | FlowMessage::PresenceDue
+                        | FlowMessage::PeopleThere { .. }
                         | FlowMessage::PersonState(_)
                         | FlowMessage::StartWork
                 )
@@ -1145,8 +1147,33 @@ fn tags_67_to_78_round_trip() {
             > FlowMessage::Equipment(EquipmentMessage::Due).priority()
     );
     assert!(decode_message::<FlowMessage>(&[78, 0, 0, 3]).is_err());
-    let e = decode_message::<FlowMessage>(&[79]).unwrap_err();
-    assert!(e.to_string().contains("0 to 78"), "{e}");
+}
+
+/// ADR-0074 §5: what a group says to itself and to the one that gives out people. How many
+/// are there changes as a shift does, before anybody is given out.
+#[test]
+fn tags_79_and_80_round_trip() {
+    let there = |people, leave| FlowMessage::PeopleThere { people, leave };
+    for (message, bytes) in [
+        (FlowMessage::PresenceDue, vec![79]),
+        (there(258, false), vec![80, 2, 1, 0]),
+        (there(0, true), vec![80, 0, 0, 1]),
+        (
+            FlowMessage::PersonState(PersonStateNote {
+                person: 258,
+                state: PersonState::Missing,
+                at: None,
+            }),
+            vec![65, 2, 1, 4],
+        ),
+    ] {
+        round_trips(&message, &bytes);
+    }
+    assert_eq!(FlowMessage::PresenceDue.priority(), 2);
+    assert_eq!(there(1, false).priority(), 2);
+    assert!(decode_message::<FlowMessage>(&[80, 0, 0, 2]).is_err());
+    let e = decode_message::<FlowMessage>(&[81]).unwrap_err();
+    assert!(e.to_string().contains("0 to 80"), "{e}");
 }
 
 /// ADR-0057 §7, ADR-0058 §6: what a Line and its stations say, by bytes and priority. The decision to
@@ -1549,7 +1576,8 @@ fn a_message_about_people_that_cannot_be_is_refused() {
     );
     reject(&[64, 2, 0], "works flag");
     reject(&[64, 1, 1], "leave flag of a group that begins to work");
-    reject(&[65, 0, 0, 4], "state of a person");
+    reject(&[65, 0, 0, 5], "state of a person");
+    reject(&[80, 1, 0, 2], "leave flag");
 }
 
 /// Messages under the format v0.1.0 released, for a trace of it.

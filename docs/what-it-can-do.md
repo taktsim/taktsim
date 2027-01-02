@@ -55,6 +55,8 @@ fill, a machine that breaks down lights up in red and with a sign of its own. Yo
 pause, change the speed, jump to any moment or to the next breakdown. It follows the
 file: save a change, and the page shows the changed line at the same moment. There is a
 view without controls for a meeting, a light and a dark look, and German and English.
+When the run has ended, the page also shows the OEE of each station, the time lost to each
+kind of stop, and what each shift made.
 The page comes from your own computer and nothing leaves it.
 
 With `taktsim view line.yaml --save line.html` you get one run as one web page. It opens on
@@ -90,12 +92,17 @@ that.
 You give taktsim a file of what was measured on the line (a table, as a spreadsheet
 saves it) and a short file saying what to compare and how close is close enough. For
 each value it answers "matches", "doesn't match", or "can't tell yet" when there is
-too little data to decide.
+too little data to decide. One of the things to compare is when each order was
+finished, against the plant's own list.
 
 **Try it, step 5:** against a week of measurements, one value doesn't match: the
 welder waits for parts 24 % of the time in the model, 9 % on the line. The real welder
 is slower. With 55 seconds instead of 45, nothing contradicts the model, but five of
 seven values still say "can't tell yet": one week cannot prove the model right.
+
+**And are the data themselves right?** `taktsim check-data` names the rows that are wrong, such as
+a count that is missing, a value that cannot be or a counter that falls, and those to look at, such as
+rows that are there twice or a signal that stood still. Explore more, step 26, has a day with such mistakes.
 
 ## 6. Try a change, and see whether it really helps
 
@@ -150,7 +157,7 @@ each with a small line of its own:
 - **"Will this week's orders be on time?"** You give a list of orders with their dates.
   taktsim names the ones that finish late, in how many of the runs and by how much. In the
   example, 78 % are on time, and with a second welder all of them. You can also say which
-  order goes first (step 15).
+  order goes first, and go in the viewer to the moment an order was complete (step 15).
 - **"Are there enough bolts?"** A station joins parts by a parts list, such as a frame and
   six bolts, and waits when one of them is missing (step 13).
 - **"The saw is fast, so why does it wait?"** One part becomes many, such as a panel cut

@@ -187,6 +187,8 @@ fn down_after(message: &FlowMessage, down: bool) -> bool {
         | FlowMessage::PersonArrived { .. }
         | FlowMessage::PeopleLeft { .. }
         | FlowMessage::GroupWorks { .. }
+        | FlowMessage::PresenceDue
+        | FlowMessage::PeopleThere { .. }
         | FlowMessage::PersonState(_)
         | FlowMessage::StartWork => down,
     }

@@ -441,7 +441,7 @@ mod tests {
     use super::*;
 
     /// Keys that stand for no improvement, each with the reason.
-    const NOT_IMPROVED: [(&str, &str); 35] = [
+    const NOT_IMPROVED: [(&str, &str); 36] = [
         ("id", "a name"),
         ("type", "a name"),
         ("attaches", "which equipment"),
@@ -476,6 +476,7 @@ mod tests {
         ("priority_mix", "how orders come"),
         ("sequence", "how orders come"),
         ("variants", "how orders come"),
+        ("missing", "the people, not the line"),
         ("holidays", "the working time"),
         ("pattern", "the working time"),
         // Parts of an improvement under another key.

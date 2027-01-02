@@ -314,6 +314,72 @@ fn the_model_factory_is_compared_with_each_of_its_runs() {
     }
 }
 
+/// The order list of the v0.3 reality check, whose times were compared by hand before
+/// `compare` could (docs/reality-check-v0.3.md, sections 6 and 7): for every job that
+/// reached the review, `compare` gives the gap that the run's document and the log's
+/// `jobs-*.csv` give, and it names the jobs that never did. In `fit-1`, where one job was 23
+/// minutes later than the model says, it finds the model wrong; on a run that was not
+/// fitted it does not. 20 seeds are enough for a verdict; the report's numbers come from 100.
+#[test]
+#[allow(clippy::unwrap_used)] // Test.
+fn the_times_of_the_model_factorys_jobs_are_those_compared_by_hand() {
+    let dir = Dir::new();
+    dir.write(
+        "checks.yaml",
+        &committed("model-factory/factory-orders.checks.yaml"),
+    );
+    for (name, jobs, reviewed) in FACTORY_RUNS {
+        let model = format!("factory-{name}.yaml");
+        let data = format!("finished-{name}.csv");
+        for file in [&model, &data, &format!("orders-{name}.csv")] {
+            dir.write(file, &committed(&format!("model-factory/{file}")));
+        }
+        let run = dir.taktsim(&["run", &model, "--seed", "1..20", "--format", "json"]);
+        assert_eq!(run.code, 0, "{model}: {}", run.stderr);
+        let result = run.json();
+        let metrics = result["metrics"].as_array().unwrap();
+        let completion = metrics
+            .iter()
+            .find(|m| m["name"].as_str() == Some("order_completion()"));
+        let completion = completion.unwrap()["values"].as_array().unwrap();
+        // By hand: the model's mean less the log's seconds, job by job.
+        let log = committed(&format!("model-factory/jobs-{name}.csv"));
+        let mut by_hand = std::collections::BTreeMap::new();
+        for line in log.lines().skip(1) {
+            let cells: Vec<&str> = line.split(',').collect();
+            let Ok(measured) = cells[3].parse::<f64>() else {
+                continue;
+            };
+            let of_the_job = |v: &&taktsim_model::Json| v["labels"]["order"] == cells[0];
+            let simulated = completion.iter().find(of_the_job).unwrap()["value"].as_f64();
+            by_hand.insert(format!("order={}", cells[0]), simulated.unwrap() - measured);
+        }
+        assert_eq!(by_hand.len(), reviewed, "{name}");
+
+        let id = result["experiment_id"].as_str().unwrap();
+        let args = ["compare", id, &data, "--checks", "checks.yaml"];
+        let compared = dir.taktsim(&[&args[..], &["--format", "json"]].concat());
+        let document = compared.json();
+        let checks = document["checks"].as_array().unwrap();
+        assert_eq!(checks.len(), reviewed, "{name}");
+        for check in checks {
+            let job = check["row"]["label"].as_str().unwrap();
+            let gap = check["gap"]["value"].as_f64().unwrap();
+            assert!((gap - by_hand[job]).abs() < 1e-6, "{name} {job}: {gap}");
+            // Judged exactly when at least half of the runs finish the job.
+            let runs = check["simulated"]["values"].as_array().unwrap();
+            let finished = runs.iter().filter_map(taktsim_model::Json::as_f64).count();
+            let judged = check["verdict"] != "not_judged";
+            assert_eq!(judged, finished * 2 >= runs.len(), "{name} {job}");
+        }
+        let never = document["orders_not_compared"].as_array().unwrap();
+        assert_eq!(never.len(), jobs - reviewed, "{name}");
+        assert!(document["unused"].as_array().unwrap().is_empty(), "{name}");
+        let differs = document["counts"]["differs"].as_f64().unwrap();
+        assert_eq!(differs > 0.0, name == "fit-1", "{name}: {differs}");
+    }
+}
+
 /// The two models with stops by reason (`benchmarks/reality-check/stops/`,
 /// docs/reality-check-v0.5.md): each reads its plant's list, checks every kind it names,
 /// and lists the reasons that no check names. Few seeds keep the test short; the

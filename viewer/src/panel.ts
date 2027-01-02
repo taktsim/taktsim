@@ -1,12 +1,20 @@
 // The panel beside the drawing: the line in words, or the station or Buffer that is selected.
+import { amount } from './amount.ts';
 import { lastStops } from './events.ts';
 import type { Happening } from './events.ts';
 import { badge, changeOf, evidenceOf, firstChanges, gainOf, goalOf, marksOf, sentenceOf } from './first.ts';
 import type { Explained } from './first.ts';
-import { clock, duration, parameter, parameters, percent, who } from './format.ts';
+import { clock, day, duration, parameter, parameters, percent, timeOfDay, who } from './format.ts';
+import type { Row } from './format.ts';
 import { makeSign, setSign } from './icons.ts';
 import { isBuffer, isStation } from './layout.ts';
+import { localAt } from './model.ts';
 import type { Part } from './model.ts';
+import { datesOf, latenessOf, momentOf } from './orders.ts';
+import type { Order, Orders } from './orders.ts';
+import { FACTORS, ORDER_STATES } from './result.ts';
+import { aboutOf, averageOf, cellOf, dateOf, factorsOf, headsOf, notesOf, shown as shownAs } from './results.ts';
+import type { Results } from './results.ts';
 import { PERSON_STATES, PIECE_STATES, STATION_STATES } from './run.ts';
 import type { ComponentTrack, Recording, Tracks } from './run.ts';
 import { doingAt, lasted, sentence, taskName, whoWants } from './sentence.ts';
@@ -47,6 +55,9 @@ const COUNTS = ['calendar_time', 'running_time', 'cycles'] as const;
 
 /** So many people of a group, or pieces of equipment, are listed one by one. */
 const LISTED = 24;
+/** So many rows of a long list, such as the orders, are shown at first, and with each click on the button below them. */
+const FIRST_ROWS = 10;
+const MORE_ROWS = 100;
 /** More than a high screen shows. */
 const ROWS_AT_ONCE = 32;
 /** Rows out of view that are brought up to date together, and the milliseconds to the next ones. */
@@ -82,15 +93,15 @@ class Rows {
     this.node.append(this.#title, this.#body);
   }
 
-  set(rows: readonly (readonly [string, string])[]): void {
-    const shown: readonly (readonly [string, string])[] =
-      rows.length === 0 && this.#empty !== '' ? [[this.#empty, '']] : rows;
+  set(rows: readonly Row[]): void {
+    const shown: readonly Row[] = rows.length === 0 && this.#empty !== '' ? [[this.#empty, '']] : rows;
     this.node.hidden = shown.length === 0;
     while (this.#body.childElementCount > shown.length) this.#body.lastElementChild!.remove();
     while (this.#body.childElementCount < shown.length)
       this.#body.append(element('div', 'row', element('span', ''), element('span', '')));
-    shown.forEach(([name, value], i) => {
+    shown.forEach(([name, value, part], i) => {
       const row = this.#body.children[i]!;
+      row.classList.toggle('part', part !== undefined);
       put(row.children[0] as HTMLElement, name);
       put(row.children[1] as HTMLElement, value);
     });
@@ -100,7 +111,12 @@ class Rows {
 interface View {
   readonly node: HTMLElement;
   update(tracks: Tracks | null, time: number): void;
+  /** Shows the results, once the run has ended. */
+  tell(results: Results): void;
 }
+
+/** Which lists a person has unfolded, and how many rows each shows, by its name. */
+export type Folds = Map<string, { open: boolean; rows: number }>;
 
 export class Panel {
   readonly #host: HTMLElement;
@@ -109,6 +125,10 @@ export class Panel {
   readonly #actions: PanelActions;
   readonly #explained: Explained | null;
   readonly #line: View;
+  /** In the whole line: empty until the run has ended. */
+  readonly #orders = element('div', 'lists orders');
+  #results: Results | null = null;
+  readonly folds: Folds;
   #view: View;
 
   constructor(
@@ -117,7 +137,9 @@ export class Panel {
     words: Words,
     actions: PanelActions,
     explained: Explained | null,
+    folds: Folds = new Map(),
   ) {
+    this.folds = folds;
     this.#explained = explained;
     this.#host = host;
     this.#recording = recording;
@@ -133,6 +155,7 @@ export class Panel {
     const chosen = this.#recording.model.parts[part];
     // The whole line is made once: it can have hundreds of rows.
     this.#view = chosen === undefined ? this.#line : this.#one(chosen);
+    if (this.#view !== this.#line && this.#results !== null) this.#view.tell(this.#results);
     this.#host.replaceChildren(this.#view.node);
   }
 
@@ -148,6 +171,7 @@ export class Panel {
     const rate = element('small', '');
     const inside = element('b', '');
     const down = element('b', '');
+    this.#orders.hidden = true;
     const list = element('ul', '');
     const crews = element('ul', '');
     const groups = parts.filter((part) => part.people > 0);
@@ -215,18 +239,29 @@ export class Panel {
       left = stations.length;
     };
     fill();
+    const results = element('div', 'lists results');
+    results.hidden = true;
+    const note = element('p', 'note', words.noErrorBar);
     const node = element(
       'div',
       'view',
       ...this.#first(),
       element('div', 'big', total, element('small', '', words.delivered), rate),
       element('div', 'two', element('div', '', inside, words.onTheLine), element('div', '', down, words.brokenDown)),
+      this.#orders,
+      results,
       element('div', '', element('h2', '', words.stations), list),
       ...(groups.length > 0 ? [element('div', '', element('h2', '', words.people), crews)] : []),
       ...(equipment.length > 0 ? [element('div', '', element('h2', '', words.equipment), gears)] : []),
       place.node,
-      element('p', 'note', words.noErrorBar),
+      note,
     );
+    const tell = (told: Results): void => {
+      results.replaceChildren(...this.#ofLine(told));
+      results.hidden = false;
+      // The results say it beside them.
+      note.hidden = true;
+    };
     const update = (tracks: Tracks | null, time: number): void => {
       place.update();
       if (tracks === null) return;
@@ -246,7 +281,179 @@ export class Panel {
       for (const row of inView) rows.get(row)!();
       followAll();
     };
-    return { node, update };
+    return { node, update, tell };
+  }
+
+  /** The run has ended: shows its results, in the whole line and in what is selected. */
+  tellResults(results: Results): void {
+    this.#results = results;
+    this.#line.tell(results);
+    if (this.#view !== this.#line) this.#view.tell(results);
+  }
+
+  /** The run has ended: shows its orders, each complete one a click from that moment. */
+  tellOrders({ by, due, onTime, inFull }: Orders): void {
+    const say = this.#words.orders;
+    const shares = new Rows(say.title);
+    const rows = [
+      [say.onTime, onTime],
+      [say.inFull, inFull],
+    ] as const;
+    shares.set(
+      rows.flatMap(([name, kept]) =>
+        kept === null ? [] : [[name, say.ofDue(kept.kept, due, amount(this.#words, 'share', kept.share, null))]],
+      ),
+    );
+    shares.node.hidden = false;
+    this.#orders.replaceChildren(
+      shares.node,
+      ...(due === 0 ? [element('p', '', say.noneDue)] : []),
+      ...ORDER_STATES.filter((state) => by[state].length > 0).map((state) => {
+        const title = say.states[state](by[state].length);
+        return this.#fold(state, title, state === 'late' || state === 'open', by[state], (order) => this.#order(order));
+      }),
+      element('p', 'note', say.wholeRun),
+    );
+    this.#orders.hidden = false;
+  }
+
+  #order(order: Order): HTMLElement {
+    const time = momentOf(order);
+    const row = element(
+      time === null ? 'div' : 'button',
+      'entry',
+      element('b', '', order.id),
+      element('span', '', latenessOf(this.#words, order)),
+      element('em', '', datesOf(this.#words, this.#recording.model.local, order)),
+    );
+    if (time !== null)
+      row.addEventListener('click', () => {
+        this.#actions.seek(time);
+      });
+    return row;
+  }
+
+  /** What the run says of the whole line: the time to each Sink, the OEE of each station, and a row per shift. */
+  #ofLine(results: Results): HTMLElement[] {
+    const words = this.#words;
+    const say = words.results;
+    const { model } = this.#recording;
+    const times = new Rows(say.title);
+    const sinks = [...results.leadTimes.values()];
+    times.set(
+      sinks.map(({ sink, average }) => [sinks.length > 1 ? say.timeTo(sink) : say.time, shownAs(words, 's', average)]),
+    );
+    times.node.hidden = false;
+    const stations = this.#fold('oee', say.stations, true, [...results.oee.values()], (oee) => {
+      const row = element(
+        'button',
+        'entry',
+        element('b', '', oee.station),
+        element('span', '', shownAs(words, 'share', oee.oee)),
+        element('em', '', factorsOf(words, oee)),
+      );
+      row.addEventListener('click', () => {
+        this.#actions.select(model.byId.get(oee.station)!.index);
+      });
+      return row;
+    });
+    const heads = headsOf(words, model, results.columns);
+    const calendars = [...results.shifts].map(([calendar, shifts]) =>
+      this.#fold(`shifts of ${calendar}`, say.shifts(calendar), true, shifts, (shift) => {
+        const row = element(
+          'div',
+          'entry',
+          element('b', '', shift.shift),
+          element('span', '', dateOf(words, model, shift)),
+        );
+        row.append(
+          ...heads.map((head, i) =>
+            element(
+              'div',
+              'row',
+              element('span', '', head),
+              element('span', '', cellOf(words, results.columns[i]!, shift.cells[i]!)),
+            ),
+          ),
+        );
+        return row;
+      }),
+    );
+    return [times.node, ...(results.oee.size > 0 ? [stations] : []), ...calendars, ...this.#notes(results)];
+  }
+
+  #notes(results: Results, only?: string): HTMLElement[] {
+    const notes = [aboutOf(this.#words, results), ...notesOf(this.#words, results, only)];
+    return notes.map((text) => element('p', 'note', text));
+  }
+
+  /** What the run says of one component; nothing of one that it has no such results of. */
+  #ofOne(part: Part, results: Results): HTMLElement[] {
+    const words = this.#words;
+    const say = words.results;
+    const found: HTMLElement[] = [];
+    const oee = results.oee.get(part.id);
+    const losses = results.losses.get(part.id);
+    const time = results.leadTimes.get(part.id);
+    if (oee !== undefined || time !== undefined) {
+      const rows = new Rows(say.title);
+      if (time !== undefined) rows.set([[say.time, shownAs(words, 's', time.average)]]);
+      if (oee !== undefined)
+        rows.set([
+          ['OEE', shownAs(words, 'share', oee.oee)],
+          ...FACTORS.map((factor): Row => [say.factors[factor], shownAs(words, 'share', oee.factors[factor]), 'part']),
+        ]);
+      found.push(rows.node);
+    }
+    if (losses !== undefined) {
+      const rows = new Rows(part.type === 'Line' ? say.lineStops : say.stops);
+      rows.set(
+        losses.flatMap((loss): Row[] => [
+          [loss.name ?? say.all, shownAs(words, 'share', loss.share)],
+          ...(loss.count === undefined ? [] : [[say.count, shownAs(words, 'stops', loss.count), 'part'] as const]),
+          ...(loss.average === undefined ? [] : [[say.average, averageOf(words, loss), 'part'] as const]),
+        ]),
+      );
+      found.push(rows.node);
+    }
+    return found.length === 0 ? [] : [...found, ...this.#notes(results, part.id)];
+  }
+
+  /** A list that can be folded up, with a button for more of its rows: there can be 65,535 orders. */
+  #fold<T>(
+    name: string,
+    title: string,
+    open: boolean,
+    all: readonly T[],
+    rowOf: (one: T) => HTMLElement,
+  ): HTMLDetailsElement {
+    const kept = this.folds.get(name) ?? { open, rows: FIRST_ROWS };
+    this.folds.set(name, kept);
+    const list = element('ul', '');
+    const more = element('button', '');
+    const fill = (): void => {
+      for (const one of all.slice(list.childElementCount, kept.rows)) list.append(element('li', '', rowOf(one)));
+      const rest = all.length - list.childElementCount;
+      more.hidden = rest === 0;
+      more.textContent = this.#words.more(Math.min(rest, MORE_ROWS));
+    };
+    more.addEventListener('click', () => {
+      const from = list.childElementCount;
+      kept.rows = from + MORE_ROWS;
+      fill();
+      if (!more.hidden) return;
+      // The button goes with the last of them, and the focus to the first of the new ones, also if it is no button.
+      const first = list.children[from]!.firstElementChild as HTMLElement;
+      if (first.localName !== 'button') first.tabIndex = -1;
+      first.focus();
+    });
+    fill();
+    const group = element('details', '', element('summary', '', title), list, more);
+    group.open = kept.open;
+    group.addEventListener('toggle', () => {
+      kept.open = group.open;
+    });
+    return group;
   }
 
   /** What to change first in the line: each a click from its station and from what the run shows of it. */
@@ -346,6 +553,8 @@ export class Panel {
     const time = element('div', '', element('h2', '', spent), shares);
     const lately = element('div', '');
     let told = '';
+    const results = element('div', 'lists results');
+    results.hidden = true;
     const note = element('p', 'note', words.noErrorBar);
     const place = this.#place(part.index);
     const head = element('div', 'head', element('b', '', sign, part.id), back);
@@ -365,6 +574,7 @@ export class Panel {
       given.node,
       kinds.node,
       time,
+      results,
       lately,
       place.node,
       note,
@@ -429,7 +639,14 @@ export class Panel {
         }
       }
     };
-    return { node, update };
+    const tell = (told: Results): void => {
+      const rows = this.#ofOne(part, told);
+      results.replaceChildren(...rows);
+      results.hidden = rows.length === 0;
+      // The results say it beside them.
+      note.hidden = rows.length > 0;
+    };
+    return { node, update, tell };
   }
 
   /** How to move a component, and the way back. */
@@ -458,10 +675,20 @@ export class Panel {
     const known = happened.filter(reasonKnown);
     if (known.length === 0) return;
     host.append(element('h2', '', this.#words.stopsAndWaits));
+    let before = '';
     for (const { time } of known) {
+      const local = localAt(this.#recording.model.local, time);
+      const today = local === null ? '' : day(local, this.#words);
+      if (today !== before) host.append(element('p', 'day', today));
+      before = today;
       // What began before the tracks do is told as they begin.
       const then = doingAt(this.#words, part, tracks, Math.max(time, tracks.from));
-      const button = element('button', 'happened', element('time', '', clock(time)), then?.brief ?? '');
+      const button = element(
+        'button',
+        'happened',
+        element('time', '', local === null ? clock(time) : timeOfDay(local)),
+        then?.brief ?? '',
+      );
       button.dataset['time'] = String(time);
       button.addEventListener('click', () => {
         this.#actions.seek(time);
@@ -581,7 +808,7 @@ export class Panel {
     });
   }
 
-  #parameters(part: Part): [string, string][] {
+  #parameters(part: Part): Row[] {
     const rows = parameters(part.document, this.#words, isBuffer(part) ? ['capacity'] : []);
     if (part.takt > 0) rows.unshift([this.#words.takt, duration(part.takt)]);
     return rows;

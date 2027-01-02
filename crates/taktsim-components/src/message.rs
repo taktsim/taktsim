@@ -1038,6 +1038,15 @@ pub enum FlowMessage {
     },
     /// Note: what one person of a group does, at the start and at each change.
     PersonState(PersonStateNote),
+    /// Timer: from now on another number of a group's people is missing (ADR-0074 §5).
+    PresenceDue,
+    /// Group → the first group: how many of its people are there from now on.
+    PeopleThere {
+        /// So many.
+        people: u16,
+        /// Whether those on a task beyond that number leave it now. Otherwise they finish it.
+        leave: bool,
+    },
     /// Timer: a step of a cycle is over, and another one follows: loading, or the work
     /// before the unit is unloaded (ADR-0068 §8). The last step ends with
     /// [`FlowMessage::CycleDone`].
@@ -1217,7 +1226,9 @@ impl Message for FlowMessage {
             | Self::StopBegins
             | Self::StopEnds
             | Self::PeopleLeft { .. }
-            | Self::GroupWorks { .. } => 2,
+            | Self::GroupWorks { .. }
+            | Self::PresenceDue
+            | Self::PeopleThere { .. } => 2,
             Self::CycleDone { .. } | Self::SetupDone | Self::StepDone => 3,
             Self::NextArrival => 4,
             Self::Arrive(_)
@@ -1338,11 +1349,19 @@ const PEOPLE_LEFT: u8 = 63;
 const GROUP_WORKS: u8 = 64;
 const PERSON_STATE: u8 = 65;
 const STEP_DONE: u8 = 66;
+// 67 to 78 are those of `EquipmentMessage`.
+const PRESENCE_DUE: u8 = 79;
+const PEOPLE_THERE: u8 = 80;
 
 /// A tag with one byte: a state's code or a flag.
 fn encode_code(tag: u8, code: u8, out: &mut Encoder<'_>) {
     out.u8(tag);
     out.u8(code);
+}
+
+fn encode_cycle_done(item: ItemId, out: &mut Encoder<'_>) {
+    out.u8(CYCLE_DONE);
+    out.item(item);
 }
 
 fn encode_machine_state(note: MachineStateNote, out: &mut Encoder<'_>) {
@@ -2095,6 +2114,12 @@ fn encode_group_works(works: bool, leave: bool, out: &mut Encoder<'_>) {
     out.u8(u8::from(leave));
 }
 
+fn encode_people_there(people: u16, leave: bool, out: &mut Encoder<'_>) {
+    out.u8(PEOPLE_THERE);
+    out.u16(people);
+    out.u8(u8::from(leave));
+}
+
 fn encode_person_state(note: PersonStateNote, out: &mut Encoder<'_>) {
     out.u8(PERSON_STATE);
     out.u16(note.person);
@@ -2110,7 +2135,7 @@ fn decode_person_state(input: &mut Decoder<'_>) -> Result<PersonStateNote, Decod
     let person = input.u16()?;
     let code = input.u8()?;
     let state = PersonState::from_code(code)
-        .ok_or_else(|| input.invalid("state of a person", code.into(), "0 to 3"))?;
+        .ok_or_else(|| input.invalid("state of a person", code.into(), "0 to 4"))?;
     let at = if state.is_on_a_task() {
         Some((input.component()?, decode_task(input)?))
     } else {
@@ -2153,6 +2178,11 @@ fn decode_people_message(tag: u8, input: &mut Decoder<'_>) -> Result<FlowMessage
         }
         PERSON_STATE => FlowMessage::PersonState(decode_person_state(input)?),
         STEP_DONE => FlowMessage::StepDone,
+        PRESENCE_DUE => FlowMessage::PresenceDue,
+        PEOPLE_THERE => FlowMessage::PeopleThere {
+            people: input.u16()?,
+            leave: flag(input, "leave flag")?,
+        },
         _ => FlowMessage::Equipment(EquipmentMessage::decode(tag, input)?),
     })
 }
@@ -2165,10 +2195,7 @@ impl TraceMessage for FlowMessage {
         match self {
             Self::Failure => out.u8(FAILURE),
             Self::Repaired => out.u8(REPAIRED),
-            Self::CycleDone { item } => {
-                out.u8(CYCLE_DONE);
-                out.item(*item);
-            }
+            Self::CycleDone { item } => encode_cycle_done(*item, out),
             Self::SetupDone => out.u8(SETUP_DONE),
             Self::NextArrival => out.u8(NEXT_ARRIVAL),
             Self::Arrive(attrs) => {
@@ -2259,6 +2286,8 @@ impl TraceMessage for FlowMessage {
             Self::PeopleLeft { call } => encode_call(PEOPLE_LEFT, *call, out),
             Self::GroupWorks { works, leave } => encode_group_works(*works, *leave, out),
             Self::PersonState(note) => encode_person_state(*note, out),
+            Self::PresenceDue => out.u8(PRESENCE_DUE),
+            Self::PeopleThere { people, leave } => encode_people_there(*people, *leave, out),
             Self::StepDone => out.u8(STEP_DONE),
             Self::Equipment(message) => message.encode(out),
         }

@@ -325,6 +325,8 @@ pub struct FlowShared {
     calendars: BTreeMap<String, crate::calendar::Plan>,
     /// What each component on a calendar does when working time ends (ADR-0037 §5).
     follows: BTreeMap<String, crate::shifts::Follow>,
+    /// From when how many people of a group are missing (ADR-0074).
+    absences: BTreeMap<String, crate::dated::Absences>,
     /// What each Source's parts are, in a model with materials.
     sources: BTreeMap<String, (MaterialId, String)>,
     /// What each Assembly is built from.
@@ -415,6 +417,11 @@ impl FlowShared {
     /// Where the station `id` stands in its Line, if it is in one.
     pub(crate) fn member(&self, id: &str) -> Option<&LinePlace> {
         self.members.get(id)
+    }
+
+    /// From when how many people of the group `id` are missing; empty if nobody ever is.
+    pub(crate) fn absences(&self, id: &str) -> &[(u64, crate::dated::HowMany)] {
+        self.absences.get(id).map_or(&[], Vec::as_slice)
     }
 
     /// The groups of people and what each station needs them for.
@@ -2247,7 +2254,11 @@ impl Domain for Flow {
             (&variants, &materials),
         )?;
         let subscribers = status_subscribers(document, &facts, &takers);
-        let (calendars, follows) = crate::shifts::prepare(document);
+        let crate::shifts::Prepared {
+            plans: calendars,
+            follows,
+            absences,
+        } = crate::shifts::prepare(document);
         let starts_off: BTreeSet<String> = follows
             .iter()
             .filter(|(_, follow)| follow.starts_off)
@@ -2262,6 +2273,7 @@ impl Domain for Flow {
             returns,
             calendars,
             follows,
+            absences,
             sources,
             assemblies,
             splits,
@@ -2516,9 +2528,7 @@ impl Domain for Flow {
             FlowMessage::StationReport(report) => facts(MessageFact::Entry {
                 waits: report.entry,
             }),
-            FlowMessage::CycleDone { item } => facts(MessageFact::Finished {
-                item: item.as_u64(),
-            }),
+            FlowMessage::CycleDone { item } => facts(finished(*item)),
             FlowMessage::Changeover { from, to } => facts(change_over(*from, *to)),
             FlowMessage::Failure
             | FlowMessage::Repaired
@@ -2557,7 +2567,9 @@ impl Domain for Flow {
             | FlowMessage::WalkOver { .. }
             | FlowMessage::PersonArrived { .. }
             | FlowMessage::PeopleLeft { .. }
-            | FlowMessage::GroupWorks { .. } => {}
+            | FlowMessage::GroupWorks { .. }
+            | FlowMessage::PresenceDue
+            | FlowMessage::PeopleThere { .. } => {}
         }
     }
 
@@ -2637,6 +2649,8 @@ impl Domain for Flow {
         "return_over",
         "piece_free",
         "piece_state",
+        "presence_due",
+        "people_there",
     ];
 
     /// The variant's name in snake case (ADR-0033 §1).
@@ -2704,6 +2718,8 @@ impl Domain for Flow {
             FlowMessage::PeopleLeft { .. } => "people_left",
             FlowMessage::GroupWorks { .. } => "group_works",
             FlowMessage::PersonState(_) => "person_state",
+            FlowMessage::PresenceDue => "presence_due",
+            FlowMessage::PeopleThere { .. } => "people_there",
             FlowMessage::StepDone => "step_done",
             FlowMessage::Equipment(message) => message.name(),
         }
@@ -3080,6 +3096,13 @@ fn near_sources<'d>(
         }
     }
     near
+}
+
+/// A cycle of `item` ends.
+const fn finished(item: ItemId) -> MessageFact<'static> {
+    MessageFact::Finished {
+        item: item.as_u64(),
+    }
 }
 
 /// What a person of a group does now, and where.

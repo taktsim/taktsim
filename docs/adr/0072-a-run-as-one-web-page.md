@@ -1,7 +1,9 @@
 # ADR-0072: `taktsim view --save` writes a run as one web page
 
 - Status: accepted (2026-12-27, PR #340); the result document left out of the page
-  (2026-12-28, PR #342); that taktsim writes such a page, and in v0.5, is the owner's decision (2026-12-27)
+  (2026-12-28, PR #342), but for the metrics that the page shows (§2; 2027-01-02, PR #370: the
+  orders; PR #372: the stations, kinds of stop and shifts); that taktsim writes such a page, and in
+  v0.5, is the owner's decision (2026-12-27)
 - Changes: ADR-0063 §2 and §6 (`view` gains `--save`; its frames also go into a file); ADR-0019 §7;
   spec §14; the roadmap (v0.5)
 
@@ -36,12 +38,16 @@ the moment at which it opens. `--port` and `--no-open` are refused with it.
 
 ### 2. What is in the file
 
-One HTML file: the built page of ADR-0063 §5 with its script, style and fonts inside; the licences of
-all of them; and the frames that a page gets from the server, from the header to the end, as base64.
-Shapes and positions are in it as the files beside the model had them. The header names no file, as
-for a stored run, because the page follows none. The end leaves out the result document: the page
-does not read it, and as it says every metric again for each shift, it can be larger than all the
-rest. A stored run has no shapes, as in `view --run` (ADR-0066).
+One HTML file: the built page of ADR-0063 §5 with its script, style and fonts inside; the licences
+of all of them; and the frames that a page gets from the server, from the header to the end, as
+base64. Shapes and positions are in it as the files beside the model had them. The header names no
+file, as for a stored run, because the page follows none. Of the result document the end holds only
+what the page shows: the metrics of the orders, of OEE, of the stops and of the time from start to
+finish; for each shift those of its row; and which stretch of the run the numbers are about and
+which have no value. That is about 2 kB for each station and 1 kB for each order, kind of stop and
+shift: 7 to 21 kB more for the results of a reference model. The whole document says every metric
+again for each shift, and can be larger than all the rest. A stored run has no shapes, as in
+`view --run` (ADR-0066).
 
 The viewer is the same one. If its page holds a recording, it plays that and asks nobody. Stations
 cannot be moved there, as nothing could keep where they went. It asks no address for anything, so it

@@ -100,8 +100,10 @@ impl Record for MetricKind {
 /// ```
 /// let kinds = taktsim_run::metric_kinds(&taktsim_components::standard()?);
 /// let names: Vec<&str> = kinds.iter().filter(|k| k.comparable).map(|k| k.name.as_str()).collect();
-/// let comparable =
-///     ["lead_time", "oee", "setup_share", "state_shares", "stop_length", "stops", "throughput", "wip"];
+/// let comparable = [
+///     "lead_time", "oee", "order_completion", "setup_share", "state_shares", "stop_length",
+///     "stops", "throughput", "wip",
+/// ];
 /// assert_eq!(names, comparable);
 /// let wip = kinds.iter().find(|k| k.name == "wip").ok_or("wip")?;
 /// assert_eq!(wip.forms, ["wip(<id>)", "wip()"]);
@@ -163,6 +165,9 @@ const fn meaning(kpi: Kpi) -> Option<&'static str> {
         Kpi::StopLengths => Some(
             "How long each stop that ended took, without `off` and planned stops of the calendar; one still under way has none.",
         ),
+        Kpi::GroupCompletion => Some(
+            "From the start of the run to when the last unit of an order has left. `compare` checks it against the plant's list, order by order.",
+        ),
         Kpi::GroupLeadTime => Some("From the release date, not the first unit's start."),
         Kpi::Deliveries
         | Kpi::Occupancy
@@ -173,7 +178,6 @@ const fn meaning(kpi: Kpi) -> Option<&'static str> {
         | Kpi::GroupLateness
         | Kpi::GroupsOnTime
         | Kpi::GroupsOnTimeInFull
-        | Kpi::GroupCompletion
         | Kpi::GroupLosses => None,
     }
 }
@@ -271,7 +275,7 @@ mod tests {
         let listed: Vec<String> = metric_kinds(&registry)
             .iter()
             .filter(|k| k.comparable)
-            .map(|k| format!("{}(<id>)", k.name))
+            .map(|k| k.forms[0].clone())
             .collect();
         assert_eq!(listed.join(", "), comparable_names(&registry));
     }

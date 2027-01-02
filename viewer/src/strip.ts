@@ -1,11 +1,12 @@
 // The strip of the run: what every station did over the whole run, to find a moment and to jump there (spec §14).
-import { clock, tick } from './format.ts';
+import { marks, moment } from './format.ts';
 import type { Layout } from './layout.ts';
 import { isBuffer } from './layout.ts';
 import type { Part } from './model.ts';
 import { column, STRETCHES } from './recording/overview.ts';
 import type { Course, Look, Overview } from './recording/overview.ts';
 import type { BlockRecording } from './recording/recording.ts';
+import type { Words } from './words.ts';
 
 /** More rows than this would be too thin to read. */
 export const ROWS = 8;
@@ -14,6 +15,8 @@ const BAND = 6;
 const CLOCK = 18;
 /** The least distance between two times on the clock. */
 const APART = 84;
+/** And between their texts. */
+const GAP = 6;
 
 /** How long the strip of the version before stands until the new one has been read, in milliseconds. */
 const HOLD = 800;
@@ -50,6 +53,7 @@ export class Strip {
   readonly #recording: BlockRecording;
   readonly #layout: Layout;
   readonly #calendar: number;
+  #words: Words;
   #rows: number[] = [];
   #selected = -1;
   #complete = false;
@@ -70,7 +74,9 @@ export class Strip {
     layout: Layout,
     before: BlockRecording | null,
     now: number,
+    words: Words,
   ) {
+    this.#words = words;
     this.#reach = before?.overview.till ?? 0;
     this.#until = now + HOLD;
     this.#canvas = host.querySelector('canvas')!;
@@ -82,6 +88,12 @@ export class Strip {
     const stations = Math.min(ROWS, recording.model.parts.filter(watched).length);
     const height = Math.max(3, stations) * 15 + CLOCK + (this.#calendar >= 0 ? BAND : 0);
     host.parentElement!.style.height = `${String(height)}px`;
+  }
+
+  /** The page speaks another language. */
+  speak(words: Words): void {
+    this.#words = words;
+    this.change(this.#selected);
   }
 
   /** Something else is selected, or the colours or the size changed. */
@@ -120,9 +132,11 @@ export class Strip {
     const row = Math.floor(((y - top) / (height - CLOCK - top)) * this.#rows.length);
     const part = this.#recording.model.parts[this.#rows[Math.max(0, Math.min(this.#rows.length - 1, row))] ?? -1];
     const time = Math.max(0, Math.min(1, x / width)) * this.#recording.horizon;
-    this.#tip.textContent = part === undefined ? clock(time) : `${clock(time)}  ${part.id}`;
+    const when = moment(time, this.#recording.model.local, this.#words, false);
+    this.#tip.textContent = part === undefined ? when : `${when}  ${part.id}`;
     this.#tip.hidden = false;
-    this.#tip.style.left = `${String(Math.max(70, Math.min(width - 70, x)))}px`;
+    const half = Math.max(70, this.#tip.offsetWidth / 2);
+    this.#tip.style.left = `${String(Math.max(half, Math.min(width - half, x)))}px`;
   }
 
   leave(): void {
@@ -191,23 +205,27 @@ export class Strip {
   }
 
   #clock(g: CanvasRenderingContext2D, colour: (name: string) => string, width: number, height: number): void {
-    const { horizon } = this.#recording;
-    const step = tick(horizon * (APART / width));
+    const { horizon, model } = this.#recording;
     g.font = '12px "JetBrains Mono", monospace';
-    const last = horizon - step * 0.5;
-    for (let time = 0; time <= horizon * (1 + 1e-9); time += step) {
+    g.textAlign = 'left';
+    const shown = marks(horizon, horizon * (APART / width), model.local, this.#words).map(({ time, text }) => {
+      const wide = g.measureText(text).width;
       const x = (time / horizon) * width;
+      const middle = x - wide / 2;
+      // A text at an edge moves inside.
+      const left = Math.max(0, Math.min(width - wide, middle));
+      return { x, text, left, right: left + wide, moved: left !== middle };
+    });
+    shown.forEach(({ x, text, left, right, moved }, i) => {
       g.fillStyle = colour('line');
       g.fillRect(Math.min(x, width - 1), height - CLOCK, 1, 5);
+      // Unless it then touches the next one, or stands at a mark that is only nearly the end.
+      if (x > width - 24 && x < width - 1) return;
+      if (moved && (right + GAP > (shown[i + 1]?.left ?? Infinity) || left - GAP < (shown[i - 1]?.right ?? -Infinity)))
+        return;
       g.fillStyle = colour('ink-muted');
-      g.textAlign = time === 0 ? 'left' : time > last ? 'right' : 'center';
-      if (x > width - 24 && time <= last) continue;
-      g.fillText(
-        step >= 86400 ? `${String(Math.round(time / 86400))}d` : clock(time).replace(/:\d\d$/, ''),
-        Math.min(x, width),
-        height - 2,
-      );
-    }
+      g.fillText(text, left, height - 2);
+    });
   }
 }
 

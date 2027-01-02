@@ -1,0 +1,32 @@
+format: "1.0"
+model: {name: two-presses-week, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 5d}
+components:
+  - id: two-shift
+    type: ShiftCalendar
+    pattern:
+      - {shift: early, days: [mon, tue, wed, thu, fri], from: "06:00", to: "14:00", breaks: [{from: "09:00", to: "09:30"}]}
+      - {shift: late, days: [mon, tue, wed, thu, fri], from: "14:00", to: "22:00", breaks: [{from: "18:00", to: "18:30"}]}
+  - {id: fitters, type: Operator, people: 2, walking_time: 1min}
+  - {id: coil-a, type: Source}
+  - {id: coil-b, type: Source}
+  - id: press-a
+    type: Machine
+    cycle_time: 30s
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 15min}}, duration: {dist: lognormal, mean: 4min, sigma: 0.6}, by: fitters}
+  - id: press-b
+    type: Machine
+    cycle_time: 30s
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 15min}}, duration: {dist: lognormal, mean: 4min, sigma: 0.6}, by: fitters}
+  - {id: boxes, type: Sink}
+flow:
+  - [coil-a, press-a, boxes]
+  - [coil-b, press-b, boxes]
+shifts:
+  - {calendar: two-shift, applies_to: [press-a, press-b, fitters], work: pause, repairs: pause}
+exceptions:
+  - {date: "2026-03-04", group: fitters, shift: early, missing: 1}
+  - {date: "2026-03-06", calendar: two-shift, shift: early, to: "12:00"}
+  - {date: "2026-03-06", calendar: two-shift, shift: late, closed: true}

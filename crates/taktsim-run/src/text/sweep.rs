@@ -9,7 +9,9 @@ use taktsim_units::{Ratio, SimDuration};
 
 use super::Detail;
 use super::numbers::{duration, half_width, number, percent, trimmed};
-use super::what_if::{capitalized, change_name, kind_and_place, listed, named, push_new};
+use super::what_if::{
+    capitalized, change_name, kind_and_place, listed, named, nominal_note, push_new,
+};
 use super::words;
 use crate::diagnostic::Diagnostic;
 use crate::result::Accuracy;
@@ -346,6 +348,7 @@ fn notes(document: &SweepDocument) -> Vec<String> {
             "Every two settings were compared, {}; all these verdicts hold together {level} % sure. Each ± is {level} % sure on its own.",
             count(rate.judged, "difference", "differences")
         ));
+        notes.extend(less_sure(document, &level));
         if differences().any(|d| d.verdict == "no_significant_difference") {
             notes.push(
                 "Not significant does not mean equal: more seeds can tell them apart.".to_owned(),
@@ -376,11 +379,15 @@ fn notes(document: &SweepDocument) -> Vec<String> {
     if ends.any(|(row, one)| is_not_the_mean(row, &one)) {
         notes.push("Two settings are compared over the seeds and the time that both have, so the best one need not have the best value in the table.".to_owned());
     }
-    let nominal = differences().filter_map(|d| d.claim_reason.as_deref());
-    for reason in nominal {
-        if matches!(reason, "windows_differ" | "floor_not_applied") {
-            push_new(&mut notes, "The runs kept no trace to count all settings from one time on, so a difference may still hold how the line filled up: run without --no-traces, or give a longer warm-up.".to_owned());
-        }
+    let filling = || differences().filter(|d| holds_the_filling(d));
+    if filling().next().is_some() {
+        // As a what-if says it of a window it could not apply.
+        let less_sure = if filling().any(|d| d.verdict_interval.is_some()) {
+            ", and its verdict is less sure than it says"
+        } else {
+            ""
+        };
+        notes.push(format!("The runs kept no trace to count all settings from one time on, so a difference may still hold how the line filled up{less_sure}: run without --no-traces, or give a longer warm-up."));
     }
     if document
         .settings
@@ -390,6 +397,32 @@ fn notes(document: &SweepDocument) -> Vec<String> {
         notes.push("A setting that was cut short is compared with no other.".to_owned());
     }
     notes
+}
+
+/// Whether its settings could not be counted from one time on.
+fn holds_the_filling(d: &SweepDifference) -> bool {
+    matches!(
+        d.claim_reason.as_deref(),
+        Some("windows_differ" | "floor_not_applied")
+    )
+}
+
+/// How many of the verdicts may be less sure than they say, in the words of a what-if. Those of
+/// settings that could not be counted from one time on have a note of their own.
+fn less_sure(document: &SweepDocument, level: &str) -> Option<String> {
+    let differences = document.rows.iter().flat_map(|row| &row.differences);
+    let nominal: Vec<Option<&str>> = differences
+        .filter(|d| d.verdict_interval.is_some() && d.claim == "nominal")
+        .filter(|d| !holds_the_filling(d))
+        .map(|d| d.claim_reason.as_deref())
+        .collect();
+    nominal_note(
+        &format!("{level} %"),
+        document.error_rate.judged,
+        u32::try_from(nominal.len()).unwrap_or(u32::MAX),
+        nominal,
+        ("difference", "differences"),
+    )
 }
 
 /// What was asked for and no setting has, with what the metric has.
@@ -477,43 +510,26 @@ fn details(document: &SweepDocument) -> String {
 
 #[cfg(test)]
 mod tests {
+    use taktsim_model::{Format, parse};
+
     use super::*;
 
-    /// The page of `explain --view` rounds by itself: `viewer/test/amount.test.ts` has the same
+    /// The page of `explain --view` rounds by itself: `viewer/test/amount.test.ts` reads the same
     /// list.
     #[test]
     fn printed_is_what_the_page_says() {
-        for (unit, x, half, text) in [
-            ("items/s", 0.01595, Some(0.000_047_2), "57.42 ± 0.17"),
-            ("items/s", 0.0152, None, "54.7"),
-            ("items/s", -0.4, Some(0.05), "-1440 ± 180"),
-            ("items", 0.0, None, "0"),
-            ("items", 438.0, None, "438"),
-            ("items", 0.0123, None, "0.012"),
-            ("items", -0.01, Some(0.4), "0.0 ± 0.4"),
-            ("share", 0.326, None, "33 %"),
-            ("share", 0.004, None, "<1 %"),
-            ("share", 0.7362, Some(0.0008), "73.62 ± 0.08 %"),
-            ("share", -0.0123, Some(0.002), "-1.2 ± 0.2 %"),
-            ("s", 212.41, Some(0.66), "3 min 32.4 s ± 0.7 s"),
-            ("s", -27.0, Some(637.0), "0 s ± 10 min"),
-            ("s", -210.0, Some(12.0), "-3 min 30 s ± 12 s"),
-            ("s", 3630.0, Some(2.0), "1 h 0 min 30 s ± 2 s"),
-            ("s", 9000.0, Some(700.0), "2 h 30 min ± 11 min 40 s"),
-            ("s", 7384.0, None, "2 h 3 min"),
-            ("s", 59.6, None, "1 min"),
-            ("share", -0.004, None, ">-1 %"),
-            ("share", -0.995, None, "<-99 %"),
-            ("share", 0.625, None, "62 %"),
-            ("items", 0.25, Some(0.5), "0.2 ± 0.5"),
-            ("items", -250.0, Some(200.0), "-300 ± 200"),
-            ("items", 1.0, Some(4e-15), "1.000000000000 ± 0.000000000000"),
-            ("s", -1.800_000_000_000_003, Some(4e-15), "-1.8 s"),
-            ("s", 1.0, None, "1.0 s"),
-            ("s", 1.25, Some(0.04), "1.25 s ± 0.04 s"),
-            ("s", 0.0123, None, "0.012 s"),
-        ] {
-            assert_eq!(printed_with(unit, x, half), text, "{unit} {x}");
+        let list = include_str!("../../tests/data/amounts.json");
+        let list = parse(list, Format::Json).unwrap().to_json();
+        let list = list.as_array().unwrap();
+        assert_ne!(list.len(), 0);
+        for one in list {
+            let (unit, text) = (one["unit"].as_str().unwrap(), one["text"].as_str().unwrap());
+            let x = one["value"].as_f64().unwrap();
+            assert_eq!(
+                printed_with(unit, x, one["half"].as_f64()),
+                text,
+                "{unit} {x}"
+            );
         }
     }
 }

@@ -7,17 +7,21 @@ import { Drawing } from './draw.ts';
 import type { View } from './draw.ts';
 import type { LoadError } from './error.ts';
 import { canStop, findEvent, stopBeside } from './events.ts';
-import { clock } from './format.ts';
-import { marksOf } from './first.ts';
+import { asArgument, clock, day, moment, timeOfDay } from './format.ts';
+import { Answers, marksOf } from './first.ts';
 import type { Explained } from './first.ts';
 import { hand } from './icons.ts';
 import { Labels } from './labels.ts';
 import { canMove, isAside, isBuffer, layOut, nudged, settle, shapeUnder } from './layout.ts';
 import type { Layout, Place } from './layout.ts';
 import { Measure } from './measure.ts';
-import type { Part } from './model.ts';
+import { localAt } from './model.ts';
+import type { Offset, Part } from './model.ts';
 import { copyText } from './copy.ts';
-import { layoutLines, noticeLines, shapesLines } from './notice.ts';
+import { layoutLines, noticeLines, shapesLines, warningLines } from './notice.ts';
+import type { Warned } from './notice.ts';
+import { readOrders } from './orders.ts';
+import type { Orders } from './orders.ts';
 import { Panel } from './panel.ts';
 import { Playback } from './playback.ts';
 import { ByHand, save } from './positions.ts';
@@ -25,6 +29,9 @@ import type { LayoutFile } from './positions.ts';
 import { Quality, steps } from './quality.ts';
 import { BlockRecording } from './recording/recording.ts';
 import type { Header } from './recording/recording.ts';
+import type { Result } from './result.ts';
+import { readResults } from './results.ts';
+import type { Results } from './results.ts';
 import { batchesFor, lightMap, SceneBuilder } from './scene.ts';
 import type { Frame } from './scene.ts';
 import { keep, setting } from './settings.ts';
@@ -85,8 +92,15 @@ export class App implements Listener {
   #shapes = NO_SHAPES;
   /** What the program said last of their file. */
   #shapesFile: ShapesFile | null = null;
-  /** What to change first in a run, if `taktsim explain` shows it. */
-  readonly #explained = new WeakMap<BlockRecording, Explained>();
+  /** What the model says and may not mean. */
+  #warned: Warned | null = null;
+  /** The warnings above the drawing: a person can fold them up, and then they stay so. */
+  readonly #warnings = this.#foldable();
+  /** What they say, to notice that it changes. */
+  #warnedOf = '';
+  readonly #answers = new Answers();
+  /** What came out of each run that has ended, with its orders if it has any. */
+  readonly #results = new WeakMap<BlockRecording, { readonly results: Results; readonly orders: Orders | null }>();
   /** From the hand to the middle of the component it holds. */
   #held: { readonly id: string; readonly x: number; readonly z: number } | null = null;
   /** What a hand is moving, and where it has it. */
@@ -197,13 +211,28 @@ export class App implements Listener {
     this.#wake();
   }
 
-  end(errors: readonly LoadError[]): void {
+  end(errors: readonly LoadError[], result: Result | null): void {
     this.#playback.finish(errors);
+    const { newest } = this.#playback;
+    // The same run can come again.
+    if (newest !== null && result !== null && !this.#results.has(newest)) {
+      const told = {
+        results: readResults(newest.model, result, newest.end),
+        orders: readOrders(newest.document, result),
+      };
+      this.#results.set(newest, told);
+      if (this.#shown?.recording === newest) this.#tell(newest, this.#shown.panel);
+    }
     this.#wake();
   }
 
   errors(file: string, errors: readonly LoadError[]): void {
     this.#playback.report(file, errors);
+    this.#wake();
+  }
+
+  warnings(file: string, warnings: readonly LoadError[]): void {
+    this.#warned = { file, warnings };
     this.#wake();
   }
 
@@ -234,9 +263,7 @@ export class App implements Listener {
 
   explained(answer: Explained | null): void {
     const { newest } = this.#playback;
-    if (newest === null) return;
-    if (answer !== null) this.#explained.set(newest, answer);
-    else if (!this.#explained.delete(newest)) return;
+    if (newest === null || !this.#answers.tell(newest, answer)) return;
     const shown = this.#shown;
     if (shown?.recording === newest) {
       Object.assign(shown, this.#wordy(shown.recording, shown.layout));
@@ -290,7 +317,16 @@ export class App implements Listener {
       born,
       scene: this.#scene({ recording, layout }),
       ...this.#wordy(recording, layout),
-      strip: new Strip(this.#slider, byId('rows'), byId('tip'), recording, layout, old?.recording ?? null, now),
+      strip: new Strip(
+        this.#slider,
+        byId('rows'),
+        byId('tip'),
+        recording,
+        layout,
+        old?.recording ?? null,
+        now,
+        this.#words,
+      ),
     };
     this.#select((id === undefined ? undefined : model.byId.get(id)?.index) ?? -1);
     byId('name').textContent = model.name;
@@ -356,11 +392,23 @@ export class App implements Listener {
         this.#fit();
       },
     };
-    const explained = this.#explained.get(recording) ?? null;
+    const explained = this.#answers.of(recording);
+    // In another language the lists stay as a person unfolded them.
+    const folds = this.#shown?.recording === recording ? this.#shown.panel.folds : undefined;
+    const panel = new Panel(byId('panel'), recording, this.#words, actions, explained, folds);
+    this.#tell(recording, panel);
     return {
       labels: new Labels(byId('labels'), recording.model, layout, this.#words, actions, marksOf(explained)),
-      panel: new Panel(byId('panel'), recording, this.#words, actions, explained),
+      panel,
     };
+  }
+
+  /** Shows what came out of a run, if it has ended. */
+  #tell(recording: BlockRecording, panel: Panel): void {
+    const told = this.#results.get(recording);
+    if (told === undefined) return;
+    if (told.orders !== null) panel.tellOrders(told.orders);
+    panel.tellResults(told.results);
   }
 
   #setLanguage(words: Words): void {
@@ -374,6 +422,7 @@ export class App implements Listener {
     const shown = this.#shown;
     if (shown === null) return;
     Object.assign(shown, this.#wordy(shown.recording, shown.layout));
+    shown.strip.speak(words);
     this.#select(this.#selected);
     this.#note();
   }
@@ -542,7 +591,8 @@ export class App implements Listener {
       camera: { ...this.#goal },
       moved: this.#moved,
     };
-    this.#pointedTo = [component ?? '', time === null ? '' : clock(time)].filter((one) => one !== '').join(', ');
+    const when = time === null ? '' : moment(time, recording.model.local, this.#words);
+    this.#pointedTo = [component ?? '', when].filter((one) => one !== '').join(', ');
     // The line was about to play by itself: that is what the way back leads to.
     if (this.#startAt !== Infinity) this.#setPlaying(true);
     this.#startAt = Infinity;
@@ -604,6 +654,14 @@ export class App implements Listener {
     return line;
   }
 
+  /** What a person can fold up, which is open at first. */
+  #foldable(): HTMLDetailsElement {
+    const made = document.createElement('details');
+    made.open = true;
+    made.append(document.createElement('summary'));
+    return made;
+  }
+
   /** The words that follow from what plays: the lines above the drawing, and the button. */
   #say(): void {
     const lines = [
@@ -611,12 +669,15 @@ export class App implements Listener {
       ...shapesLines(this.#words, this.#shapesFile),
       ...layoutLines(this.#words, this.#byHand),
     ];
+    const warned = warningLines(this.#words, this.#warned);
     const button = this.#playback.playing ? this.#words.pause : this.#words.play;
     const said = [
       button,
       String(this.#playback.stale),
       this.#left === null ? '' : this.#words.movedBy(this.#pointedTo),
       ...lines,
+      // Apart from the errors: the same words can stand in either.
+      JSON.stringify(warned),
     ].join('\n');
     if (said === this.#said) return;
     this.#said = said;
@@ -632,13 +693,26 @@ export class App implements Listener {
     if (this.#left === null) moving.remove();
     else if (!moving.isConnected) notice.prepend(moving);
     for (const line of notice.querySelectorAll(':scope > p:not(.moving)')) line.remove();
-    notice.append(
-      ...lines.map((line) => {
-        const p = document.createElement('p');
-        p.textContent = line;
-        return p;
-      }),
-    );
+    const paragraph = (line: string): HTMLElement => {
+      const p = document.createElement('p');
+      p.textContent = line;
+      return p;
+    };
+    // The warnings stand last. They stay where they are, and as they are until they change: an element that moves loses
+    // the focus, and one that is made again is read out again.
+    const warnings = this.#warnings;
+    if (warned === null) warnings.remove();
+    else if (!warnings.isConnected) notice.append(warnings);
+    const made = lines.map(paragraph);
+    if (warned === null) notice.append(...made);
+    else warnings.before(...made);
+    const text = JSON.stringify(warned);
+    if (warned !== null && text !== this.#warnedOf) {
+      warnings.querySelector('summary')!.textContent = warned.title;
+      for (const line of warnings.querySelectorAll('p')) line.remove();
+      warnings.append(...warned.lines.map(paragraph));
+    }
+    this.#warnedOf = text;
     notice.hidden = notice.childElementCount === 0;
     if (this.#shown === null) byId('waiting').textContent = lines.length > 0 ? '' : this.#words.waitingForRun;
   }
@@ -664,7 +738,7 @@ export class App implements Listener {
       tracks !== null || this.#playback.problem !== null
         ? ''
         : this.#playback.time > recording.end
-          ? this.#words.waitingForMoment(clock(this.#playback.time))
+          ? this.#words.waitingForMoment(moment(this.#playback.time, recording.model.local, this.#words))
           : this.#words.waitingForRun;
 
     const theme = THEMES[this.#theme];
@@ -691,8 +765,7 @@ export class App implements Listener {
     if (now - this.#panelAt > (this.#playback.playing && this.#playback.speed >= 600 ? 250 : 120)) {
       this.#panelAt = now;
       panel.update(tracks, time);
-      const text = clock(this.#playback.time);
-      byId('clock').textContent = text;
+      this.#clock(this.#playback.time, recording.model.local);
       if (tracks !== null && document.body.classList.contains('presenting')) {
         const sinks = recording.model.parts.filter((part) => part.type === 'Sink');
         const count = sinks.reduce((sum, part) => sum + delivered(tracks.components[part.index]!, time), 0);
@@ -701,9 +774,26 @@ export class App implements Listener {
         byId('count').replaceChildren(number, ` ${this.#words.delivered}`);
       }
       this.#slider.setAttribute('aria-valuenow', String(Math.round(this.#playback.time)));
-      this.#slider.setAttribute('aria-valuetext', text);
+      this.#slider.setAttribute('aria-valuetext', moment(this.#playback.time, recording.model.local, this.#words));
     }
     strip.update(now);
+  }
+
+  /** The clock: the local date and time with the time since the start beside it, or that time alone. */
+  #clock(time: number, offsets: readonly Offset[]): void {
+    const local = localAt(offsets, time);
+    const since = byId('since');
+    since.hidden = local === null;
+    if (local === null) {
+      byId('clock').textContent = clock(time);
+      return;
+    }
+    const date = document.createElement('small');
+    date.textContent = day(local, this.#words, true);
+    byId('clock').replaceChildren(date, ` ${timeOfDay(local)}`);
+    since.children[0]!.textContent = this.#words.sinceStart;
+    since.children[1]!.textContent = clock(time + 1e-7);
+    since.title = `--at ${asArgument(time)}`;
   }
 
   /** Where the drawing looks, and the ring around what is selected. */
@@ -1123,7 +1213,8 @@ export class App implements Listener {
       return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const onButton = event.target instanceof HTMLButtonElement;
+    // What unfolds the warnings is pressed like a button.
+    const onButton = event.target instanceof HTMLButtonElement || (event.target as Element).localName === 'summary';
     const nth = SPEEDS.findIndex((speed) => speed === this.#playback.speed);
     switch (event.key) {
       case ' ':
@@ -1144,7 +1235,7 @@ export class App implements Listener {
         this.#setSpeed(SPEEDS[Math.max(0, nth - 1)]!);
         break;
       case 'Enter':
-        if ((onButton && !event.target.matches('.label.selected')) || this.#selected < 0) return;
+        if ((onButton && !(event.target as Element).matches('.label.selected')) || this.#selected < 0) return;
         this.#goTo(this.#selected);
         break;
       case 'f':

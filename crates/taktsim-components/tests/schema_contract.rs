@@ -302,6 +302,36 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     ("orders-variant-not-listed.yaml", "another section"),
     ("orders-without-a-source.yaml", "another section"),
     ("orders-without-start.yaml", "another section"),
+    // Exceptions on single dates (ADR-0074): read against the calendars and the groups.
+    ("exceptions-begins-after-its-end.yaml", "another section"),
+    ("exceptions-break-outside.yaml", "two values compared"),
+    (
+        "exceptions-calendar-of-another-type.yaml",
+        "another section",
+    ),
+    ("exceptions-calendar-unknown.yaml", "another section"),
+    ("exceptions-date-not-a-date.yaml", "the calendar's days"),
+    ("exceptions-ends-as-it-begins.yaml", "another section"),
+    ("exceptions-extra-though-usual.yaml", "another section"),
+    ("exceptions-group-of-another-type.yaml", "another section"),
+    (
+        "exceptions-missing-in-an-unknown-shift.yaml",
+        "another section",
+    ),
+    (
+        "exceptions-missing-more-than-there-are.yaml",
+        "another section",
+    ),
+    ("exceptions-missing-on-a-day-off.yaml", "another section"),
+    ("exceptions-no-shift-on-that-date.yaml", "another section"),
+    ("exceptions-overlap.yaml", "another section"),
+    ("exceptions-shift-unknown.yaml", "another section"),
+    (
+        "exceptions-shift-without-a-calendar.yaml",
+        "another section",
+    ),
+    ("exceptions-twice.yaml", "entries of a list compared"),
+    ("exceptions-without-start.yaml", "another section"),
     // A shift calendar (ADR-0037 §11): times compared within an entry and across the
     // week, a real date, the experiment read with the calendar, local time across the
     // offset changes, and `shifts` read against the components and their types.
@@ -524,6 +554,9 @@ const BEYOND_A_SCHEMA: &[(&str, &str)] = &[
     ("people-by-a-machine.yaml", "the components"),
     ("people-by-unknown.yaml", "the components"),
     ("people-not-enough.yaml", "the components"),
+    ("people-missing-above-90.yaml", "the quantity's value"),
+    ("people-missing-shifts-too-few.yaml", "two values compared"),
+    ("people-missing-without-a-calendar.yaml", "another section"),
     ("people-shift-without-work.yaml", "the components"),
     // Work by hand (ADR-0068 §8).
     ("hands-cycle-by-the-source.yaml", "the components"),
@@ -571,7 +604,7 @@ fn the_schema_rejects_every_malformed_model_it_can() {
     // Inspection's `retest` and `max_reworks` with `rework_rate` and its rates per variant with the general one, `offset_changes` with
     // `start`), the length of a variant name, a shift's name as an id and a non-empty
     // `applies_to`, and a planned stop's keys, name, words and bounded start.
-    assert_eq!((files, rejected), (358, 144));
+    assert_eq!((files, rejected), (398, 164));
 }
 
 #[test]

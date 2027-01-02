@@ -9,13 +9,13 @@ use taktsim_components::{CalendarShifts, Domain, Kpi, Registry};
 use taktsim_model::expr::{ExprKind, parse as parse_expr};
 use taktsim_model::{
     Component, Decode, Decoder, Document, Fields, Format, Json, LoadError, Location, Node, Record,
-    Schemas, Segment, Value, decode_str, parse, record_schema,
+    Schemas, Segment, Value, decode_str, parse, record_schema, suggest_part,
 };
 use taktsim_units::{Rate, Ratio, SimDuration};
 
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::facts::Places;
-use crate::metrics::{FACTORS, STOP};
+use crate::metrics::{FACTORS, ORDER, STOP};
 use crate::result::format_word;
 use crate::what_if::{MetricSelector, SELECTOR_GRAMMAR};
 
@@ -599,7 +599,9 @@ impl Record for RawPeriods {
 
 /// `data`, as written.
 struct RawData {
-    entity: Name,
+    /// Absent only where the metric has an entity of its own, an order's id.
+    entity: Option<Name>,
+    entity_at: Option<Location>,
     signal: SignalNames,
     signal_at: Option<Location>,
     kind: KindWord,
@@ -615,33 +617,35 @@ impl Record for RawData {
     const EXAMPLE: &'static str = "{entity: \"Line 1\", signal: good, kind: events}";
 
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
-        let (signal_at, kind_at, interval_at, stamped_at) = (
+        let (entity_at, signal_at, kind_at, interval_at, stamped_at) = (
+            at(fields, "entity"),
             at(fields, "signal"),
             at(fields, "kind"),
             at(fields, "interval"),
             at(fields, "stamped"),
         );
-        let entity = fields.required::<DataName>("entity");
+        let entity = fields.optional::<DataName>("entity");
         let signal = fields.required::<SignalNames>("signal");
         let kind = fields.required("kind");
         let interval = fields.optional("interval");
         let stamped = fields.optional("stamped");
         fields.describe_key(
             "entity",
-            "The `entity` of the rows to read, as in the data.",
+            "The `entity` of the rows to read, as in the data. Every check needs it but one of `order_completion()`, which finds each order under its id.",
         );
         fields.describe_key(
             "signal",
             "The `signal` of the rows to read, as in the data. For `stops` and `stop_length`: the reason the plant's list gives, or a list of those that are this kind of stop.",
         );
-        fields.describe_key("kind", "What a row means. `events`: something happened then, a count of parts, one part's lead time, or a stop, from the timestamp on, with its length as the value. `interval_counts`: a count over `interval`. `counter`: a running total. `held`: a level or state that holds until the next row. `reported`: a figure the plant computed over `interval`.");
+        fields.describe_key("kind", "What a row means. `events`: something happened then, a count of parts, one part's lead time, parts of an order finished, or a stop, from the timestamp on, with its length as the value. `interval_counts`: a count over `interval`. `counter`: a running total. `held`: a level or state that holds until the next row. `reported`: a figure the plant computed over `interval`.");
         fields.describe_key(
             "interval",
             "For `interval_counts` and `reported`: how long a time each row is about.",
         );
         fields.describe_key("stamped", "For `interval_counts` and `reported`: whether the timestamp is the `start` or the `end` of that time.");
         Some(Self {
-            entity: entity?.0,
+            entity: entity?.map(|name| name.0),
+            entity_at,
             signal: signal?,
             signal_at,
             kind: kind?,
@@ -721,7 +725,7 @@ impl Decode for MetricText {
         String::schema(schemas)
             .with(
                 "description",
-                &"A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system, and optionally its row in brackets, as `what-if --metric` writes it: `lead_time(<id>)[statistic=p90]` (mean, min, p50, p90, p95, p99 or max; mean if left out), `oee(<id>)[factor=availability]` (availability, performance, quality or oee; oee if left out), `throughput(<id>)[material=bolt]` (a material, in a model where two or more can reach that Sink; the total if left out), `stops(<id>)[stop=jam]` (all kinds together if left out), `stop_length(<id>)[stop=jam]` (their mean; `[stop=jam,statistic=max]` the longest). `taktsim describe compare` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked.",
+                &"A metric of a run, as its result names it: the KPI and its component, `name(<component id>)`, or `name()` for the whole system, and optionally its row in brackets, as `what-if --metric` writes it: `lead_time(<id>)[statistic=p90]` (mean, min, p50, p90, p95, p99 or max; mean if left out), `oee(<id>)[factor=availability]` (availability, performance, quality or oee; oee if left out), `throughput(<id>)[material=bolt]` (a material, in a model where two or more can reach that Sink; the total if left out), `stops(<id>)[stop=jam]` (all kinds together if left out), `stop_length(<id>)[stop=jam]` (their mean; `[stop=jam,statistic=max]` the longest), `order_completion()[order=W10-1]` (one order; every order that the data name if left out). `taktsim describe compare` lists the KPIs under `metrics`, with the component types each takes; those with `comparable: true` can be checked.",
             )
             .with(
                 "examples",
@@ -731,6 +735,7 @@ impl Decode for MetricText {
                     "lead_time(sink)[statistic=p90]",
                     "oee(weld)[factor=availability]",
                     "stops(weld)[stop=jam]",
+                    "order_completion()",
                     "wip()",
                 ],
             )
@@ -967,6 +972,7 @@ pub(crate) struct Check {
     /// The metric's name in a result, e.g. `throughput(sink)`.
     pub(crate) metric: String,
     pub(crate) kpi: Kpi,
+    /// For an order's completion, its id unless the check names another.
     pub(crate) entity: Name,
     /// The signals whose rows it reads together: one, but for stops with several reasons.
     pub(crate) signals: Vec<Name>,
@@ -981,8 +987,12 @@ pub(crate) struct Check {
     pub(crate) factor: Option<&'static str>,
     /// For a throughput check: the class whose row it reads, with its dimension, such as
     /// a material (ADR-0054 §7); for a check of stops, `stop` and the kind (ADR-0067 §7);
+    /// for one of orders, `order` and its id;
     /// `None` for the total.
     pub(crate) class: Option<(&'static str, String)>,
+    /// Whether it is one order of a check of them all, which the data need not name
+    /// (ADR-0036 §3).
+    pub(crate) of_every_order: bool,
     /// For an OEE check: whether some variant of the component takes its mean time as
     /// its ideal time, since no key states one (ADR-0039 §3).
     pub(crate) ideal_not_stated: bool,
@@ -1003,6 +1013,8 @@ impl Check {
             Kpi::StateShares => &[Dimension::Dimensionless],
             Kpi::Transit | Kpi::Stops | Kpi::StopLengths => &[Dimension::Duration],
             Kpi::Oee | Kpi::ChangeoverShare => &[Dimension::Ratio, Dimension::Dimensionless],
+            // Parts of the order, or a flag.
+            Kpi::GroupCompletion => &[Dimension::Count, Dimension::Dimensionless],
             // Not comparable: never in a checked file.
             Kpi::AwaitingRelease
             | Kpi::InProgress
@@ -1014,7 +1026,6 @@ impl Check {
             | Kpi::GroupsOnTime
             | Kpi::GroupsOnTimeInFull
             | Kpi::GroupLateness
-            | Kpi::GroupCompletion
             | Kpi::GroupLeadTime
             | Kpi::GroupLosses => &[],
         }
@@ -1023,6 +1034,14 @@ impl Check {
     /// Whether its rows may be in `dimension`.
     pub(crate) fn takes(&self, dimension: Dimension) -> bool {
         self.dimensions().contains(&dimension)
+    }
+
+    /// The order whose completion it checks.
+    pub(crate) fn order(&self) -> Option<&str> {
+        self.class
+            .as_ref()
+            .filter(|_| self.kpi == Kpi::GroupCompletion)
+            .map(|(_, order)| order.as_str())
     }
 }
 
@@ -1098,7 +1117,15 @@ pub(crate) fn comparable_names<D: Domain>(registry: &Registry<D>) -> String {
     let names: Vec<String> = registry
         .kpis()
         .filter(|(_, _, kpi)| is_comparable(*kpi))
-        .map(|(name, _, _)| format!("{name}(<id>)"))
+        .map(|(name, signature, _)| {
+            // One of the whole line, such as a time of its orders, takes no component.
+            let id = if signature.arity().allows(1) {
+                "<id>"
+            } else {
+                ""
+            };
+            format!("{name}({id})")
+        })
         .collect();
     names.join(", ")
 }
@@ -1112,7 +1139,8 @@ pub(crate) const fn is_comparable(kpi: Kpi) -> bool {
         | Kpi::Oee
         | Kpi::ChangeoverShare
         | Kpi::Stops
-        | Kpi::StopLengths => true,
+        | Kpi::StopLengths
+        | Kpi::GroupCompletion => true,
         Kpi::AwaitingRelease
         | Kpi::InProgress
         | Kpi::Outcomes
@@ -1123,7 +1151,6 @@ pub(crate) const fn is_comparable(kpi: Kpi) -> bool {
         | Kpi::GroupsOnTime
         | Kpi::GroupsOnTimeInFull
         | Kpi::GroupLateness
-        | Kpi::GroupCompletion
         | Kpi::GroupLeadTime
         | Kpi::GroupLosses => false,
     }
@@ -1134,7 +1161,7 @@ const fn kinds_of(kpi: Kpi) -> &'static [&'static str] {
     match kpi {
         Kpi::Deliveries => &["events", "interval_counts", "counter"],
         Kpi::StateShares | Kpi::Occupancy => &["held"],
-        Kpi::Transit | Kpi::Stops | Kpi::StopLengths => &["events"],
+        Kpi::Transit | Kpi::Stops | Kpi::StopLengths | Kpi::GroupCompletion => &["events"],
         Kpi::Oee | Kpi::ChangeoverShare => &["reported"],
         Kpi::AwaitingRelease
         | Kpi::InProgress
@@ -1146,7 +1173,6 @@ const fn kinds_of(kpi: Kpi) -> &'static [&'static str] {
         | Kpi::GroupsOnTime
         | Kpi::GroupsOnTimeInFull
         | Kpi::GroupLateness
-        | Kpi::GroupCompletion
         | Kpi::GroupLeadTime
         | Kpi::GroupLosses => &[],
     }
@@ -1243,18 +1269,31 @@ pub(crate) fn load_checks<D: Domain>(
             &place,
             &mut errors,
         ) {
-            let key = (
-                resolved.metric.clone(),
-                resolved.statistic.map(|s| s.0),
-                resolved.factor,
-                resolved.class.clone(),
-            );
-            if let Some(first) = seen.insert(key, index) {
-                errors.push(duplicate(&place, first, (index, check), &resolved));
+            let mut repeated = None;
+            for resolved in each_order::<D>(document, resolved) {
+                let key = (
+                    resolved.metric.clone(),
+                    resolved.statistic.map(|s| s.0),
+                    resolved.factor,
+                    resolved.class.clone(),
+                );
+                if let Some(first) = seen.insert(key, index) {
+                    // A list of orders twice is one mistake, not one per order.
+                    repeated
+                        .get_or_insert_with(|| duplicate(&place, first, (index, check), &resolved));
+                }
+                checks.push(resolved);
             }
-            checks.push(resolved);
+            errors.extend(repeated);
         }
     }
+    errors.extend(orders_over_periods(
+        &checks,
+        periods.as_ref(),
+        &place,
+        raw.periods_at,
+        document.experiment().horizon(),
+    ));
     if !errors.is_empty() {
         return Err(invalid(errors));
     }
@@ -1277,6 +1316,56 @@ pub(crate) fn load_checks<D: Domain>(
         }),
         list: checks,
         bytes,
+    })
+}
+
+/// A check of every order as one check for each, in the order of the list; any other check
+/// as it is.
+fn each_order<D: Domain>(document: &Document, check: Check) -> Vec<Check> {
+    if !check.of_every_order {
+        return vec![check];
+    }
+    D::groups(document)
+        .into_iter()
+        .filter_map(|group| {
+            Some(Check {
+                // An id is at most 255 bytes of letters, digits, `-`, `_` and `.`: a name.
+                entity: Name::new(&group.name).ok()?,
+                class: Some((ORDER, group.name)),
+                ..check.clone()
+            })
+        })
+        .collect()
+}
+
+/// `checks.periods` for a check of orders beside several periods, or the shifts of a
+/// calendar: an order is finished once, in the one run that the model describes.
+fn orders_over_periods(
+    checks: &[Check],
+    periods: Option<&Periods>,
+    place: &Place<'_>,
+    at: Option<Location>,
+    horizon: SimDuration,
+) -> Option<Diagnostic> {
+    let several = match periods? {
+        Periods::Every { count, .. } => *count > 1,
+        Periods::Calendar { .. } => true,
+    };
+    let check = checks.iter().find(|check| check.order().is_some())?;
+    several.then(|| {
+        place
+            .error(
+                "checks.periods",
+                format!(
+                    "checks[{}] is about the times of orders, and an order is finished once, not in every period",
+                    check.index
+                ),
+                "periods",
+                at,
+            )
+            .found("`periods` beside a check of `order_completion()`")
+            .allowed("no `periods` in a file with a check of `order_completion()`; the checks that need them go into a file of their own")
+            .example(format!("periods: {{every: {horizon}, count: 1}}"))
     })
 }
 
@@ -1632,7 +1721,41 @@ fn resolve_check<D: Domain>(
         );
         return None;
     };
-    let allows_system = signature.arity().allows(0) && kpi == Kpi::Occupancy;
+    let of_orders = kpi == Kpi::GroupCompletion;
+    if of_orders && (!args.is_empty() || D::groups(document).is_empty()) {
+        let (message, found, allowed) = if args.is_empty() {
+            (
+                format!("`{name}` needs a model with `orders`, and this one has none"),
+                "a model without `orders`".to_owned(),
+                "a metric of this model".to_owned(),
+            )
+        } else {
+            (
+                format!("`{name}` is about the orders of the whole line and takes no component"),
+                raw.metric.clone(),
+                format!("`{name}()`, or `{name}()[order=<id>]` for one order"),
+            )
+        };
+        let example = if args.is_empty() {
+            metric_of_first(registry, document, "throughput")
+        } else {
+            Some(format!("{name}()"))
+        };
+        errors.push(
+            place
+                .error(
+                    "checks.not_accepted",
+                    message,
+                    &path("metric"),
+                    raw.metric_at,
+                )
+                .found(found)
+                .allowed(allowed)
+                .example_if(example),
+        );
+        return None;
+    }
+    let allows_system = signature.arity().allows(0) && (kpi == Kpi::Occupancy || of_orders);
     let (subject, type_name) = match args.as_slice() {
         [] if allows_system => (String::new(), None),
         [id] => {
@@ -1807,7 +1930,7 @@ fn resolve_check<D: Domain>(
         || {
             format!(
                 "data: {{entity: {}, signal: {}, kind: {}}}",
-                quoted(data.entity.as_str()),
+                quoted(data.entity.as_ref().map_or("Line 1", Name::as_str)),
                 quoted(first_signal),
                 checked_kind.as_str()
             )
@@ -2062,13 +2185,16 @@ fn resolve_check<D: Domain>(
         classes_at_place(registry, document, &subject)
     } else if matches!(kpi, Kpi::Stops | Kpi::StopLengths) {
         stops_of::<D>(document, &subject)
+    } else if of_orders {
+        let orders = D::groups(document).into_iter().map(|group| group.name);
+        Some((ORDER, orders.collect()))
     } else {
         None
     };
     let label = match kpi {
         Kpi::Transit => Some("statistic"),
         Kpi::Oee => Some("factor"),
-        Kpi::Deliveries | Kpi::Stops | Kpi::StopLengths => {
+        Kpi::Deliveries | Kpi::Stops | Kpi::StopLengths | Kpi::GroupCompletion => {
             there.as_ref().map(|(dimension, _)| *dimension)
         }
         Kpi::Occupancy
@@ -2084,7 +2210,6 @@ fn resolve_check<D: Domain>(
         | Kpi::GroupsOnTime
         | Kpi::GroupsOnTimeInFull
         | Kpi::GroupLateness
-        | Kpi::GroupCompletion
         | Kpi::GroupLeadTime
         | Kpi::GroupLosses => None,
     };
@@ -2189,6 +2314,18 @@ fn resolve_check<D: Domain>(
         if classes.iter().any(|class| class == word) {
             return Some((dimension, word.to_owned()));
         }
+        if dimension == ORDER {
+            let close = suggest_part(word, classes.iter().map(String::as_str));
+            let first = close.or_else(|| classes.first().cloned());
+            errors.push(not_allowed(
+                "metric",
+                raw.metric_at,
+                format!("[{dimension}={word}]"),
+                format!("an order of the model: {}", first_names(&classes)),
+                &format!("{metric}[{dimension}={}]", first.unwrap_or_default()),
+            ));
+            return None;
+        }
         errors.push(not_allowed(
             "metric",
             raw.metric_at,
@@ -2205,6 +2342,33 @@ fn resolve_check<D: Domain>(
         ));
         None
     });
+    // Each order is its own entity; only a check of one can name another.
+    let of_every_order = of_orders && row.is_none();
+    let entity = match (&data.entity, &class) {
+        (Some(entity), _) if of_every_order => {
+            errors.push(not_allowed(
+                "data.entity",
+                data.entity_at,
+                entity.as_str().to_owned(),
+                "no `entity`: each order is found under its id; a check of one order may name another".to_owned(),
+                &format!("data: {{signal: {}, kind: events}}", quoted(first_signal)),
+            ));
+            None
+        }
+        (Some(entity), _) => Some(entity.clone()),
+        (None, Some((_, order))) if of_orders => Name::new(order).ok(),
+        // One per order takes its place.
+        (None, _) if of_orders => data.signal.names.first().cloned(),
+        (None, _) => {
+            errors.push(missing(
+                "data.entity",
+                raw.metric_at,
+                "the `entity` of the rows, as in the data",
+                "entity: \"Line 1\"",
+            ));
+            None
+        }
+    };
     let position = document.components().iter().position(|c| c.id() == subject);
     let oee_of = position.filter(|_| kpi == Kpi::Oee);
     let ideal_not_stated = oee_of.is_some_and(|position| places.ideal_not_stated(position));
@@ -2219,7 +2383,7 @@ fn resolve_check<D: Domain>(
         index,
         metric,
         kpi,
-        entity: data.entity.clone(),
+        entity: entity?,
         signals: data.signal.names.clone(),
         kind,
         codes,
@@ -2227,11 +2391,25 @@ fn resolve_check<D: Domain>(
         statistic,
         factor,
         class,
+        of_every_order,
         ideal_not_stated,
         loss_stops,
         threshold: threshold?,
         unnamed_states,
     })
+}
+
+/// The most names a message lists.
+const NAMES_LISTED: usize = 10;
+
+/// The first `names` as a list, and how many more there are.
+pub(crate) fn first_names<T: AsRef<str>>(names: &[T]) -> String {
+    let first = names.iter().take(NAMES_LISTED).map(AsRef::as_ref);
+    let listed = first.collect::<Vec<&str>>().join(", ");
+    match names.len().saturating_sub(NAMES_LISTED) {
+        0 => listed,
+        more => format!("{listed} and {more} more"),
+    }
 }
 
 /// The first of the names, for an example.
@@ -2289,6 +2467,21 @@ fn resolve_threshold(
     errors: &mut Vec<Diagnostic>,
 ) -> Option<Threshold> {
     match (raw.relative, &raw.absolute) {
+        (Some(ratio), None) if kpi == Kpi::GroupCompletion => {
+            errors.push(
+                place
+                    .error(
+                        "checks.not_allowed",
+                        "a share of the time since the run began says nothing about when an order is finished".to_owned(),
+                        &path("threshold.relative"),
+                        raw.at,
+                    )
+                    .found(ratio.to_string())
+                    .allowed("`absolute`, a duration: d, h, min, s, ms")
+                    .example("threshold: {absolute: 4h}"),
+            );
+            None
+        }
         (Some(ratio), None) => Some(Threshold::Relative(ratio.as_fraction())),
         (None, Some(text)) => {
             let (value, allowed, example) = match kpi {
@@ -2308,7 +2501,7 @@ fn resolve_threshold(
                     "a number of stops, a fraction allowed",
                     "2 stops",
                 ),
-                Kpi::Transit | Kpi::StopLengths => (
+                Kpi::Transit | Kpi::StopLengths | Kpi::GroupCompletion => (
                     text.parse::<SimDuration>()
                         .ok()
                         .map(SimDuration::as_secs_f64),
@@ -2326,7 +2519,6 @@ fn resolve_threshold(
                 | Kpi::GroupsOnTime
                 | Kpi::GroupsOnTimeInFull
                 | Kpi::GroupLateness
-                | Kpi::GroupCompletion
                 | Kpi::GroupLeadTime
                 | Kpi::GroupLosses => (
                     parse_number(text, "part"),

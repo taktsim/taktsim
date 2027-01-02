@@ -1,0 +1,8 @@
+# When each job of the model factory was finished, for each of its four runs: the moment it
+# reached the review, against the model's time for the same job.
+format: taktsim-checks/1
+observations: {naive_offset: run}
+checks:
+  - metric: order_completion()
+    data: {signal: finished, kind: events}
+    threshold: {absolute: 5min}

@@ -87,11 +87,14 @@ measurements.
 | [0070](0070-one-value-at-several-settings.md) | `sweep` runs a model with one value at several settings and compares every two | accepted | M37 |
 | [0071](0071-what-to-change-first.md) | `explain` tries one small step of each thing a plant can work on and says which brings most | accepted | M38 |
 | [0072](0072-a-run-as-one-web-page.md) | `view --save` writes a run as one web page, for a phone or for somebody without taktsim | accepted | v0.5 |
+| [0073](0073-fitting-a-model-to-measured-data.md) | Gauss-Newton steps fit a model's times to measured data; later periods judge it, and a certificate says so | accepted | M49 |
+| [0074](0074-what-is-different-on-one-date.md) | `exceptions` say what is different on one date: other hours of a shift, a shift more or less, people who are missing; and an Operator can state a share of people missing by chance | accepted | M46 |
+| [0075](0075-what-is-wrong-in-a-plants-data.md) | `check-data` names each fault in measured data with its row, and says how much of them can be used | accepted | M48 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters; roadmap,
 "Later tiers"),
-optimizers (v0.6), benchmark data (v0.6), parameter library
+optimizers for `optimize` (v0.7), benchmark data, parameter library
 (not placed in a version). (Amended by ADR-0050: Calibrate, v0.3 until
 2026-12-20, v0.4 until 2026-12-22 and v0.5 until 2026-12-24, is v0.6.)
 

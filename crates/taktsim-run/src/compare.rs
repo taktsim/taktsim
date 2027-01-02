@@ -9,27 +9,30 @@ use taktsim_adapters::csv::{
     FieldError, FieldRef, Import, Problem, QualityIssue, ReadError, ReadOptions, Stopped,
     read_observations,
 };
-use taktsim_adapters::observation::{Name, SourceOffset, Timestamp, TimestampError, Unit};
+use taktsim_adapters::observation::{
+    Measurement, Name, Quantity, SourceOffset, Timestamp, TimestampError, Unit,
+};
 use taktsim_components::{CalendarShifts, Domain, Kpi, Registry};
 use taktsim_model::{Format, Json, Model, Value, parse, suggest_part};
 use taktsim_stats::{
-    Basis, ConfidenceInterval, ConfidenceLevel, Judgement, LeadTimes, Method, NotJudged,
-    Probability, ShiftSpread, Shifts, Side, StatsError, Verdict, basis, basis_over_shifts, judge,
-    judge_over_shifts,
+    Basis, ConfidenceInterval, ConfidenceLevel, JointFactor, Judgement, LeadTimes, Method,
+    NotJudged, Probability, ShiftSpread, Shifts, Side, StatsError, Verdict, basis,
+    basis_over_shifts, judge, judge_over_shifts, mean,
 };
+use taktsim_units::SimDuration;
 
-use crate::checks::{Check, Checks, DataKind, Periods, Threshold, load_checks};
+use crate::checks::{Check, Checks, DataKind, Periods, Threshold, first_names, load_checks};
 use crate::compare_advice::{self, SeedsRun};
 use crate::comparison::{
     Against, CheckEntry, CheckRef, ChecksFileHash, Compared, ComparisonDocument, Counts, Coverage,
     CoverageCheck, CoverageWanted, DataEntry, ErrorRate, Gap, LEVEL, NotCompared,
-    ObservationsSummary, PeriodEntry, RowEntry, ShiftValue, SideEntry, ThresholdEntry, Undefined,
-    UnusedGroup, per_value,
+    ObservationsSummary, OrderNotCompared, PeriodEntry, RowEntry, ShiftValue, SideEntry,
+    ThresholdEntry, Undefined, UnusedGroup, per_value,
 };
 use crate::coverage::{self, Edges};
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::id::{ExperimentId, StoredId, sha256_bytes_hex};
-use crate::metrics::STOP;
+use crate::metrics::{ORDER, STOP};
 use crate::result::{Accuracy, AccuracyKind, Metric, Over, ResultDocument, SamplingInterval};
 use crate::store::{MODEL_FILE, RESULT_FILE, Store};
 use crate::text::numbers;
@@ -112,7 +115,9 @@ pub struct CompareResponse {
     /// clearly more than the model's or in longer runs, a `compare.unequal_totals` per
     /// check whose ignored codes leave out time a state named by no code holds, a
     /// `compare.reason_without_rows` per reason of a stop that the data do not have
-    /// (ADR-0067 §7), and one
+    /// (ADR-0067 §7), a `compare.orders_without_rows` for the orders of a list that the
+    /// data do not name and a `compare.orders_not_in_model` for the names in the data
+    /// that are none of them (ADR-0036 §3), and one
     /// `compare.beyond_readings` when the readings fall short of the time compared
     /// (ADR-0051).
     pub warnings: Vec<Diagnostic>,
@@ -128,7 +133,8 @@ pub struct CompareResponse {
 /// (`store.unknown_id`), a model without `experiment.start` (`compare.no_start`), a
 /// stored result without provenance (`compare.provenance`), a checks file that does
 /// not load (`checks.*`), a malformed CSV (`observations.*`), a row in the wrong unit
-/// (`compare.unit_mismatch`) or with a code no check names (`compare.unmapped_state`);
+/// (`compare.unit_mismatch`) or with a code no check names (`compare.unmapped_state`),
+/// data that name none of the orders to compare (`compare.no_order_in_data`);
 /// `RunFailed` (exit 2) for a stored result that is not its run's
 /// (`run.stored_run_differs`); `Io` (exit 7) for a file that cannot be read
 /// (`store.*`, `checks.io`, `observations.io`).
@@ -174,8 +180,11 @@ pub fn compare<D: Domain>(
     let Some(start) = document.experiment().start() else {
         return Err(no_start(request.id));
     };
-    let checks = read_checks(registry, &stored.model, request.checks)?;
+    let mut checks = read_checks(registry, &stored.model, request.checks)?;
     let (bytes, file, import) = read_csv(request.observations, &checks)?;
+    let checks_file = file_name(request.checks);
+    let files = (checks_file.as_deref(), file.as_deref());
+    let without_rows = drop_orders_without_rows(&mut checks, &import, files)?;
     let rows = Rows::of(&import, &checks);
     rows.check_against(&checks, file.as_deref())?;
     let frame = Frame::of(
@@ -185,11 +194,7 @@ pub fn compare<D: Domain>(
         &stored.result,
         &D::calendars(document),
     )?;
-    let windows: Vec<(i128, i128)> = checks
-        .list
-        .iter()
-        .map(|check| window_of(&stored.result, &check.metric, frame.horizon))
-        .collect();
+    let windows = windows_of(&checks, &stored.result, &frame);
     let Evidence {
         measure,
         measured,
@@ -202,12 +207,13 @@ pub fn compare<D: Domain>(
     let wanted = frame.wanted(start.offset());
     let judged = judge_all(
         &checks,
+        &without_rows,
         &Data {
             measured: &measured,
             original: original.as_deref(),
             readings,
             incomplete: coverage.is_some() || !measure.no_rows.is_empty(),
-            misplaced: &rows.misplaced(&frame),
+            misplaced: &rows.misplaced(&checks, &frame),
         },
         &stored.result,
         &frame,
@@ -220,6 +226,9 @@ pub fn compare<D: Domain>(
     let mut warnings = judged.warnings(seeds);
     warnings.extend(unequal_totals(&checks, &measured, &stored.result, &frame));
     warnings.extend(reasons_without_rows(&checks, &rows));
+    let without = without_rows.iter();
+    warnings.extend(without.map(|w| orders_without_rows(w, &stored.result.metrics)));
+    warnings.extend(orders_not_in_model(&checks, &rows, &frame));
     warnings.extend(coverage.map(beyond_readings_warning));
     let k = judged.k;
     let assumes = assumptions(&checks, &frame, &judged.assumes, stored.sequential);
@@ -251,6 +260,7 @@ pub fn compare<D: Domain>(
         gaps_beyond_threshold: Some(judged.gaps_beyond_threshold()),
         checks: judged.entries,
         not_compared: not_compared(&checks),
+        orders_not_compared: orders_not_compared(&without_rows),
         unused,
         taktsim_version: D::PACKAGE_VERSION.to_owned(),
         warnings: warnings.clone(),
@@ -262,6 +272,27 @@ pub fn compare<D: Domain>(
         passed,
         warnings,
     })
+}
+
+/// The name of the checks file; none for a text.
+fn file_name(checks: ModelSource<'_>) -> Option<String> {
+    match checks {
+        ModelSource::Path(path) => Some(path.display().to_string()),
+        ModelSource::Text(..) => None,
+    }
+}
+
+/// For each check, the part of the run its data are read over.
+fn windows_of(checks: &Checks, result: &ResultDocument, frame: &Frame) -> Vec<(i128, i128)> {
+    checks
+        .list
+        .iter()
+        .map(|check| match check.order() {
+            // A time in the run, whenever the metric itself is read.
+            Some(_) => (0, frame.horizon),
+            None => window_of(result, &check.metric, frame.horizon),
+        })
+        .collect()
 }
 
 /// The observation file as the document states it: its rows, how many were used, and the
@@ -325,6 +356,14 @@ fn assumptions(checks: &Checks, frame: &Frame, judged: &[String], sequential: bo
             "a stop's length in the data is time the plant was to work: breaks and nights it went through are not in it (ADR-0067 §6)".to_owned(),
         );
     }
+    if checks.list.iter().any(|c| c.order().is_some()) {
+        assumes.push(
+            "an order is finished in the data at its last row with a value above 0, and in the model when its last unit has left; both within the time of the run (ADR-0036 §5)".to_owned(),
+        );
+        assumes.push(
+            "the times of all orders are judged together, as one of the values judged: the plant's list is like one more run of the model. The rate is close, not exact: in simulations of a right model mostly 1 to 5 % of the lists were refused. Where single orders rarely slip by a whole night and otherwise hardly vary, it was up to 13 % with a threshold near 0, and below 5 % with one of 15 minutes (ADR-0036 §7)".to_owned(),
+        );
+    }
     assumes.extend(oee_assumptions(checks));
     assumes
 }
@@ -382,17 +421,286 @@ fn oee_assumptions(checks: &Checks) -> Vec<String> {
     assumes
 }
 
+/// The orders of one check of them all that the data do not name.
+struct WithoutRows {
+    /// The check of each of them: at least one.
+    orders: Vec<Check>,
+    /// How many orders the check has.
+    of: usize,
+}
+
+/// Takes the orders out of `checks` that a check of every order covers and no row names
+/// (ADR-0036 §3): a plant's list often has only what was finished, and its silence is no
+/// time. One that is named and could not be read stays, and so does one the checks file
+/// asks for by its id.
+///
+/// # Errors
+///
+/// `compare.no_order_in_data` when the data name none of a check's orders: then it is the
+/// signal or the ids to look at, in one of `files`, the checks file and the data.
+fn drop_orders_without_rows(
+    checks: &mut Checks,
+    import: &Import,
+    files: (Option<&str>, Option<&str>),
+) -> Result<Vec<WithoutRows>, Failure> {
+    if !checks.list.iter().any(|check| check.of_every_order) {
+        return Ok(Vec::new());
+    }
+    let in_table = import.table.iter().zip(&import.rows);
+    let in_table = in_table.map(|(row, line)| ((row.entity, row.signal), *line));
+    let in_flags = import.flags.iter();
+    let in_flags = in_flags.map(|flag| ((&flag.entity, &flag.signal), flag.row));
+    // Each name with the first row that has it.
+    let mut named: BTreeMap<(&Name, &Name), u64> = BTreeMap::new();
+    for (name, line) in in_table.chain(in_flags) {
+        let first = named.entry(name).or_insert(line);
+        *first = line.min(*first);
+    }
+    let mut dropped: Vec<WithoutRows> = Vec::new();
+    let mut missing = Vec::new();
+    for part in checks.list.chunk_by(|a, b| a.index == b.index) {
+        let has_row = |check: &&Check| {
+            let mut signals = check.signals.iter();
+            signals.any(|signal| named.contains_key(&(&check.entity, signal)))
+        };
+        let without: Vec<&Check> = part.iter().filter(|check| !has_row(check)).collect();
+        if !without.first().is_some_and(|check| check.of_every_order) {
+            continue;
+        }
+        if without.len() == part.len() {
+            missing.push(no_order_in_data(part, &named, files));
+            continue;
+        }
+        dropped.push(WithoutRows {
+            orders: without.into_iter().cloned().collect(),
+            of: part.len(),
+        });
+    }
+    if !missing.is_empty() {
+        return Err(Failure::new(FailureClass::Invalid, missing));
+    }
+    let gone: BTreeSet<(usize, &str)> = dropped
+        .iter()
+        .flat_map(|w| &w.orders)
+        .filter_map(|check| Some((check.index, check.order()?)))
+        .collect();
+    checks.list.retain(|check| {
+        !check.of_every_order
+            || check
+                .order()
+                .is_none_or(|order| !gone.contains(&(check.index, order)))
+    });
+    Ok(dropped)
+}
+
+/// `compare.no_order_in_data`: no row has both the id of an order of `part`, the parts of
+/// one check, and its signal. It names what the data have: another signal for these
+/// orders, at the check, or other entities, at the first row that should name an order.
+fn no_order_in_data(
+    part: &[Check],
+    named: &BTreeMap<(&Name, &Name), u64>,
+    (checks_file, data_file): (Option<&str>, Option<&str>),
+) -> Diagnostic {
+    let (index, signal) = part.first().map_or((0, ""), |check| {
+        (check.index, check.signals.first().map_or("", Name::as_str))
+    });
+    let ids: Vec<&str> = part.iter().filter_map(Check::order).collect();
+    let orders: BTreeSet<&str> = ids.iter().copied().collect();
+    let signals: BTreeSet<&str> = named
+        .keys()
+        .filter(|(entity, _)| orders.contains(entity.as_str()))
+        .map(|(_, signal)| signal.as_str())
+        .collect();
+    let error = |message: String| Diagnostic::error("compare.no_order_in_data", message);
+    if let (Some(listed), closest) = names_beside(signal, &signals) {
+        let mut line = error(format!(
+            "the data have rows of the model's orders, but none with the signal {}; they have {listed}",
+            quoted(signal)
+        ))
+        .at(format!("checks[{index}].data.signal"))
+        .found(signal.to_owned())
+        .allowed(listed)
+        .example(format!("signal: {}", quoted(closest.unwrap_or(signal))));
+        line.file = checks_file.map(str::to_owned);
+        return line;
+    }
+    // The rows with the signal, or, where none has it, all of them.
+    let with_signal = |((_, name), _): &(&(&Name, &Name), &u64)| name.as_str() == signal;
+    let some_have_it = named.iter().any(|row| with_signal(&row));
+    let rows = || named.iter().filter(|row| !some_have_it || with_signal(row));
+    let entities: BTreeSet<&str> = rows().map(|((entity, _), _)| entity.as_str()).collect();
+    let first = rows().min_by_key(|(_, line)| **line);
+    let order = ids.first().copied().unwrap_or_default();
+    let listed = names_beside(order, &entities).0;
+    let listed = listed.unwrap_or_else(|| "no row".to_owned());
+    let line = error(format!(
+        "no row of the data has the id of one of the model's orders as its entity: the data have {listed}, the orders are {}",
+        first_names(&ids)
+    ))
+    .allowed(format!("the id of an order: {}", first_names(&ids)));
+    let mut line = match first {
+        Some(((entity, _), row)) => line
+            .at(format!("observations[{row}].entity"))
+            .found(entity.as_str().to_owned())
+            .example(order.to_owned()),
+        None => line
+            .at("observations")
+            .found("no row")
+            .example(format!("2026-03-02T14:00:00+01:00,{order},{signal},1,1")),
+    };
+    line.file = data_file.map(str::to_owned);
+    line
+}
+
+/// `compare.orders_without_rows`: the orders that the data do not name are not compared.
+/// Where most runs finish one in time, the silence may say that the plant did not.
+fn orders_without_rows(without: &WithoutRows, metrics: &[Metric]) -> Diagnostic {
+    let WithoutRows { orders, of } = without;
+    let names: Vec<&str> = orders.iter().filter_map(Check::order).collect();
+    let in_time: Vec<&str> = orders
+        .iter()
+        .filter(|check| mostly_finished(&simulated(metrics, check, None).values))
+        .filter_map(Check::order)
+        .collect();
+    let it = |names: &[&str]| if names.len() == 1 { "it" } else { "them" };
+    let hint = if in_time.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "; most runs of the model finish {} before they end, so if the plant did not, the model may be too fast",
+            if in_time.len() == names.len() {
+                it(&names).to_owned()
+            } else {
+                first_names(&in_time)
+            }
+        )
+    };
+    let mut warning = Diagnostic::warning(
+        "compare.orders_without_rows",
+        format!(
+            "{} of the {of} orders {} no row in the data and {} not compared: {}{hint}",
+            names.len(),
+            if names.len() == 1 { "has" } else { "have" },
+            if names.len() == 1 { "is" } else { "are" },
+            first_names(&names),
+        ),
+    )
+    .found(format!("no row of {}", first_names(&names)))
+    .allowed("a row for each order that was finished");
+    if let Some(check) = orders.first() {
+        warning = warning
+            .at(format!("checks[{}]", check.index))
+            .example(format!(
+                "{}[order={}]",
+                check.metric,
+                check.order().unwrap_or_default()
+            ));
+        warning.check = Some(whole_check(check));
+    }
+    warning
+}
+
+/// The check as a warning about all of it names it: without a row.
+fn whole_check(check: &Check) -> CheckRef {
+    CheckRef {
+        index: check.index as u64,
+        metric: check.metric.clone(),
+        row: RowEntry {
+            statistic: None,
+            factor: None,
+            label: None,
+            code: None,
+            codes: None,
+            states: None,
+        },
+        data: data_entry(check),
+    }
+}
+
+/// `compare.orders_not_in_model`, for each check of every order: what the data say was
+/// finished during the run under its signal, and no check names. It may be an order that
+/// the model lacks, or one under another id.
+fn orders_not_in_model(checks: &Checks, rows: &Rows, frame: &Frame) -> Vec<Diagnostic> {
+    let run = frame.start..=frame.start + frame.horizon;
+    let mut out = Vec::new();
+    for part in checks.list.chunk_by(|a, b| a.index == b.index) {
+        let Some(check) = part.first().filter(|check| check.of_every_order) else {
+            continue;
+        };
+        let mut others: Vec<&str> = Vec::new();
+        let mut said = BTreeSet::new();
+        for (row, named_by) in rows.all.iter().zip(&rows.named_by) {
+            if named_by.is_empty()
+                && check.signals.contains(&row.signal)
+                && run.contains(&row.t)
+                && said.insert(row.entity.as_str())
+            {
+                others.push(row.entity.as_str());
+            }
+        }
+        if others.is_empty() {
+            continue;
+        }
+        let signal = check.signals.first().map_or("", Name::as_str);
+        let one = others.len() == 1;
+        let mut warning = Diagnostic::warning(
+            "compare.orders_not_in_model",
+            format!(
+                "{} in the data {} no order of the model and {} not compared: {}",
+                if one {
+                    "1 name".to_owned()
+                } else {
+                    format!("{} names", others.len())
+                },
+                if one { "is" } else { "are" },
+                if one { "is" } else { "are" },
+                first_names(&others),
+            ),
+        )
+        .at(format!("checks[{}]", check.index))
+        .found(format!(
+            "rows of {} with the signal {}",
+            first_names(&others),
+            quoted(signal)
+        ))
+        .allowed("the id of an order of the model as the entity");
+        if let Some(order) = check.order() {
+            warning = warning.example(format!("2026-03-02T14:00:00+01:00,{order},{signal},1,1"));
+        }
+        warning.check = Some(whole_check(check));
+        out.push(warning);
+    }
+    out
+}
+
 /// The states of mapped components named by no code.
 fn not_compared(checks: &Checks) -> Vec<NotCompared> {
+    let of = |check: &Check, state: &str| NotCompared {
+        metric: check.metric.clone(),
+        reason: "no_code".to_owned(),
+        state: state.to_owned(),
+    };
     checks
         .list
         .iter()
         .flat_map(|check| {
-            check.unnamed_states.iter().map(|state| NotCompared {
-                metric: check.metric.clone(),
-                reason: "no_code".to_owned(),
-                state: (*state).to_owned(),
-            })
+            check
+                .unnamed_states
+                .iter()
+                .map(move |state| of(check, state))
+        })
+        .collect()
+}
+
+/// The orders named by no row.
+fn orders_not_compared(without_rows: &[WithoutRows]) -> Vec<OrderNotCompared> {
+    without_rows
+        .iter()
+        .flat_map(|without| &without.orders)
+        .map(|check| OrderNotCompared {
+            metric: check.metric.clone(),
+            order: check.order().unwrap_or_default().to_owned(),
+            reason: "no_row".to_owned(),
         })
         .collect()
 }
@@ -499,19 +807,7 @@ fn reasons_without_rows(checks: &Checks, rows: &Rows) -> Vec<Diagnostic> {
             } else {
                 continue;
             };
-            warning.check = Some(CheckRef {
-                index: check.index as u64,
-                metric: check.metric.clone(),
-                row: RowEntry {
-                    statistic: None,
-                    factor: None,
-                    label: None,
-                    code: None,
-                    codes: None,
-                    states: None,
-                },
-                data: data_entry(check),
-            });
+            warning.check = Some(whole_check(check));
             out.push(warning);
         }
     }
@@ -594,10 +890,12 @@ fn quoted(name: &str) -> String {
 /// (ADR-0052 §2, rule 2).
 pub(crate) const FEWEST_READINGS: u64 = 10;
 
-/// Whether a kind reads time without a row as a fact: no event, or the value held
-/// (ADR-0036 §5). The two rules for too little data are about these (ADR-0052 §2).
-const fn reads_silence(kind: DataKind) -> bool {
-    match kind {
+/// Whether a check reads time without a row as a fact: no event, or the value held
+/// (ADR-0036 §5). The two rules for too little data are about these (ADR-0052 §2). The
+/// time at which an order was finished is in its own row, whatever else the data hold.
+fn reads_silence(check: &Check) -> bool {
+    match check.kind {
+        DataKind::Events if check.order().is_some() => false,
         DataKind::Events | DataKind::Held => true,
         DataKind::IntervalCounts { .. } | DataKind::Counter | DataKind::Reported { .. } => false,
     }
@@ -794,7 +1092,7 @@ fn reading_windows(
         .list
         .iter()
         .enumerate()
-        .filter(|(_, check)| reads_silence(check.kind))
+        .filter(|(_, check)| reads_silence(check))
         .map(|(c, _)| {
             let defined = periods
                 .iter()
@@ -1122,7 +1420,7 @@ fn read_stored_or_offer<D: Domain>(
     })
 }
 
-fn read_checks<D: Domain>(
+pub(crate) fn read_checks<D: Domain>(
     registry: &Registry<D>,
     model: &Model,
     source: ModelSource<'_>,
@@ -1163,7 +1461,7 @@ fn read_checks<D: Domain>(
 }
 
 /// The observations' bytes, file name and table.
-fn read_csv(
+pub(crate) fn read_csv(
     source: ObservationSource<'_>,
     checks: &Checks,
 ) -> Result<(Vec<u8>, Option<String>, Import), Failure> {
@@ -1271,61 +1569,31 @@ fn csv_failure(error: &ReadError, file: Option<&str>) -> Failure {
 }
 
 /// One data row of the file.
-struct Row {
+pub(crate) struct Row {
     /// Unix nanoseconds.
-    t: i128,
-    line: u64,
-    entity: Name,
-    signal: Name,
-    /// The value in the base unit of its dimension, and its unit; `None` for a missing
-    /// value.
-    value: Option<(f64, Unit)>,
-    implausible: bool,
+    pub(crate) t: i128,
+    pub(crate) line: u64,
+    pub(crate) entity: Name,
+    pub(crate) signal: Name,
+    /// `None` for a missing value.
+    pub(crate) value: Option<Measurement>,
+    pub(crate) implausible: bool,
     /// A naive local time in a repeated hour: `t` is the first of its instants, and the
     /// row has no value (ADR-0037 §10).
-    ambiguous: bool,
-}
-
-/// The base-unit factor of a unit: seconds for a duration, the unit itself otherwise.
-const fn factor(unit: Unit) -> f64 {
-    match unit {
-        Unit::Millisecond => 0.001,
-        Unit::Second | Unit::Parts | Unit::PartsPerSecond | Unit::One => 1.0,
-        Unit::Minute | Unit::PartsPerMinute => 60.0,
-        Unit::Hour | Unit::PartsPerHour => 3600.0,
-        Unit::Day => 86_400.0,
-        Unit::Percent => 0.01,
-    }
-}
-
-/// Rows per minute or hour are divided by the factor, not multiplied; a percentage is
-/// divided by 100, so `61 %` is the share nearest 0.61 (ADR-0039 §10: converted exactly).
-fn base_value(value: f64, unit: Unit) -> f64 {
-    match unit {
-        Unit::PartsPerMinute | Unit::PartsPerHour => value / factor(unit),
-        Unit::Percent => value / 100.0,
-        Unit::Millisecond
-        | Unit::Second
-        | Unit::Minute
-        | Unit::Hour
-        | Unit::Day
-        | Unit::Parts
-        | Unit::PartsPerSecond
-        | Unit::One => value * factor(unit),
-    }
+    pub(crate) ambiguous: bool,
 }
 
 /// The data rows and, for each check, the plausible rows of its entity and signal.
-struct Rows {
-    all: Vec<Row>,
+pub(crate) struct Rows {
+    pub(crate) all: Vec<Row>,
     /// For each check, its rows in time order.
-    series: Vec<Vec<usize>>,
+    pub(crate) series: Vec<Vec<usize>>,
     /// For each row, the checks naming its entity and signal.
-    named_by: Vec<Vec<usize>>,
+    pub(crate) named_by: Vec<Vec<usize>>,
 }
 
 impl Rows {
-    fn of(import: &Import, checks: &Checks) -> Self {
+    pub(crate) fn of(import: &Import, checks: &Checks) -> Self {
         let implausible: BTreeSet<usize> = import
             .flags
             .iter()
@@ -1341,7 +1609,7 @@ impl Rows {
                 line: import.rows.get(i).copied().unwrap_or_default(),
                 entity: o.entity.clone(),
                 signal: o.signal.clone(),
-                value: Some((o.measurement.value(), o.measurement.unit())),
+                value: Some(o.measurement),
                 implausible: implausible.contains(&i),
                 ambiguous: false,
             })
@@ -1361,13 +1629,22 @@ impl Rows {
         }
         let mut series = vec![Vec::new(); checks.list.len()];
         let mut named_by = vec![Vec::new(); rows.len()];
+        // By name, since a list of orders is as many checks as it has orders.
+        let mut by_name: BTreeMap<(&Name, &Name), Vec<usize>> = BTreeMap::new();
+        for (c, check) in checks.list.iter().enumerate() {
+            let signals: BTreeSet<&Name> = check.signals.iter().collect();
+            for signal in signals {
+                by_name.entry((&check.entity, signal)).or_default().push(c);
+            }
+        }
         for (r, row) in rows.iter().enumerate() {
-            for (c, check) in checks.list.iter().enumerate() {
-                if row.entity == check.entity && check.signals.contains(&row.signal) {
-                    named_by[r].push(c);
-                    if row.value.is_some() && !row.implausible {
-                        series[c].push(r);
-                    }
+            let Some(named) = by_name.get(&(&row.entity, &row.signal)) else {
+                continue;
+            };
+            named_by[r].clone_from(named);
+            if row.value.is_some() && !row.implausible {
+                for &c in named {
+                    series[c].push(r);
                 }
             }
         }
@@ -1378,11 +1655,34 @@ impl Rows {
         }
     }
 
+    /// The value of row `r` as a quantity; `None` for a missing or implausible one, which
+    /// no check reads.
+    fn quantity(&self, r: usize) -> Option<Quantity> {
+        self.all[r].value?.to_quantity().ok()
+    }
+
     /// The value of row `r` in its base unit.
-    fn value(&self, r: usize) -> f64 {
-        self.all[r]
-            .value
-            .map_or(0.0, |(value, unit)| base_value(value, unit))
+    pub(crate) fn value(&self, r: usize) -> f64 {
+        match self.quantity(r) {
+            Some(Quantity::Duration(time)) => time.as_secs_f64(),
+            #[allow(clippy::cast_precision_loss)] // Read from an f64, so exact in one.
+            Some(Quantity::Count(count)) => count.get() as f64,
+            Some(Quantity::Rate(rate)) => rate.as_per_second(),
+            Some(Quantity::Ratio(ratio)) => ratio.as_fraction(),
+            Some(Quantity::Number(number)) => number,
+            None => 0.0,
+        }
+    }
+
+    /// The duration row `r` gives, in nanoseconds; 0 for a value that is none.
+    fn nanos(&self, r: usize) -> u64 {
+        match self.quantity(r) {
+            Some(Quantity::Duration(time)) => time.as_nanos(),
+            Some(
+                Quantity::Count(_) | Quantity::Rate(_) | Quantity::Ratio(_) | Quantity::Number(_),
+            )
+            | None => 0,
+        }
     }
 
     /// The rows against the checks: units and codes (ADR-0036 §4), and one reported
@@ -1390,15 +1690,42 @@ impl Rows {
     fn check_against(&self, checks: &Checks, file: Option<&str>) -> Result<(), Failure> {
         let mut lines = Vec::new();
         self.repeated_reports(checks, file, &mut lines);
+        self.misfits(checks, file, &mut lines);
+        if lines.is_empty() {
+            Ok(())
+        } else {
+            Err(Failure::new(FailureClass::Invalid, lines))
+        }
+    }
+
+    /// The rows against the units and codes alone: what `check-data` refuses, which
+    /// reports two values for one span among its faults (ADR-0075 §2).
+    pub(crate) fn fit_the_checks(
+        &self,
+        checks: &Checks,
+        file: Option<&str>,
+    ) -> Result<(), Failure> {
+        let mut lines = Vec::new();
+        self.misfits(checks, file, &mut lines);
+        if lines.is_empty() {
+            Ok(())
+        } else {
+            Err(Failure::new(FailureClass::Invalid, lines))
+        }
+    }
+
+    /// A line for each row in a wrong unit or with a code no check names.
+    fn misfits(&self, checks: &Checks, file: Option<&str>, lines: &mut Vec<Diagnostic>) {
         for (c, check) in checks.list.iter().enumerate() {
             for &r in &self.series[c] {
                 if lines.len() >= MAX_ERRORS {
                     break;
                 }
                 let row = &self.all[r];
-                let Some((value, unit)) = row.value else {
+                let Some(measurement) = row.value else {
                     continue;
                 };
+                let (value, unit) = (measurement.value(), measurement.unit());
                 let mut line = if check.takes(unit.dimension()) {
                     if check.kpi != Kpi::StateShares {
                         continue;
@@ -1462,32 +1789,46 @@ impl Rows {
                 lines.push(line);
             }
         }
-        if lines.is_empty() {
-            Ok(())
-        } else {
-            Err(Failure::new(FailureClass::Invalid, lines))
-        }
     }
 
     /// For each check, what is wrong when none of its rows lies in the time the run
-    /// covers: the data do not have its entity and signal, or they are of another time.
-    fn misplaced(&self, frame: &Frame) -> Vec<Option<&'static str>> {
+    /// covers: the data do not have its entity and signal, or they are of another time. Of
+    /// orders, one that was finished after the run ends wants a longer run, if another
+    /// was finished within it; one finished before it starts, another start.
+    fn misplaced(&self, checks: &Checks, frame: &Frame) -> Vec<Option<&'static str>> {
         let end = frame.start + frame.horizon;
-        (0..self.series.len())
-            .map(|c| {
-                let rows = self.all.iter().zip(&self.named_by);
-                let rows: Vec<&Row> = rows
-                    .filter(|(_, checks)| checks.contains(&c))
-                    .map(|(row, _)| row)
-                    .collect();
+        let mut rows_of: Vec<Vec<&Row>> = vec![Vec::new(); self.series.len()];
+        for (row, named) in self.all.iter().zip(&self.named_by) {
+            for &c in named {
+                rows_of[c].push(row);
+            }
+        }
+        // The time of an ambiguous one is not known.
+        let before = |r: &&Row| !r.ambiguous && r.t < frame.start;
+        let after = |r: &&Row| !r.ambiguous && r.t > end;
+        let some_order_within = checks.list.iter().zip(&rows_of).any(|(check, rows)| {
+            check.order().is_some() && rows.iter().any(|r| !before(r) && !after(r))
+        });
+        checks
+            .list
+            .iter()
+            .zip(&rows_of)
+            .map(|(check, rows)| {
                 if rows.is_empty() {
                     return Some(compare_advice::MATCHING_ENTITY);
                 }
-                // Rows on both sides of the run can hold what it needs; and the time of an
-                // ambiguous one is not known.
-                let before = rows.iter().all(|r| !r.ambiguous && r.t < frame.start);
-                let after = rows.iter().all(|r| !r.ambiguous && r.t > end);
-                (before || after).then_some(compare_advice::MATCHING_START)
+                if check.order().is_some() && some_order_within {
+                    // Its last row says when it was finished.
+                    return if rows.iter().any(after) {
+                        Some(compare_advice::LONGER_RUN)
+                    } else {
+                        let early = rows.iter().all(before);
+                        early.then_some(compare_advice::MATCHING_START)
+                    };
+                }
+                // Rows on both sides of the run can hold what it needs.
+                (rows.iter().all(before) || rows.iter().all(after))
+                    .then_some(compare_advice::MATCHING_START)
             })
             .collect()
     }
@@ -1686,22 +2027,7 @@ impl Frame {
                     })
                     .collect();
                 if !listed.iter().any(|s| s.state == ShiftState::Compared) {
-                    return Err(Failure::one(
-                        FailureClass::Invalid,
-                        Diagnostic::error(
-                            "checks.periods",
-                            format!(
-                                "no whole shift of calendar {calendar} is left to compare: the run's window cuts or leaves out every one with a compared name; use a shorter warm-up, or fewer shifts in `except`"
-                            ),
-                        )
-                        .at("periods")
-                        .found(format!(
-                            "{} shifts with a compared name, none whole and compared",
-                            listed.len()
-                        ))
-                        .allowed("at least one whole shift of the run to compare")
-                        .example(format!("periods: {{calendar: {calendar}}}")),
-                    ));
+                    return Err(no_whole_shift(calendar, listed.len()));
                 }
                 FrameKind::Shifts(listed)
             }
@@ -1896,9 +2222,29 @@ impl Frame {
     }
 }
 
+/// `checks.periods` for a calendar of whose `named` shifts with a compared name none is
+/// left whole.
+pub(crate) fn no_whole_shift(calendar: &str, named: usize) -> Failure {
+    Failure::one(
+        FailureClass::Invalid,
+        Diagnostic::error(
+            "checks.periods",
+            format!(
+                "no whole shift of calendar {calendar} is left to compare: the run's window cuts or leaves out every one with a compared name; use a shorter warm-up, or fewer shifts in `except`"
+            ),
+        )
+        .at("periods")
+        .found(format!(
+            "{named} shifts with a compared name, none whole and compared"
+        ))
+        .allowed("at least one whole shift of the run to compare")
+        .example(format!("periods: {{calendar: {calendar}}}")),
+    )
+}
+
 /// A time of the periods as RFC 3339 in `offset`.
 #[allow(clippy::cast_possible_truncation)]
-fn instant_text(t: i128, offset: taktsim_adapters::observation::UtcOffset) -> String {
+pub(crate) fn instant_text(t: i128, offset: taktsim_adapters::observation::UtcOffset) -> String {
     // Periods end at most 10,000 × every after a start that fits i64.
     let nanos = t.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
     taktsim_adapters::observation::Timestamp::from_unix_nanos(nanos)
@@ -1996,6 +2342,8 @@ enum PeriodUndefined {
     UnknownAtStart,
     /// The whole window is in ignored codes.
     AllIgnored,
+    /// The order was finished after the run ends.
+    AfterEnd,
     /// The file stops or starts in the middle of it (ADR-0052 §2, rule 1).
     ReadingsFallShort,
 }
@@ -2012,18 +2360,17 @@ impl PeriodUndefined {
             Self::NoReportedValue => "no_reported_value",
             Self::UnknownAtStart => "unknown_at_start",
             Self::AllIgnored => "all_ignored",
+            Self::AfterEnd => "after_end",
             Self::ReadingsFallShort => READINGS_FALL_SHORT,
         }
     }
 }
 
-/// Nanoseconds between two instants of a window, in seconds.
-fn secs(nanos: i128) -> f64 {
-    // A window of up to 584 years; seconds as f64 are exact enough, and rounding
-    // beyond 2^53 ns is intended, as in `SimDuration::as_secs_f64`.
-    #[allow(clippy::cast_precision_loss)]
-    let nanos = nanos as f64;
-    nanos / 1e9
+/// Nanoseconds from one instant to a later one, in seconds.
+pub(crate) fn secs(nanos: i128) -> f64 {
+    // Instants are i64 nanoseconds and the earlier comes first, so it always fits.
+    let nanos = u64::try_from(nanos.max(0)).unwrap_or(u64::MAX);
+    SimDuration::from_nanos(nanos).as_secs_f64()
 }
 
 struct Measure<'a> {
@@ -2129,7 +2476,7 @@ impl<'a> Measure<'a> {
                 Err(PeriodUndefined::NoRows)
             } else {
                 let read = self.period(c, check, i);
-                if reads_silence(check.kind) && self.left_out.contains(&i) {
+                if reads_silence(check) && self.left_out.contains(&i) {
                     // A period undefined on its own keeps its own reason.
                     read.and(Err(PeriodUndefined::ReadingsFallShort))
                 } else {
@@ -2196,6 +2543,7 @@ impl<'a> Measure<'a> {
                 .collect()
         };
         match check.kind {
+            DataKind::Events if check.order().is_some() => self.finished(series, (a, b), inside),
             // Each row is one stop, and its value how long it took.
             DataKind::Events if check.kpi == Kpi::Stops => {
                 let inside = events();
@@ -2270,19 +2618,34 @@ impl<'a> Measure<'a> {
         }
     }
 
+    /// When an order was finished, from the run's start: at the last of its rows with a
+    /// value above 0, since parts of it may be delivered before the others. With one after
+    /// the run ends, it was not finished within the run.
+    #[allow(clippy::type_complexity)] // `period`'s result, as it returns it.
+    fn finished(
+        &self,
+        series: &[usize],
+        (a, b): (i128, i128),
+        inside: Vec<usize>,
+    ) -> Result<(Vec<f64>, Vec<usize>, f64), PeriodUndefined> {
+        let last = series.iter().rev().find(|&&r| self.rows.value(r) > 0.0);
+        match last.map(|&r| self.rows.all[r].t) {
+            Some(t) if t > b => Err(PeriodUndefined::AfterEnd),
+            Some(t) if t >= a => Ok((vec![secs(t - self.frame.start)], inside, 0.0)),
+            Some(_) | None => Err(PeriodUndefined::NoEvents),
+        }
+    }
+
     /// The check's statistic of the durations in `rows`.
     fn statistic(&self, check: &Check, rows: &[usize]) -> Option<f64> {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        // Durations at least 0, below 584 years: ADR-0017 flags the rest.
-        let nanos = |&r: &usize| (self.rows.value(r) * 1e9).round() as u64;
-        let times = LeadTimes::new(rows.iter().map(nanos).collect());
+        let times = LeadTimes::new(rows.iter().map(|&r| self.rows.nanos(r)).collect());
         let time = match check.statistic {
             Some((_, Some(p))) => times.percentile(p),
             Some(("min", None)) => times.min(),
             Some(("max", None)) => times.max(),
             Some(_) | None => return times.mean_secs(),
         };
-        time.map(taktsim_units::SimDuration::as_secs_f64)
+        time.map(SimDuration::as_secs_f64)
     }
 
     /// The stops that ended in the window, as the model's lengths are (ADR-0067 §6): each
@@ -2290,9 +2653,7 @@ impl<'a> Measure<'a> {
     /// the end of a shift ended in it, although a shift does not hold the instant it ends.
     fn ended_stops(&self, series: &[usize], (a, b): (i128, i128), i: u32) -> Vec<usize> {
         let ended = |&r: &usize| {
-            #[allow(clippy::cast_possible_truncation)]
-            // A duration below 584 years: ADR-0017 flags the rest.
-            let took = (self.rows.value(r) * 1e9).round() as i128;
+            let took = i128::from(self.rows.nanos(r));
             let end = self.rows.all[r].t + took;
             let last = end - took.min(1);
             (a..=b).contains(&end) && self.frame.place(last) == Placement::In(i)
@@ -2639,6 +3000,10 @@ pub(crate) const READINGS_FALL_SHORT: &str = "readings_fall_short";
 /// Its reason when rule 2 finds too few readings; the comparison fails.
 pub(crate) const TOO_FEW_READINGS: &str = "too_few_readings";
 
+/// Why the orders are not judged when the model has too few runs to say how far a list
+/// strays (ADR-0036 §7).
+pub(crate) const TOO_FEW_RUNS: &str = "too_few_runs";
+
 /// How the `found` of a `compare.measured_varies_more` starts when the model holds the
 /// value constant; the text view words its note from what fired (ADR-0049 §5).
 pub(crate) const FOUND_CONSTANT: &str = "a constant model";
@@ -2787,7 +3152,8 @@ fn shift_assumption(method: Method, m: usize) -> Option<String> {
         Method::Welch
         | Method::PredictionFromSimulated
         | Method::PredictionFromMeasured
-        | Method::SimulatedOnly => None,
+        | Method::SimulatedOnly
+        | Method::PredictionJoint => None,
     }
 }
 
@@ -2886,6 +3252,10 @@ fn simulated(metrics: &[Metric], check: &Check, states: Option<&[String]>) -> Si
                 labels.get(STOP) == check.class.as_ref().map(|(_, stop)| stop)
                     && labels.get("statistic").map(String::as_str) == check.statistic.map(|s| s.0)
             }),
+            Kpi::GroupCompletion => {
+                let order = v.labels.as_ref().and_then(|labels| labels.get(ORDER));
+                order.is_some_and(|order| check.order() == Some(order.as_str()))
+            }
             Kpi::Oee => v
                 .labels
                 .as_ref()
@@ -2901,7 +3271,6 @@ fn simulated(metrics: &[Metric], check: &Check, states: Option<&[String]>) -> Si
             | Kpi::GroupsOnTime
             | Kpi::GroupsOnTimeInFull
             | Kpi::GroupLateness
-            | Kpi::GroupCompletion
             | Kpi::GroupLeadTime
             | Kpi::GroupLosses => false,
         })
@@ -2993,13 +3362,6 @@ fn side_accuracy(values: &[Option<f64>], exact: bool, one: (&str, &str)) -> Vec<
         });
     }
     out
-}
-
-fn mean(values: &[f64]) -> Option<f64> {
-    #[allow(clippy::cast_precision_loss)]
-    // At most 10,000 periods or replications.
-    let n = values.len() as f64;
-    (!values.is_empty()).then(|| (values.iter().sum::<f64>() + 0.0) / n)
 }
 
 /// One value of a check, ready to judge.
@@ -3294,7 +3656,7 @@ fn rules(checks: &Checks, data: &Data<'_>, values: &[Value_], original: &[Value_
         .iter()
         .enumerate()
         .map(|(v, value)| {
-            if !reads_silence(checks.list[value.check].kind) {
+            if !reads_silence(&checks.list[value.check]) {
                 return Rule::Judge;
             }
             match original.get(v).unwrap_or(value).basis() {
@@ -3325,6 +3687,7 @@ const fn not_judged_word(why: NotJudged) -> &'static str {
 
 fn judge_all(
     checks: &Checks,
+    without_rows: &[WithoutRows],
     data: &Data<'_>,
     result: &ResultDocument,
     frame: &Frame,
@@ -3336,15 +3699,7 @@ fn judge_all(
         .map(|original| values_of(checks, original, result, frame))
         .unwrap_or_default();
     let rules = rules(checks, data, &values, &original);
-    let with_interval = values
-        .iter()
-        .zip(&rules)
-        .filter(|(value, rule)| {
-            matches!(rule, Rule::Judge) && matches!(value.basis(), Basis::Interval(_))
-        })
-        .count();
-    let judged = u32::try_from(with_interval).unwrap_or(u32::MAX);
-    let alpha = Probability::new(LEVEL.alpha()).map_err(|e| internal(&e))?;
+    let level = Level::of(checks, without_rows, &values, &rules, &result.metrics)?;
     let mut entries = Vec::with_capacity(values.len());
     let mut places = Vec::with_capacity(values.len());
     let mut spreads = Vec::with_capacity(values.len());
@@ -3358,14 +3713,7 @@ fn judge_all(
             Threshold::Absolute(t) => Some(t),
             Threshold::Relative(r) => mean(&value.defined().1).map(|y| r * y.abs()),
         };
-        let found = match rule {
-            Rule::Judge => Found::Judged(
-                value
-                    .judge(threshold.unwrap_or(0.0), alpha, judged)
-                    .map_err(|e| internal(&e))?,
-            ),
-            Rule::Without(verdict, reason) => Found::Without(verdict, reason),
-        };
+        let found = level.found(check, &value, &rule, threshold)?;
         let judgement = found.judgement();
         spreads.push(judgement.and_then(Judgement::spread));
         let assumption = value.shifts.as_ref().and_then(|table| {
@@ -3393,6 +3741,13 @@ fn judge_all(
         );
         entry.next_step =
             compare_advice::next_step(&entry, steps.seeds, &steps.wanted, data.incomplete);
+        if entry.reason.as_deref() == Some(TOO_FEW_RUNS) {
+            entry.next_step = Some(compare_advice::too_few_runs(
+                &entry,
+                steps.seeds,
+                level.of_orders,
+            ));
+        }
         // Too few readings are some all the same: a state set before the run counts in it.
         if entry.reason.as_deref() != Some(TOO_FEW_READINGS)
             && let Some(need) = data.misplaced.get(of_check).copied().flatten()
@@ -3411,8 +3766,116 @@ fn judge_all(
             .into_iter()
             .map(|(text, names)| format!("{}: {text}", names.join(", ")))
             .collect(),
-        k: judged,
+        k: level.judged,
     })
+}
+
+/// Whether at least half of a model's runs finish an order, of whose times `values` has
+/// one for each run. The mean of fewer says when it is finished in the few runs that are
+/// early enough, not when the model finishes it.
+fn mostly_finished(values: &[Option<f64>]) -> bool {
+    let finished = values.iter().flatten().count();
+    finished > 0 && finished * 2 >= values.len()
+}
+
+/// The level of a comparison, shared among the values it judges (ADR-0036 §7).
+struct Level {
+    /// How many values are judged; the orders together are one.
+    judged: u32,
+    /// The level at which the orders are judged, or would be with enough runs.
+    of_orders: ConfidenceLevel,
+    /// The factor of the orders, if enough runs say how far a list strays.
+    joint: Option<JointFactor>,
+}
+
+impl Level {
+    /// Shares the level among `values`. The factor of the orders is read from every order
+    /// that the checks file asks for and most runs finish, also where the plant has no
+    /// time of it: which ones the plant finished is part of how its list strays, and each
+    /// run is scored on those that it finished.
+    fn of(
+        checks: &Checks,
+        without_rows: &[WithoutRows],
+        values: &[Value_],
+        rules: &[Rule],
+        metrics: &[Metric],
+    ) -> Result<Self, Failure> {
+        let (orders, others): (Vec<&Value_>, Vec<&Value_>) = values
+            .iter()
+            .zip(rules)
+            .filter(|(value, rule)| {
+                matches!(rule, Rule::Judge) && matches!(value.basis(), Basis::Interval(_))
+            })
+            .map(|(value, _)| value)
+            .partition(|value| checks.list[value.check].order().is_some());
+        let others = u32::try_from(others.len()).unwrap_or(u32::MAX - 1);
+        let of_orders = LEVEL
+            .bonferroni(others.saturating_add(1))
+            .map_err(|e| internal(&e))?;
+        let mut joint = None;
+        if orders
+            .iter()
+            .any(|value| mostly_finished(&value.simulated.values))
+        {
+            let unnamed = without_rows.iter().flat_map(|without| &without.orders);
+            let unnamed: Vec<Simulated> = unnamed
+                .map(|check| simulated(metrics, check, None))
+                .collect();
+            let list: Vec<&[Option<f64>]> = values
+                .iter()
+                .filter(|value| checks.list[value.check].order().is_some())
+                .map(|value| &value.simulated)
+                .chain(&unnamed)
+                .map(|simulated| simulated.values.as_slice())
+                .filter(|times| mostly_finished(times))
+                .collect();
+            joint = JointFactor::of(&list, of_orders).map_err(|e| internal(&e))?;
+        }
+        Ok(Self {
+            // Orders that are not judged take no share of the level.
+            judged: others + u32::from(joint.is_some()),
+            of_orders,
+            joint,
+        })
+    }
+
+    /// What `rule` finds of `value`, one of those counted.
+    fn found(
+        &self,
+        check: &Check,
+        value: &Value_,
+        rule: &Rule,
+        threshold: Option<f64>,
+    ) -> Result<Found, Failure> {
+        let threshold = threshold.unwrap_or(0.0);
+        let judgement = match *rule {
+            Rule::Judge
+                if check.order().is_some()
+                    && value.measured.iter().any(Option::is_some)
+                    && !mostly_finished(&value.simulated.values) =>
+            {
+                return Ok(Found::Without(
+                    "not_judged",
+                    not_judged_word(NotJudged::NoSimulatedValue),
+                ));
+            }
+            Rule::Judge
+                if check.order().is_some() && matches!(value.basis(), Basis::Interval(_)) =>
+            {
+                let (runs, plant) = value.defined();
+                let (Some(joint), Some(&plant)) = (self.joint, plant.first()) else {
+                    return Ok(Found::Without("not_judged", TOO_FEW_RUNS));
+                };
+                joint.judge(&runs, plant, threshold)
+            }
+            Rule::Judge => {
+                let alpha = Probability::new(LEVEL.alpha()).map_err(|e| internal(&e))?;
+                value.judge(threshold, alpha, self.judged)
+            }
+            Rule::Without(verdict, reason) => return Ok(Found::Without(verdict, reason)),
+        };
+        judgement.map(Found::Judged).map_err(|e| internal(&e))
+    }
 }
 
 /// What was found of one value.
@@ -3477,7 +3940,9 @@ fn entry(
         upper: interval.map(|i| difference + i.half_width()),
         half_width: interval.map(|i| i.half_width()),
         level: interval.map(|i| i.level().level()),
-        degrees_of_freedom: interval.map(|i| i.degrees_of_freedom()),
+        degrees_of_freedom: interval
+            .filter(|i| i.method() != Method::PredictionJoint)
+            .map(|i| i.degrees_of_freedom()),
         method: interval.map(|i| i.method().as_str().to_owned()),
         spread_ratio: judgement.and_then(Judgement::spread_ratio),
     });
@@ -3491,17 +3956,7 @@ fn entry(
             SINGLE_REPLICATION,
         )
     });
-    let one = if value.per_shift.is_some() {
-        (
-            "single_realization",
-            "the compared shifts of the data are one realization of a run, so one value; it is judged against the spread of the replications' means and, over two or more shifts, the plant's own spread beyond the model's",
-        )
-    } else {
-        (
-            "single_period",
-            "one period has no interval; compare more periods",
-        )
-    };
+    let one = one_value(check, &value);
     let measured_accuracy = side_accuracy(&value.measured, false, one);
     let (relative, absolute) = match check.threshold {
         Threshold::Relative(r) => (Some(r), None),
@@ -3541,6 +3996,26 @@ fn entry(
             .and_then(Judgement::differs_beyond),
         next_step: None,
         per_shift: value.per_shift,
+    }
+}
+
+/// Why one measured value has no interval of its own: the word and the sentence.
+fn one_value(check: &Check, value: &Value_) -> (&'static str, &'static str) {
+    if value.per_shift.is_some() {
+        (
+            "single_realization",
+            "the compared shifts of the data are one realization of a run, so one value; it is judged against the spread of the replications' means and, over two or more shifts, the plant's own spread beyond the model's",
+        )
+    } else if check.order().is_some() {
+        (
+            "single_realization",
+            "an order is finished once, which has no interval; it is judged against how much the model's runs vary",
+        )
+    } else {
+        (
+            "single_period",
+            "one period has no interval; compare more periods",
+        )
     }
 }
 

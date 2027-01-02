@@ -21,8 +21,8 @@ OEE output reports: see [Availability (OEE)](#availability-oee).
 The first factor of OEE, and the `availability` that taktsim reports in its
 OEE table and as `oee(<id>)` with `factor` `availability`: the time a station
 is busy, divided by its planned time. Planned time is the run less the
-station's planned time off (breaks, nights, holidays, planned stops that are
-planned downtime). Every other moment of planned time counts against it:
+station's planned time off (breaks, nights, holidays, hours that an exception
+takes out on one date, planned stops that are planned downtime). Every other moment of planned time counts against it:
 failures, but also setups, waiting for parts, being blocked, and planned stops
 that count as a loss. So it is lower than the MTBF / (MTBF + MTTR)
 [availability](#availability) of the same station. taktsim does not report

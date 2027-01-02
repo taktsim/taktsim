@@ -19,6 +19,9 @@
     "control": {
       "$ref": "#/$defs/Control"
     },
+    "exceptions": {
+      "$ref": "#/$defs/Exceptions"
+    },
     "experiment": {
       "$ref": "#/$defs/Experiment"
     },
@@ -1160,6 +1163,9 @@
             "id": {
               "$ref": "#/$defs/ComponentId"
             },
+            "missing": {
+              "$ref": "#/$defs/Missing"
+            },
             "people": {
               "description": "How many people the group has. Each does one task at a time, and any of them can do what the group does. A group is on no edge of `flow`: the tasks name it, in `by`, `cycle_by`, `inspect_by` and `repair_by`.",
               "maximum": 1000,
@@ -1908,6 +1914,253 @@
         }
       ]
     },
+    "Exception": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "calendar"
+              ]
+            },
+            {
+              "required": [
+                "group"
+              ]
+            }
+          ]
+        },
+        {
+          "else": {
+            "allOf": [
+              {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "missing"
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "required": [
+                          "closed"
+                        ]
+                      },
+                      {
+                        "not": {
+                          "anyOf": [
+                            {
+                              "required": [
+                                "extra"
+                              ]
+                            },
+                            {
+                              "required": [
+                                "from"
+                              ]
+                            },
+                            {
+                              "required": [
+                                "to"
+                              ]
+                            },
+                            {
+                              "required": [
+                                "breaks"
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "allOf": [
+                      {
+                        "allOf": [
+                          {
+                            "required": [
+                              "shift"
+                            ]
+                          },
+                          {
+                            "not": {
+                              "anyOf": [
+                                {
+                                  "required": [
+                                    "closed"
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "extra"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "from"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "to"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "breaks"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "if": {
+            "required": [
+              "group"
+            ]
+          },
+          "then": {
+            "allOf": [
+              {
+                "required": [
+                  "missing"
+                ]
+              },
+              {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "closed"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "extra"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "from"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "to"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "breaks"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "description": "What is different on one date. With `calendar`: a `shift` begins at another time (`from`), ends at another (`to`) or has other `breaks`; it does not take place (`closed: true`, without `shift` none of that date); or it takes place though the pattern has none that day (`extra: true`). With `group`: so many of its people are `missing`, in the named `shift` or in all that start that day.",
+      "properties": {
+        "breaks": {
+          "description": "All breaks of the shift on that date, inside its hours; `[]` for none. Left out: the usual ones, as far as they lie inside its hours.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "description": "A local time of day, 00:00 to 23:59; midnight at a shift's end is \"00:00\".",
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              "to": {
+                "description": "A local time of day, 00:00 to 23:59; midnight at a shift's end is \"00:00\".",
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "calendar": {
+          "$ref": "#/$defs/ComponentId",
+          "description": "The ShiftCalendar whose shift is different on that date."
+        },
+        "closed": {
+          "const": true,
+          "description": "The shift does not take place."
+        },
+        "date": {
+          "description": "The local date. A shift belongs to the date it usually starts on, also where its exception begins after midnight.",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "type": "string"
+        },
+        "extra": {
+          "const": true,
+          "description": "The shift takes place on that date, though its `days` do not name it or it is a holiday. Without `from`, `to` or `breaks` as usual."
+        },
+        "from": {
+          "description": "When the shift begins on that date. In a shift over midnight, a time before its usual end is on the day after.",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "type": "string"
+        },
+        "group": {
+          "$ref": "#/$defs/ComponentId",
+          "description": "The Operator some of whose people are missing on that date."
+        },
+        "missing": {
+          "description": "How many people of the group are missing. 0: all of them are there.",
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "shift": {
+          "description": "The name of the shift. It may be left out with `closed` and with `missing`, which then hold for each shift that starts on that date.",
+          "type": "string"
+        },
+        "to": {
+          "description": "When the shift ends on that date; at or before its start is the day after.",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "date"
+      ],
+      "type": "object"
+    },
+    "Exceptions": {
+      "description": "What is different on single dates: shifts with other hours, closed or extra, and people who are missing. It is not part of the system hash, as a new week is not another line.",
+      "items": {
+        "$ref": "#/$defs/Exception"
+      },
+      "type": "array"
+    },
     "Experiment": {
       "additionalProperties": false,
       "allOf": [
@@ -2243,6 +2496,34 @@
         "$ref": "#/$defs/Material"
       },
       "type": "array"
+    },
+    "Missing": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Ratio",
+          "description": "The share of the people who are missing, over many shifts, from 0% to 90%, written with its unit."
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "share": {
+              "$ref": "#/$defs/Ratio",
+              "description": "The share of the people who are missing, over many shifts, from 0% to 90%, written with its unit."
+            },
+            "shifts": {
+              "description": "How many shifts in a row somebody who is missing stays away, on average. Absent: each shift is drawn on its own, whoever was missing in the last one.",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          "required": [
+            "share"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "Who is missing by chance, such as people who are ill: the share of the group's people, or `{share: 6%, shifts: 3}` with how many shifts in a row somebody stays away on average. Drawn for each person as a shift of the group's calendar begins, until the next one begins. An entry of `exceptions` says how many are missing on its date in place of the draw. Absent: nobody."
     },
     "Model": {
       "additionalProperties": false,

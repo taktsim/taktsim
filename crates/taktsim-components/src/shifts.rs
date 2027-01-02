@@ -8,7 +8,8 @@ use taktsim_model::{
     Segment, WarmUp, WorkRule,
 };
 
-use crate::calendar::{self, Plan, ShiftCalendar};
+use crate::calendar::{self, Plan, ShiftCalendar, StopAtStart};
+use crate::dated::{self, Absences, Dated, Usual};
 use crate::equipment::Equipment;
 use crate::flow::kit_keys;
 use crate::flow::{StationFacts, stop_kinds};
@@ -83,6 +84,49 @@ pub fn unused_calendars(document: &Document) -> Vec<&taktsim_model::Component> {
         .collect()
 }
 
+/// The planned stops of `document` that are due exactly when its run starts, each with its
+/// calendar. A run leaves such a stop out, as a component knows whether it is working
+/// before anything happens (ADR-0041 §3). A model may mean that, so it loads.
+///
+/// ```
+/// use taktsim_model::{Format, Loader};
+///
+/// let registry = taktsim_components::standard()?;
+/// let model = Loader::new(registry.catalog()).load_str(
+///     "format: \"1.0\"\nmodel: {name: m}\n\
+///      experiment: {type: terminating, horizon: 8h, start: \"2026-03-02T06:00:00+01:00\"}\n\
+///      components:\n\
+///      - {id: source, type: Source, interarrival: 1min}\n\
+///      - {id: sink, type: Sink}\n\
+///      - {id: day, type: ShiftCalendar, pattern: [{shift: early, days: [mon], from: \"06:00\", to: \"14:00\", planned_stops: [{stop: handover, window: {from: \"06:00\", to: \"06:10\"}, after: 0s, duration: 5min}]}]}\n\
+///      flow: [[source, sink]]\n\
+///      shifts: [{calendar: day, applies_to: [source]}]\n",
+///     Format::Yaml,
+/// )?;
+/// let skipped = taktsim_components::stops_due_at_the_start(model.document());
+/// let [(calendar, stop)] = skipped.as_slice() else { panic!("one stop") };
+/// assert_eq!((calendar.id(), stop.stop), ("day", "handover"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[must_use]
+pub fn stops_due_at_the_start(
+    document: &Document,
+) -> Vec<(&taktsim_model::Component, StopAtStart<'_>)> {
+    let experiment = document.experiment();
+    let (Some(start), Some(local)) = (experiment.start(), experiment.local_time()) else {
+        return Vec::new();
+    };
+    calendars(document)
+        .flat_map(|(component, calendar)| {
+            let dated = Dated::of(document, component.id(), calendar);
+            calendar
+                .stops_at_start(&local, start.instant(), experiment.horizon(), &dated)
+                .into_iter()
+                .map(move |stop| (component, stop))
+        })
+        .collect()
+}
+
 /// Checks `shifts` and what a calendar needs of the experiment.
 pub(crate) fn check(
     document: &Document,
@@ -112,11 +156,24 @@ pub(crate) fn check(
     for rule in document.shifts() {
         check_rule(&cx, rule, &mut following, findings);
     }
+    dated::check(document, findings);
     let Some(first) = document
         .components()
         .iter()
         .find(|c| roles.is_calendar(c.type_name()))
     else {
+        // People can be missing on a date without any calendar.
+        if let (Some(exception), None) =
+            (document.exceptions().first(), document.experiment().start())
+        {
+            let kind = LoadErrorKind::MissingField {
+                field: "start",
+                expected: "the calendar instant simulation time zero stands for, from which the \
+                           dates of `exceptions` are counted",
+                example: "start: \"2026-03-02T06:00:00+01:00\"",
+            };
+            findings.error(exception.place(), &experiment_path("start"), kind);
+        }
         return;
     };
     let experiment = document.experiment();
@@ -146,7 +203,9 @@ pub(crate) fn check(
         return;
     };
     for (component, params) in calendars(document) {
-        if let Err(too_many) = params.expand(&local, start.instant(), experiment.horizon()) {
+        let dated = Dated::of(document, component.id(), params);
+        let expanded = params.expand(&local, start.instant(), experiment.horizon(), &dated);
+        if let Err(too_many) = expanded {
             let kind = LoadErrorKind::TooManyShifts {
                 calendar: component.id().to_owned(),
                 horizon: experiment.horizon().to_string(),
@@ -368,16 +427,34 @@ fn key_errors(
     errors
 }
 
-/// What each component that follows a calendar does, and each calendar's plan.
-pub(crate) fn prepare(document: &Document) -> (BTreeMap<String, Plan>, BTreeMap<String, Follow>) {
+/// What `shifts` and `exceptions` mean for a run.
+#[derive(Debug, Default)]
+pub(crate) struct Prepared {
+    /// Each calendar's plan.
+    pub(crate) plans: BTreeMap<String, Plan>,
+    /// What each component that follows a calendar does.
+    pub(crate) follows: BTreeMap<String, Follow>,
+    /// From when how many people of a group are missing, for those of whom some ever are.
+    pub(crate) absences: BTreeMap<String, Absences>,
+}
+
+/// What `shifts` and `exceptions` mean for a run of `document`.
+pub(crate) fn prepare(document: &Document) -> Prepared {
     let mut plans = BTreeMap::new();
     let mut follows = BTreeMap::new();
+    let mut absences = BTreeMap::new();
     let experiment = document.experiment();
     let (Some(start), Some(local)) = (experiment.start(), experiment.local_time()) else {
-        return (plans, follows);
+        return Prepared::default();
+    };
+    let group = |id: &str| {
+        let mut components = document.components().iter();
+        components.find(|c| c.id() == id)?.params::<Operator>()
     };
     for (component, params) in calendars(document) {
-        let Ok(expansion) = params.expand(&local, start.instant(), experiment.horizon()) else {
+        let dated = Dated::of(document, component.id(), params);
+        let Ok(expansion) = params.expand(&local, start.instant(), experiment.horizon(), &dated)
+        else {
             continue;
         };
         let followers: Vec<String> = document
@@ -386,6 +463,16 @@ pub(crate) fn prepare(document: &Document) -> (BTreeMap<String, Plan>, BTreeMap<
             .filter(|rule| rule.calendar().id() == component.id())
             .flat_map(|rule| rule.applies_to().iter().map(|r| r.id().to_owned()))
             .collect();
+        // As many shifts as with the exceptions, or a few more: past the most a run may have, the
+        // draws go by those with them.
+        let usual = params
+            .expand(
+                &local,
+                start.instant(),
+                experiment.horizon(),
+                &Dated::default(),
+            )
+            .map_or_else(|_| Usual::of(&expansion), |usual| Usual::of(&usual));
         let plan = Plan::new(&expansion, start.instant(), &local, followers);
         for rule in document
             .shifts()
@@ -393,6 +480,15 @@ pub(crate) fn prepare(document: &Document) -> (BTreeMap<String, Plan>, BTreeMap<
             .filter(|rule| rule.calendar().id() == component.id())
         {
             for reference in rule.applies_to() {
+                if let Some(group) = group(reference.id()) {
+                    let missing = dated::absences(
+                        document,
+                        reference.id(),
+                        Some((params, &expansion)),
+                        group.misses_by_chance().then_some(&usual),
+                    );
+                    absences.insert(reference.id().to_owned(), missing);
+                }
                 follows.insert(
                     reference.id().to_owned(),
                     Follow {
@@ -406,7 +502,20 @@ pub(crate) fn prepare(document: &Document) -> (BTreeMap<String, Plan>, BTreeMap<
         }
         plans.insert(component.id().to_owned(), plan);
     }
-    (plans, follows)
+    for group in document
+        .components()
+        .iter()
+        .filter(|c| c.params::<Operator>().is_some() && !follows.contains_key(c.id()))
+    {
+        let missing = dated::absences(document, group.id(), None, None);
+        absences.insert(group.id().to_owned(), missing);
+    }
+    absences.retain(|_, missing| !missing.is_empty());
+    Prepared {
+        plans,
+        follows,
+        absences,
+    }
 }
 
 /// Whether a station has a planned stop of its own (ADR-0067 §4).
@@ -464,11 +573,14 @@ pub(crate) fn unreachable_states(
         return never;
     }
     if let Some(operator) = component.params::<Operator>() {
-        return if operator.walks() {
-            Vec::new()
-        } else {
-            vec!["walking"]
-        };
+        let mut never = Vec::new();
+        if !operator.walks() {
+            never.push("walking");
+        }
+        if !operator.misses_by_chance() && !dated::names(document, component.id()) {
+            never.push("missing");
+        }
+        return never;
     }
     if let Some(equipment) = component.params::<Equipment>() {
         return if equipment.is_ever_away() {
@@ -513,13 +625,21 @@ pub(crate) fn loss_stops(
 
 /// The calendar that `shifts` makes `id` follow, if any.
 fn calendar_of<'d>(document: &'d Document, id: &str) -> Option<&'d ShiftCalendar> {
+    followed(document, id).map(|(_, calendar)| calendar)
+}
+
+/// The calendar that `shifts` makes `id` follow, if any, with its id.
+pub(crate) fn followed<'d>(
+    document: &'d Document,
+    id: &str,
+) -> Option<(&'d str, &'d ShiftCalendar)> {
     let rule = document
         .shifts()
         .iter()
         .find(|rule| rule.applies_to().iter().any(|r| r.id() == id))?;
     calendars(document)
         .find(|(c, _)| c.id() == rule.calendar().id())
-        .map(|(_, params)| params)
+        .map(|(c, params)| (c.id(), params))
 }
 
 /// The shifts of every calendar of `document` that meet its run, in model order.
@@ -531,8 +651,9 @@ pub(crate) fn shifts(document: &Document) -> Vec<CalendarShifts> {
     let origin = i128::from(start.instant().as_unix_nanos());
     calendars(document)
         .filter_map(|(component, params)| {
+            let dated = Dated::of(document, component.id(), params);
             let expansion = params
-                .expand(&local, start.instant(), experiment.horizon())
+                .expand(&local, start.instant(), experiment.horizon(), &dated)
                 .ok()?;
             let names: Vec<&str> = params.names().collect();
             let shifts = expansion

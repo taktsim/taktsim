@@ -123,7 +123,7 @@
             "description": "For `cannot_tell_yet` and `not_judged`: which data would help, where any would.",
             "properties": {
               "needs": {
-                "description": "What would help; one alone is not always enough: `more_seeds`, run the model with more seeds; `more_periods`, compare more periods or shifts; `more_readings`, data over the time in `readings`; `matching_entity`, the data have no row of the check's entity and signal, so name one they have; `matching_start`, all its rows lie outside the time the run covers, so set `experiment.start` to when they were taken. An open word.",
+                "description": "What would help; one alone is not always enough: `more_seeds`, run the model with more seeds; `more_periods`, compare more periods or shifts; `more_readings`, data over the time in `readings`; `matching_entity`, the data have no row of the check's entity and signal, so name one they have; `matching_start`, all its rows lie outside the time the run covers, so set `experiment.start` to when they were taken; `longer_run`, the order is finished after the run ends, in the data or in the model; `varying_times`, the model's time for the order is the same in every run, so there is no spread to judge by. An open word.",
                 "items": {
                   "type": "string"
                 },
@@ -171,7 +171,7 @@
             "type": "object"
           },
           "reason": {
-            "description": "For `cannot_tell_yet`: `not_shown_within`, `readings_fall_short` or `too_few_readings`; the comparison fails for the last two. For `not_judged`: `no_spread`, `no_measured_value` or `undefined_in_run`.",
+            "description": "For `cannot_tell_yet`: `not_shown_within`, `readings_fall_short` or `too_few_readings`; the comparison fails for the last two. For `not_judged`: `no_spread`, `no_measured_value`, `undefined_in_run` or `too_few_runs`.",
             "type": "string"
           },
           "row": {
@@ -197,7 +197,7 @@
                 "type": "string"
               },
               "label": {
-                "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`.",
+                "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`, `order=W10-1`.",
                 "type": "string"
               },
               "states": {
@@ -479,7 +479,7 @@
                   "type": "string"
                 },
                 "label": {
-                  "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`.",
+                  "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`, `order=W10-1`.",
                   "type": "string"
                 },
                 "states": {

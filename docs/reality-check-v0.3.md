@@ -82,8 +82,8 @@ there against the log's:
   late jobs the model's mean is over the simulated runs in which they arrived before the
   end.
 
-`compare` cannot check the times of orders yet; these were compared by hand, from
-`completion()` in the run's JSON document and the `jobs-*.csv` files.
+These were compared by hand, from the run's JSON document and the `jobs-*.csv` files. Since v0.6
+`compare` checks the times of orders itself: [section 7](#7-again-with-compare).
 
 ## 4. What `compare` says
 
@@ -110,7 +110,7 @@ stations were working, within 5 percentage points. Model / factory:
 | --- | --- | --- |
 | Jobs that fail or are given up at any station | The model finishes 13 to 104 % more jobs an hour | An Inspection can scrap a share of the parts at one place. A share fitted on the first two runs would still have missed `test-2`, where more than half were lost |
 | One gripper that serves several places | Small here: [section 6](#6-again-with-one-gripper-for-several-places) | Possible since v0.5, with `Equipment` |
-| The time of an order as a check in `compare` | Compared by hand | Planned for v0.6 |
+| The time of an order as a check in `compare` | Compared by hand | Possible since v0.6: [section 7](#7-again-with-compare) |
 
 What this check does not show: that taktsim predicts a full-size plant. The factory is a
 teaching model, the runs are short, and there are two of them to check against.
@@ -135,3 +135,28 @@ and the numbers of section 3 come out again. Seeds 1 to 100, as there:
   about half. The model has only the three moves the log shows for every job. Trips without a
   part, and moves for jobs that were later given up, are not in it.
 - The jobs per hour stay as they were, to within 0.05, because the rack in front limits them.
+
+## 7. Again, with `compare`
+
+Added for v0.6, which checks when each order was finished against a plant's list. The list is
+`finished-<run>.csv`, the times of `jobs-<run>.csv` in the form `compare` reads, and
+`factory-orders.checks.yaml` asks for each job to within 5 minutes. Models and seeds are those of
+section 6, and nothing was fitted again:
+
+| Run | Jobs compared | Typical error | Within 5 minutes | Matches | Can't tell yet | Doesn't match | Couldn't check |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `fit-1` | 25 | 2.4 min | 18 | 5 | 15 | 5 | 0 |
+| `fit-2` | 28 | 2.9 min | 25 | 1 | 27 | 0 | 0 |
+| `test-1` | 26 | 3.0 min | 19 | 3 | 22 | 0 | 1 |
+| `test-2` | 17 | 1.6 min | 17 | 2 | 15 | 0 | 0 |
+
+- **The errors are those found by hand** in section 6, job for job.
+- **Five jobs of `fit-1` are found wrong.** The factory finished them 14 to 23 minutes later
+  than the model does. That is more than chance and 5 minutes explain.
+- **For most jobs it can't tell.** From one simulated run to the next, a job's time moves by
+  more than 5 minutes, so one real day cannot show that the model is within 5 minutes. More
+  data would not help: a job is finished once.
+- **One job of `test-1` is not checked.** Only 28 of the 100 simulated runs finish it before the
+  end, so the model has no fair time for it, and the comparison does not pass.
+- **Jobs that never arrived are named, not judged:** 7, 6, 9 and 20 of them. In the model they
+  arrive, as section 3 says.

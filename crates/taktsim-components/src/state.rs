@@ -349,7 +349,7 @@ impl PieceState {
 ///
 /// assert_eq!(PersonState::from_code(1), Some(PersonState::Walking));
 /// assert!(PersonState::Walking.is_on_a_task() && !PersonState::Free.is_on_a_task());
-/// assert_eq!(PersonState::from_code(4), None);
+/// assert_eq!(PersonState::from_code(5), None);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PersonState {
@@ -361,14 +361,17 @@ pub enum PersonState {
     Free,
     /// Out of working time.
     Off,
+    /// Working time, but they are not there (ADR-0074 §5).
+    Missing,
 }
 
 impl PersonState {
     /// The name of each state, in the order of a group's `state_shares` rows.
-    pub(crate) const NAMES: [&'static str; 4] = [
+    pub(crate) const NAMES: [&'static str; 5] = [
         Self::Busy.as_str(),
         Self::Walking.as_str(),
         Self::Free.as_str(),
+        Self::Missing.as_str(),
         Self::Off.as_str(),
     ];
 
@@ -384,6 +387,7 @@ impl PersonState {
             Self::Walking => 1,
             Self::Free => 2,
             Self::Off => 3,
+            Self::Missing => 4,
         }
     }
 
@@ -401,6 +405,7 @@ impl PersonState {
             1 => Some(Self::Walking),
             2 => Some(Self::Free),
             3 => Some(Self::Off),
+            4 => Some(Self::Missing),
             _ => None,
         }
     }
@@ -417,6 +422,7 @@ impl PersonState {
             Self::Walking => "walking",
             Self::Free => "free",
             Self::Off => "off",
+            Self::Missing => "missing",
         }
     }
 
@@ -429,7 +435,7 @@ impl PersonState {
     pub const fn is_on_a_task(self) -> bool {
         match self {
             Self::Busy | Self::Walking => true,
-            Self::Free | Self::Off => false,
+            Self::Free | Self::Off | Self::Missing => false,
         }
     }
 }

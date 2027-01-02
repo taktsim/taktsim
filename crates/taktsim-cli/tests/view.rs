@@ -8,8 +8,8 @@ use std::net::{SocketAddr, TcpStream};
 use std::process::{Child, ChildStderr, Command, Stdio};
 use std::time::Duration;
 
-use support::Dir;
 use support::pages::shell_words;
+use support::{Dir, repo};
 use taktsim_model::{Format, Json, parse};
 
 const LINE: &str = "format: \"1.0\"\nmodel: {name: line, seed: 7}\n\
@@ -159,6 +159,7 @@ impl View {
             at_first: Vec::new(),
             layout: Json::Null,
             shapes: Json::Null,
+            warnings: Json::Null,
         }
     }
 }
@@ -178,12 +179,37 @@ struct Page {
     /// stored run.
     layout: Json,
     shapes: Json,
+    /// What it was told last that the model warns of.
+    warnings: Json,
 }
 
 #[allow(clippy::unwrap_used)] // test helper
 impl Page {
-    /// The next frame that says something: its kind and its payload.
+    /// The next frame that says something, but for what the model warns of, which is kept: its
+    /// kind and its payload.
     fn next(&mut self) -> (u8, Vec<u8>) {
+        loop {
+            let (kind, payload) = self.any();
+            if kind != 9 {
+                return (kind, payload);
+            }
+            self.warnings = json(&payload)["warnings"].clone();
+        }
+    }
+
+    /// What the model warns of, once the page is told of that again.
+    fn warned(&mut self) -> Json {
+        loop {
+            let (kind, payload) = self.any();
+            if kind == 9 {
+                self.warnings = json(&payload)["warnings"].clone();
+                return self.warnings.clone();
+            }
+        }
+    }
+
+    /// The next frame that says something.
+    fn any(&mut self) -> (u8, Vec<u8>) {
         loop {
             let mut length = [0; 4];
             self.answer.read_exact(&mut length).unwrap();
@@ -1192,8 +1218,60 @@ fn saved_frames(dir: &Dir, name: &str) -> Vec<(u8, Vec<u8>)> {
     frames
 }
 
-/// A saved page holds what the server would send, but names no file to follow and leaves
-/// out the result document, which the page doesn't read.
+/// The metrics that a page shows of a line with orders, a Machine `cut` and a Sink `sink`.
+const OF_ORDERS: [&str; 7] = [
+    "lead_time(sink)",
+    "oee(cut)",
+    "order_completion()",
+    "order_lateness()",
+    "order_on_time()",
+    "order_on_time_in_full()",
+    "order_scrapped()",
+];
+
+/// The result with only what a saved page keeps of it: the metrics with these names, of the
+/// run and of each shift, and what says what the numbers are about.
+#[allow(clippy::unwrap_used)] // test helper
+fn kept(result: &Json, of_run: &[&str], of_shifts: &[&str]) -> Json {
+    let only = |metrics: &Json, names: &[&str]| {
+        let metrics = metrics.as_array().unwrap().iter();
+        let some: Vec<Json> = metrics
+            .filter(|m| names.contains(&m["name"].as_str().unwrap()))
+            .cloned()
+            .collect();
+        Json::Array(some)
+    };
+    let mut kept = result.as_object().unwrap().clone();
+    kept.retain(|key, _| ["shifts", "unreported", "warm_up"].contains(&key.as_str()));
+    let metrics = only(&result["metrics"], of_run);
+    assert_eq!(
+        metrics.as_array().unwrap().len(),
+        of_run.len(),
+        "{of_run:?}"
+    );
+    kept.insert("metrics".to_owned(), metrics);
+    if let Some(shifts) = kept.get_mut("shifts") {
+        let shifts_of_run = shifts.as_array().unwrap().iter().map(|shift| {
+            let mut shift = shift.as_object().unwrap().clone();
+            let metrics = only(&shift["metrics"], of_shifts);
+            shift.insert("metrics".to_owned(), metrics);
+            Json::Object(shift)
+        });
+        *shifts = Json::Array(shifts_of_run.collect());
+    }
+    Json::Object(kept)
+}
+
+/// What the result of a saved page is.
+#[allow(clippy::unwrap_used)] // test helper
+fn saved_result(dir: &Dir, name: &str) -> Json {
+    let (kind, end) = saved_frames(dir, name).pop().unwrap();
+    assert_eq!(kind, 2);
+    json(&end)["result"].clone()
+}
+
+/// A saved page holds what the server would send, but names no file to follow and keeps of the
+/// result document only what the page shows.
 #[test]
 fn a_saved_page_holds_what_the_server_sends() {
     let dir = dir();
@@ -1217,8 +1295,8 @@ fn a_saved_page_holds_what_the_server_sends() {
     let mut page = view.page();
     let saved = saved_frames(&dir, "line.html");
     let kinds: Vec<_> = saved.iter().map(|(kind, _)| *kind).collect();
-    assert_eq!(kinds, [0, 3, 7, 5, 6, 1, 2]);
-    for (kind, payload) in &saved {
+    assert_eq!(kinds, [0, 3, 7, 5, 9, 6, 1, 2]);
+    for (kind, payload) in saved.iter().filter(|(kind, _)| *kind != 9) {
         let (sent, bytes) = page.next();
         assert_eq!(*kind, sent);
         if *kind == 0 {
@@ -1234,11 +1312,73 @@ fn a_saved_page_holds_what_the_server_sends() {
         } else if *kind == 2 {
             let mut there = json(&bytes).as_object().unwrap().clone();
             let result = there.remove("result").unwrap();
-            assert_ne!(result["metrics"], Json::Null);
-            assert_eq!(json(payload), Json::Object(there));
+            // Its order is due after the end of the run, so nothing says yet if it is on time.
+            let of_line = [
+                "lead_time(sink)",
+                "oee(cut)",
+                "order_completion()",
+                "order_scrapped()",
+            ];
+            let result = kept(&result, &of_line, &[]);
+            let mut here = json(payload).as_object().unwrap().clone();
+            assert_eq!(here.remove("result").unwrap(), result);
+            assert_eq!(here, there);
         } else {
             assert_eq!(*payload, bytes, "kind {kind}");
         }
+    }
+}
+
+/// A saved page keeps of the result what the page shows, as `run` says it, and of a shift only
+/// what its row shows: what the model declares, or else the parts that each Sink got.
+#[test]
+fn a_saved_page_keeps_the_results() {
+    let dir = dir();
+    let model = repo(&["viewer", "test", "results-by-hand.yaml"]);
+    let declared = std::fs::read_to_string(model).unwrap();
+    let observe = "observe: [lead_time(out), stops(press)]\n";
+    assert!(declared.contains(observe));
+    dir.write("declared.yaml", &declared);
+    dir.write("nothing.yaml", &declared.replace(observe, ""));
+    let orders = "format: \"1.0\"\nmodel: {name: m}\n\
+        experiment: {type: terminating, horizon: 2h, start: \"2026-03-02T06:00:00Z\"}\n\
+        orders:\n  - {id: a, quantity: 10 parts, release: \"2026-03-02\", due: \"2026-03-02T07:00\"}\n  \
+        - {id: b, quantity: 200 parts, release: \"2026-03-02\", due: \"2026-03-02T07:30\"}\n\
+        components: [{id: in, type: Source, releases: orders}, {id: cut, type: Machine, cycle_time: 1min}, \
+        {id: sink, type: Sink}]\nflow: [[in, cut, sink]]\n";
+    dir.write("orders.yaml", orders);
+    // No shift has the orders, so this one shows the parts too.
+    let shifts = "observe: [order_on_time()]\ncomponents: [{id: crew, type: ShiftCalendar, \
+        pattern: [{shift: early, days: [mon], from: \"06:00\", to: \"14:00\"}]}, ";
+    dir.write("only_orders.yaml", &orders.replace("components: [", shifts));
+    let press = [
+        "lead_time(out)",
+        "oee(press)",
+        "stop_length(press)",
+        "stop_share(press)",
+        "stops(press)",
+    ];
+    let mut with_parts = press.to_vec();
+    with_parts.push("throughput(out)");
+    let mut with_orders = OF_ORDERS.to_vec();
+    with_orders.push("throughput(sink)");
+    let cases: [(&str, &[&str], &[&str]); 4] = [
+        ("declared", &press, &["lead_time(out)", "stops(press)"]),
+        ("nothing", &with_parts, &["throughput(out)"]),
+        ("orders", &OF_ORDERS, &[]),
+        ("only_orders", &with_orders, &["throughput(sink)"]),
+    ];
+    for (name, of_run, of_shifts) in cases {
+        let (model, page) = (format!("{name}.yaml"), format!("{name}.html"));
+        let said = dir.taktsim(&["view", &model, "--save", &page]);
+        assert_eq!(said.code, 0, "{}", said.stderr);
+        let ran = dir.taktsim(&["run", &model, "--store", "runs", "--format", "json"]);
+        let run = json(ran.stdout.as_bytes());
+        assert_eq!(
+            saved_result(&dir, &page),
+            kept(&run, of_run, of_shifts),
+            "{name}"
+        );
     }
 }
 
@@ -1261,7 +1401,14 @@ fn a_stored_run_is_saved() {
         .iter()
         .map(|(kind, _)| *kind)
         .collect();
-    assert_eq!(kinds, [0, 3, 1, 2]);
+    assert_eq!(kinds, [0, 3, 9, 1, 2]);
+    let run = json(ran.stdout.as_bytes());
+    let oee = |result: &Json| {
+        let metrics = result["metrics"].as_array().unwrap_or_default();
+        metrics.iter().find(|m| m["name"] == "oee(cut)").cloned()
+    };
+    assert!(oee(&run).is_some());
+    assert_eq!(oee(&saved_result(&dir, "run.html")), oee(&run));
 }
 
 /// Without a run that went well there is no page, and what is there is never replaced.
@@ -1316,4 +1463,141 @@ fn a_page_that_cannot_be_saved_leaves_nothing_behind() {
     assert!(!dir.path().join("new.html").exists());
     let mine = std::fs::read_to_string(dir.path().join("there.html")).unwrap();
     assert_eq!(mine, "mine");
+}
+
+/// The warnings of `validate` about `model`, or nothing but the errors.
+#[allow(clippy::unwrap_used)] // test helper
+fn validated(dir: &Dir, model: &str) -> Vec<Json> {
+    let said = dir.taktsim(&["validate", model, "--format", "json"]);
+    let warnings = &json(said.stdout.as_bytes())["warnings"];
+    warnings.as_array().unwrap().to_vec()
+}
+
+/// Warnings as a page has them that names no file.
+#[allow(clippy::unwrap_used)] // test helper
+fn without_a_place(warnings: &[Json]) -> Json {
+    let bare = warnings.iter().map(|warning| {
+        let mut warning = warning.as_object().unwrap().clone();
+        for place in ["file", "line", "column"] {
+            warning.remove(place);
+        }
+        Json::Object(warning)
+    });
+    Json::Array(bare.collect())
+}
+
+/// Each warning that `validate` can give about a model is on the page, in the same words and at
+/// the same place, until an edit removes its cause; also for a stored run and in a saved page,
+/// which name no file. `view` prints it as `run` does. A warning without a pair of models in
+/// `warnings/` fails here.
+#[test]
+fn a_page_has_every_warning_about_the_model() {
+    let described = dir().taktsim(&["describe", "validate"]);
+    let types = json(described.stdout.as_bytes())["commands"][0]["warning_types"].clone();
+    let types = types.as_array().unwrap();
+    assert!(types.len() >= 3, "{types:?}");
+    for name in types {
+        let name = name.as_str().unwrap();
+        let read = |end: &str| {
+            let file = repo(&["crates", "taktsim-cli", "tests", "warnings"]);
+            std::fs::read_to_string(file.join(format!("{name}{end}.yaml"))).unwrap()
+        };
+        let (causes, mended) = (read(""), read(".mended"));
+        let dir = Dir::new();
+        dir.write("line.yaml", &causes);
+        let warnings = validated(&dir, "line.yaml");
+        assert_eq!(warnings.len(), 1, "{name}");
+        assert_eq!(warnings[0]["type"], name);
+        assert_ne!(warnings[0]["line"], Json::Null);
+        let all = Json::Array(warnings.clone());
+
+        let (mut view, before) = View::start(&dir);
+        assert_eq!(before, [name]);
+        let mut page = view.page();
+        page.recording();
+        assert_eq!(page.warnings, all);
+        // It moves, and nothing in the model changes: no new run.
+        save(&dir, "line.yaml", &format!("# A line more.\n{causes}"));
+        let moved = page.warned();
+        assert_eq!(moved, Json::Array(validated(&dir, "line.yaml")));
+        assert_ne!(moved, all);
+        assert_eq!(view.says(), name);
+        // While the file does not load, `validate` warns of nothing either.
+        save(
+            &dir,
+            "line.yaml",
+            &causes.replace("type: Sink", "type: Sinc"),
+        );
+        assert_eq!(page.errors(), ["model.unknown_value"]);
+        assert_eq!(page.warned(), Json::Array(Vec::new()));
+        assert_eq!(view.says(), "model.unknown_value");
+        save(&dir, "line.yaml", &causes);
+        assert_eq!(page.warned(), all);
+        assert_eq!(view.says(), name);
+        save(&dir, "line.yaml", &mended);
+        assert_eq!(page.warned(), Json::Array(Vec::new()), "{name}");
+        assert_eq!(validated(&dir, "line.yaml"), Vec::<Json>::new());
+        // A page that comes now hears of none, so one that comes back forgets those it had.
+        let mut late = view.page();
+        late.recording();
+        assert_eq!(late.warnings, Json::Array(Vec::new()));
+
+        dir.write("line.yaml", &causes);
+        let bare = without_a_place(&warnings);
+        let in_page = |file: &str| {
+            let frames = saved_frames(&dir, file);
+            let (_, payload) = frames.iter().find(|(kind, _)| *kind == 9).unwrap();
+            json(payload)["warnings"].clone()
+        };
+        let said = dir.taktsim(&["view", "line.yaml", "--save", "a.html", "--format", "json"]);
+        assert_eq!(said.lines()[0], warnings[0]);
+        assert_eq!(in_page("a.html"), bare);
+
+        let run = ["run", "line.yaml", "--store", "runs", "--format", "json"];
+        let ran = dir.taktsim(&run);
+        let id = json(ran.stdout.as_bytes())["runs"][0]["run_id"].clone();
+        let stored = ["--run", id.as_str().unwrap(), "--store", "runs"];
+        let save = ["--save", "b.html", "--format", "json"];
+        let said = dir.taktsim(&[&["view"], &stored[..], &save].concat());
+        assert_eq!(Json::Array(vec![said.lines()[0].clone()]), bare);
+        assert_eq!(in_page("b.html"), bare);
+        let (view, before) = View::showing(&dir, &stored, Duration::ZERO);
+        assert_eq!(before, [name]);
+        let mut page = view.page();
+        assert_eq!(page.warned(), bare);
+    }
+}
+
+/// A model that loads and cannot be run, here one without a seed, warns as well, although no
+/// recording ever began.
+#[test]
+fn a_model_that_cannot_be_run_warns_too() {
+    let dir = dir();
+    let calendar = "  - {id: day, type: ShiftCalendar, pattern: [{shift: early, days: [mon], from: \"06:00\", to: \"14:00\"}]}\n";
+    let random = "  - {id: cut, type: Machine, cycle_time: {dist: exponential, mean: 1min}}\n";
+    dir.write("cut.yaml", &format!("components:\n{random}{calendar}"));
+    dir.write("line.yaml", &LINE.replace(", seed: 7", ""));
+    let warnings = validated(&dir, "line.yaml");
+    assert_eq!(warnings[0]["type"], "model.unused_calendar");
+    let (view, _) = View::start(&dir);
+    let mut page = view.page();
+    assert_eq!(page.warned(), Json::Array(warnings));
+    assert_eq!(page.errors(), ["run.no_seed"]);
+}
+
+/// A warning about an included file names that file and the line there, as `validate` does.
+#[test]
+fn a_warning_about_an_included_file_names_it() {
+    let dir = dir();
+    let calendar = "  - {id: day, type: ShiftCalendar, pattern: [{shift: early, days: [mon], from: \"06:00\", to: \"14:00\"}]}\n";
+    let cut = CUT
+        .replace("components: [", "components:\n  - ")
+        .replace("]\n", "\n");
+    dir.write("cut.yaml", &format!("{cut}{calendar}"));
+    let warnings = validated(&dir, "line.yaml");
+    assert_eq!(warnings[0]["line"], Json::from(3));
+    assert!(warnings[0]["file"].as_str().unwrap().ends_with("cut.yaml"));
+    let (view, before) = View::start(&dir);
+    assert_eq!(before, ["model.unused_calendar"]);
+    assert_eq!(view.page().warned(), Json::Array(warnings));
 }

@@ -6,6 +6,7 @@
 //! every digit and every internal name.
 
 mod compare;
+mod data_quality;
 mod explain;
 pub mod numbers;
 mod orders;
@@ -17,6 +18,7 @@ mod what_if;
 pub mod words;
 
 pub use compare::{comparison, comparison_says};
+pub use data_quality::data_quality;
 pub use explain::{explain, explain_says};
 pub use progress::{run_ended, run_store};
 pub use run::{run, run_says};

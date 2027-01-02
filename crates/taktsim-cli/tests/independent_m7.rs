@@ -2091,6 +2091,14 @@ const COMMAND_TABLE: &[CommandRow] = &[
         writes: false,
         long_running: false,
     },
+    // M48 (ADR-0075 §5): reads three files, writes none, and ends as `compare` does.
+    CommandRow {
+        name: "check-data",
+        flags: &["<model>", "<observations>", "--checks", "--format"],
+        codes: &[0, 1, 5, 7, 101],
+        writes: false,
+        long_running: false,
+    },
     // M37 (ADR-0070 §6): what `run` takes and how it ends, for each setting.
     CommandRow {
         name: "sweep",
@@ -2278,8 +2286,15 @@ fn example_here(dir: &Path, example: &str) -> String {
         example.to_owned()
     };
     let experiment_placeholder = format!("exp-{}", "0".repeat(64));
-    // M15a: `compare` needs a model with a start, measured data and a checks file.
-    let model = if example.starts_with("taktsim compare") {
+    // M15a: `compare` needs a model with a start, measured data and a checks file; so does
+    // `check-data`, which takes the model itself.
+    let checks_data = example.starts_with("taktsim check-data");
+    let example = if checks_data {
+        example.replace("line.yaml", "compare.yaml")
+    } else {
+        example
+    };
+    let model = if checks_data || example.starts_with("taktsim compare") {
         write(dir, "compare.yaml", COMPARED);
         write(
             dir,

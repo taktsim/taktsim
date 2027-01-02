@@ -299,7 +299,7 @@ model: {name: x}
 `) as Header['doc'];
   const MACHINE = ['idle', 'busy', 'blocked', 'starved', 'down', 'setup', 'unattended'];
   const [BUSY, DOWN, UNATTENDED] = [1, 4, 6];
-  const PEOPLE = ['busy', 'walking', 'free', 'off'];
+  const PEOPLE = ['busy', 'walking', 'free', 'missing', 'off'];
   const [AT_WORK, WALKING, FREE] = [1, 2, 3];
   const [REPAIR_NUMBER, JAM] = [1, 6];
   const recording = new BlockRecording({
@@ -323,7 +323,7 @@ model: {name: x}
         { state: BUSY, times: MACHINE.map(() => 0) },
         {},
         {
-          times: [0, 0, 0, 0],
+          times: [0, 0, 0, 0, 0],
           people: [
             [FREE, 0, 0, 0],
             [FREE, 0, 0, 0],
@@ -350,7 +350,7 @@ model: {name: x}
         { state: DOWN, since: 15, about: 1, times: [0, 5, 0, 0, 5, 0, 10] },
         {},
         {
-          times: [5, 10, 25, 0],
+          times: [5, 10, 25, 0, 0],
           people: [
             [AT_WORK, 15, 2, JAM],
             [FREE, 0, 0, 0],
@@ -381,7 +381,7 @@ model: {name: x}
   assert.deepEqual(waitAt(recording.at(10)!.components[1]!, 10), { reason: 'people', on: [3] });
   // Of 80 s of two people at the end: at work 10 s, on the way 10 s and 10 s.
   const share = peopleSoFar(recording.at(40)!, crew(40), 40);
-  assert.deepEqual(share, { busy: 10 / 80, walking: 20 / 80, free: 50 / 80, off: 0 });
+  assert.deepEqual(share, { busy: 10 / 80, walking: 20 / 80, free: 50 / 80, missing: 0, off: 0 });
   while (recording.survey());
   assert.deepEqual(recording.overview.stops, [
     { time: 5, component: 1 },
@@ -402,7 +402,7 @@ model: {name: x}
 `) as Header['doc'];
   const MACHINE = ['idle', 'busy', 'blocked', 'starved', 'down', 'setup', 'unattended'];
   const [BUSY, DOWN, UNATTENDED, LOADING] = [1, 4, 6, 3];
-  const PEOPLE = ['busy', 'walking', 'free', 'off'];
+  const PEOPLE = ['busy', 'walking', 'free', 'missing', 'off'];
   const recording = new BlockRecording({
     run: 1,
     file: 'x.yaml',
@@ -423,7 +423,7 @@ model: {name: x}
         { times: [0, 0] },
         { state: UNATTENDED, about: LOADING, times: MACHINE.map(() => 0) },
         {},
-        { times: [0, 0, 0, 0], people: [[2, 0, 2, LOADING]] },
+        { times: [0, 0, 0, 0, 0], people: [[2, 0, 2, LOADING]] },
       ],
       [
         [5, STATE, 1, BUSY, 0, 0],
@@ -498,7 +498,7 @@ model: {name: x}
     seed: 1,
     horizon: 40,
     doc,
-    states: [['waiting', 'blocked'], MACHINE, [], ['busy', 'walking', 'free', 'off']],
+    states: [['waiting', 'blocked'], MACHINE, [], ['busy', 'walking', 'free', 'missing', 'off']],
     variants: [],
     materials: [],
     orders: [],

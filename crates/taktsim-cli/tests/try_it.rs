@@ -20,7 +20,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 34] = [
+const STEPS: [(Page, &str); 38] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Watch the line run"),
@@ -58,6 +58,10 @@ const STEPS: [(Page, &str); 34] = [
     (Page::More, "How many pallets?"),
     (Page::More, "What to change first"),
     (Page::More, "Take a run with you"),
+    (Page::More, "When was each order finished?"),
+    (Page::More, "What is wrong with the data"),
+    (Page::More, "A Friday that ends at noon"),
+    (Page::More, "When somebody is ill"),
 ];
 
 #[test]
@@ -228,7 +232,7 @@ fn every_file_in_benchmarks_is_on_a_page() {
             linked += 1;
         }
     }
-    assert_eq!(linked, 5);
+    assert_eq!(linked, 6);
 }
 
 /// Every model of `benchmarks/try-it/` loads and runs to the end; a file named
@@ -269,7 +273,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 27);
+    assert_eq!(models, 30);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -842,6 +846,47 @@ fn more_15_a_week_of_orders() {
     }
 }
 
+/// Explore more, step 25: the two orders the plant made in another sequence are the ones
+/// found, and the orders only one side has are named.
+#[test]
+fn more_25_when_was_each_order_finished() {
+    let walk = walk(&Page::More.step(25));
+    let id = walk.experiments[0].as_str();
+    let compared = walk.dir.taktsim(&[
+        "compare",
+        id,
+        "finished.csv",
+        "--checks",
+        "finished.checks.yaml",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(compared.code, 5, "{}", compared.stderr);
+    let document = compared.json();
+    let verdicts: Vec<(&str, &str)> = document["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            let order = c["row"]["label"].as_str().unwrap();
+            (order, c["verdict"].as_str().unwrap())
+        })
+        .collect();
+    let expected = [
+        ("order=J-01", "agrees"),
+        ("order=J-02", "agrees"),
+        ("order=J-03", "agrees"),
+        ("order=J-04", "differs"),
+        ("order=J-05", "differs"),
+    ];
+    assert_eq!(verdicts, expected);
+    // J-04 is late in the plant, J-05 early.
+    let gap = |i: usize| document["checks"][i]["gap"]["value"].as_f64().unwrap();
+    assert!(gap(3) < 0.0 && gap(4) > 0.0, "{} {}", gap(3), gap(4));
+    assert_eq!(document["orders_not_compared"][0]["order"], "J-06");
+    assert_eq!(document["unused"][0]["entity"], "J-07");
+}
+
 /// Explore more, step 16: the station the page says stops the line most does, and
 /// below the longest work time a shorter takt gives almost nothing.
 #[test]
@@ -919,13 +964,13 @@ fn explore_step_18_machines_that_look_like_yours() {
     }
     assert!(check["warnings"].as_array().unwrap().is_empty(), "{check}");
 
-    // The page opens at 131 min, and the README's clip shows it: soon after, the winder
-    // stops, waits for a fitter, is repaired and goes on.
+    // The page opens at 135 min: soon after, the winder stops, waits for a fitter, is
+    // repaired and goes on.
     let args = ["run", "toaster-line.yaml", "--format", "json"];
     let ran = walk.dir.taktsim(&args).json();
     let id = ran["runs"][0]["run_id"].as_str().unwrap();
     let filter = "component == 'wind' and message == 'machine_state' \
-                  and time > 131min and time < 132min";
+                  and time > 134.8min and time < 136min";
     let args = ["trace", "query", id, "--filter", filter, "--format", "json"];
     let page = walk.dir.taktsim(&args).json();
     let mut states: Vec<_> = page["records"]
@@ -1076,4 +1121,92 @@ fn state_share(walk: &pages::Walk, run: usize, id: &str, state: &str) -> Option<
 #[test]
 fn more_24_take_a_run_with_you() {
     walk(&Page::More.step(24));
+}
+
+/// Explore more, step 26: the report names the rows that are wrong in the page's file, the
+/// missing hour among them, and says nothing of the week it was made from.
+#[test]
+fn more_26_what_is_wrong_with_the_data() {
+    let walk = walk(&Page::More.step(26));
+    let checked = |data: &str| {
+        let args = ["check-data", "line.yaml", data];
+        let checks = ["--checks", "line.checks.yaml", "--format", "json"];
+        walk.dir.taktsim(&[&args[..], &checks].concat())
+    };
+    let report = checked("monday.csv");
+    assert_eq!(report.code, 5, "{}", report.stderr);
+    let report = report.json();
+    let counts: Vec<(&str, f64)> = report["counts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["kind"].as_str().unwrap(), c["count"].as_f64().unwrap()))
+        .collect();
+    assert_eq!(
+        counts,
+        [
+            ("missing_value", 1.0),
+            ("implausible", 1.0),
+            ("silence", 2.0),
+            ("repeated_row", 26.0)
+        ]
+    );
+    walk.dir
+        .write("week.csv", &file("measured-week", "week.csv"));
+    let week = checked("week.csv");
+    assert_eq!(week.code, 0, "{}", week.stdout);
+    assert_eq!(week.json()["faults"].as_array().unwrap().len(), 0);
+    // And the whole week, in which the welder broke down twice within half an hour.
+    let checks = file("measured-week", "line.checks.yaml");
+    walk.dir.write("week.checks.yaml", &checks);
+    let args = ["check-data", "line.yaml", "week.csv", "--checks"];
+    let week = walk
+        .dir
+        .taktsim(&[&args[..], &["week.checks.yaml"]].concat());
+    assert_eq!(week.code, 0, "{}", week.stdout);
+    assert!(
+        week.stdout.contains("nothing wrong found"),
+        "{}",
+        week.stdout
+    );
+}
+
+/// Explore more, step 27: Wednesday's early shift, with one fitter of two, is the slowest,
+/// Friday has one shift of six hours, and half a shift of 120 h of two people is missing.
+#[test]
+fn more_27_a_friday_that_ends_at_noon() {
+    let walk = walk(&Page::More.step(27));
+    let missing = state_share(&walk, 0, "fitters", "missing").unwrap();
+    // One of two from 06:00 to 14:00, without the break, which is time off for both.
+    assert!((missing - 7.5 / 240.0).abs() < 1e-9, "{missing}");
+    let shown = walk.ok(&["store", "show", &walk.experiments[0], "--format", "json"]);
+    let shown = shown.json();
+    let shifts = shown["shifts"].as_array().unwrap();
+    assert_eq!(shifts.len(), 9);
+    let made = |shift: &taktsim_model::Json| {
+        let mut metrics = shift["metrics"].as_array().unwrap().iter();
+        let made = metrics.find(|m| m["name"] == "throughput(boxes)").unwrap();
+        made["values"].as_array().unwrap()[0]["value"]
+            .as_f64()
+            .unwrap()
+    };
+    let slowest = shifts.iter().min_by(|a, b| made(a).total_cmp(&made(b)));
+    let slowest = slowest.unwrap();
+    assert_eq!(slowest["date"], "2026-03-04");
+    assert_eq!(slowest["shift"], "early");
+    let last = shifts.last().unwrap();
+    assert_eq!(last["date"], "2026-03-06");
+    assert!(last["to"].as_str().unwrap().contains("T12:00:00"), "{last}");
+}
+
+/// Explore more, step 28: 15 % are missing on top of Wednesday morning's one of two. By hand, 65.5
+/// hours of each fitter's week are working time, and of these 131 the draws decide 116. In 100
+/// weeks, two people with some 2 stretches of 5 shifts each are about 400 draws, whose share
+/// is 15 ± 2 %, so the state is within 3 × 0.01 of what it is by hand.
+#[test]
+fn more_28_when_somebody_is_ill() {
+    let walk = walk(&Page::More.step(28));
+    let missing = state_share(&walk, 0, "fitters", "missing").unwrap();
+    let by_hand = (7.5 + 0.15 * 116.0) / 240.0;
+    assert!((missing - by_hand).abs() < 0.03, "{missing} {by_hand}");
 }

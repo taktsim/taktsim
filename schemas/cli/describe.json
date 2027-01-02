@@ -41,6 +41,11 @@
       "purpose": "Point a person to a component at a moment, in the page of a `taktsim view` that is running on this machine"
     },
     {
+      "example": "taktsim check-data line.yaml measured.csv --checks line.checks.yaml --format json",
+      "name": "check-data",
+      "purpose": "Find gaps and impossible values in a plant's data, each with its row"
+    },
+    {
       "example": "taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json-summary",
       "name": "compare",
       "purpose": "Compare a stored run or experiment with measured data, check by check"

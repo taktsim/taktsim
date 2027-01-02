@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { makeBatches } from '../src/batch.ts';
 import { project, toPixels, unproject, zoomAt } from '../src/camera.ts';
-import { clock, duration, parameter, parameters, percent, who } from '../src/format.ts';
+import { asArgument, clock, duration, marks, moment, parameter, parameters, percent, who } from '../src/format.ts';
 import { layOut } from '../src/layout.ts';
 import { SceneBuilder } from '../src/scene.ts';
 import { THEMES } from '../src/theme.ts';
@@ -46,10 +46,101 @@ test('times and parameters are written for people', () => {
   ]);
   assert.deepEqual([0, 0.001, 0.256].map(percent), ['0 %', '<1 %', '26 %']);
   assert.equal(parameter({ dist: 'exponential', mean: '5h' }, english), '5h on average');
+  const weibull = { dist: 'weibull', scale: '6h', shape: 1.5 };
+  assert.equal(parameter(weibull, english), 'Weibull, scale 6h, shape 1.5');
+  assert.equal(parameter(weibull, german), 'Weibull, Skala 6h, Form 1.5');
   assert.equal(parameter({ per_variant: '30s' }, english), '30s');
   assert.equal(parameter({ per_variant: '30s', by: 'fitters' }, english), '30s, by fitters');
   assert.equal(who(['fitters', 'setters'], english), 'fitters or setters');
   assert.equal(who({ people: 2, of: 'fitters' }, english), '2 of fitters');
+});
+
+const HOUR = 3600;
+
+test('at the start of each shift the clock shows its weekday, date and time, whatever the time zone of the browser', () => {
+  const { local } = referenceModels.get('two_shifts_spring_change.yaml')!;
+  // Seven days from Monday 06:00 on; the hour that Sunday loses brings Monday's shift an hour earlier.
+  const shifts = [0, 1, 2, 3, 4].flatMap((day) => [day * 24 * HOUR, (day * 24 + 8) * HOUR]);
+  const zone = process.env['TZ'];
+  const seen = new Set<number>();
+  try {
+    for (const other of ['UTC', 'America/New_York', 'Pacific/Kiritimati']) {
+      process.env['TZ'] = other;
+      seen.add(new Date(0).getTimezoneOffset());
+      assert.deepEqual(
+        [...shifts, 167 * HOUR].map((time) => moment(time, local, english)),
+        [
+          ...['Mon 23', 'Tue 24', 'Wed 25', 'Thu 26', 'Fri 27'].flatMap((day) => [
+            `${day} Mar 2026, 06:00:00`,
+            `${day} Mar 2026, 14:00:00`,
+          ]),
+          'Mon 30 Mar 2026, 06:00:00',
+        ],
+      );
+    }
+  } finally {
+    if (zone === undefined) delete process.env['TZ'];
+    else process.env['TZ'] = zone;
+  }
+  assert.equal(seen.size, 3);
+  const change = 140 * HOUR;
+  assert.equal(moment(change - 1, local, german), 'So 29.03.2026, 01:59:59');
+  // What a sum of fractions leaves does not show the hour that does not exist.
+  assert.equal(moment(change - 1e-9, local, german, false), 'So 29.03., 03:00:00');
+});
+
+const starting = (experiment: string): ReturnType<typeof read>['local'] =>
+  read(`model: {name: line}\nexperiment: {${experiment}}\n`).local;
+
+test('a start is read as the model may write it', () => {
+  const at = (start: string): string => moment(90000, starting(`start: "${start}"`), english);
+  assert.equal(at('2026-12-31T06:00:00Z'), 'Fri 1 Jan 2027, 07:00:00');
+  assert.equal(at('2026-12-31 06:00:00.75-09:30'), 'Fri 1 Jan 2027, 07:00:00');
+  assert.equal(at('1899-12-31t06:00:00z'), 'Mon 1 Jan 1900, 07:00:00');
+  assert.equal(moment(90000, starting('horizon: 1h'), english), '1d 01:00:00');
+  // Newfoundland, half an hour beside the full ones and west of Greenwich, as summer time begins.
+  const west = starting('start: "2026-03-08T01:00:00-03:30", offset_changes: ["2026-03-08T03:00:00-02:30"]');
+  assert.deepEqual(
+    [3599, 3600].map((time) => moment(time, west, english)),
+    ['Sun 8 Mar 2026, 01:59:59', 'Sun 8 Mar 2026, 03:00:00'],
+  );
+});
+
+test('the marks of the strip are round local times, with the date at midnight', () => {
+  const told = (hours: number, least: number, experiment: string): string[] =>
+    marks(hours * HOUR, least * HOUR, starting(experiment), english).map(
+      ({ time, text }) => `${String(time / HOUR)} ${text}`,
+    );
+  assert.deepEqual(told(8, 2, 'horizon: 8h'), ['0 00:00', '2 02:00', '4 04:00', '6 06:00', '8 08:00']);
+  assert.deepEqual(told(48, 20, 'horizon: 48h'), ['0 0d', '24 1d', '48 2d']);
+  const spring = 'start: "2026-03-28T22:30:00+01:00", offset_changes: ["2026-03-29T03:00:00+02:00"]';
+  // 02:00 does not exist.
+  assert.deepEqual(told(5, 1, spring), ['0.5 23:00', '1.5 Sun 29 Mar', '2.5 01:00', '3.5 03:00', '4.5 04:00']);
+  const autumn = 'start: "2026-10-25T00:00:00+02:00", offset_changes: ["2026-10-25T02:00:00+01:00"]';
+  assert.deepEqual(told(4, 1, autumn), ['0 Sun 25 Oct', '1 01:00', '2 02:00', '3 02:00', '4 03:00']);
+  // Of two marks an hour apart only one.
+  assert.deepEqual(told(7, 2, autumn), ['0 Sun 25 Oct', '2 02:00', '5 04:00', '7 06:00']);
+  assert.deepEqual(told(96, 30, 'start: "2026-03-26T06:00:00Z"'), ['18 Fri 27 Mar', '66 Sun 29 Mar']);
+  // On a phone a week has no second Monday: days then, at least as far apart.
+  const monday = 'start: "2026-03-23T06:00:00+01:00"';
+  assert.deepEqual(told(168, 51, monday), ['18 Tue 24 Mar', '90 Fri 27 Mar', '162 Mon 30 Mar']);
+  assert.deepEqual(told(336, 102, monday), ['18 Tue 24 Mar', '138 Sun 29 Mar', '258 Fri 3 Apr']);
+  // Weeks begin on Monday.
+  assert.deepEqual(told(400, 100, 'start: "2026-03-25T00:00:00Z"'), ['120 Mon 30 Mar', '288 Mon 6 Apr']);
+});
+
+test('a moment is written as --at takes it, and not before what begins there', () => {
+  assert.deepEqual([0, 604800, 2281.4301, 0.1 + 0.2].map(asArgument), ['0s', '604800s', '2281.431s', '0.3s']);
+});
+
+test('who is missing by chance stands among the parameters of a group', () => {
+  assert.deepEqual(parameters({ people: 4, missing: '6%' }, english), [
+    ['People', '4'],
+    ['Missing by chance', '6%'],
+  ]);
+  assert.deepEqual(parameters({ missing: { share: '6%', shifts: 3 } }, german), [
+    ['Fehlen zufällig', '6%, im Mittel 3 Schichten am Stück'],
+  ]);
 });
 
 test('what people do in a cycle stands among the parameters, with who does it', () => {
@@ -69,6 +160,49 @@ test('what people do in a cycle stands among the parameters, with who does it', 
   assert.deepEqual(parameters({ inspection_time: '1min', inspect_by: 'hands' }, german), [
     ['Prüfzeit', '1min'],
     ['Geprüft von', 'hands'],
+  ]);
+});
+
+test('a parameter that the model states per variant has a row for each variant below it', () => {
+  const rows = (name: string, id: string): unknown =>
+    parameters(referenceModels.get(name)!.byId.get(id)!.document, english).filter(
+      ([, , part], i, all) => part !== undefined || all[i + 1]?.[2] !== undefined,
+    );
+  assert.deepEqual(rows('order_week.yaml', 'fill'), [
+    ['Cycle time', '24s ± 2s'],
+    ['variant sparkling', '30s ± 3s', 'part'],
+  ]);
+  assert.deepEqual(rows('worked_by_hand.yaml', 'mill'), [
+    ['Cycle time', '3min'],
+    ['variant b', '4min', 'part'],
+  ]);
+  const inspection = {
+    inspection_time: '40s',
+    inspection_time_by_variant: { b: { dist: 'uniform', min: '30s', max: '60s' } },
+    scrap_rate: '2%',
+    scrap_rate_by_variant: { a: '1%', b: '3%' },
+    rework_rate: '5%',
+    rework_rate_by_variant: { b: '0%' },
+  };
+  assert.deepEqual(parameters(inspection, german), [
+    ['Prüfzeit', '40s'],
+    ['Variante b', '30s bis 60s', 'part'],
+    ['Ausschuss', '2%'],
+    ['Variante a', '1%', 'part'],
+    ['Variante b', '3%', 'part'],
+    ['Nacharbeit', '5%'],
+    ['Variante b', '0%', 'part'],
+  ]);
+  const assembly = { type: 'Assembly', cycle_time: '45s', cycle_time_by_variant: { a: '50s' } };
+  assert.deepEqual(parameters(assembly, english), [
+    ['Cycle time', '45s'],
+    ['variant a', '50s', 'part'],
+  ]);
+  // A Machine may state a time for every variant and none besides.
+  assert.deepEqual(parameters({ cycle_time_by_variant: { a: '1min', b: '2min' } }, english), [
+    ['Cycle time', 'per variant'],
+    ['variant a', '1min', 'part'],
+    ['variant b', '2min', 'part'],
   ]);
 });
 

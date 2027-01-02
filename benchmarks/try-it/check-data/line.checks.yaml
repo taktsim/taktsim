@@ -1,0 +1,14 @@
+# What to compare between the model and monday.csv, and how close is close enough.
+format: taktsim-checks/1
+periods: {every: 24h, count: 1}
+checks:
+  - metric: throughput(sink)
+    data: {entity: Line 1, signal: good, kind: events}
+    threshold: {relative: 5%}
+  - metric: state_shares(weld)
+    data: {entity: Weld, signal: state, kind: held}
+    states: {"1": busy, "2": idle, "3": starved, "4": blocked, "5": down}
+    threshold: {absolute: 5%}
+  - metric: lead_time(sink)
+    data: {entity: Line 1, signal: lead_time, kind: events}
+    threshold: {relative: 20%}

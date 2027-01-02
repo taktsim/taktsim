@@ -80,6 +80,7 @@ mod decode;
 mod distribution;
 mod document;
 mod error;
+mod exceptions;
 pub mod expr;
 mod hash;
 mod include;
@@ -110,6 +111,7 @@ pub use error::{
     LoadErrorKind, LoadErrors, Location, MAX_INTEGER, NormalizeProblem, Place, Segment, suggest,
     suggest_part,
 };
+pub use exceptions::{Break, Difference, Exception};
 pub use hash::{ModelHash, ParseHashError, SYSTEM_SECTIONS, SystemHash};
 pub use include::{DirResolver, Included, Resolver};
 pub use json::{Encode, Json};

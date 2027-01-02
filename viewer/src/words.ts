@@ -1,4 +1,5 @@
 // The texts the page shows (units and numbers are in format.ts), in one place, so that another language is another object of this type.
+import type { Factor, OrderState } from './result.ts';
 import type { CalendarState, LineState, PersonState, PieceState } from './run.ts';
 import type { Does } from './waits.ts';
 
@@ -6,6 +7,10 @@ export interface Words {
   readonly language: 'en' | 'de';
   /** A number with so many digits after the point. */
   readonly number: (value: number, digits: number) => string;
+  /** A date in short, the weekday from Sunday and the month from January on counted from 0. */
+  readonly date: (weekday: number, day: number, month: number, year: number | null) => string;
+  /** Below the time since the start of the run. */
+  readonly sinceStart: string;
   readonly station: Readonly<Record<Does, string>>;
   readonly line: Readonly<Record<LineState, string>>;
   readonly calendar: Readonly<Record<CalendarState, string>>;
@@ -121,11 +126,86 @@ export interface Words {
     readonly failed: string;
     readonly noValue: string;
   };
+  /** The orders at the end of the run. */
+  readonly orders: {
+    readonly title: string;
+    /** What the list is about, and what a click does. */
+    readonly wholeRun: string;
+    readonly onTime: string;
+    readonly inFull: string;
+    readonly ofDue: (kept: number, due: number, share: string) => string;
+    readonly noneDue: string;
+    readonly states: Readonly<Record<OrderState, (count: number) => string>>;
+    readonly lateBy: (time: string) => string;
+    readonly lateSoFar: (time: string) => string;
+    readonly earlyBy: (time: string) => string;
+    /** Complete just when it was due. */
+    readonly justOnTime: string;
+    readonly due: (date: string) => string;
+    readonly complete: (moment: string) => string;
+    readonly left: (parts: number) => string;
+    /** All parts of an order were scrapped. */
+    readonly nothingLeft: string;
+    readonly scrapped: (parts: number) => string;
+  };
+  /** Shows so many more rows of a list. */
+  readonly more: (rows: number) => string;
+  /** The results at the end of the run. */
+  readonly results: {
+    readonly title: string;
+    /** What the numbers are about. */
+    readonly wholeRun: string;
+    readonly after: (from: string, to: string, how: string) => string;
+    readonly foundInRun: string;
+    readonly asStated: string;
+    readonly tooShort: string;
+    readonly mayBeLonger: string;
+    readonly exact: string;
+    /** From start to finish, on average. */
+    readonly time: string;
+    readonly timeTo: (sink: string) => string;
+    readonly stations: string;
+    readonly factors: Readonly<Record<Factor, string>>;
+    readonly stops: string;
+    readonly lineStops: string;
+    readonly all: string;
+    readonly count: string;
+    readonly average: string;
+    readonly noValue: string;
+    readonly noValueAs: (why: string) => string;
+    readonly nothingToMeasure: string;
+    /** In place of the average length of a stop. */
+    readonly neverCame: string;
+    readonly noneEnded: string;
+    readonly shifts: (calendar: string) => string;
+    readonly inPart: (date: string) => string;
+    /** What a metric is, by the word of its name; `stoppedBy` is of a Line. */
+    readonly metrics: Readonly<Record<string, string>>;
+    readonly longestStop: string;
+    readonly stoppedBy: (station: string) => string;
+    readonly statistics: {
+      readonly median: string;
+      readonly within: (share: string) => string;
+      readonly longest: string;
+      readonly shortest: string;
+    };
+    /** What limits a value. */
+    readonly inside: (parts: number, time: string) => string;
+    readonly unjudged: (stations: string) => string;
+    readonly ownAverage: (stations: string) => string;
+    readonly notReported: (what: string, why: string) => string;
+    readonly andOthers: (names: string, others: number) => string;
+  };
   readonly scrapped: string;
   readonly parameters: Readonly<Record<string, string>>;
+  /** Stands where a parameter has a value for each variant and none besides. */
+  readonly perVariant: string;
   readonly range: (from: string, to: string) => string;
   readonly rangeMostly: (from: string, to: string, mostly: string) => string;
   readonly average: (mean: string) => string;
+  /** How long somebody who is missing stays away. */
+  readonly inARow: (shifts: string) => string;
+  readonly weibull: (scale: string, shape: string) => string;
   readonly eventBefore: string;
   readonly eventAfter: string;
   readonly stopsAndWaits: string;
@@ -166,6 +246,8 @@ export interface Words {
   readonly runEnds: (time: string) => string;
   readonly runEndsBefore: (time: string) => string;
   readonly doesNotLoad: (file: string) => string;
+  /** So many warnings about the model. */
+  readonly warnings: (count: number) => string;
   readonly lastDrawing: string;
   readonly runStopped: (file: string, time: string) => string;
   readonly cannotRun: (file: string) => string;
@@ -184,9 +266,15 @@ export interface Words {
   readonly noWebGl: string;
 }
 
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
 export const english: Words = {
   language: 'en',
   number: (value, digits) => value.toFixed(digits),
+  date: (weekday, day, month, year) =>
+    `${DAYS[weekday]!} ${String(day)} ${MONTHS[month]!}${year === null ? '' : ` ${String(year)}`}`,
+  sinceStart: 'since start',
   station: {
     idle: 'idle',
     busy: 'working',
@@ -271,26 +359,29 @@ export const english: Words = {
     busy: (count) => `${String(count)} at a station`,
     walking: (count) => `${String(count)} on the way`,
     free: (count) => `${String(count)} free`,
+    missing: (count) => `${String(count)} missing`,
     off: (count) => `${String(count)} off`,
   },
   comes: (name, count) => `${name}: ${String(count)} on the way or there.`,
-  groupDoes: (name, { busy, walking, free, off }) =>
-    busy + walking + free === 0
+  groupDoes: (name, { busy, walking, free, missing, off }) =>
+    (busy + walking + free === 0
       ? `${name}: nobody is at work.`
       : free > 0
-        ? `${name}: ${String(free)} of ${String(busy + walking + free + off)} free, but more are needed or another task comes first.`
-        : `${name}: ${busy + walking === 1 ? 'the only one at work is' : `all ${String(busy + walking)} at work are`} busy at another station.`,
+        ? `${name}: ${String(free)} of ${String(busy + walking + free + missing + off)} free, but more are needed or another task comes first.`
+        : `${name}: ${busy + walking === 1 ? 'the only one at work is' : `all ${String(busy + walking)} at work are`} busy at another station.`) +
+    (missing > 0 ? ` ${String(missing)} missing.` : ''),
   personDoes: {
     busy: (station, task) => `at ${station}: ${task}`,
     walking: (station, task) => `walks to ${station}: ${task}`,
     free: () => 'free',
+    missing: () => 'missing',
     off: () => 'off',
   },
   here: { busy: (task) => `here: ${task}`, walking: (task) => `on the way: ${task}` },
   people: 'People',
   peopleHere: 'People here',
   peopleShares: 'Time of the people so far',
-  peopleShare: { busy: 'at a station', walking: 'on the way', free: 'free', off: 'off' },
+  peopleShare: { busy: 'at a station', walking: 'on the way', free: 'free', missing: 'missing', off: 'off' },
   pieces: {
     held: (count) => `${String(count)} in use`,
     returning: (count) => `${String(count)} on the way back`,
@@ -396,6 +487,82 @@ export const english: Words = {
     failed: 'its run failed',
     noValue: 'no value',
   },
+  orders: {
+    title: 'Orders at the end of the run',
+    wholeRun:
+      'Over the whole run, not up to the moment shown. A click on a complete order goes to the moment its last part left the line.',
+    onTime: 'On time',
+    inFull: 'On time and in full',
+    ofDue: (kept, due, share) => `${String(kept)} of ${String(due)} due (${share})`,
+    noneDue: 'None is due before the run ends.',
+    states: {
+      late: (count) => `Late (${String(count)})`,
+      open: (count) => `Still open (${String(count)})`,
+      on_time: (count) => `On time (${String(count)})`,
+      not_due: (count) => `Not due yet (${String(count)})`,
+    },
+    lateBy: (time) => `${time} late`,
+    lateSoFar: (time) => `${time} late so far`,
+    earlyBy: (time) => `${time} early`,
+    justOnTime: 'on time',
+    due: (date) => `due ${date}`,
+    complete: (moment) => `complete ${moment}`,
+    left: (parts) => `${parts === 1 ? '1 part' : `${String(parts)} parts`} left, in the line or not yet released`,
+    nothingLeft: 'all its parts were scrapped',
+    scrapped: (parts) => (parts === 1 ? '1 part scrapped' : `${String(parts)} parts scrapped`),
+  },
+  more: (rows) => `Show ${String(rows)} more`,
+  results: {
+    title: 'Results at the end of the run',
+    wholeRun: 'Over the whole run, not up to the moment shown.',
+    after: (from, to, how) =>
+      `From ${from} to ${to} of the run, not up to the moment shown. What came before is the warm-up, ${how}, and left out.`,
+    foundInRun: 'found in this run',
+    asStated: 'as the model says',
+    tooShort: 'The run is too short to show its warm-up, so these have no value.',
+    mayBeLonger: 'The warm-up may be longer than the run could show: try a longer horizon.',
+    exact: 'The model draws no random numbers, so every run gives these numbers.',
+    time: 'Time from start to finish, on average',
+    timeTo: (sink) => `Time from start to finish at ${sink}, on average`,
+    stations: 'OEE of each station',
+    factors: { availability: 'availability', performance: 'performance', quality: 'quality' },
+    stops: 'Its stops in the run, as a share of planned time',
+    lineStops: 'What stopped the line, as a share of planned time',
+    all: 'all together',
+    count: 'number of stops',
+    average: 'average length',
+    noValue: 'no value',
+    noValueAs: (why) => `no value: ${why}`,
+    nothingToMeasure: 'nothing happened that it could measure',
+    neverCame: 'no value: it never came',
+    noneEnded: 'no value: none ended in this time',
+    shifts: (calendar) => `Shifts of ${calendar}`,
+    inPart: (date) => `${date}, in part`,
+    metrics: {
+      throughput: 'parts per hour',
+      lead_time: 'time from start to finish',
+      wip: 'parts inside',
+      setup_share: 'changing over',
+      stop_share: 'stopped',
+      stops: 'number of stops',
+      stop_length: 'average length of a stop',
+    },
+    longestStop: 'longest stop',
+    stoppedBy: (station) => `stopped by ${station}`,
+    statistics: {
+      median: 'median',
+      within: (share) => `${share} % of parts within`,
+      longest: 'longest',
+      shortest: 'shortest',
+    },
+    inside: (parts, time) =>
+      `${time}: leaves out ${parts === 1 ? 'the 1 part' : `the ${String(parts)} parts`} still inside at the end.`,
+    unjudged: (stations) => `Quality leaves out the parts not yet inspected at the end: ${stations}.`,
+    ownAverage: (stations) =>
+      `No ideal cycle time is stated for ${stations}. So performance is measured against the station’s own average time: about 100 % by construction, with no speed losses counted. State ideal_cycle_time to count them.`,
+    notReported: (what, why) => `Not reported: ${what}: ${why}.`,
+    andOthers: (names, others) => `${names} and ${String(others)} others`,
+  },
   scrapped: 'scrapped so far',
   parameters: {
     cycle_time: 'Cycle time',
@@ -410,6 +577,7 @@ export const english: Words = {
     repair_by: 'Repaired by',
     people: 'People',
     walking_time: 'Walk to a station',
+    missing: 'Missing by chance',
     count: 'Pieces',
     return_time: 'Way back',
     uses: 'Uses while it works',
@@ -420,9 +588,12 @@ export const english: Words = {
     scrap_rate: 'Scrap',
     rework_rate: 'Rework',
   },
+  perVariant: 'per variant',
   range: (from, to) => `${from} to ${to}`,
   rangeMostly: (from, to, mostly) => `${from} to ${to}, mostly ${mostly}`,
   average: (mean) => `${mean} on average`,
+  inARow: (shifts) => `${shifts} shifts in a row on average`,
+  weibull: (scale, shape) => `Weibull, scale ${scale}, shape ${shape}`,
   eventBefore: 'To the event before; with Shift, to the stop before',
   eventAfter: 'To the event after; with Shift, to the stop after',
   stopsAndWaits: 'Stops and waits',
@@ -477,6 +648,7 @@ export const english: Words = {
   waitingForMoment: (time) => `The run has not reached ${time} yet.`,
   runEnds: (time) => `The run ends here, at ${time}.`,
   runEndsBefore: (time) => `The run ends at ${time}, before the moment you wanted to see.`,
+  warnings: (count) => (count === 1 ? '1 warning about the model' : `${String(count)} warnings about the model`),
   doesNotLoad: (file) => `${file} does not load.`,
   lastDrawing: 'You see the last version that did.',
   runStopped: (file, time) => `The run of ${file} stopped at ${time}.`,

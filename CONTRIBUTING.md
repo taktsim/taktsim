@@ -74,7 +74,7 @@ CI runs these gates; all must be green:
 | trace hashes | every golden-trace case has the same stream and file SHA-256 on every target the tests ran on (ADR-0021): two on a pull request, three on `main` |
 | msrv | the workspace builds with the minimum supported Rust version |
 | schemas | the JSON Schemas under `schemas/` are what the Rust types generate (regenerate with `cargo run -p taktsim-components --example schemas -- schemas`, `cargo run -p taktsim-cli -- describe > schemas/cli/describe.json`, `cargo run -p taktsim-cli -- schema checks > schemas/checks/1.json`, `cargo run -p taktsim-cli -- schema observations > schemas/observations/1.json` and `cargo run -p taktsim-cli -- schema layout > schemas/layout/1.0.json`, and commit them with the types) |
-| coverage | ≥ 90 % lines overall, 100 % branches in `taktsim-core` |
+| coverage | ≥ 90 % lines overall, 100 % branches in `taktsim-core`; on Linux ARM64, whose machines are all alike, each test on one core, which is faster (`ci/one-core.sh`) |
 | viewer | the page of `taktsim view`: TypeScript strict, Oxlint, Oxfmt, its tests with Vitest; fresh generated types; the built page in `crates/taktsim-cli/viewer/` is what `viewer/` builds; licences of its npm packages (`ci/npm-licenses.sh`) and known vulnerabilities in what ships |
 | viewer pictures | the page with every reference model, 500 stations, light, German and on a phone against `viewer/pictures/`, drawn without a graphics card; draw calls, boxes, bytes and pixels of each, where a rise above 10 % fails; what the page reads in a recording against the engine; an edit of each model shows within 1 s, and the view and the moment stay |
 | viewer on Windows | the same counts there, on `main` or with the label `all-targets`; not required |
@@ -88,16 +88,16 @@ CI runs these gates; all must be green:
 
 A pull request that changes only files no build or test reads (`docs/`,
 `website/`, the top-level Markdown files, licences, the site and PR
-workflows) skips lint, test, statistics, msrv, coverage, docs, the viewer's
+workflows, the site's scripts in `ci/`) skips lint, test, statistics, msrv, coverage, docs, the viewer's
 jobs, mutants and benchmarks; the `changes` job says why, and the skipped checks
-count as passed. Any other file runs them all, as do the documents that tests
-read and the colours and fonts in `website/theme/`, which the viewer's page is
-built from. A pull request that changes only the viewer (`viewer/`, its built
-page in `crates/taktsim-cli/viewer/`) or `docs/spec.md`, with or without such
+count as passed. A pull request that changes only the viewer (`viewer/`, its
+built page in `crates/taktsim-cli/viewer/`) or documents that tests read
+(README.md, the spec, the Try it pages and others), with or without such
 files, skips what they cannot affect: statistics, msrv, schemas, coverage, docs
 and benchmarks. After the merge, `main` runs these too, except benchmarks,
-which only pull requests have. The lists are in `ci/changes.sh`, their tests in
-`ci/changes-test.sh`.
+which only pull requests have. Any other file runs them all, as do the colours
+and fonts in `website/theme/`, which the viewer's page is built from. The lists
+are in `ci/changes.sh`, their tests in `ci/changes-test.sh`.
 
 **Windows.** Its tests run on `main` after the merge, not on the pull request,
 whose checks for it pass at once and say so. If your change could behave

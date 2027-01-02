@@ -262,6 +262,7 @@ export type Component = {
   uses?: ComponentId;
 } | {
   id: ComponentId;
+  missing?: Missing;
   /** How many people the group has. Each does one task at a time, and any of them can do what the group does. A group is on no edge of `flow`: the tasks name it, in `by`, `cycle_by`, `inspect_by` and `repair_by`. */
   people: number;
   type: "Operator";
@@ -449,6 +450,38 @@ export type Duration = string;
 /** A component id, or a list of different ones. */
 export type EdgeEnd = ComponentId | [(ComponentId), ...(ComponentId)[]];
 
+/** What is different on one date. With `calendar`: a `shift` begins at another time (`from`), ends at another (`to`) or has other `breaks`; it does not take place (`closed: true`, without `shift` none of that date); or it takes place though the pattern has none that day (`extra: true`). With `group`: so many of its people are `missing`, in the named `shift` or in all that start that day. */
+export type Exception = {
+  /** All breaks of the shift on that date, inside its hours; `[]` for none. Left out: the usual ones, as far as they lie inside its hours. */
+  breaks?: ({
+    /** A local time of day, 00:00 to 23:59; midnight at a shift's end is "00:00". */
+    from: string;
+    /** A local time of day, 00:00 to 23:59; midnight at a shift's end is "00:00". */
+    to: string;
+  })[];
+  /** The ShiftCalendar whose shift is different on that date. */
+  calendar?: ComponentId;
+  /** The shift does not take place. */
+  closed?: true;
+  /** The local date. A shift belongs to the date it usually starts on, also where its exception begins after midnight. */
+  date: string;
+  /** The shift takes place on that date, though its `days` do not name it or it is a holiday. Without `from`, `to` or `breaks` as usual. */
+  extra?: true;
+  /** When the shift begins on that date. In a shift over midnight, a time before its usual end is on the day after. */
+  from?: string;
+  /** The Operator some of whose people are missing on that date. */
+  group?: ComponentId;
+  /** How many people of the group are missing. 0: all of them are there. */
+  missing?: number;
+  /** The name of the shift. It may be left out with `closed` and with `missing`, which then hold for each shift that starts on that date. */
+  shift?: string;
+  /** When the shift ends on that date; at or before its start is the day after. */
+  to?: string;
+};
+
+/** What is different on single dates: shifts with other hours, closed or extra, and people who are missing. It is not part of the system hash, as a new week is not another line. */
+export type Exceptions = (Exception)[];
+
 /** How the model is run: a terminating or a steady-state experiment over `horizon`, a steady-state one with its warm-up rule, with optional relative precision targets per observable, and optionally the calendar instant its simulation time zero stands for (`start`). */
 export type Experiment = {
   horizon: Duration;
@@ -532,6 +565,14 @@ export type Material = {
 
 /** What the line buys. In a model with `materials` or `products`, every Source names its `material`. An id is unique across both. */
 export type Materials = (Material)[];
+
+/** Who is missing by chance, such as people who are ill: the share of the group's people, or `{share: 6%, shifts: 3}` with how many shifts in a row somebody stays away on average. Drawn for each person as a shift of the group's calendar begins, until the next one begins. An entry of `exceptions` says how many are missing on its date in place of the draw. Absent: nobody. */
+export type Missing = Ratio | {
+  /** The share of the people who are missing, over many shifts, from 0% to 90%, written with its unit. */
+  share: Ratio;
+  /** How many shifts in a row somebody who is missing stays away, on average. Absent: each shift is drawn on its own, whoever was missing in the last one. */
+  shifts?: number;
+};
 
 /** The model's name and defaults. */
 export type Model = {
@@ -680,6 +721,7 @@ export type StopEvery = {
 export type ModelDocument = {
   components?: (Component)[];
   control?: Control;
+  exceptions?: Exceptions;
   experiment: Experiment;
   flow?: (FlowEntry)[];
   /** The format version; quote it. */

@@ -47,7 +47,7 @@ const LEAD_TIME_WORDS: [(&str, &str); 3] =
 /// The order the plain view lists a resource's states in: what it does, what it waits
 /// for, what stops it, and the time it is not planned to work. A state not here comes
 /// after, in the order its type declares.
-const STATE_ORDER: [&str; 20] = [
+const STATE_ORDER: [&str; 21] = [
     "busy",
     "working",
     "running",
@@ -67,6 +67,7 @@ const STATE_ORDER: [&str; 20] = [
     "setup",
     "stopped",
     "planned_stop",
+    "missing",
     "off",
 ];
 
@@ -1363,7 +1364,7 @@ fn state_groups<'a, D: Domain>(rows: &[Row<'a>], registry: &Registry<D>) -> Vec<
 }
 
 /// The states a `state_shares` row may leave out of its type's (ADR-0041 §5, §8).
-const UNREACHABLE: [&str; 7] = [
+const UNREACHABLE: [&str; 8] = [
     "off",
     "stopped",
     "planned_stop",
@@ -1371,6 +1372,7 @@ const UNREACHABLE: [&str; 7] = [
     "walking",
     "unequipped",
     "returning",
+    "missing",
 ];
 
 /// Whether a value is anything but a plain zero.
@@ -2127,6 +2129,10 @@ pub(super) fn value_text(metric: &Metric, value: &MetricValue, style: Style) -> 
 fn bare_text(metric: &Metric, value: &MetricValue, style: Style) -> String {
     let text = value_text(metric, value, style);
     let unit = metric.unit.as_str();
+    // The seconds of a time are a part of it, as in `57 min 30 s`.
+    if unit == "s" {
+        return text;
+    }
     let suffix = match (style, unit.strip_suffix("/s")) {
         (Style::Technical, _) => format!(" {unit}"),
         (Style::Plain | Style::Answer, Some(per)) => format!(" {} per hour", words::unit(per)),
@@ -2154,6 +2160,30 @@ mod tests {
     use crate::experiment::{Ended, Progress, Spent};
     use crate::result::Mser5Report;
     use crate::result::ResultDocument;
+
+    /// A time in a shift table keeps its seconds' unit, and a rate leaves its own to the head.
+    #[test]
+    fn a_cell_with_a_time_keeps_its_unit() {
+        let value = |x: f64| MetricValue {
+            value: Scalar::Number(x),
+            labels: None,
+            accuracy: vec![],
+            per_replication: None,
+        };
+        let metric = |unit: &str| Metric {
+            name: "m".to_owned(),
+            unit: unit.to_owned(),
+            over: Over::At {
+                at: SimDuration::ZERO,
+            },
+            observables: vec![],
+            values: vec![],
+        };
+        let said = |unit: &str, x: f64| bare_text(&metric(unit), &value(x), Style::Plain);
+        assert_eq!(said("s", 3450.0), "57 min 30 s");
+        assert_eq!(said("items/s", 0.0152), "54.7");
+        assert_eq!(said("items", 2.5), "2.5");
+    }
 
     /// Two metrics whose plain words are the same get their technical names.
     #[test]

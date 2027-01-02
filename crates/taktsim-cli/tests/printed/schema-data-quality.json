@@ -1,0 +1,265 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What is wrong with a plant's data for the checks of a checks file, each fault with its place in the file, and how much of the data can be used. Nothing was simulated. Readers ignore unknown keys.",
+  "properties": {
+    "checks": {
+      "description": "One entry per check, in the order of the file.",
+      "items": {
+        "properties": {
+          "entity": {
+            "description": "The entity of the rows it reads, as in the data; absent for a check of every order, whose rows each name one.",
+            "type": "string"
+          },
+          "faulty_rows": {
+            "description": "Those of them that cannot be used: without a value, with one that cannot be, or with a local time that came twice. One in a time that is lost already is not counted again.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "index": {
+            "description": "The check's position in the checks file, from 0.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "What its rows mean: `events`, `interval_counts`, `counter`, `held` or `reported`.",
+            "type": "string"
+          },
+          "metric": {
+            "description": "Its metric, with its row in brackets, as a checks file writes it.",
+            "type": "string"
+          },
+          "rows": {
+            "description": "Its rows in the periods.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "score": {
+            "description": "The share of `seconds` not lost, times the share of `rows` not faulty.",
+            "type": "number"
+          },
+          "seconds": {
+            "description": "The time of the periods; in a model with shift calendars, only the working time in them.",
+            "type": "number"
+          },
+          "seconds_lost": {
+            "description": "How much of it the other faults spoil: each whole period that they leave without a value, and a time without rows in which a checked station worked on.",
+            "type": "number"
+          },
+          "signals": {
+            "description": "The signals of the rows it reads, as in the data.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "index",
+          "metric",
+          "signals",
+          "kind",
+          "rows",
+          "faulty_rows",
+          "seconds",
+          "seconds_lost",
+          "score"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "checks_file": {
+      "description": "The checks file.",
+      "properties": {
+        "sha256": {
+          "description": "Its SHA-256.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "counts": {
+      "description": "How many faults of each kind there are; empty if there is none.",
+      "items": {
+        "properties": {
+          "count": {
+            "description": "How many, those that `faults` leaves out included.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "As in `faults`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "count"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "faults": {
+      "description": "The faults, by kind and place, those that are certain first: at most 100 of each kind, the first ones.",
+      "items": {
+        "properties": {
+          "certain": {
+            "description": "Whether the data are wrong, or miss what a check needs, for sure. If not, only the plant can say: a line that stood still looks the same as a hole in the data.",
+            "type": "boolean"
+          },
+          "checks": {
+            "description": "The positions of the checks that read these data.",
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "entity": {
+            "description": "Whose data; absent if no check has any.",
+            "type": "string"
+          },
+          "fix": {
+            "description": "What to do about it.",
+            "type": "string"
+          },
+          "from": {
+            "description": "The start of the stretch of time.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`missing_value`, `implausible`, `ambiguous_local_time`, `overlapping_interval`, `counter_decreased`, `no_rows`, `gap`, `no_reading_at_bound`, `no_reported_value` or `unknown_at_start`; or `quiet_period`, `silence`, `unchanged`, `repeated_row`, `order_without_rows`, `order_not_finished` or `order_not_in_model`, which can also be true of the plant. An open word.",
+            "type": "string"
+          },
+          "message": {
+            "description": "What is wrong, in a sentence.",
+            "type": "string"
+          },
+          "other_row": {
+            "description": "The line it is at odds with; of a stretch of time, the one before it, or the first one in it.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "period": {
+            "description": "The number of the period that has no value because of it.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "row": {
+            "description": "The line of the file; of a stretch of time, the first row after it, or the last one in it if the value does not change.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seconds": {
+            "description": "How much of it lies in the periods; in a model with shift calendars, only the working time in them.",
+            "type": "number"
+          },
+          "signal": {
+            "description": "Which signal.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Its end.",
+            "type": "string"
+          },
+          "worked_on": {
+            "description": "The station, by its `entity` in the data, whose states say that it worked on in this time. Only then does a `silence` or an `unchanged` lower the score.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "certain",
+          "checks",
+          "message",
+          "fix"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "format": {
+      "const": "taktsim-data-quality/1"
+    },
+    "model_hash": {
+      "$ref": "#/$defs/Sha256",
+      "description": "The model whose periods and components the checks name."
+    },
+    "observations": {
+      "description": "The data.",
+      "properties": {
+        "rows": {
+          "description": "The data rows of the file.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rows_checked": {
+          "description": "Those that some check names and that lie in a period: only these are judged.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sha256": {
+          "description": "The SHA-256 of the file.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rows",
+        "rows_checked",
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "passed": {
+      "description": "Whether `score` is at least `wanted`: exit 0, otherwise 5. A `silence` or `unchanged` among `faults` can still be a hole: it lowers the score only if a station's states show that it worked on.",
+      "type": "boolean"
+    },
+    "score": {
+      "description": "How much of the data can be used, from 0 to 1: the lowest `score` of a check, since a model fitted to one poor signal is a poor model.",
+      "type": "number"
+    },
+    "taktsim_version": {
+      "description": "The version that read the data.",
+      "type": "string"
+    },
+    "wanted": {
+      "description": "The least score with which the command passes.",
+      "type": "number"
+    }
+  },
+  "required": [
+    "format",
+    "passed",
+    "score",
+    "wanted",
+    "model_hash",
+    "checks_file",
+    "observations",
+    "checks",
+    "counts",
+    "faults",
+    "taktsim_version"
+  ],
+  "title": "taktsim-data-quality/1",
+  "type": "object",
+  "$defs": {
+    "Sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    }
+  }
+}

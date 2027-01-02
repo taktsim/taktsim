@@ -942,6 +942,8 @@ impl Domain for Ward {
             | FlowMessage::PersonArrived { .. }
             | FlowMessage::PeopleLeft { .. }
             | FlowMessage::GroupWorks { .. }
+            | FlowMessage::PresenceDue
+            | FlowMessage::PeopleThere { .. }
             | FlowMessage::PersonState(_)
             | FlowMessage::StartWork => {}
         }

@@ -7,7 +7,7 @@ export interface FixStep {
   readonly value?: unknown;
 }
 
-/** An error as `taktsim validate --format json` prints it. */
+/** An error, or a warning, as `taktsim validate --format json` prints it. */
 export interface LoadError {
   readonly type?: string;
   readonly message: string;

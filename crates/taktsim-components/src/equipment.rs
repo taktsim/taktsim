@@ -449,6 +449,8 @@ impl Component<FlowMessage> for Pool {
             | FlowMessage::PeopleReturn { .. }
             | FlowMessage::WalkOver { .. }
             | FlowMessage::GroupWorks { .. }
+            | FlowMessage::PresenceDue
+            | FlowMessage::PeopleThere { .. }
             | FlowMessage::OffBegins
             | FlowMessage::OffEnds
             | FlowMessage::StopBegins

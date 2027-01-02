@@ -44,6 +44,7 @@ fn known_state(word: &str) -> Option<&'static str> {
         // What the people of a group do, beside `busy`.
         "walking" => "walking",
         "free" => "free",
+        "missing" => "missing",
         // What the pieces of an Equipment do, beside `free`.
         "held" => "in use",
         "returning" => "on the way back",
@@ -239,7 +240,7 @@ impl Verdict {
         match self {
             Self::DoesNotMatch => "Doesn't match",
             Self::CouldNotCheck => "Couldn't check",
-            Self::CannotTellYet => "Can't tell yet: too little data to decide",
+            Self::CannotTellYet => "Can't tell yet",
             Self::Matches => "Matches",
         }
     }
@@ -247,7 +248,7 @@ impl Verdict {
 
 /// Why a comparison could not check a value, or has too little data for it, in plain
 /// words, from the document's `reason`, or from its `next_step.needs` where that says more
-/// (`matching_entity`, `matching_start`). An unknown reason is its own word.
+/// (`matching_entity`, `matching_start`, `longer_run`, `varying_times`). An unknown reason is its own word.
 ///
 /// ```
 /// use taktsim_run::text::words::not_checked;
@@ -262,8 +263,11 @@ pub fn not_checked(reason: &str) -> &str {
         "no_measured_value" => "the data have no value in any period",
         "readings_fall_short" => "the data stop too early or start too late",
         "too_few_readings" => "too few readings",
+        "too_few_runs" => "too few runs of the model to judge by: run more seeds",
         "matching_entity" => "the data have no row of its entity and signal",
         "matching_start" => "the data are of another time than the run",
+        "longer_run" => "not finished before the run ends",
+        "varying_times" => "no spread to judge by: the model's times never vary",
         other => other,
     }
 }
@@ -491,7 +495,7 @@ mod tests {
         ] {
             assert_ne!(state(word), word, "{word}");
         }
-        for word in ["idle", "running", "empty", "walking", "free"] {
+        for word in ["idle", "running", "empty", "walking", "free", "missing"] {
             assert_eq!(state(word), word);
         }
         assert_eq!(statistic("p50"), "median");

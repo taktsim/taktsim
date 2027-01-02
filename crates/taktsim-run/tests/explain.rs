@@ -6,7 +6,7 @@
 mod support;
 
 use std::cell::RefCell;
-use std::num::{NonZeroU32, NonZeroU64};
+use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
@@ -267,6 +267,58 @@ fn what_cannot_be_told_apart_is_said() {
     // Three gains, and the best of the three with the two others.
     assert_eq!(answer.error_rate.judged, 5);
     assert_eq!(answer.error_rate.per_difference, Some(0.05 / 5.0));
+}
+
+/// Two changes that both gain for sure, and by how much the one gains more is the same in every
+/// run: nothing judges them against each other, and still both may be the best.
+#[test]
+fn a_sure_gain_leads_without_a_verdict_against_the_others() {
+    let model = "format: \"1.0\"\nmodel: {name: two-ways}\n\
+        experiment: {type: terminating, horizon: 8h}\n\
+        components: [{id: left, type: Source}, {id: right, type: Source}, \
+        {id: a, type: Machine, cycle_time: {dist: normal, mean: 50s, sd: 5s}}, \
+        {id: b, type: Machine, cycle_time: {dist: normal, mean: 60s, sd: 5s}}, \
+        {id: sink, type: Sink}]\n\
+        flow: [[left, a, sink], [right, b, sink]]\n";
+    let dir = TempDir::new();
+    let store = Store::open(dir.path()).unwrap();
+    // With seed 3 the changes gain 63 and 54 units, with seed 4 one more each.
+    let id = base(&store, source(model), &[3, 4]);
+    let asked = Ask {
+        metric: Some("delivered(sink)"),
+        ..Ask::default()
+    };
+    let answer = ask(&store, &id, &asked).unwrap().result;
+    let names: Vec<String> = answer.changes.iter().map(name).collect();
+    assert_eq!(names, ["a cycle_time", "b cycle_time"]);
+
+    // Else this shows nothing.
+    let ids: Vec<StoredId> = answer
+        .changes
+        .iter()
+        .map(|change| change.id.as_ref().unwrap().parse().unwrap())
+        .collect();
+    let request = WhatIfRequest {
+        base: &ids[0],
+        other: Some(&ids[1]),
+        metrics: &parse_what_if_args::<_, &str>(&["delivered(sink)"], &[])
+            .unwrap()
+            .0,
+        targets: &[],
+    };
+    let registry = taktsim_components::standard().unwrap();
+    let between = what_if(&registry, &store, &request).unwrap().result;
+    assert_eq!(between.values[0].verdict, "not_judged");
+
+    assert_eq!(answer.answer, "several");
+    for change in &answer.changes {
+        assert_eq!(
+            (verdict(change), change.standing.as_str()),
+            ("better", "leading"),
+            "{}",
+            name(change)
+        );
+    }
 }
 
 /// No entry contradicts another: the leading ones are behind none, the others name who is
@@ -667,6 +719,121 @@ fn details_explain_a_stricter_verdict_that_the_short_view_hides() {
     assert!(explained(&response, true).contains(sentence));
 }
 
+/// What the plain text says where the 95 % is not shown to hold, in the words of `what-if`.
+const AIMED_FOR: &str =
+    "95 % sure is what the method aims for on long runs, not what it is shown to give, so";
+
+/// Where the 95 % is only what the method aims for, the plain text says so, and of how many
+/// gains.
+#[test]
+fn a_gain_that_may_be_less_sure_than_it_says_is_said_to_be() {
+    let steady = |warm_up: &str| {
+        ALIKE.replace(
+            "{type: terminating, horizon: 8h}",
+            &format!("{{type: steady_state, horizon: 20h, warm_up: {warm_up}}}"),
+        )
+    };
+    let text = |model: &str, metric: Option<&str>, most: u32| {
+        let dir = TempDir::new();
+        let store = Store::open(dir.path()).unwrap();
+        let id = base(&store, source(model), &[1, 2, 3, 4]);
+        let asked = Ask {
+            metric,
+            most,
+            ..Ask::default()
+        };
+        explained(&ask(&store, &id, &asked).unwrap(), false)
+    };
+    let lead_time = Some("lead_time(sink)[statistic=mean]");
+
+    let long = steady("2h");
+    let all = text(&long, lead_time, 50);
+    assert!(
+        all.contains(&format!("For 3 of the gains, {AIMED_FOR} they may be less sure than they say: --details says what each assumes.")),
+        "{all}"
+    );
+    let one = text(&long, lead_time, 1);
+    assert!(
+        one.contains(&format!("For this gain, {AIMED_FOR} it may be less sure than it says: --details says what it assumes.")),
+        "{one}"
+    );
+
+    // Nothing of it where the error rate is shown to hold.
+    for (model, metric) in [(ALIKE, lead_time), (long.as_str(), None)] {
+        let held = text(model, metric, 50);
+        assert!(held.contains("hold together 95 % sure"), "{held}");
+        assert!(!held.contains("aims for"), "{held}");
+    }
+    // Without traces and with a short warm-up, the changes are not counted from one time: that
+    // has its own note, for every metric.
+    let early = steady("30min");
+    for metric in [None, lead_time] {
+        let bare = text(&early, metric, 50);
+        let note = "may still hold how the line filled up, and its verdict is less sure than it says: explain without --no-traces";
+        assert!(bare.contains(note), "{bare}");
+        assert!(!bare.contains("aims for"), "{bare}");
+    }
+}
+
+/// Of the changes that the short view hides it says that they gain less only where they do: one
+/// may gain the same as the last one shown, and one that is not judged may stand last and gain
+/// more.
+#[test]
+fn hidden_changes_are_said_to_gain_less_only_where_they_do() {
+    let dir = TempDir::new();
+    let store = Store::open(dir.path()).unwrap();
+    let id = base(&store, source(ALIKE), &[1, 2]);
+    let mut response = ask(&store, &id, &Ask::default()).unwrap();
+    let changes = &response.result.changes;
+    let none = changes.iter().find(|c| gain(c) == 0.0).unwrap().clone();
+    let more = changes.iter().find(|c| gain(c) > 0.0).unwrap().clone();
+    let mut text = |better: &str, shown: &ExplainChange, hidden: &[&ExplainChange]| {
+        let mut all = vec![shown.clone(); 5];
+        all.extend(hidden.iter().map(|change| (*change).clone()));
+        for change in &mut all {
+            "behind".clone_into(&mut change.standing);
+        }
+        response.result.changes = all;
+        better.clone_into(&mut response.result.better);
+        explained(&response, false)
+    };
+    for (better, shown, hidden, said) in [
+        ("higher", &more, &[&none][..], "1 other that gains less"),
+        ("higher", &more, &[&none, &none], "2 others that gain less"),
+        ("higher", &none, &[&more], "1 other"),
+        // One of the two is enough.
+        ("higher", &none, &[&none, &more], "2 others"),
+        // The same gain is not less, and one such is enough.
+        (
+            "higher",
+            &more,
+            &[&more],
+            "1 other that gains no more than these",
+        ),
+        (
+            "higher",
+            &more,
+            &[&more, &none],
+            "2 others that gain no more than these",
+        ),
+        (
+            "lower",
+            &more,
+            &[&more],
+            "1 other that gains no more than these",
+        ),
+        // Where less is better, a higher value is the worse one.
+        ("lower", &none, &[&more], "1 other that gains less"),
+        ("lower", &more, &[&none], "1 other"),
+    ] {
+        let text = text(better, shown, hidden);
+        assert!(
+            text.contains(&format!("  and {said}: --details\n")),
+            "{better}, {said}: {text}"
+        );
+    }
+}
+
 /// A gain would also be what changed between two versions of the program.
 #[test]
 fn a_run_of_another_version_is_refused() {
@@ -837,6 +1004,37 @@ fn it_ends_early_with_what_it_has() {
     assert_eq!(answer.answer, "none");
 }
 
+/// The time limit holds between the changes also where each is one run, which does not use it:
+/// nobody is told that it is not used. What no run uses is still said, once.
+#[test]
+fn a_time_limit_is_not_said_to_be_unused() {
+    for (model, seeds) in [(EXACT, &[][..]), (ALIKE, &[1])] {
+        let dir = TempDir::new();
+        let store = Store::open(dir.path()).unwrap();
+        let id = base(&store, source(model), seeds);
+        let run = RunRequest {
+            budget: Budget {
+                max_runs: None,
+                max_seconds: NonZeroU64::new(600),
+            },
+            threads: NonZeroUsize::new(2),
+            ..Ask::default().run
+        };
+        let asked = Ask {
+            run,
+            ..Ask::default()
+        };
+        let response = ask(&store, &id, &asked).unwrap();
+        assert!(response.result.changes.len() > 1);
+        let mut unused = response
+            .warnings
+            .iter()
+            .filter(|w| w.type_name == "run.flag_unused");
+        assert_eq!(unused.next().unwrap().path.as_deref(), Some("--threads"));
+        assert_eq!(unused.next(), None);
+    }
+}
+
 /// A line that stands still for good with a change has no use for it; the others go on.
 #[test]
 fn a_change_whose_run_fails_comes_last() {
@@ -897,21 +1095,18 @@ fn a_run_to_a_precision_is_explained_too() {
         },
         ..Ask::default().run
     };
-    let answer = ask(
-        &store,
-        &id,
-        &Ask {
-            run,
-            ..Ask::default()
-        },
-    )
-    .unwrap()
-    .result;
-    let gain = answer.changes[0].gain.as_ref().unwrap();
+    let asked = Ask {
+        run,
+        ..Ask::default()
+    };
+    let response = ask(&store, &id, &asked).unwrap();
+    let gain = response.result.changes[0].gain.as_ref().unwrap();
     assert_eq!(
         (gain.claim.as_str(), gain.claim_reason.as_deref()),
         ("nominal", Some("sequential_stopping"))
     );
+    let text = explained(&response, false);
+    assert!(text.contains(AIMED_FOR), "{text}");
 }
 
 /// Whoever waits hears of each change.

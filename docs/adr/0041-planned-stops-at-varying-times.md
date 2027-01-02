@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-07, PR #127), by review; scope by the owner; condensed 2026-12-21
 - Changed since by ADR-0050 (version numbers after v0.2, and stops by operating hours in v0.5) and ADR-0067 (§5: a station's own planned stop is `stopped`
-  too); the text below is what holds now
+  too); §3: a warning of a stop due at time zero (2027-01-01); the text below is what holds now
 - Full text, with the options, the worked brick line and the tests:
   `git show c6c70f4:docs/adr/0041-planned-stops-at-varying-times.md`
 
@@ -84,7 +84,9 @@ pattern entries is the same stop on other days and shares the streams.
 - So changing one stop moves no other stop's draws and no other component's, and a model
   whose stops are all constant at 100 % still counts as drawing nothing.
 - **At time zero:** a stop that would begin at or before time zero is not taken, though its
-  draws are made, because a follower learns at build whether it starts `off`.
+  draws are made, because a follower learns at build whether it starts `off`. `validate`,
+  `run` and `sweep` warn of a stop with a constant `after` that is due exactly at time zero
+  (`model.stop_at_start`).
 
 ### 4. With breaks, other stops, holidays and clock changes
 

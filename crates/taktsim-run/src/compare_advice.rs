@@ -7,7 +7,9 @@
 
 use std::ops::RangeInclusive;
 
-use taktsim_stats::{BothSpreads, ConfidenceLevel, Method, StudentT, welch_df};
+use taktsim_stats::{
+    BothSpreads, ConfidenceLevel, JointFactor, Method, StudentT, variance, welch_df,
+};
 
 use crate::compare::{
     FEWEST_READINGS, NOT_SHOWN_WITHIN, READINGS_FALL_SHORT, TOO_FEW_READINGS, fixed, short,
@@ -15,6 +17,7 @@ use crate::compare::{
 use taktsim_model::Document;
 
 use crate::comparison::{CheckEntry, ComparisonDocument, CoverageWanted, NextStep};
+use crate::metrics::ORDER;
 use crate::result::AccuracyKind;
 use crate::seeds::{MAX_SEEDS, MAX_SHORT_LIST};
 
@@ -145,6 +148,26 @@ const MORE_READINGS: &str = "more_readings";
 pub(crate) const MATCHING_ENTITY: &str = "matching_entity";
 /// All the check's rows lie outside the time the run covers.
 pub(crate) const MATCHING_START: &str = "matching_start";
+/// The order is finished after the run ends, in the data or in the model.
+pub(crate) const LONGER_RUN: &str = "longer_run";
+/// The model's time for an order is the same in every run.
+pub(crate) const VARYING_TIMES: &str = "varying_times";
+
+/// How many runs finish the order of `e` before they end, and of how many; `None` for
+/// another value.
+pub(crate) fn runs_that_finish(e: &CheckEntry) -> Option<(usize, usize)> {
+    let values = &e.simulated.values;
+    is_of_an_order(e).then(|| (values.iter().flatten().count(), values.len()))
+}
+
+/// Whether `e` is the time of an order, which happens once: no further period has another.
+pub(crate) fn is_of_an_order(e: &CheckEntry) -> bool {
+    e.row
+        .label
+        .as_deref()
+        .and_then(|label| label.split_once('='))
+        .is_some_and(|(dimension, _)| dimension == ORDER)
+}
 
 /// The fewest seeds an advice names that only wants a spread.
 const SOME_SEEDS: usize = 10;
@@ -200,19 +223,25 @@ pub(crate) fn next_step(
         ..step(needs)
     };
     match e.reason.as_deref()? {
-        NOT_SHOWN_WITHIN => Some(more_data(e, seeds).step),
+        NOT_SHOWN_WITHIN => Some(more_data(e, seeds).step).filter(|step| !step.needs.is_empty()),
         READINGS_FALL_SHORT | "no_measured_value" => Some(readings(&[MORE_READINGS])),
         TOO_FEW_READINGS if incomplete => Some(readings(&[MORE_READINGS, MORE_PERIODS])),
         TOO_FEW_READINGS => Some(step(&[MORE_PERIODS])),
         "no_spread" => {
-            let exact = draws_nothing(e);
+            // Two runs or more that all finish an order at one time: no seed changes it.
+            let exact = draws_nothing(e)
+                || is_of_an_order(e) && e.simulated.values.iter().flatten().count() > 1;
             // Without a measured value, a spread alone would not decide it.
             let unmeasured = e.measured.value.is_none();
             let mut needs = if exact { vec![] } else { vec![MORE_SEEDS] };
             if unmeasured {
                 needs.push(MORE_READINGS);
             }
-            needs.push(MORE_PERIODS);
+            match (is_of_an_order(e), exact) {
+                (false, _) => needs.push(MORE_PERIODS),
+                (true, true) => needs.push(VARYING_TIMES),
+                (true, false) => {}
+            }
             Some(NextStep {
                 readings: unmeasured.then(|| wanted.clone()),
                 run_arguments: (!exact)
@@ -220,6 +249,7 @@ pub(crate) fn next_step(
                 ..step(&needs)
             })
         }
+        "undefined_in_run" if is_of_an_order(e) => Some(step(&[LONGER_RUN])),
         _ => None,
     }
 }
@@ -383,6 +413,73 @@ impl Form {
 /// would be shown within at the first n' with `|gap| + h' ≤ threshold`. The seeds
 /// it names are flags that `run` accepts for the model `run` ran (`seeds`).
 pub(crate) fn more_data(e: &CheckEntry, seeds: SeedsRun) -> Advice {
+    if is_of_an_order(e) {
+        more_data_of_an_order(e, seeds)
+    } else {
+        more_data_over_periods(e, seeds)
+    }
+}
+
+/// How many times the fewest runs an advice names for the orders: with the fewest, the run
+/// that strays furthest sets every interval, and with five times as many the intervals
+/// hardly narrow any more.
+const ENOUGH_FOR_ORDERS: usize = 5;
+
+/// [`more_data`] for the time of an order. It is finished once, so no other period can
+/// help; and seeds only until the runs say well how far a list strays.
+fn more_data_of_an_order(e: &CheckEntry, seeds: SeedsRun) -> Advice {
+    let gap = e.gap.as_ref();
+    let enough = gap
+        .and_then(|gap| ConfidenceLevel::new(gap.level?).ok())
+        .map_or(0, enough_for_orders);
+    let run = e.simulated.values.len();
+    if run < enough {
+        return Advice {
+            text: format!(
+                "{enough} seeds ({}) would say better how much the model's times vary{}",
+                seeds.flags(enough),
+                seeds.why()
+            ),
+            example: seeds.flags(enough),
+            step: NextStep {
+                run_arguments: Some(seeds.arguments(enough)),
+                ..step(&[MORE_SEEDS])
+            },
+        };
+    }
+    let reach = gap.and_then(|gap| Some((gap.value.abs() + gap.half_width?).ceil()));
+    Advice {
+        text: "more data would not decide it: an order is finished once, and the rest of the interval is how much the model's own time for it varies from run to run".to_owned(),
+        example: reach.map_or_else(
+            || "a wider threshold".to_owned(),
+            |reach| format!("threshold: {{absolute: {reach}s}}"),
+        ),
+        step: step(&[]),
+    }
+}
+
+/// The seeds that judge a list of orders at `level` well.
+fn enough_for_orders(level: ConfidenceLevel) -> usize {
+    JointFactor::fewest_runs(level)
+        .saturating_mul(ENOUGH_FOR_ORDERS)
+        .min(most_accepted())
+}
+
+/// The next step of an order that too few runs cannot judge at `level`.
+pub(crate) fn too_few_runs(e: &CheckEntry, seeds: SeedsRun, level: ConfidenceLevel) -> NextStep {
+    let run = e.simulated.values.len();
+    let fewest = JointFactor::fewest_runs(level);
+    let wanted = enough_for_orders(level).max(more_than(run));
+    NextStep {
+        seeds: Some(fewest.max(run + 1) as u64),
+        seeds_are: Some("at_least".to_owned()),
+        run_arguments: Some(seeds.arguments(wanted)),
+        ..step(&[MORE_SEEDS])
+    }
+}
+
+/// [`more_data`] for a value that every period has anew.
+fn more_data_over_periods(e: &CheckEntry, seeds: SeedsRun) -> Advice {
     let run = e.simulated.values.len();
     let generic = Advice {
         text: format!("run more seeds or compare more periods{}", seeds.why()),
@@ -447,7 +544,8 @@ pub(crate) fn more_data(e: &CheckEntry, seeds: SeedsRun) -> Advice {
         Method::Welch
         | Method::PredictionFromSimulated
         | Method::SimulatedOnly
-        | Method::PredictionBothSpreads => {}
+        | Method::PredictionBothSpreads
+        | Method::PredictionJoint => {}
     }
     let n = e.simulated.values.iter().flatten().count();
     form_of(e, method, level)
@@ -508,7 +606,7 @@ fn form_of(e: &CheckEntry, method: Method, level: ConfidenceLevel) -> Option<For
         // The document's values hold the replications with a value in every compared
         // shift, as the judgement does.
         Method::PredictionBothSpreads => both_spreads(e, &simulated, level),
-        Method::MeasuredOnly | Method::PredictionFromMeasured => None,
+        Method::MeasuredOnly | Method::PredictionFromMeasured | Method::PredictionJoint => None,
     }
 }
 
@@ -539,6 +637,7 @@ fn method_of(word: &str) -> Option<Method> {
         "measured_only" => Some(Method::MeasuredOnly),
         "simulated_only" => Some(Method::SimulatedOnly),
         "prediction_both_spreads" => Some(Method::PredictionBothSpreads),
+        "prediction_joint" => Some(Method::PredictionJoint),
         _ => None,
     }
 }
@@ -606,17 +705,6 @@ fn whole(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// The sample variance of `values`, if there are two.
-fn variance(values: &[f64]) -> Option<f64> {
-    if values.len() < 2 {
-        return None;
-    }
-    let n = count(values.len());
-    let mean = values.iter().sum::<f64>() / n;
-    let squares: f64 = values.iter().map(|v| (v - mean) * (v - mean)).sum();
-    Some(squares / (n - 1.0))
-}
-
 /// What the compared periods are called, by kind and count: `shift`, `shifts`,
 /// `period` or `periods`.
 pub(crate) fn periods_word(document: &ComparisonDocument) -> &'static str {
@@ -641,7 +729,7 @@ fn count(n: usize) -> f64 {
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
-    use taktsim_stats::{BothSpreads, ConfidenceLevel, StudentT};
+    use taktsim_stats::{BothSpreads, ConfidenceLevel, StudentT, variance};
 
     use super::{
         Advice, Form, MORE_PERIODS, MORE_SEEDS, SeedsRun, advise, more_data, more_than, next_step,
@@ -914,9 +1002,9 @@ mod tests {
     /// the model's variance within a run, per shift.
     fn over_shifts(simulated: &[f64], gaps: &[f64], model: f64, threshold: f64) -> CheckEntry {
         let inflate = 1.0 + 1.0 / super::count(simulated.len());
-        let extra = super::variance(gaps).unwrap() - inflate * model;
+        let extra = variance(gaps).unwrap() - inflate * model;
         let c = extra / super::count(gaps.len());
-        let se = (inflate * super::variance(simulated).unwrap() + c).sqrt();
+        let se = (inflate * variance(simulated).unwrap() + c).sqrt();
         let (_, df) = BothSpreads::behind(se, simulated, gaps)
             .unwrap()
             .with(simulated.len())
@@ -970,7 +1058,7 @@ mod tests {
                 } else {
                     0.0
                 };
-                let scale = (1.0 - less / super::variance(&gaps).unwrap()).sqrt();
+                let scale = (1.0 - less / variance(&gaps).unwrap()).sqrt();
                 let gaps = gaps.map(|gap| gap * scale);
                 let e = over_shifts(&spread(n, 0.04), &gaps, model, threshold);
                 if e.gap.as_ref().unwrap().half_width.unwrap() <= threshold {

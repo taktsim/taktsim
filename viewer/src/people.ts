@@ -123,9 +123,10 @@ export function eachPerson(
       return;
     }
     const back = calm || i === 0 ? 1 : Math.min(1, ago / glide);
-    // Who has gone home is not there, and whoever has no mark stands nowhere without a task.
-    if (back >= 1 && (state[i] === 'off' || (target < 0 && !rests))) return;
-    if (state[i] === 'off' && station[i - 1] === -1) return;
+    // Who has gone home or is missing is not there, and whoever has no mark stands nowhere without a task.
+    const gone = state[i] === 'off' || state[i] === 'missing';
+    if (back >= 1 && (gone || (target < 0 && !rests))) return;
+    if (gone && station[i - 1] === -1) return;
     go(back);
   });
 }

@@ -40,8 +40,16 @@ export interface Need {
   readonly quantity: number;
 }
 
+/** From a moment of the run on, in seconds since its start, local time is that moment plus `zero`, in seconds since 1970. */
+export interface Offset {
+  readonly from: number;
+  readonly zero: number;
+}
+
 export interface Model {
   readonly name: string;
+  /** How local time follows from the time of the run, by `from`; empty for a model without `experiment.start`. */
+  readonly local: readonly Offset[];
   readonly parts: readonly Part[];
   readonly byId: ReadonlyMap<string, Part>;
   readonly flows: readonly Flow[];
@@ -66,6 +74,35 @@ export function seconds(text: string): number {
   const match = /^([\d.eE+-]+?)\s*(ms|min|s|h|d)$/.exec(text.trim());
   const unit = match?.[2];
   return match === null || unit === undefined ? Number.NaN : Number(match[1]) * SECONDS[unit]!;
+}
+
+/** An instant as the model writes it, such as `2026-03-02T06:00:00+01:00`, and its offset from UTC; both in seconds. */
+function instant(text: string): { readonly utc: number; readonly offset: number } {
+  const [, date, time, fraction, sign, hours, minutes] = /^(.{10}).(.{8})(\.\d+)?(?:[Zz]|([+-])(\d\d):(\d\d))$/.exec(
+    text,
+  )!;
+  const offset = sign === undefined ? 0 : (sign === '-' ? -60 : 60) * (Number(hours) * 60 + Number(minutes));
+  return { utc: Date.parse(`${date!}T${time!}Z`) / 1000 + Number(fraction ?? 0) - offset, offset };
+}
+
+/** The offsets of a run: the one its start is written with, then each of `offset_changes`. */
+function offsets(experiment?: ModelDocument['experiment']): Offset[] {
+  const { start, offset_changes: changes = [] } = experiment ?? {};
+  if (start === undefined) return [];
+  const begin = instant(start);
+  return [begin, ...changes.map(instant)].map(({ utc, offset }) => ({
+    from: utc - begin.utc,
+    zero: begin.utc + offset,
+  }));
+}
+
+/** What a sum of fractions of a second leaves. */
+const SAME = 1e-7;
+
+/** The local time at a moment of the run, in seconds since 1970 as if it were UTC; `null` in a model without a start. */
+export function localAt(local: readonly Offset[], time: number): number | null {
+  const offset = local.findLast(({ from }) => from <= time + SAME) ?? local[0];
+  return offset === undefined ? null : offset.zero + time + SAME;
 }
 
 const ends = (end: string | readonly string[]): readonly string[] => (typeof end === 'string' ? [end] : end);
@@ -154,6 +191,7 @@ export function readModel(document: ModelDocument, materials: readonly string[])
 
   return {
     name: document.model.name,
+    local: offsets(document.experiment),
     parts,
     byId: new Map(parts.map((part) => [part.id, part])),
     flows,

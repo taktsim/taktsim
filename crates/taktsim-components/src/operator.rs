@@ -6,7 +6,7 @@
 //! everywhere can say who gets them. The same place will give out shared equipment
 //! (ADR-0068 §5).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Debug;
 use std::sync::Arc;
 
@@ -18,9 +18,11 @@ use taktsim_model::{
 use taktsim_units::{SimDuration, SimTime};
 
 use crate::clock;
+use crate::dated::HowMany;
 use crate::flow::{Flow, FlowShared, StationFacts, StatusFact};
 use crate::machine::sampler;
 use crate::message::{FlowMessage, PersonStateNote, StationTask};
+use crate::missing::{Draws, Missing};
 use crate::params::draws;
 use crate::people::{Crew, People, PeoplePlan};
 use crate::run::{BuildError, ClockEnd, ComponentType, Creation, Ports, Wiring};
@@ -48,7 +50,8 @@ impl Decode for WalkingTime {
 }
 
 /// `type: Operator`: a group of people who can stand in for each other. `people`, how
-/// many they are, and `walking_time`, their way to a task, default none. What they do is
+/// many they are, `walking_time`, their way to a task, default none, and `missing`, the share
+/// of them who are missing by chance. What they do is
 /// written at the task: `by` in a kind of stop and in `setup`, and `repair_by`.
 ///
 /// ```
@@ -74,6 +77,7 @@ impl Decode for WalkingTime {
 pub struct Operator {
     people: u16,
     walking_time: Option<Distribution>,
+    missing: Option<Missing>,
 }
 
 impl Operator {
@@ -98,6 +102,19 @@ impl Operator {
         self.people
     }
 
+    /// The entry of the group `id` with everybody there.
+    pub(crate) fn without_missing(&self, id: &str) -> String {
+        Json::object([("id", Json::from(id)), ("type", Json::from(Self::TYPE))])
+            .with("people", &Json::from(u64::from(self.people)))
+            .with_optional("walking_time", self.walking_time.as_ref())
+            .to_string()
+    }
+
+    /// Whether some of them are missing by chance.
+    pub(crate) fn misses_by_chance(&self) -> bool {
+        self.missing.is_some_and(Missing::happens)
+    }
+
     /// Whether the way to a task takes them any time.
     pub(crate) fn walks(&self) -> bool {
         self.walking_time
@@ -109,6 +126,7 @@ impl Encode for Operator {
     fn encode(&self) -> Json {
         Json::object([("people", Json::from(u64::from(self.people)))])
             .with_optional("walking_time", self.walking_time.as_ref())
+            .with_optional("missing", self.missing.as_ref())
     }
 }
 
@@ -119,6 +137,7 @@ impl ComponentParams for Operator {
     fn decode(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let people = fields.required::<People>("people");
         let walking_time = fields.optional::<WalkingTime>("walking_time");
+        let missing = fields.optional::<Missing>("missing");
         fields.describe_key(
             "people",
             "How many people the group has. Each does one task at a time, and any of them can \
@@ -128,6 +147,7 @@ impl ComponentParams for Operator {
         Some(Self {
             people: people?.0,
             walking_time: walking_time?.map(|time| time.0),
+            missing: missing?,
         })
     }
 }
@@ -137,7 +157,7 @@ impl ComponentType<Flow> for Operator {
     const STATES: &'static [&'static str] = &PersonState::NAMES;
     const CREATION: Creation = Creation::Never;
     const FOLLOWS_CALENDAR: bool = true;
-    const SUMMARY: &'static [&'static str] = &["people", "walking_time"];
+    const SUMMARY: &'static [&'static str] = &["people", "walking_time", "missing"];
 
     /// It holds no parts.
     fn places(&self) -> u32 {
@@ -148,8 +168,9 @@ impl ComponentType<Flow> for Operator {
         let Self {
             people: _,
             walking_time,
+            missing,
         } = self;
-        walking_time.as_ref().is_some_and(draws)
+        walking_time.as_ref().is_some_and(draws) || missing.is_some_and(Missing::happens)
     }
 
     fn facts(&self) -> StationFacts {
@@ -176,6 +197,9 @@ impl ComponentType<Flow> for Operator {
                 None,
             ),
             people: vec![Person::default(); usize::from(self.people)],
+            absences: shared.absences(wiring.id()).iter().copied().collect(),
+            missing: 0,
+            by_chance: self.missing.filter(|m| m.happens()).map(Draws::new),
             asked: Vec::new(),
             works: !follow.is_some_and(|f| f.starts_off),
             leave: follow.is_some_and(|f| f.work == Some(WorkRule::Pause)),
@@ -215,6 +239,8 @@ struct Person {
     noted: Option<(PersonState, Option<(ComponentId, StationTask)>)>,
     /// The station where they last worked, and when they were done there.
     was_at: Option<(ComponentId, SimTime)>,
+    /// Whether they are missing: nobody on a task is.
+    missing: bool,
 }
 
 impl Person {
@@ -222,9 +248,15 @@ impl Person {
         match self.job.map(|job| job.way) {
             Some(Way::There) => PersonState::Busy,
             Some(Way::Walks(_)) => PersonState::Walking,
-            None if works => PersonState::Free,
-            None => PersonState::Off,
+            None if !works => PersonState::Off,
+            None if self.missing => PersonState::Missing,
+            None => PersonState::Free,
         }
+    }
+
+    /// Whether they can go to a task, in working time.
+    const fn is_free(&self) -> bool {
+        self.job.is_none() && !self.missing
     }
 }
 
@@ -233,6 +265,13 @@ struct Group {
     /// The first group of the model, by name and once started.
     first: (String, Option<ComponentId>),
     people: Vec<Person>,
+    /// From when how many of them are missing, for the times to come.
+    absences: VecDeque<(u64, HowMany)>,
+    /// How many are missing now. While more are on a task than are there, some of them only
+    /// finish it: each of those is missing as soon as they are done.
+    missing: u16,
+    /// Who is missing by chance.
+    by_chance: Option<Draws>,
     /// The tasks they are asked for at this instant, until all of them are known.
     asked: Vec<(ComponentId, u32, StationTask)>,
     /// Whether it is working time.
@@ -269,13 +308,13 @@ impl Group {
         for ask in std::mem::take(&mut self.asked) {
             let here = Some((ask.0, ctx.now()));
             let mut people = self.people.iter();
-            match people.position(|person| person.job.is_none() && person.was_at == here) {
+            match people.position(|person| person.is_free() && person.was_at == here) {
                 Some(person) => self.send(person, ask, Some(SimDuration::ZERO), ctx)?,
                 None => walk.push(ask),
             }
         }
         for ask in walk {
-            let free = self.people.iter().position(|person| person.job.is_none());
+            let free = self.people.iter().position(Person::is_free);
             let Some(person) = free.filter(|_| self.works) else {
                 let (station, call, task) = ask;
                 return Err(unexpected(&FlowMessage::PersonGoes {
@@ -363,7 +402,71 @@ impl Group {
             }
             person.job = None;
         }
+        self.settle();
         Ok(())
+    }
+
+    /// As many are marked as missing as are, of those on no task: the last ones, as the first
+    /// go to a task.
+    fn settle(&mut self) {
+        let marked = self.people.iter().filter(|person| person.missing).count();
+        let missing = usize::from(self.missing);
+        let people = self.people.iter_mut();
+        if marked > missing {
+            let back = people.filter(|person| person.missing);
+            back.take(marked - missing)
+                .for_each(|person| person.missing = false);
+        } else {
+            let gone = people.rev().filter(|person| person.is_free());
+            gone.take(missing - marked)
+                .for_each(|person| person.missing = true);
+        }
+    }
+
+    /// Takes over how many are missing from now on, if that changes now.
+    fn count_missing(&mut self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        let now = ctx.now().as_nanos();
+        let before = self.missing;
+        while let Some((_, missing)) = self.absences.pop_front_if(|(from, _)| *from <= now) {
+            self.missing = match (missing, &mut self.by_chance) {
+                (HowMany::Stated(people), _) => people,
+                (HowMany::Drawn(shift), Some(draws)) => draws.of(shift),
+                (HowMany::Drawn(_), None) => 0,
+            };
+        }
+        if self.missing == before {
+            return Ok(());
+        }
+        self.settle();
+        let all = u16::try_from(self.people.len()).unwrap_or(u16::MAX);
+        let people = all.saturating_sub(self.missing);
+        let busy = self.people.iter().filter(|person| person.job.is_some());
+        let leave = self.leave && busy.count() > usize::from(people);
+        let first = self.first()?;
+        ctx.send(first, FlowMessage::PeopleThere { people, leave })?;
+        Ok(())
+    }
+
+    /// Schedules the next change of how many are missing, if one comes.
+    fn schedule_presence(&self, ctx: &mut Context<'_, FlowMessage>) -> Result<(), ComponentError> {
+        if let Some((from, _)) = self.absences.front() {
+            let after = SimTime::from_nanos(*from).checked_duration_since(ctx.now());
+            clock::schedule(after.ok(), FlowMessage::PresenceDue, &self.clock_end, ctx)?;
+        } else if self.missing > 0 {
+            // A run knows the shifts up to its end. Whoever is missing in the last one, which can
+            // begin just there, comes back in a later one: work that waits for them waits past
+            // the horizon and does not stall.
+            self.clock_end.wait_never_ends();
+        }
+        Ok(())
+    }
+
+    /// The first group of the model, once started.
+    fn first(&self) -> Result<ComponentId, ComponentError> {
+        self.first.1.ok_or_else(|| ComponentError::Unexpected {
+            state: "not started",
+            event: "working time, or who is there".to_owned(),
+        })
     }
 
     /// Working time begins or ends for them.
@@ -376,12 +479,9 @@ impl Group {
             return Ok(());
         }
         self.works = works;
-        let Some(first) = self.first.1 else {
-            return Err(ComponentError::Unexpected {
-                state: "not started",
-                event: "the end of working time".to_owned(),
-            });
-        };
+        // Before the timer of this instant, so that nobody is free and then missing.
+        self.count_missing(ctx)?;
+        let first = self.first()?;
         let leave = !works && self.leave;
         ctx.send(first, FlowMessage::GroupWorks { works, leave })?;
         Ok(())
@@ -414,8 +514,12 @@ impl Component<FlowMessage> for Group {
         if let Some(dispatcher) = &mut self.dispatcher {
             dispatcher.start(ctx)?;
         }
+        if let Some(draws) = &mut self.by_chance {
+            draws.start(self.people.len(), ctx)?;
+        }
+        self.count_missing(ctx)?;
         self.write_notes(ctx);
-        Ok(())
+        self.schedule_presence(ctx)
     }
 
     fn handle(
@@ -447,6 +551,14 @@ impl Component<FlowMessage> for Group {
             FlowMessage::GroupWorks { works, leave } => {
                 self.dispatcher(d.message)?
                     .group_works(d.from, (*works, *leave), ctx)?;
+            }
+            FlowMessage::PresenceDue => {
+                self.count_missing(ctx)?;
+                self.schedule_presence(ctx)?;
+            }
+            FlowMessage::PeopleThere { people, leave } => {
+                self.dispatcher(d.message)?
+                    .there(d.from, (*people, *leave), ctx)?;
             }
             FlowMessage::PeopleDue => self.dispatcher(d.message)?.give_out(ctx)?,
             message @ (FlowMessage::Failure
@@ -518,6 +630,16 @@ impl Component<FlowMessage> for Group {
                 detail: format!("{on_a_task:?}"),
             });
         }
+        let marked = self.people.iter().filter(|person| person.missing).count();
+        let missing = usize::from(self.missing);
+        let others = self.people.iter().any(Person::is_free);
+        if marked > missing || (marked < missing && others) {
+            return Err(Violation {
+                invariant: "as many people are missing as the model says, but for those who \
+                            finish a task",
+                detail: format!("{marked} of {missing}"),
+            });
+        }
         match &self.dispatcher {
             Some(dispatcher) => dispatcher.check_invariants(),
             None => Ok(()),
@@ -538,6 +660,8 @@ fn person_note(person: &Person, works: bool) -> (PersonState, Option<(ComponentI
 struct Pool {
     group: Option<ComponentId>,
     people: u16,
+    /// How many of them are there, in working time: the others are missing.
+    there: u16,
     /// Those on a call.
     busy: u16,
     /// Whether it is their working time.
@@ -548,7 +672,7 @@ impl Pool {
     /// How many can go to a task now.
     const fn free(&self) -> u16 {
         if self.works {
-            self.people.saturating_sub(self.busy)
+            self.there.saturating_sub(self.busy)
         } else {
             0
         }
@@ -556,7 +680,7 @@ impl Pool {
 
     /// How many are at work, free or not.
     const fn at_work(&self) -> u16 {
-        if self.works { self.people } else { 0 }
+        if self.works { self.there } else { 0 }
     }
 }
 
@@ -593,6 +717,7 @@ impl Dispatcher {
             .map(|group| Pool {
                 group: None,
                 people: group.people,
+                there: group.people,
                 busy: 0,
                 works: !group.starts_off,
             })
@@ -706,6 +831,45 @@ impl Dispatcher {
                 ctx.send(station, FlowMessage::PeopleLeft { call: number })?;
                 self.take_back((station, number), &given, ctx)?;
             }
+        }
+        self.fall_due(ctx)
+    }
+
+    /// How many of a group are there from now on. If those on a task beyond that number leave
+    /// it, the task that came last loses its people first.
+    fn there(
+        &mut self,
+        group: ComponentId,
+        (people, leave): (u16, bool),
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let place = self.pools.iter().position(|pool| pool.group == Some(group));
+        let Some((place, pool)) = place.and_then(|i| Some((i, self.pools.get_mut(i)?))) else {
+            return Err(unexpected(&FlowMessage::PeopleThere { people, leave }));
+        };
+        pool.there = people;
+        let mut too_many = if leave {
+            pool.busy.saturating_sub(people)
+        } else {
+            0
+        };
+        let mut on_it: Vec<(SimTime, ComponentId, u16)> = Vec::new();
+        for (station, call) in &self.calls {
+            let of_group = call.given.iter().filter(|(of, _)| *of == place);
+            let given = of_group.map(|(_, people)| *people).sum();
+            if given > 0 {
+                on_it.push((call.since, *station, given));
+            }
+        }
+        on_it.sort_unstable();
+        while too_many > 0
+            && let Some((_, station, people)) = on_it.pop()
+            && let Some(call) = self.calls.get_mut(&station)
+        {
+            let (number, given) = (call.number, std::mem::take(&mut call.given));
+            ctx.send(station, FlowMessage::PeopleLeft { call: number })?;
+            self.take_back((station, number), &given, ctx)?;
+            too_many = too_many.saturating_sub(people);
         }
         self.fall_due(ctx)
     }

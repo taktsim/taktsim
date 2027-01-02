@@ -10,9 +10,12 @@ function texts(value: unknown, path = ''): Map<string, string> {
   if (typeof value === 'function') {
     const marks = ['⟨1⟩', '⟨2⟩', '⟨3⟩'];
     const call = value as (...given: unknown[]) => string;
-    return new Map([
-      [path, path === '.fix' ? call([marks[0], marks[1]]) : path === '.number' ? call(1.25, 1) : call(...marks)],
-    ]);
+    const given: Readonly<Record<string, unknown[]>> = {
+      '.fix': [[marks[0], marks[1]]],
+      '.number': [1.25, 1],
+      '.date': [1, 30, 2, 2026],
+    };
+    return new Map([[path, call(...(given[path] ?? marks))]]);
   }
   return new Map(Object.entries(value as object).flatMap(([key, one]) => [...texts(one, `${path}.${key}`)]));
 }

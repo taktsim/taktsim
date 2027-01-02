@@ -7,7 +7,10 @@
   playback), on 2026-12-23 (ADR-0061: no engine in the browser in v0.4) and on 2026-12-24
   (PR #312: v0.5 People and stops, before Calibrate; sharing without a version) and on 2026-12-25
   (special rules without Rust, first in v0.7; the content of v0.5, and Conveyor to v0.7) and on
-  2026-12-27 (people missing by chance, in v0.6); the text below is what holds now
+  2026-12-27 (people missing by chance, in v0.6) and on 2027-01-01 (what each stop of a day cost,
+  in v0.6, and what would overturn a change, in v0.7; the results of a run in the viewer, before the
+  fitting; that they are the first part of v0.6 is by review; how the fitting is proved); the text
+  below is what holds now
 - Full text, with every place that was amended:
   `git show 33f4d47:docs/adr/0050-a-version-for-lines.md`
 
@@ -98,9 +101,19 @@ are the least settled design, so last they cannot hold up the rest.
 
 Each part includes what the viewer shows of it, and so does every later version.
 
-**v0.6 Calibrate** gains a start from a stated fill; dated calendar exceptions for part of a day;
+**v0.6 Calibrate** begins with the results of a run in the viewer: the date and time of a moment,
+the orders, the OEE, the kinds of stop and the shifts, with two fixes. Today a person finds the
+results only in what `run` prints, and the date and time of a moment nowhere. The owner decided what
+the step contains and that it comes before the fitting (2027-01-01). That it is the first part of
+v0.6 follows from the version rules and is an engineering decision: a patch of 0.5 only fixes
+(ADR-0031 §7), and a version of its own would move Calibrate, Optimize and Plant a fourth time for a
+small step.
+
+v0.6 also gains a start from a stated fill; dated calendar exceptions for part of a day;
 the time of an order as a check in `compare`; and people who are missing by chance, a share stated on
-a group (owner, 2026-12-27).
+a group (owner, 2026-12-27). Its last step is what each stop of a day cost, and how many parts are
+missing that no stop explains (owner, 2027-01-01). It comes last because it needs fitted cycle
+times: without them it takes the model's error for missing parts.
 
 **v0.7 Optimize** begins with special rules without Rust (owner, 2026-12-25): typed conditions
 in the model that read the line and say when a station starts and stops, which unit is next, where
@@ -110,6 +123,8 @@ needed one. With them come a process time that follows a buffer's fill or the ca
 CONWIP, both from v0.8, and beside them **Conveyor**, from v0.5: it belongs beside the rule that
 slows a machine as the belt behind it fills. Until then a Machine with room for many units stands
 in for it, but not for a belt that stops. The price: `optimize` comes about two milestones later.
+Right after `optimize` comes what would overturn a change that somebody already wants (owner,
+2027-01-01): a simpler one that brings as much, and how far each number may be off.
 Rejected: a key of its own for each rule, since each new rule would wait for a release; and
 program code in a model, since a model is data and mistakes in code show only during a run.
 
@@ -170,6 +185,15 @@ v0.5, with the data-sharing service waiting for outside users: yes, as proposed.
 On 2026-12-25, asked when special rules without Rust should come (in v0.7 before `optimize`, right
 after v0.5, or not for now): in v0.7, before `optimize`. The same day, asked to approve the content
 of v0.5 above, with Conveyor moved to v0.7: yes.
+
+On 2027-01-01, asked whether what each stop cost should be the last step of v0.6, and what would
+overturn a change should follow `optimize` in v0.7, both as commands and in the viewer: yes. The same
+day, asked whether the date and time, the orders, the results per station and shift and two small
+fixes should come to the viewer as a small step before Calibrate, which then starts a little later,
+with the spread over many runs staying in v0.8: yes.
+Then, asked to approve the cut of v0.6 into M41 to M52, without a 0.5.1 and with the fitting
+proved on generated lines and two public logs in place of a benchmark set: yes. With it,
+included files that bring their own materials and products leave v0.6 until a user needs them.
 
 ## Hard to reverse
 

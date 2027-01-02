@@ -35,7 +35,7 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 | `inspected` | `inspected(<id>)` | `Inspection` | outcomes | no |  |
 | `lead_time` | `lead_time(<id>)` | `Sink` | s | yes | From when the first station or buffer takes a unit to its delivery, nights included. A trace's `age` also has the wait in the Source. |
 | `oee` | `oee(<id>)` | `Assembly`, `Inspection`, `Machine`, `Split` | share | yes | Of planned time, without `off`. Waiting and `setup` lower it. |
-| `order_completion` | `order_completion()` | any | s | no |  |
+| `order_completion` | `order_completion()` | any | s | yes | From the start of the run to when the last unit of an order has left. `compare` checks it against the plant's list, order by order. |
 | `order_lateness` | `order_lateness()` | any | s | no |  |
 | `order_lead_time` | `order_lead_time()` | any | s | no | From the release date, not the first unit's start. |
 | `order_on_time` | `order_on_time()` | any | share | no |  |
@@ -63,6 +63,7 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 - [`shapes`](#taktsim-shapes): Check the shapes of a model's stations and units, in `line.shapes.yaml` beside `line.yaml`, which `view` draws; it is a trial, which any version may change
 - [`view`](#taktsim-view): Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C
 - [`view focus`](#taktsim-view-focus): Point a person to a component at a moment, in the page of a `taktsim view` that is running on this machine
+- [`check-data`](#taktsim-check-data): Find gaps and impossible values in a plant's data, each with its row
 - [`compare`](#taktsim-compare): Compare a stored run or experiment with measured data, check by check
 - [`sweep`](#taktsim-sweep): Run a model with one value at several settings and compare them side by side: each setting's values with their accuracy, and which setting is best or cannot be told from the best
 - [`explain`](#taktsim-explain): Say which change brings most in a model that was run: try a small improvement of each station, person, buffer and equipment, and rank them by what each gains, with its accuracy and what the run shows of it; no model file is changed
@@ -82,7 +83,7 @@ Print the list of commands and the exit codes, or all about one command, as one 
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<command> …` | string | no |  | `describe`, `schema`, `validate`, `run`, `render`, `shapes`, `view`, `view focus`, `compare`, `sweep`, `explain`, `what-if`, `trace`, `trace query`, `store`, `store list`, `store show`, `store remove`, `all` | The command to describe, such as `run` or `trace query`; `trace` or `store` for each of its commands, or `all` for every command and metric. Without it, the list |
+| `<command> …` | string | no |  | `describe`, `schema`, `validate`, `run`, `render`, `shapes`, `view`, `view focus`, `check-data`, `compare`, `sweep`, `explain`, `what-if`, `trace`, `trace query`, `store`, `store list`, `store show`, `store remove`, `all` | The command to describe, such as `run` or `trace query`; `trace` or `store` for each of its commands, or `all` for every command and metric. Without it, the list |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:
@@ -108,7 +109,7 @@ Print a JSON Schema: `all` or `model`, a section of a model file such as `orders
 
 | Argument | Type | Required | Default | Allowed | Help |
 | --- | --- | --- | --- | --- | --- |
-| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Equipment`, `Inspection`, `Line`, `Machine`, `Operator`, `ShiftCalendar`, `Sink`, `Source`, `Split`, `components`, `control`, `experiment`, `flow`, `include`, `materials`, `observe`, `orders`, `products`, `shifts` | What to print the schema of |
+| `<type>` | string | yes |  | `all`, `model`, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `data-quality`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus`, `describe`, `Assembly`, `Buffer`, `Equipment`, `Inspection`, `Line`, `Machine`, `Operator`, `ShiftCalendar`, `Sink`, `Source`, `Split`, `components`, `control`, `exceptions`, `experiment`, `flow`, `include`, `materials`, `observe`, `orders`, `products`, `shifts` | What to print the schema of |
 | `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print errors and warnings on stderr: `json` and `json-summary` are JSON Lines. The result on stdout is the same JSON under every value |
 
 Exit codes:
@@ -149,7 +150,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `model.unused_calendar`, `model.source_without_orders`.
+Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`.
 
 ```sh
 taktsim validate line.yaml --format json
@@ -196,7 +197,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.format`, `store.not_a_store`, `store.read`, `store.result`, `store.write`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `model.unused_calendar`, `model.source_without_orders`, `run.flag_unused`, `run.large_traces`, `run.seed_unused`, `run.no_signal_handler`.
+Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`, `run.flag_unused`, `run.large_traces`, `run.seed_unused`, `run.no_signal_handler`.
 
 Progress lines: `run.store`, `run.traces_missing`, `run.traces_kept`, `run.threads`, `run.ended`.
 
@@ -297,7 +298,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.*`, `trace.format`, `trace.read`, `view.page_not_written`, `view.port`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `run.no_signal_handler`, `view.lines_left_out`.
+Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`, `run.no_signal_handler`, `view.lines_left_out`.
 
 Progress lines: `view.ready`, `view.saved`.
 
@@ -333,6 +334,41 @@ Warnings: none.
 taktsim view focus weld --at 2h
 ```
 
+## `taktsim check-data`
+
+Find gaps and impossible values in a plant's data, each with its row.
+
+- Writes: nothing.
+- Long-running: no.
+- With `--format json`: `taktsim-data-quality/1` (`taktsim schema data-quality`).
+
+| Argument | Type | Required | Default | Allowed | Help |
+| --- | --- | --- | --- | --- | --- |
+| `<model>` | path | yes |  |  | The model file, `.yaml`, `.yml` or `.json`, which states the periods and the working time. It is not run |
+| `<observations>` | path | yes |  |  | The measured data: an observation CSV (`taktsim schema observations`) |
+| `--checks` | path | yes |  |  | The checks file: which data are which metric, and the periods (`taktsim schema checks`) |
+| `--format` | enum | no | `text` | `text`, `json`, `json-summary` | How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say |
+
+Input schemas:
+
+- `<model>`: `taktsim schema model`
+- `<observations>`: `taktsim schema observations`
+- `--checks`: `taktsim schema checks`
+
+Exit codes:
+
+- **0**: success.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `model.*`, `checks.*`, `observations.*`, `check_data.no_start`, `compare.unit_mismatch`, `compare.unmapped_state`.
+- **5**: check not passed; the result itself is complete and valid.
+- **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `checks.io`, `observations.io`.
+- **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
+
+Warnings: none.
+
+```sh
+taktsim check-data line.yaml measured.csv --checks line.checks.yaml --format json
+```
+
 ## `taktsim compare`
 
 Compare a stored run or experiment with measured data, check by check.
@@ -359,13 +395,13 @@ Input schemas:
 Exit codes:
 
 - **0**: success.
-- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `checks.*`, `observations.*`, `compare.no_start`, `compare.provenance`, `compare.repeated_report`, `compare.unit_mismatch`, `compare.unmapped_state`.
+- **1**: invalid input: arguments, model, data, unknown run id; nothing ran. Errors: `args.*`, `store.unknown_id`, `checks.*`, `observations.*`, `compare.no_order_in_data`, `compare.no_start`, `compare.provenance`, `compare.repeated_report`, `compare.unit_mismatch`, `compare.unmapped_state`.
 - **2**: run failed: invariant or conservation violation, engine error. Errors: `run.stored_run_differs`.
 - **5**: check not passed; the result itself is complete and valid.
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.format`, `store.read`, `store.result`, `checks.io`, `observations.io`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`, `compare.reason_without_rows`, `compare.beyond_readings`.
+Warnings: `compare.not_shown_within`, `compare.measured_varies_more`, `compare.unequal_totals`, `compare.reason_without_rows`, `compare.orders_without_rows`, `compare.orders_not_in_model`, `compare.beyond_readings`.
 
 ```sh
 taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json-summary
@@ -413,7 +449,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `store.format`, `store.not_a_store`, `store.read`, `store.result`, `store.write`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `model.unused_calendar`, `model.source_without_orders`, `run.flag_unused`, `run.large_traces`, `run.seed_unused`, `run.no_signal_handler`, `sweep.not_judged`, `sweep.no_value`.
+Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`, `run.flag_unused`, `run.large_traces`, `run.seed_unused`, `run.no_signal_handler`, `sweep.not_judged`, `sweep.no_value`.
 
 Progress lines: `sweep.setting`.
 
@@ -435,7 +471,7 @@ Say which change brings most in a model that was run: try a small improvement of
 | `<id>` | id | yes |  |  | The run or experiment to improve on: a result's `experiment_id`, or `runs[].run_id`. With several seeds, at best 20, the changes can be told apart |
 | `--metric` | metric | no |  |  | The value that is to get better: a metric's name, such as `lead_time(sink)` or `oee(weld)`; `taktsim describe what-if` lists the metrics. Without it, the parts per hour of the only Sink |
 | `--max-changes` | integer | no | `20` |  | The most changes to try, each with every seed of the run; those first where the run shows the largest share of time |
-| `--max-seconds` | integer | no |  |  | The most seconds of wall-clock time for all changes together; then the answer is of those that were tried |
+| `--max-seconds` | integer | no |  |  | The most seconds of wall-clock time for all changes together; then the answer is of those that were tried. A change of one run that has started is finished |
 | `--threads` | integer | no |  |  | The most replications at once; otherwise as many as there are cores |
 | `--max-memory-mib` | integer | no |  |  | The memory replications at once may take, in MiB; 2048 otherwise |
 | `--no-traces` | boolean | no |  |  | Keep the runs of the changes without their trace; the answer is the same, but `view` cannot show them. Refused for a warm-up MSER-5 detects |
@@ -456,7 +492,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `store.*`, `trace.format`, `trace.read`, `view.port`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `explain.not_judged`, `run.large_traces`, `run.no_signal_handler`, `view.lines_left_out`.
+Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`, `explain.not_judged`, `run.flag_unused`, `run.large_traces`, `run.seed_unused`, `run.no_signal_handler`, `view.lines_left_out`.
 
 Progress lines: `explain.change`, `view.ready`.
 

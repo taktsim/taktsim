@@ -3,8 +3,9 @@
 # and the instruction-count gate (bench.yml). Prints two lines for
 # $GITHUB_OUTPUT on stdout, and the reason on stderr:
 #   rust=<true|false>    any of these gates
-#   engine=<true|false>  those that the viewer's page cannot affect: statistics,
-#                        msrv, schemas, coverage, docs and benchmarks
+#   engine=<true|false>  those that neither the viewer's page nor a document that
+#                        only tests read can affect: statistics, msrv, schemas,
+#                        coverage, docs and benchmarks
 #
 # The gates are skipped only if every changed file is on the list in
 # skippable() below: files that no build, test, lint or benchmark reads. Any
@@ -26,9 +27,11 @@ base=$1 head=$2
 # template), and docs/tutorial.md and
 # docs/cli-reference.md (taktsim-cli's tutorial.rs and cli_reference.rs,
 # taktsim-run's compare.rs; ADR-0044), and ADR-0066 (taktsim-run's
-# shapes/tests.rs). Changing one runs the gates, so
-# a docs-only pull request cannot leave main failing for the next.
-# A test that reads another document adds it here.
+# shapes/tests.rs). Changing one runs the tests, so
+# a docs-only pull request cannot leave them failing on main for the next. Only
+# the coverage floors are checked after the merge (page() below).
+# A test that reads another document adds it here, and to page() if no other gate
+# reads it.
 #
 # The viewer's page is built from the colours and fonts in website/theme/,
 # and its job takes the version of Node from .nvmrc.
@@ -47,15 +50,26 @@ skippable() {
     .github/ISSUE_TEMPLATE/* | .github/pull_request_template.md) return 0 ;;
     .github/CODEOWNERS | .github/dependabot.yml) return 0 ;;
     .github/workflows/site.yml | .github/workflows/pr.yml) return 0 ;;
+    # Only site.yml runs these, and it tests them.
+    ci/playable-line.sh | ci/site-changes.sh | ci/site-changes-test.sh) return 0 ;;
     *) return 1 ;;
   esac
 }
 
 # Files that only the viewer's jobs, lint, test and readme read: the page, its
-# sources, and the spec, whose models only the test jobs load and run.
+# sources, and the documents whose models and commands only the test jobs load
+# and run. The page on scrap and rework is not among them: it is also part of
+# the documentation of taktsim-components, whose examples the docs job runs.
 page() {
   case "$1" in
-    viewer/* | crates/taktsim-cli/viewer/* | docs/spec.md) return 0 ;;
+    viewer/* | crates/taktsim-cli/viewer/*) return 0 ;;
+    docs/concepts/12-scrap-rework.md) return 1 ;;
+    README.md | docs/spec.md | docs/introduction.md | docs/concepts/*) return 0 ;;
+    docs/try-it.md | docs/try-it-more.md) return 0 ;;
+    docs/tutorial.md | docs/cli-reference.md) return 0 ;;
+    docs/adr/0022-components-source-machine-buffer-sink.md) return 0 ;;
+    docs/adr/0066-shapes-of-ones-own.md) return 0 ;;
+    .github/ISSUE_TEMPLATE/tried-it.yml) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -86,7 +100,7 @@ while IFS= read -r f; do
 done <<<"$files"
 
 if [ "$rust" = true ]; then
-  echo "only the viewer's page or the spec changed: the gates it cannot affect are skipped" >&2
+  echo "only the viewer's page or documents that tests read changed: the gates it cannot affect are skipped" >&2
   echo "rust=true"
   echo "engine=false"
   exit 0

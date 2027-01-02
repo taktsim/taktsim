@@ -12,6 +12,7 @@
             "shapes",
             "view",
             "view focus",
+            "check-data",
             "compare",
             "sweep",
             "explain",
@@ -106,6 +107,7 @@
             "layout",
             "shapes",
             "shapes-check",
+            "data-quality",
             "comparison",
             "what-if",
             "sweep",
@@ -128,6 +130,7 @@
             "Split",
             "components",
             "control",
+            "exceptions",
             "experiment",
             "flow",
             "include",
@@ -285,6 +288,7 @@
       ],
       "warning_types": [
         "model.unused_calendar",
+        "model.stop_at_start",
         "model.source_without_orders"
       ],
       "writes": "nothing"
@@ -553,6 +557,7 @@
       ],
       "warning_types": [
         "model.unused_calendar",
+        "model.stop_at_start",
         "model.source_without_orders",
         "run.flag_unused",
         "run.large_traces",
@@ -898,6 +903,9 @@
       "purpose": "Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C",
       "result_schemas": [],
       "warning_types": [
+        "model.unused_calendar",
+        "model.stop_at_start",
+        "model.source_without_orders",
         "run.no_signal_handler",
         "view.lines_left_out"
       ],
@@ -1000,6 +1008,120 @@
       "arguments": [
         {
           "allowed": [],
+          "help": "The model file, `.yaml`, `.yml` or `.json`, which states the periods and the working time. It is not run",
+          "name": "<model>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "The measured data: an observation CSV (`taktsim schema observations`)",
+          "name": "<observations>",
+          "positional": true,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [],
+          "help": "The checks file: which data are which metric, and the periods (`taktsim schema checks`)",
+          "name": "--checks",
+          "positional": false,
+          "repeatable": false,
+          "required": true,
+          "takes_value": true,
+          "type": "path"
+        },
+        {
+          "allowed": [
+            "text",
+            "json",
+            "json-summary"
+          ],
+          "default": "text",
+          "help": "How to print the result: `text` is for people and may change in any release; `json` is one document on stdout and JSON Lines on stderr, what scripts read; `json-summary` is a short part of that document for `run`, `compare` and `what-if`, the same document for the other commands, and on stderr only what the document does not say",
+          "name": "--format",
+          "positional": false,
+          "repeatable": false,
+          "required": false,
+          "takes_value": true,
+          "type": "enum"
+        }
+      ],
+      "example": "taktsim check-data line.yaml measured.csv --checks line.checks.yaml --format json",
+      "exit_codes": [
+        {
+          "code": 0,
+          "error_types": []
+        },
+        {
+          "code": 1,
+          "error_types": [
+            "args.*",
+            "model.*",
+            "checks.*",
+            "observations.*",
+            "check_data.no_start",
+            "compare.unit_mismatch",
+            "compare.unmapped_state"
+          ]
+        },
+        {
+          "code": 5,
+          "error_types": []
+        },
+        {
+          "code": 7,
+          "error_types": [
+            "io.stdout",
+            "model.io",
+            "checks.io",
+            "observations.io"
+          ]
+        },
+        {
+          "code": 101,
+          "error_types": [
+            "internal.*"
+          ]
+        }
+      ],
+      "input_schemas": [
+        {
+          "argument": "<model>",
+          "schema_command": "taktsim schema model"
+        },
+        {
+          "argument": "<observations>",
+          "schema_command": "taktsim schema observations"
+        },
+        {
+          "argument": "--checks",
+          "schema_command": "taktsim schema checks"
+        }
+      ],
+      "long_running": false,
+      "name": "check-data",
+      "needs_person": false,
+      "purpose": "Find gaps and impossible values in a plant's data, each with its row",
+      "result_schemas": [
+        {
+          "document": "taktsim-data-quality/1",
+          "format": "json",
+          "schema_command": "taktsim schema data-quality"
+        }
+      ],
+      "warning_types": [],
+      "writes": "nothing"
+    },
+    {
+      "arguments": [
+        {
+          "allowed": [],
           "help": "The run or experiment in the store: a result's `runs[].run_id` or its `experiment_id`",
           "name": "<id>",
           "positional": true,
@@ -1077,6 +1199,7 @@
             "store.unknown_id",
             "checks.*",
             "observations.*",
+            "compare.no_order_in_data",
             "compare.no_start",
             "compare.provenance",
             "compare.repeated_report",
@@ -1143,6 +1266,8 @@
         "compare.measured_varies_more",
         "compare.unequal_totals",
         "compare.reason_without_rows",
+        "compare.orders_without_rows",
+        "compare.orders_not_in_model",
         "compare.beyond_readings"
       ],
       "writes": "nothing"
@@ -1426,6 +1551,7 @@
       ],
       "warning_types": [
         "model.unused_calendar",
+        "model.stop_at_start",
         "model.source_without_orders",
         "run.flag_unused",
         "run.large_traces",
@@ -1471,7 +1597,7 @@
         },
         {
           "allowed": [],
-          "help": "The most seconds of wall-clock time for all changes together; then the answer is of those that were tried",
+          "help": "The most seconds of wall-clock time for all changes together; then the answer is of those that were tried. A change of one run that has started is finished",
           "name": "--max-seconds",
           "positional": false,
           "repeatable": false,
@@ -1657,8 +1783,13 @@
         }
       ],
       "warning_types": [
+        "model.unused_calendar",
+        "model.stop_at_start",
+        "model.source_without_orders",
         "explain.not_judged",
+        "run.flag_unused",
         "run.large_traces",
+        "run.seed_unused",
         "run.no_signal_handler",
         "view.lines_left_out"
       ],
@@ -2384,7 +2515,7 @@
                 "type": "string"
               },
               "label": {
-                "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`.",
+                "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`, `order=W10-1`.",
                 "type": "string"
               },
               "states": {
@@ -2802,10 +2933,11 @@
       "unit": "share"
     },
     {
-      "comparable": false,
+      "comparable": true,
       "forms": [
         "order_completion()"
       ],
+      "meaning": "From the start of the run to when the last unit of an order has left. `compare` checks it against the plant's list, order by order.",
       "name": "order_completion",
       "observable": true,
       "takes": [],

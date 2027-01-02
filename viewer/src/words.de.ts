@@ -1,9 +1,15 @@
 // The page in German. Names from the model, and an error's own sentence, stay as they are.
 import type { Words } from './words.ts';
 
+const DAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const two = (x: number): string => String(x).padStart(2, '0');
+
 export const german: Words = {
   language: 'de',
   number: (value, digits) => value.toFixed(digits).replace('.', ','),
+  date: (weekday, day, month, year) =>
+    `${DAYS[weekday]!} ${two(day)}.${two(month + 1)}.${year === null ? '' : String(year)}`,
+  sinceStart: 'seit Start',
   station: {
     idle: 'frei',
     busy: 'arbeitet',
@@ -88,26 +94,29 @@ export const german: Words = {
     busy: (count) => `${String(count)} an einer Station`,
     walking: (count) => `${String(count)} unterwegs`,
     free: (count) => `${String(count)} frei`,
+    missing: (count) => `${String(count)} ${count === 1 ? 'fehlt' : 'fehlen'}`,
     off: (count) => `${String(count)} nicht da`,
   },
   comes: (name, count) => `${name}: ${String(count)} unterwegs oder schon da.`,
-  groupDoes: (name, { busy, walking, free, off }) =>
-    busy + walking + free === 0
+  groupDoes: (name, { busy, walking, free, missing, off }) =>
+    (busy + walking + free === 0
       ? `${name}: niemand ist da.`
       : free > 0
-        ? `${name}: ${String(free)} von ${String(busy + walking + free + off)} frei, aber es braucht mehr, oder eine andere Aufgabe ist vorher dran.`
-        : `${name}: ${busy + walking === 1 ? 'die einzige Person, die da ist, ist' : `alle ${String(busy + walking)}, die da sind, sind`} an einer anderen Station.`,
+        ? `${name}: ${String(free)} von ${String(busy + walking + free + missing + off)} frei, aber es braucht mehr, oder eine andere Aufgabe ist vorher dran.`
+        : `${name}: ${busy + walking === 1 ? 'die einzige Person, die da ist, ist' : `alle ${String(busy + walking)}, die da sind, sind`} an einer anderen Station.`) +
+    (missing > 0 ? ` ${String(missing)} ${missing === 1 ? 'fehlt' : 'fehlen'}.` : ''),
   personDoes: {
     busy: (station, task) => `an ${station}: ${task}`,
     walking: (station, task) => `geht zu ${station}: ${task}`,
     free: () => 'frei',
+    missing: () => 'fehlt',
     off: () => 'nicht da',
   },
   here: { busy: (task) => `hier: ${task}`, walking: (task) => `unterwegs: ${task}` },
   people: 'Personal',
   peopleHere: 'Personal hier',
   peopleShares: 'Zeit der Personen bisher',
-  peopleShare: { busy: 'an einer Station', walking: 'unterwegs', free: 'frei', off: 'nicht da' },
+  peopleShare: { busy: 'an einer Station', walking: 'unterwegs', free: 'frei', missing: 'fehlt', off: 'nicht da' },
   pieces: {
     held: (count) => `${String(count)} in Benutzung`,
     returning: (count) => `${String(count)} auf dem Rückweg`,
@@ -214,6 +223,85 @@ export const german: Words = {
     failed: 'der Lauf ist gescheitert',
     noValue: 'kein Wert',
   },
+  orders: {
+    title: 'Aufträge am Ende des Laufs',
+    wholeRun:
+      'Über den ganzen Lauf, nicht bis zum gezeigten Moment. Ein Klick auf einen fertigen Auftrag führt zu dem Moment, in dem sein letztes Teil die Linie verlassen hat.',
+    onTime: 'Pünktlich',
+    inFull: 'Pünktlich und vollständig',
+    ofDue: (kept, due, share) => `${String(kept)} von ${String(due)} fälligen (${share})`,
+    noneDue: 'Keiner ist vor dem Ende des Laufs fällig.',
+    states: {
+      late: (count) => `Verspätet (${String(count)})`,
+      open: (count) => `Noch offen (${String(count)})`,
+      on_time: (count) => `Pünktlich (${String(count)})`,
+      not_due: (count) => `Noch nicht fällig (${String(count)})`,
+    },
+    lateBy: (time) => `${time} zu spät`,
+    lateSoFar: (time) => `bisher ${time} zu spät`,
+    earlyBy: (time) => `${time} vor Termin`,
+    justOnTime: 'pünktlich',
+    due: (date) => `fällig ${date}`,
+    complete: (moment) => `fertig ${moment}`,
+    left: (parts) =>
+      `${parts === 1 ? '1 Teil fehlt' : `${String(parts)} Teile fehlen`} noch, in der Linie oder nicht freigegeben`,
+    nothingLeft: 'alle Teile waren Ausschuss',
+    scrapped: (parts) => (parts === 1 ? '1 Teil Ausschuss' : `${String(parts)} Teile Ausschuss`),
+  },
+  more: (rows) => `${String(rows)} weitere zeigen`,
+  results: {
+    title: 'Ergebnisse am Ende des Laufs',
+    wholeRun: 'Über den ganzen Lauf, nicht bis zum gezeigten Moment.',
+    after: (from, to, how) =>
+      `Von ${from} bis ${to} des Laufs, nicht bis zum gezeigten Moment. Was davor liegt, ist die Einlaufzeit, ${how}, und zählt nicht mit.`,
+    foundInRun: 'in diesem Lauf gefunden',
+    asStated: 'wie im Modell angegeben',
+    tooShort: 'Der Lauf ist zu kurz, um seine Einlaufzeit zu zeigen, deshalb gibt es hier keine Werte.',
+    mayBeLonger:
+      'Die Einlaufzeit kann länger sein, als der Lauf zeigen konnte: Versuche einen längeren Lauf (horizon).',
+    exact: 'Das Modell zieht keine Zufallszahlen, deshalb ergibt jeder Lauf diese Zahlen.',
+    time: 'Durchlaufzeit im Mittel',
+    timeTo: (sink) => `Durchlaufzeit bis ${sink} im Mittel`,
+    stations: 'OEE jeder Station',
+    factors: { availability: 'Verfügbarkeit', performance: 'Leistung', quality: 'Qualität' },
+    stops: 'Ihre Stillstände im Lauf, als Anteil der geplanten Zeit',
+    lineStops: 'Was die Linie angehalten hat, als Anteil der geplanten Zeit',
+    all: 'alle zusammen',
+    count: 'Anzahl',
+    average: 'mittlere Dauer',
+    noValue: 'kein Wert',
+    noValueAs: (why) => `kein Wert: ${why}`,
+    nothingToMeasure: 'es gab nichts zu messen',
+    neverCame: 'kein Wert: kam nie vor',
+    noneEnded: 'kein Wert: in dieser Zeit ging keiner zu Ende',
+    shifts: (calendar) => `Schichten von ${calendar}`,
+    inPart: (date) => `${date}, nur zum Teil`,
+    metrics: {
+      throughput: 'Teile pro Stunde',
+      lead_time: 'Durchlaufzeit',
+      wip: 'Teile darin',
+      setup_share: 'rüstet um',
+      stop_share: 'angehalten',
+      stops: 'Anzahl der Stillstände',
+      stop_length: 'mittlere Dauer eines Stillstands',
+    },
+    longestStop: 'längster Stillstand',
+    stoppedBy: (station) => `angehalten von ${station}`,
+    statistics: {
+      median: 'Median',
+      within: (share) => `${share} % der Teile innerhalb von`,
+      longest: 'Maximum',
+      shortest: 'Minimum',
+    },
+    inside: (parts, time) =>
+      `${time}: ohne ${parts === 1 ? 'das eine Teil, das' : `die ${String(parts)} Teile, die`} am Ende noch darin ${parts === 1 ? 'war' : 'waren'}.`,
+    unjudged: (stations) =>
+      `Die Qualität zählt die Teile nicht mit, die am Ende noch nicht geprüft waren: ${stations}.`,
+    ownAverage: (stations) =>
+      `Für ${stations} ist keine ideale Bearbeitungszeit angegeben. Die Leistung ist deshalb am eigenen Mittel der Station gemessen: von selbst etwa 100 %, ohne Verluste durch langsames Arbeiten. Mit ideal_cycle_time im Modell zählen sie mit.`,
+    notReported: (what, why) => `Ohne Ergebnis: ${what}: ${why}.`,
+    andOthers: (names, others) => `${names} und ${String(others)} weitere`,
+  },
   scrapped: 'bisher Ausschuss',
   parameters: {
     cycle_time: 'Bearbeitungszeit',
@@ -228,6 +316,7 @@ export const german: Words = {
     repair_by: 'Repariert von',
     people: 'Personen',
     walking_time: 'Weg zu einer Station',
+    missing: 'Fehlen zufällig',
     count: 'Stücke',
     return_time: 'Rückweg',
     uses: 'Benutzt bei der Arbeit',
@@ -238,9 +327,12 @@ export const german: Words = {
     scrap_rate: 'Ausschuss',
     rework_rate: 'Nacharbeit',
   },
+  perVariant: 'je Variante',
   range: (from, to) => `${from} bis ${to}`,
   rangeMostly: (from, to, mostly) => `${from} bis ${to}, meist ${mostly}`,
   average: (mean) => `im Mittel ${mean}`,
+  inARow: (shifts) => `im Mittel ${shifts} Schichten am Stück`,
+  weibull: (scale, shape) => `Weibull, Skala ${scale}, Form ${shape}`,
   eventBefore: 'Zum Ereignis davor; mit Umschalt zum Stillstand davor',
   eventAfter: 'Zum Ereignis danach; mit Umschalt zum Stillstand danach',
   stopsAndWaits: 'Stillstände und Wartezeiten',
@@ -296,6 +388,7 @@ export const german: Words = {
   waitingForMoment: (time) => `Der Lauf ist noch nicht bei ${time}.`,
   runEnds: (time) => `Hier endet der Lauf, bei ${time}.`,
   runEndsBefore: (time) => `Der Lauf endet bei ${time}, vor dem gesuchten Moment.`,
+  warnings: (count) => (count === 1 ? '1 Warnung zum Modell' : `${String(count)} Warnungen zum Modell`),
   doesNotLoad: (file) => `${file} lässt sich nicht laden.`,
   lastDrawing: 'Zu sehen ist die letzte Fassung, die sich laden ließ.',
   runStopped: (file, time) => `Der Lauf von ${file} ist bei ${time} stehen geblieben.`,

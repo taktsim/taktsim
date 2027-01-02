@@ -4,7 +4,8 @@
 - Changed since by ADR-0024 (items 1, 3, 5 and 9), ADR-0033 (items 5 and 6), ADR-0036 and
   ADR-0038 (item 7), ADR-0044 (item 1), ADR-0047 (item 3), ADR-0049 (item 4), ADR-0050
   (version numbers), the owner on 2026-12-05 (answer 6), and, from v0.3, ADR-0052 (items 1 to
-  3), and ADR-0063, ADR-0064, ADR-0066, ADR-0070 and ADR-0071 (item 7); the text below is what holds now
+  3), ADR-0063, ADR-0064, ADR-0066, ADR-0070, ADR-0071 and ADR-0075 (item 7), and ADR-0073 (items 3
+  and 7); the text below is what holds now
 - Full text, with the options weighed: `git show 33f4d47:docs/adr/0019-cli-agent-interface.md`
 
 Code and other records cite the items, also as "§1" or "§3", and the owner's answers by
@@ -72,7 +73,7 @@ valid or safe exists.
 | 2 | run failed: invariant or conservation violation, engine error (ADR-0018) |
 | 3 | budget exhausted: partial result printed, with the stop reason |
 | 4 | interrupted (SIGINT, SIGTERM, Ctrl+C, Ctrl+Break): partial result printed, with the stop reason |
-| 5 | check not passed: `compare` thresholds missed, certificate invalid; the result itself is complete and valid |
+| 5 | check not passed: `compare` thresholds missed, or a fit that `calibrate` rejects or cannot judge; the result itself is complete and valid. A stale certificate is a warning of `run` and no exit code, since the run is as good as before (ADR-0073 §6) |
 | 6 | a person's confirmation is required (item 8) |
 | 7 | I/O failure: a file or the run store cannot be read or written |
 | 101 | internal bug: every `internal.*` error, a panic (ADR-0007) or an error a library returns; never the input's fault (ADR-0047 §4) |
@@ -118,9 +119,11 @@ expression language (ADR-0015) over the fields of a record, in three-valued logi
 | `taktsim schema <type \| all>` | prints a schema |
 | `taktsim validate <model>`, `render <model>`, `run <model>` | check, draw, run a model |
 | `taktsim trace query <run-id>` | one page of a trace |
+| `taktsim check-data <model> <observations> --checks <file>` | what is wrong in measured data, and how much of them can be used (ADR-0075) |
 | `taktsim compare <id> <observations> --checks <file>` | a run or experiment against measured data (ADR-0036 §11) |
 | `taktsim what-if <base> [<other>]` | two runs compared, or the share that reaches a target (ADR-0038) |
-| `taktsim calibrate <model> <observations>`, `optimize <model>`, `experiment <model> <grid>` | planned (`calibrate` v0.6, the others v0.7) |
+| `taktsim calibrate <model> <observations> --checks <file>` | planned for v0.6: fits the model's numbers to measured data (ADR-0073) |
+| `taktsim optimize <model>`, `experiment <model> <grid>` | planned for v0.7 |
 | `taktsim sweep <model> --vary <path>=<values>` | one value at several settings (ADR-0070) |
 | `taktsim explain <id> [--metric <metric>]` | small changes of a model that was run, tried and ranked by what each gains (ADR-0071) |
 | `taktsim view <model>`, `view --run <run-id>` | shows a model in the browser and follows its files, or shows a stored run, until it is ended (ADR-0063); with `--save <file>` it writes the run as one web page and ends (ADR-0072) |

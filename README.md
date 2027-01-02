@@ -285,7 +285,9 @@ starts from it.
   checks it, and no result depends on it.
 - Shift calendars: shifts and breaks by weekday, holidays, clock changes, and
   planned stops that come at a different time each day, each counted as a loss
-  or as planned downtime; every KPI per shift.
+  or as planned downtime; every KPI per shift. And what is different on one date: a
+  shift that ends early, is closed or extra, or a person who is missing.
+- People who are missing by chance: a share of a group, and how long they stay away.
 - Routing: conditions on a part's variant, choosing the shortest queue or
   the first free machine, splits by share, rework loops, dispatching
   rules.
@@ -299,6 +301,8 @@ starts from it.
 - `compare`: a run checked against a CSV of what the plant measured, or of
   the OEE it reports, value by value, each with a verdict and a stated
   error rate; every row it did not use is listed with the reason.
+- `check-data`: what is wrong with a plant's measurements before a model is
+  compared with them, each fault with its row, and how much of them can be used.
 - `what-if`: two runs compared, paired by seed, each difference with its
   95 % interval and a verdict; `--set` changes one value of a model without
   a second file.
@@ -331,8 +335,8 @@ stations (v0.8).
 | v0.3 Lines | More kinds of line: assembly from a parts list, one unit split into many, rework beside the line, paced lines, order lists with due dates and on-time delivery |
 | v0.4 Viewer | See your line in the browser and watch it run: play, pause, jump to any moment; redrawn as the model changes |
 | v0.5 People and stops | Several kinds of stop per station, the people a line waits for, shared equipment such as pallets, one value tried at several settings, and which change brings most |
-| v0.6 Calibrate | Fit a model to observed data, with an accuracy report |
-| v0.7 Optimize | Special rules without Rust, such as "start when 30 parts wait, stop at 10", and a cap on parts in an area (CONWIP); conveyors; then search for the best settings, experiments over many designs, and two versions of a line side by side in the viewer |
+| v0.6 Calibrate | In the viewer, which orders are late, the OEE of each station and what each shift made, at the real date and time; then fit a model to observed data, with an accuracy report; then see what each stop of a day cost in parts, and how many parts are missing that no stop explains |
+| v0.7 Optimize | Special rules without Rust, such as "start when 30 parts wait, stop at 10", and a cap on parts in an area (CONWIP); conveyors; then search for the best settings and for what would overturn a change you have in mind, experiments over many designs, and two versions of a line side by side in the viewer |
 | v0.8 Plant | Transport, stores with replenishment, Kanban, maintenance, energy and cost, whole-plant models, charts of results |
 
 Also planned before v1.0, not yet in a release:
@@ -383,8 +387,8 @@ they may change in any release before 1.0.
 | [`taktsim-adapters`](crates/taktsim-adapters) | Data adapters, each behind a Cargo feature (`csv`, read by `compare`) |
 | [`taktsim-trace`](crates/taktsim-trace) | Trace writer, reader and replay |
 | [`taktsim-components`](crates/taktsim-components) | Source, Machine, Buffer, Inspection, Sink and ShiftCalendar, and the routing between them |
-| [`taktsim-run`](crates/taktsim-run) | Validating and running a model into the run store; experiments, KPIs and the result document; `compare`, `what-if`, `sweep` and `explain` |
-| [`taktsim-cli`](crates/taktsim-cli) | The `taktsim` command: `describe`, `schema`, `validate`, `run`, `render`, `shapes`, `view`, `compare`, `what-if`, `sweep`, `explain`, `trace query` and `store` |
+| [`taktsim-run`](crates/taktsim-run) | Validating and running a model into the run store; experiments, KPIs and the result document; `check-data`, `compare`, `what-if`, `sweep` and `explain` |
+| [`taktsim-cli`](crates/taktsim-cli) | The `taktsim` command: `describe`, `schema`, `validate`, `run`, `render`, `shapes`, `view`, `check-data`, `compare`, `what-if`, `sweep`, `explain`, `trace query` and `store` |
 | [`taktsim-bench`](crates/taktsim-bench) | Benchmarks for the regression gate, and the release measurements |
 
 Supported platforms are Windows x86-64, and Linux x86-64 and ARM64

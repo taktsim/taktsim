@@ -130,13 +130,19 @@ the buffers are. And check on data the model was not fitted to.
 
 Fitting each input by hand works for a two-station line. For a real plant,
 taktsim's calibration (spec §6, the v0.6 tier) will close the loop
-automatically. It replays the observed period with many seeds and scores
-the gap for each metric. It then adjusts the parameters you declared free,
-within their bounds, and stops when every metric is within its threshold or
-the budget is spent. The result is a report: the fitted parameters, the
-error before and after, the runs and seeds, a check against held-out data,
-and a verdict of calibrated, partially calibrated or rejected. The model
-itself is never silently changed; calibration returns a new version.
+automatically. It simulates the measured days with many seeds and scores
+the gap of each metric. It then adjusts the numbers you declared free,
+within their bounds, and stops when another step would change nothing that
+chance does not hide, or when the budget is spent. The last days are kept out
+of the fit and judge it: a model that only repeats the days it was fitted to
+has not been tested.
+
+The result is a report: each number before and after with its error bound, the
+gap of each metric before and after, the runs and seeds, and a verdict. The
+verdict is calibrated, partially calibrated or rejected, or it says that it
+cannot tell yet, for example because two numbers have the same effect on
+everything you measured. The model itself is never silently changed;
+calibration returns a new version.
 
 ## Rule of thumb
 

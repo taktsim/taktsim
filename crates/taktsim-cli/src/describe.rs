@@ -11,8 +11,8 @@ use taktsim_model::{
     Decode, Decoder, Encode, Fields, Json, Node, Record, Schemas, model_schema, record_schema,
 };
 use taktsim_run::{
-    COMPARISON_FORMAT, COMPARISON_SUMMARY_FORMAT, DIAGRAM_FORMAT, Diagnostic, EXPLAIN_FORMAT,
-    MetricKind, REMOVAL_FORMAT, RESULT_FORMAT, RESULT_SUMMARY_FORMAT, SCHEMA_NAMES,
+    COMPARISON_FORMAT, COMPARISON_SUMMARY_FORMAT, DATA_QUALITY_FORMAT, DIAGRAM_FORMAT, Diagnostic,
+    EXPLAIN_FORMAT, MetricKind, REMOVAL_FORMAT, RESULT_FORMAT, RESULT_SUMMARY_FORMAT, SCHEMA_NAMES,
     SHAPES_CHECK_FORMAT, STORE_LISTING_FORMAT, SWEEP_FORMAT, TRACE_PAGE_FORMAT, VALIDATION_FORMAT,
     WHAT_IF_FORMAT, WHAT_IF_SUMMARY_FORMAT, diagnostic_schema, metric_kinds, schema_names,
 };
@@ -166,7 +166,7 @@ const fn more_value_types(value_name: &str) -> Option<ValueType> {
         }),
         b"TYPE" => Some(ValueType {
             word: "string",
-            allowed: "`all`, `model`, a section of a model file (`experiment`, `flow`, `orders` and the other top-level keys), a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
+            allowed: "`all`, `model`, a section of a model file (`experiment`, `flow`, `orders` and the other top-level keys), a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `data-quality`, `comparison`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
             example: "Machine",
         }),
         _ => None,
@@ -418,6 +418,29 @@ const EXPLAIN_EXITS: &[(u32, &[&str])] = &[
     INTERNAL,
 ];
 
+/// The exit codes of `check-data`, with the error types of each (ADR-0075 §5).
+const CHECK_DATA_EXITS: &[(u32, &[&str])] = &[
+    (0, &[]),
+    (
+        1,
+        &[
+            "args.*",
+            "model.*",
+            "checks.*",
+            "observations.*",
+            "check_data.no_start",
+            "compare.unit_mismatch",
+            "compare.unmapped_state",
+        ],
+    ),
+    (5, &[]),
+    (
+        7,
+        &["io.stdout", "model.io", "checks.io", "observations.io"],
+    ),
+    INTERNAL,
+];
+
 /// The exit codes of `compare`, with the error types of each (ADR-0036 §11).
 const COMPARE_EXITS: &[(u32, &[&str])] = &[
     (0, &[]),
@@ -428,6 +451,7 @@ const COMPARE_EXITS: &[(u32, &[&str])] = &[
             "store.unknown_id",
             "checks.*",
             "observations.*",
+            "compare.no_order_in_data",
             "compare.no_start",
             "compare.provenance",
             "compare.repeated_report",
@@ -635,6 +659,7 @@ fn facts(command: &Command) -> Facts {
         },
         Command::Store { command } => store_facts(command),
         Command::View(args) => view_facts(args),
+        Command::CheckData(_) => check_data_facts(),
         Command::Compare(_) => compare_facts(),
         Command::Sweep(_) => sweep_facts(),
         Command::Explain(_) => explain_facts(),
@@ -735,6 +760,24 @@ fn view_facts(args: &ViewArgs) -> Facts {
             exits: VIEW_FOCUS_EXITS,
             example: "taktsim view focus weld --at 2h",
         },
+    }
+}
+
+/// The facts of `check-data` (ADR-0075 §5).
+fn check_data_facts() -> Facts {
+    Facts {
+        writes: "nothing",
+        long_running: false,
+        budget: None,
+        needs_person: false,
+        input_schemas: &[
+            ("<model>", "taktsim schema model"),
+            ("<observations>", "taktsim schema observations"),
+            ("--checks", "taktsim schema checks"),
+        ],
+        results: vec![json(DATA_QUALITY_FORMAT, "taktsim schema data-quality")],
+        exits: CHECK_DATA_EXITS,
+        example: "taktsim check-data line.yaml measured.csv --checks line.checks.yaml --format json",
     }
 }
 
@@ -842,6 +885,7 @@ pub(crate) const fn result_always_json(command: &Command) -> bool {
         | Command::Render { .. }
         | Command::Shapes { .. }
         | Command::View(_)
+        | Command::CheckData(_)
         | Command::Compare(_)
         | Command::Sweep(_)
         | Command::Explain(_)
@@ -860,21 +904,29 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "compare.measured_varies_more",
             "compare.unequal_totals",
             "compare.reason_without_rows",
+            "compare.orders_without_rows",
+            "compare.orders_not_in_model",
             "compare.beyond_readings",
         ],
         Command::Run(_) => &[
             "model.unused_calendar",
+            "model.stop_at_start",
             "model.source_without_orders",
             "run.flag_unused",
             "run.large_traces",
             "run.seed_unused",
             "run.no_signal_handler",
         ],
-        Command::View(ViewArgs { command: None, .. }) => {
-            &["run.no_signal_handler", "view.lines_left_out"]
-        }
+        Command::View(ViewArgs { command: None, .. }) => &[
+            "model.unused_calendar",
+            "model.stop_at_start",
+            "model.source_without_orders",
+            "run.no_signal_handler",
+            "view.lines_left_out",
+        ],
         Command::Sweep(_) => &[
             "model.unused_calendar",
+            "model.stop_at_start",
             "model.source_without_orders",
             "run.flag_unused",
             "run.large_traces",
@@ -884,8 +936,13 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "sweep.no_value",
         ],
         Command::Explain(_) => &[
+            "model.unused_calendar",
+            "model.stop_at_start",
+            "model.source_without_orders",
             "explain.not_judged",
+            "run.flag_unused",
             "run.large_traces",
+            "run.seed_unused",
             "run.no_signal_handler",
             "view.lines_left_out",
         ],
@@ -903,7 +960,11 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
         Command::Store {
             command: StoreCommand::Show(_),
         } => &["store.traces_missing"],
-        Command::Validate { .. } => &["model.unused_calendar", "model.source_without_orders"],
+        Command::Validate { .. } => &[
+            "model.unused_calendar",
+            "model.stop_at_start",
+            "model.source_without_orders",
+        ],
         Command::Shapes { .. } => &[
             "shapes.keeps_symbol",
             "shapes.unknown_station",
@@ -914,6 +975,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             command: Some(ViewCommand::Focus(_)),
             ..
         })
+        | Command::CheckData(_)
         | Command::Render { .. }
         | Command::Trace { .. }
         | Command::Describe { .. }
@@ -938,6 +1000,7 @@ const fn progress_lines(command: &Command) -> &'static [&'static str] {
             command: Some(ViewCommand::Focus(_)),
             ..
         })
+        | Command::CheckData(_)
         | Command::Compare(_)
         | Command::WhatIf(_)
         | Command::Store { .. }
@@ -1069,6 +1132,11 @@ pub(crate) fn every_command() -> Vec<Command> {
             save: None,
         }));
     }
+    commands.push(Command::CheckData(crate::args::CheckDataArgs {
+        model: std::path::PathBuf::new(),
+        observations: std::path::PathBuf::new(),
+        checks: std::path::PathBuf::new(),
+    }));
     if let Ok(id) = <taktsim_run::ExperimentId as Decode>::EXAMPLE.parse() {
         commands.push(Command::Compare(crate::args::CompareArgs {
             id,
@@ -1163,6 +1231,7 @@ pub(crate) const fn command_name(command: &Command) -> &'static str {
             command: Some(ViewCommand::Focus(_)),
             ..
         }) => "view focus",
+        Command::CheckData(_) => "check-data",
         Command::Compare(_) => "compare",
         Command::Sweep(_) => "sweep",
         Command::Explain(_) => "explain",
@@ -1794,6 +1863,7 @@ const fn takes_metrics(command: &Command) -> bool {
         | Command::Render { .. }
         | Command::Shapes { .. }
         | Command::View(_)
+        | Command::CheckData(_)
         | Command::Trace { .. }
         | Command::Store { .. } => false,
     }

@@ -138,7 +138,7 @@ pub struct ComponentNow {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PersonNow {
-    /// What they do: `busy`, `walking`, `free` or `off`; of a piece, `held`, `returning` or
+    /// What they do: `busy`, `walking`, `free`, `off` or `missing`; of a piece, `held`, `returning` or
     /// `free`. `None` before the run says it, in the first events.
     pub state: Option<&'static str>,
     /// Since when they do it, there.

@@ -4665,6 +4665,8 @@ impl<'a> ProtocolWalk<'a> {
             | FlowMessage::PersonArrived { .. }
             | FlowMessage::PeopleLeft { .. }
             | FlowMessage::GroupWorks { .. }
+            | FlowMessage::PresenceDue
+            | FlowMessage::PeopleThere { .. }
             | FlowMessage::PersonState(_)
             | FlowMessage::StartWork => {
                 panic!("at {time}: an M6 message in a model without routing words")

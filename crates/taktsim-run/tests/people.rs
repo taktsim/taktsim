@@ -332,3 +332,49 @@ fn a_wait_counts_from_when_it_is_for_this_task() {
     );
     assert_eq!(watch.said.last().unwrap(), "unattended Some(Repair) 2min");
 }
+
+/// A horizon of whole days from the start of a shift ends the run just as another shift begins.
+/// The last work waits there for somebody who is missing in that shift too, or for two people
+/// of whom one is: no stall, as they come back in a later shift (ADR-0074 §4).
+#[test]
+fn a_run_that_ends_as_a_shift_begins_waits_for_who_is_missing() {
+    let line = |people: u32, by: &str| {
+        let days = "days: [mon, tue, wed, thu, fri, sat, sun]";
+        let entry =
+            |day: u32| format!("- {{date: \"2026-03-{day:02}\", group: fitters, missing: 1}}\n");
+        let missing = (2..=9).map(entry).collect::<Vec<_>>().concat();
+        format!(
+            "format: \"1.0\"\nmodel: {{name: m}}\n\
+             experiment: {{type: terminating, horizon: 3d, start: \"2026-03-02T06:00:00+01:00\"}}\n\
+             components:\n\
+             - {{id: fitters, type: Operator, people: {people}}}\n\
+             - {{id: two, type: ShiftCalendar, pattern: [{{shift: early, {days}, from: \"06:00\", \
+             to: \"14:00\"}}, {{shift: late, {days}, from: \"14:00\", to: \"22:00\"}}]}}\n\
+             - {{id: source, type: Source}}\n\
+             - {{id: cut, type: Machine, cycle_time: 1h, stops: [{{stop: jam, every: \
+             {{calendar_time: {{dist: exponential, mean: 4h}}}}, duration: 30min, by: {by}}}]}}\n\
+             - {{id: sink, type: Sink}}\n\
+             flow: [[source, cut, sink]]\n\
+             shifts: [{{calendar: two, applies_to: [fitters], work: pause}}]\n\
+             exceptions:\n{missing}"
+        )
+    };
+    let stated = line(1, "fitters");
+    // The same with 15 % missing by chance, and no exceptions.
+    let drawn = stated.split("exceptions:").next().unwrap();
+    let drawn = drawn
+        .replace("people: 1", "people: 1, missing: 15%")
+        .replace("horizon: 3d", "horizon: 7d");
+    for yaml in [&stated, &line(2, "{of: fitters, people: 2}"), &drawn] {
+        let dir = TempDir::new();
+        let seeds: Vec<u64> = (1..=20).collect();
+        let request = RunRequest {
+            seeds: &seeds,
+            ..RunRequest::new()
+        };
+        let ran = run_text(yaml, &request, &dir.store()).unwrap().result;
+        assert!(ran.complete);
+        let ended = |run: &taktsim_run::RunEntry| run.stop_reason == "horizon";
+        assert!(ran.runs.iter().all(ended));
+    }
+}

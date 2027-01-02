@@ -814,6 +814,7 @@ impl Run<'_> {
             shifts,
             materials,
             orders,
+            exceptions,
             parts: own,
             start,
             ..
@@ -835,8 +836,9 @@ impl Run<'_> {
 
         let control = control.unwrap_or_default();
         let shifts = shifts.unwrap_or_default();
+        let exceptions = exceptions.unwrap_or_default();
         self.check_ids(&components);
-        self.check_references(&components, &flow, &control, &shifts);
+        self.check_references(&components, &flow, &control, (&shifts, &exceptions));
         let (materials, products) = materials.unwrap_or_default();
         for (place, path, kind) in crate::materials::check(&materials, &products) {
             self.error(&place, path, kind);
@@ -883,6 +885,7 @@ impl Run<'_> {
             materials,
             products,
             orders,
+            exceptions,
         };
         self.finish(document, included, &main_place)
     }
@@ -1242,7 +1245,7 @@ impl Run<'_> {
         components: &[Component],
         flow: &[Edge],
         control: &Control,
-        shifts: &[crate::shifts::ShiftRule],
+        (shifts, exceptions): (&[crate::shifts::ShiftRule], &[crate::exceptions::Exception]),
     ) {
         let known: Vec<&str> = components.iter().map(Component::id).collect();
         let declared: BTreeSet<&str> = known.iter().copied().collect();
@@ -1255,7 +1258,8 @@ impl Run<'_> {
                 shifts
                     .iter()
                     .flat_map(|s| std::iter::once(s.calendar()).chain(s.applies_to())),
-            );
+            )
+            .chain(exceptions.iter().map(crate::exceptions::Exception::of));
         // A chain's inner ids belong to two edges: report each place once.
         let mut unknown: Vec<crate::component::ComponentRef> = Vec::new();
         let mut reported = BTreeSet::new();

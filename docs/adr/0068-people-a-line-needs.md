@@ -1,7 +1,7 @@
 # ADR-0068: The people a line needs
 
 - Status: accepted (2026-12-27, PRs #325 and #327)
-- Changed since by ADR-0069 (§5, who gives out equipment; §6, the priority of `PeopleDue`)
+- Changed since by ADR-0069 (§5, who gives out equipment; §6, the priority of `PeopleDue`), ADR-0074 (§1, §3, §6, §7, people who are missing)
 - Blocks: M36, M37
 - Amends: spec §4, §14; ADR-0022 §5, §8; ADR-0033 §2; ADR-0037 §5; ADR-0061 §3; ADR-0067 §1, §4
 
@@ -64,6 +64,7 @@ components:
 - **A changeover with `by` is under way only while its people are there.** With `finish`, a station whose
   setter still walks, or whose changeover a breakdown interrupts, goes off at once; one without `by` ends it.
 - Nobody checks that groups meet: a task needing both early and late shift waits for ever.
+- People can be missing on a date: then the same holds for those beyond the number there (ADR-0074 §4).
 - A task that ends at the instant its people leave has ended. Who arrives as a shift ends is there in time.
 
 ### 4. The state `unattended`
@@ -95,14 +96,14 @@ no pallet.
 | 66 | `StepDone`: a station to itself, for a step of a cycle that is not the last (§8) | 3 |
 
 - A task's kind is 0 the repair of `mttr`, 1 a stop, 2 the changeover, 3 loading, 4 a cycle by hand, 5
-  unloading. `person` counts from 0. The state `unattended` is code 8.
+  unloading. `person` counts from 0. ADR-0074 §5 adds tags 79 and 80 and the state `missing`. The state `unattended` is code 8.
 - The message format stays `taktsim-components/4`. In `trace query`, `person_state` has `person`, from 1, and
   `station`.
 
 ### 7. Results
 
 `state_shares(<group>)` has `busy` (at a station, also waiting for a second person),
-`walking`, `free` and `off`: shares of the time of all its people. `state_shares(<station>)` has
+`walking`, `free` and `off`, and `missing` if its people can be (ADR-0074 §5): shares of the time of all its people. `state_shares(<station>)` has
 `unattended` if it has a `by`. Both work per shift, in `compare`, `what-if` and `observe`.
 
 ### 8. The work itself

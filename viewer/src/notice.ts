@@ -1,10 +1,16 @@
 // The lines above the drawing: what is wrong with the last edit and how to mend it, and what the clock ran into.
 import type { FixStep, LoadError } from './error.ts';
-import { clock } from './format.ts';
+import { moment } from './format.ts';
 import type { Playable, Playback } from './playback.ts';
 import type { ByHand } from './positions.ts';
 import type { ShapesFile } from './shapes.ts';
 import type { Words } from './words.ts';
+
+/** The warnings about a model, and the name of its file or of the run that is shown. */
+export interface Warned {
+  readonly file: string;
+  readonly warnings: readonly LoadError[];
+}
 
 const name = (path: string): string => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 
@@ -12,7 +18,7 @@ const name = (path: string): string => path.slice(Math.max(path.lastIndexOf('/')
 const isModel = (file: string, model: string): boolean =>
   file === model || (name(file) === name(model) && /^([/\\]|[A-Za-z]:)/.test(file));
 
-/** One error: where it is, what it is, and what mends it. The file is named if it is not the model's own. */
+/** One error or warning: where it is, what it is, and what mends it. The file is named if it is not the model's own. */
 function describe(words: Words, model: string, error: LoadError): string[] {
   const { file, line, path, message, found, allowed, example, fix, time } = error;
   const where = [
@@ -39,6 +45,7 @@ const step = (words: Words, { path, value }: FixStep): string =>
 export function noticeLines<R extends Playable>(words: Words, playback: Playback<R>): string[] {
   const { problem, remark, shown, stale } = playback;
   const lines: string[] = [];
+  const end = (run: R): string => moment(run.end, run.model?.local ?? [], words);
   if (problem !== null) {
     const { file, errors, ofRun } = problem;
     // Errors that a run ended with, or that come from one: the file itself loads.
@@ -46,14 +53,21 @@ export function noticeLines<R extends Playable>(words: Words, playback: Playback
     const heading = !runs
       ? words.doesNotLoad(file)
       : ofRun && shown !== null && playback.newest!.end > 0
-        ? words.runStopped(file, clock(playback.newest!.end))
+        ? words.runStopped(file, end(playback.newest!))
         : words.cannotRun(file);
     lines.push(stale ? `${heading} ${words.lastDrawing}` : heading);
     for (const error of errors) lines.push(...describe(words, file, error));
   }
-  if (shown !== null && remark === 'ends before') lines.push(words.runEndsBefore(clock(shown.end)));
-  if (shown !== null && remark === 'ends' && problem?.ofRun !== true) lines.push(words.runEnds(clock(shown.end)));
+  if (shown !== null && remark === 'ends before') lines.push(words.runEndsBefore(end(shown)));
+  if (shown !== null && remark === 'ends' && problem?.ofRun !== true) lines.push(words.runEnds(end(shown)));
   return lines;
+}
+
+/** What the model says and may not mean: how many warnings there are, and the lines of them all. */
+export function warningLines(words: Words, told: Warned | null): { title: string; lines: string[] } | null {
+  if (told === null || told.warnings.length === 0) return null;
+  const { file, warnings } = told;
+  return { title: words.warnings(warnings.length), lines: warnings.flatMap((one) => describe(words, file, one)) };
 }
 
 /** What is wrong with the file of the shapes. */

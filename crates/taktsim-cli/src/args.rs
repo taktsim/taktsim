@@ -85,6 +85,8 @@ pub(crate) enum Command {
     },
     /// Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C.
     View(ViewArgs),
+    /// Find gaps and impossible values in a plant's data, each with its row.
+    CheckData(CheckDataArgs),
     /// Compare a stored run or experiment with measured data, check by check.
     Compare(CompareArgs),
     /// Run a model with one value at several settings and compare them side by side: each setting's values with their accuracy, and which setting is best or cannot be told from the best.
@@ -293,6 +295,22 @@ pub(crate) struct ViewFocusArgs {
     pub(crate) port: u16,
 }
 
+/// The arguments of `check-data`.
+#[derive(Debug, Args)]
+pub(crate) struct CheckDataArgs {
+    /// The model file, `.yaml`, `.yml` or `.json`, which states the periods and the
+    /// working time. It is not run.
+    #[arg(value_name = "MODEL")]
+    pub(crate) model: PathBuf,
+    /// The measured data: an observation CSV (`taktsim schema observations`).
+    #[arg(value_name = "OBSERVATIONS")]
+    pub(crate) observations: PathBuf,
+    /// The checks file: which data are which metric, and the periods
+    /// (`taktsim schema checks`).
+    #[arg(long, value_name = "PATH")]
+    pub(crate) checks: PathBuf,
+}
+
 /// The arguments of `compare`.
 #[derive(Debug, Args)]
 pub(crate) struct CompareArgs {
@@ -444,7 +462,7 @@ pub(crate) struct ExplainArgs {
     #[arg(long, value_name = "CHANGES", default_value_t = taktsim_run::DEFAULT_CHANGES, value_parser = clap::value_parser!(u32).range(1..=1000))]
     pub(crate) max_changes: u32,
     /// The most seconds of wall-clock time for all changes together; then the answer is of
-    /// those that were tried.
+    /// those that were tried. A change of one run that has started is finished.
     #[arg(long, value_name = "SECONDS")]
     pub(crate) max_seconds: Option<NonZeroU64>,
     /// The most replications at once; otherwise as many as there are cores.

@@ -143,6 +143,8 @@ impl Component<FlowMessage> for PassOn {
             | FlowMessage::PersonArrived { .. }
             | FlowMessage::PeopleLeft { .. }
             | FlowMessage::GroupWorks { .. }
+            | FlowMessage::PresenceDue
+            | FlowMessage::PeopleThere { .. }
             | FlowMessage::PersonState(_)
             | FlowMessage::StartWork) => {
                 return Err(ComponentError::Unexpected {

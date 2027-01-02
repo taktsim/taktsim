@@ -37,6 +37,8 @@ The built page is committed, so that `cargo build` needs no Node. Run `npm run b
 | `src/labels.ts`, `src/panel.ts`    | the names and the panel                                                                       |
 | `src/amount.ts`                    | a value with its `±`, rounded as the program prints it                                        |
 | `src/first.ts`                     | what to change first, as `taktsim explain` tells it: which components get a number, in words  |
+| `src/result.ts`, `src/orders.ts`   | reads the run's result document, and the orders in it: due, late, open, and when complete     |
+| `src/results.ts`                   | what of that document the page shows besides the orders: OEE, stops, shifts, and its notes    |
 | `src/names.ts`                     | where a name goes that would cover a plate                                                    |
 | `src/words.ts`, `src/words.de.ts`  | every text of the page, in English and in German                                              |
 | `src/settings.ts`                  | the language and the theme the person chose, kept by the browser                              |
@@ -73,6 +75,18 @@ npm run pictures -- --update      # writes only those that look different; look 
 `npm run pace -- <folder>` compares the time of the page's script with another build of the page, such as that of `main`:
 for a picture while a line plays, for a jump, and in long tasks while the run arrives. It fails where the page is over 10 %
 slower and by more than anybody notices (`scripts/pace.ts` has the limits).
+
+## The moving picture of the README
+
+`scripts/clip.ts` makes it again when the page or the toaster line has changed; what each step needs is said there. Look
+at the stills before you record, and at the whole recording before you commit what is made of it:
+
+```sh
+export TAKTSIM=../target/release/taktsim            # or a released one
+node scripts/clip.ts preview /tmp/stills            # the scene without a screen, one still a second
+SCREEN=eDP-1 node scripts/clip.ts record /tmp/take.mp4   # full screen for about a minute, on Linux
+node scripts/clip.ts encode /tmp/take.mp4           # writes docs/assets/toaster-line*
+```
 
 ## What drawing costs on a machine
 
