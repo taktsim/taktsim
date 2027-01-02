@@ -276,7 +276,7 @@ fn found_again(i: u64) -> (bool, Case) {
     let (cycle, stop) = off(&case);
     eprintln!(
         "line {i}: {} stations, {} evaluations, {}, score {:.1} to {:.2}, cycle times off by \
-         {:.2} %, stops by {:.1} %, calibrated {}",
+         {:.2} %, stops by {:.1} %, calibrated {}, found {:?}",
         case.truth.len() / 3,
         case.fitted.evaluations(),
         case.fitted.ended().as_str(),
@@ -285,6 +285,7 @@ fn found_again(i: u64) -> (bool, Case) {
         100.0 * cycle,
         100.0 * stop,
         case.calibrated,
+        case.found,
     );
     (case.calibrated && cycle <= 0.02 && stop <= 0.3, case)
 }
