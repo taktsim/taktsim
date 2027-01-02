@@ -34,8 +34,8 @@ use crate::people::{self, By, PeoplePlan};
 use crate::quality::{QualityState, SHARE_TOLERANCE};
 use crate::route::{Pick, RouteEdge, RouteTable, StatusRule, TargetPlan};
 use crate::run::{
-    BuildError, ClassesAt, Domain, EquipmentNeed, Improvement, Kpi, MessageFact, Need, OwnStop,
-    Ports, Registry, TaskOfPeople,
+    BuildError, ClassesAt, Domain, EquipmentNeed, FitValue, Improvement, Kpi, MessageFact, Need,
+    OwnStop, Ports, Registry, TaskOfPeople,
 };
 use crate::sink::Sink;
 use crate::source::Source;
@@ -2485,6 +2485,10 @@ impl Domain for Flow {
 
     fn improvements(document: &Document, component: &Entry) -> Vec<Improvement> {
         crate::improve::improvements(document, component)
+    }
+
+    fn fit_values(component: &Entry) -> Vec<FitValue> {
+        crate::fit::values(component)
     }
 
     fn sends_back_to(component: &Entry) -> Option<String> {

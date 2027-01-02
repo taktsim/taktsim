@@ -63,6 +63,7 @@ mod dispatch;
 mod equipment;
 mod equipment_message;
 mod fill;
+mod fit;
 mod flow;
 mod improve;
 mod inspection;
@@ -111,10 +112,10 @@ pub use operator::Operator;
 pub use quality::{Outcome, OutcomeBounds, Quality, QualityState};
 pub use run::{
     Audit, BuildError, CalendarShifts, ClassesAt, ClockEnd, ComponentType, Creation, Domain,
-    EquipmentNeed, Evidence, ImprovedValue, Improvement, ItemGroup, Kpi, MAX_ITEMS_ALIVE, MakesAt,
-    MessageFact, Need, OwnStop, PlaceClasses, Ports, Prepared, Registry, Roles, RunFailure,
-    RunOptions, RunReport, ShiftWindow, TIMERS_PER_INSTANT, TaskOfPeople, TimeRoles, WaitRoles,
-    Wiring,
+    EquipmentNeed, Evidence, FitNumber, FitPart, FitShape, FitStep, FitValue, ImprovedValue,
+    Improvement, ItemGroup, Kpi, MAX_ITEMS_ALIVE, MakesAt, MessageFact, Need, OwnStop,
+    PlaceClasses, Ports, Prepared, Registry, Roles, RunFailure, RunOptions, RunReport, ShiftWindow,
+    TIMERS_PER_INSTANT, TaskOfPeople, TimeRoles, WaitRoles, Wiring,
 };
 pub use shifts::{stops_due_at_the_start, unused_calendars};
 pub use sink::Sink;

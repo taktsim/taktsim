@@ -2,7 +2,7 @@
 
 use libm::{exp, log};
 
-use crate::certainty::Estimate;
+use crate::certainty::{Estimate, Seen};
 use crate::linear::{normal, solve};
 use crate::{Bounds, CalibrateError, Certainty, Check};
 
@@ -254,7 +254,11 @@ where
         return Err(CalibrateError::NoStart.into());
     };
     let score_before = score(&checks);
-    let mut here = Here { at: start, checks };
+    let mut here = Here {
+        at: start,
+        checks,
+        evaluation: 0,
+    };
     let mut slopes = None;
     let mut held = HELD.0;
     let mut ended = Ended::Stopped;
@@ -262,7 +266,7 @@ where
         let Some(found) = asked.slopes(&here)? else {
             break;
         };
-        let step = asked.step(&here, &found, &mut held)?;
+        let step = asked.step(&here, &found.rows, &mut held)?;
         slopes = Some(found);
         match step {
             Step::Further(next) => here = next,
@@ -319,6 +323,15 @@ where
 struct Here {
     at: Vec<f64>,
     checks: Vec<Check>,
+    /// Which of the caller's answers it is, counted from 0.
+    evaluation: u32,
+}
+
+/// How the checks change with the factors, and where that was seen.
+struct Slopes {
+    /// One row per check.
+    rows: Vec<Vec<f64>>,
+    seen: Vec<Option<Seen>>,
 }
 
 enum Step {
@@ -403,19 +416,26 @@ impl<F> Asked<'_, F> {
 
     /// How each check, in its standard errors, changes with the logarithm of each factor: one
     /// row per check. `None` if the caller said to stop.
-    fn slopes<E>(&mut self, here: &Here) -> Result<Option<Vec<Vec<f64>>>, E>
+    fn slopes<E>(&mut self, here: &Here) -> Result<Option<Slopes>, E>
     where
         E: From<CalibrateError>,
         F: FnMut(&[f64]) -> Result<Answer, E>,
     {
         let mut slopes = vec![vec![0.0; here.at.len()]; here.checks.len()];
+        let mut seen = vec![None; here.at.len()];
         for factor in 0..here.at.len() {
             for to in trials(here.at[factor], self.bounds[factor]) {
                 let mut at = here.at.clone();
                 at[factor] = to;
+                let evaluation = self.evaluations;
                 match self.at(&at)? {
                     Answer::Checks(there) => {
                         let moved = to - here.at[factor];
+                        seen[factor] = Some(Seen {
+                            from: here.evaluation,
+                            to: evaluation,
+                            moved,
+                        });
                         for (row, (before, after)) in
                             slopes.iter_mut().zip(here.checks.iter().zip(&there))
                         {
@@ -430,17 +450,17 @@ impl<F> Asked<'_, F> {
                 }
             }
         }
-        Ok(Some(slopes))
+        Ok(Some(Slopes { rows: slopes, seen }))
     }
 
     /// How sure the factors are: from the slopes, and from the model with each factor at those of
     /// its bounds that its interval does not reach by itself. `None` if the caller said to stop.
-    fn certainty<E>(&mut self, here: &Here, slopes: &[Vec<f64>]) -> Result<Option<Certainty>, E>
+    fn certainty<E>(&mut self, here: &Here, slopes: &Slopes) -> Result<Option<Certainty>, E>
     where
         E: From<CalibrateError>,
         F: FnMut(&[f64]) -> Result<Answer, E>,
     {
-        let mut estimate = Estimate::new(&here.at, &here.checks, slopes)?;
+        let mut estimate = Estimate::new(&here.at, &here.checks, &slopes.rows, &slopes.seen)?;
         for (i, bounds) in self.bounds.iter().enumerate() {
             let (from, to) = estimate.certainty.intervals()[i];
             let (lower, upper) = bounds.logs();
@@ -487,6 +507,7 @@ impl<F> Asked<'_, F> {
                 break;
             }
             let at: Vec<f64> = here.at.iter().zip(&by).map(|(at, by)| at + by).collect();
+            let evaluation = self.evaluations;
             match self.at(&at)? {
                 Answer::Checks(checks) => {
                     // In the standard errors of before, so that a step is not better only
@@ -495,7 +516,11 @@ impl<F> Asked<'_, F> {
                     let then = squares(gaps.map(|(before, after)| before.in_errors(after.gap())));
                     if then < now {
                         *held = (*held / 10.0).max(HELD.1);
-                        let next = Here { at, checks };
+                        let next = Here {
+                            at,
+                            checks,
+                            evaluation,
+                        };
                         return Ok(if small {
                             Step::Last(Some(next))
                         } else {

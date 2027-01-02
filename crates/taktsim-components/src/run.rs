@@ -385,6 +385,30 @@ pub trait Domain: 'static {
         Vec::new()
     }
 
+    /// The values of `component` that `calibrate` may fit to measured data (ADR-0073 §1), each
+    /// with the numbers in it that change. By default none.
+    ///
+    /// ```
+    /// use taktsim_components::{Domain, Flow};
+    /// use taktsim_model::{Format, Loader};
+    ///
+    /// let registry = taktsim_components::standard()?;
+    /// let model = Loader::new(registry.catalog()).load_str(
+    ///     "format: \"1.0\"\nmodel: {name: m}\nexperiment: {type: terminating, horizon: 1h}\n\
+    ///      components: [{id: source, type: Source}, {id: cut, type: Machine, cycle_time: 50s}, {id: sink, type: Sink}]\n\
+    ///      flow: [[source, cut, sink]]\n",
+    ///     Format::Yaml,
+    /// )?;
+    /// let values = Flow::fit_values(&model.document().components()[1]);
+    /// assert_eq!(values[0].path, ["cycle_time"]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    fn fit_values(component: &Entry) -> Vec<FitValue> {
+        let _ = component;
+        Vec::new()
+    }
+
     /// How many items `component` can hold, for one that only stores them, such as a
     /// buffer: when it is full, what gives to it waits (ADR-0061 §4). By default `None`.
     #[must_use]
@@ -392,6 +416,105 @@ pub trait Domain: 'static {
         let _ = component;
         None
     }
+}
+
+/// A value of a component that may be fitted ([`Domain::fit_values`]).
+///
+/// ```
+/// use taktsim_components::{FitNumber, FitPart, FitValue};
+/// use taktsim_model::Json;
+///
+/// let part = FitPart { path: vec![], number: FitNumber::Time("50s".parse()?) };
+/// let value = FitValue { path: vec!["cycle_time".into()], from: Json::from("50s"), parts: vec![part], shape: None };
+/// assert_eq!(value.parts.len(), 1);
+/// # Ok::<(), taktsim_units::UnitError>(())
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct FitValue {
+    /// The keys from the component to the value, as an override names it.
+    pub path: Vec<String>,
+    /// The value, as the normalized model has it.
+    pub from: Json,
+    /// The numbers in it that change, all by one factor.
+    pub parts: Vec<FitPart>,
+    /// For the number that gives a distribution its shape: which one, and whether the stop
+    /// waits for people, so that measured lengths are not those of the distribution.
+    pub shape: Option<(FitShape, bool)>,
+}
+
+/// One number of a [`FitValue`] that changes.
+///
+/// ```
+/// use taktsim_components::{FitNumber, FitPart, FitStep};
+///
+/// let mean = FitPart { path: vec![FitStep::Key("mean".into())], number: FitNumber::Time("50s".parse()?) };
+/// assert_eq!(mean.number.to_string(), "50s");
+/// # Ok::<(), taktsim_units::UnitError>(())
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct FitPart {
+    /// The way from the value to the number; empty if the value is the number.
+    pub path: Vec<FitStep>,
+    /// The number today.
+    pub number: FitNumber,
+}
+
+/// One step into a value.
+///
+/// ```
+/// use taktsim_components::FitStep;
+///
+/// assert_ne!(FitStep::Key("0".into()), FitStep::Index(0));
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FitStep {
+    /// The entry of a mapping with this key.
+    Key(String),
+    /// The item of a list, from 0.
+    Index(usize),
+}
+
+/// A number that a fit changes.
+///
+/// ```
+/// assert_eq!(taktsim_components::FitNumber::Count(500).to_string(), "500");
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FitNumber {
+    /// A time.
+    Time(taktsim_units::SimDuration),
+    /// A whole number, such as of cycles between two stops.
+    Count(u64),
+    /// A share of units, up to 100 %.
+    Share(taktsim_units::Ratio),
+    /// A number without a unit, such as a distribution's `sigma`.
+    Plain(f64),
+}
+
+impl std::fmt::Display for FitNumber {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Time(time) => time.fmt(f),
+            Self::Count(count) => count.fmt(f),
+            Self::Share(share) => share.fmt(f),
+            Self::Plain(number) => number.fmt(f),
+        }
+    }
+}
+
+/// A distribution with a number for its shape.
+///
+/// ```
+/// assert_ne!(taktsim_components::FitShape::Gamma, taktsim_components::FitShape::Weibull);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FitShape {
+    /// Its `sigma`.
+    LogNormal,
+    /// Its `cv`.
+    Gamma,
+    /// Its `shape`.
+    Weibull,
 }
 
 /// A small improvement of one component ([`Domain::improvements`]).

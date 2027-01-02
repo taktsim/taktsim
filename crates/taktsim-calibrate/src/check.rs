@@ -1,6 +1,6 @@
 //! One value that the model gives and the plant measured.
 
-use taktsim_stats::{Probability, Side, Summary, judge};
+use taktsim_stats::{Probability, Side, Summary, Verdict, judge};
 
 use crate::CalibrateError;
 
@@ -27,6 +27,7 @@ pub struct Check {
     simulated: Places,
     measured: Places,
     standard_error: f64,
+    compared: Option<f64>,
 }
 
 /// One side of a check.
@@ -88,7 +89,14 @@ impl Check {
         )?;
         let found = judged.interval().map_or(0.0, |i| i.standard_error());
         let size = simulated.mean.abs().max(measured.mean.abs());
+        let gap = simulated.mean - measured.mean;
+        let compared = match judged.verdict() {
+            Verdict::NotJudged(_) => None,
+            Verdict::Agrees { .. } | Verdict::Differs if found > 0.0 => Some(gap.abs() / found),
+            Verdict::Agrees { .. } | Verdict::Differs => (gap == 0.0).then_some(0.0),
+        };
         Ok(Self {
+            compared,
             standard_error: if found > 0.0 {
                 found.max(SMALLEST_ERROR * size)
             } else {
@@ -139,6 +147,25 @@ impl Check {
     #[must_use]
     pub fn score(&self) -> f64 {
         self.in_errors(self.gap()).abs()
+    }
+
+    /// The score as `compare` counts it (ADR-0036 §7), for people: without the smallest
+    /// standard error that steers the search, and `None` where nothing measures the gap.
+    ///
+    /// ```
+    /// # use taktsim_calibrate::Check;
+    /// let hardly = Check::new(&[Some(100.0); 2], &[Some(99.0), Some(99.0001)])?;
+    /// assert!((hardly.score() - 100.0).abs() < 0.01);
+    /// assert!((hardly.score_in_compare().unwrap() - 19_999.0).abs() < 1.0);
+    /// let never = Check::new(&[Some(100.0); 3], &[Some(99.0); 3])?;
+    /// assert_eq!(never.score_in_compare(), None);
+    /// let same = Check::new(&[Some(99.0); 3], &[Some(99.0); 3])?;
+    /// assert_eq!(same.score_in_compare(), Some(0.0));
+    /// # Ok::<(), taktsim_calibrate::CalibrateError>(())
+    /// ```
+    #[must_use]
+    pub const fn score_in_compare(&self) -> Option<f64> {
+        self.compared
     }
 
     /// `difference` in standard errors of this check; 0 without one.
