@@ -90,6 +90,7 @@ measurements.
 | [0073](0073-fitting-a-model-to-measured-data.md) | Gauss-Newton steps fit a model's times to measured data; later periods judge it, and a certificate says so | accepted | M49 |
 | [0074](0074-what-is-different-on-one-date.md) | `exceptions` say what is different on one date: other hours of a shift, a shift more or less, people who are missing; and an Operator can state a share of people missing by chance | accepted | M46 |
 | [0075](0075-what-is-wrong-in-a-plants-data.md) | `check-data` names each fault in measured data with its row, and says how much of them can be used | accepted | M48 |
+| [0076](0076-a-run-that-starts-with-units.md) | `fill` says which units are where when a run starts, and how much of its cycle each still needs; they count in the results and have no lead time | accepted | M47 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters; roadmap,

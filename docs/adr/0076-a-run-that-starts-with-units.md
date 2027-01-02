@@ -1,6 +1,6 @@
 # ADR-0076: A run that starts with units in the line
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2027-01-02, PR #380)
 - Blocks: M47; M51 builds on it
 - Amends: spec §4; ADR-0020 §8; ADR-0025 §1, §3; ADR-0037 §9; ADR-0057 §3; ADR-0069 §6
 

@@ -1169,13 +1169,13 @@ PR #377). Two pull requests.
 - If v0.6 gets too long, the second pull request is the first to leave it. That is the
   owner's to decide.
 
-**M47 Start from a stated fill.**
+**M47 Start from a stated fill.** Status: done (2027-01-02, PR #380).
 
 - A model can state which units are where when the run starts: in the buffers and at the
   stations, with their variants. Without it a run starts empty, as today.
-- To settle first: where the fill is written, and so which hash covers it (ADR-0020 §8);
-  how far along a unit at a station is; what a unit's lead time counts from; and how the
-  warm-up treats such a start.
+- Settled in ADR-0076: the fill is a section of its own, in the model hash and not in the
+  system hash; a unit at a station states the work left of its cycle, or has a whole cycle
+  before it; it has no lead time; and a warm-up leaves out the beginning as before.
 - In the viewer: the units are there at time zero.
 - Proof: the run holds exactly the stated units at the stated places at time zero, and
   conservation counts them from the first event. A fill that does not fit, such as more
