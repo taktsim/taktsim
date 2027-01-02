@@ -1152,15 +1152,15 @@ charts, and per-shift orders, which the result does not have either.
   missing on each side; and the order list of [the v0.3 reality
   check](reality-check-v0.3.md), whose times were compared by hand.
 
-**M46 Exceptions and missing people.** Two pull requests.
+**M46 Exceptions and missing people.** Status: first part done (2027-01-02, PR #376).
+Two pull requests.
 
 - First, dated exceptions: on one date a shift begins later, ends earlier or has other
   breaks, and a group of people is smaller than usual.
 - Then people who are missing by chance: a group states a share, and the run draws for
   each shift how many are missing, from a random stream of its own, so that a model
   without it keeps its results.
-- To settle first: how long somebody stays away, and an exception on a day when the
-  clock changes.
+- To settle first: how long somebody stays away.
 - In the viewer: the changed hours show on the strip as the calendar's do, and the panel
   of a group says how many are there and how many are missing.
 - Proof: a station is off exactly when the calendar with its exceptions says so, and the
