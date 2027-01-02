@@ -48,7 +48,7 @@ fn every_example_in_describe_runs() {
     let dir = Dir::new().with_line();
     let description = dir.taktsim(&["describe", "all"]).json();
     let commands = description["commands"].as_array().unwrap();
-    assert_eq!(commands.len(), 16);
+    assert_eq!(commands.len(), 17);
     // A run id and an experiment id are known only after the run: the examples'
     // stand for these.
     let ran = dir
@@ -109,6 +109,12 @@ fn every_example_in_describe_runs() {
             .replace(&placeholder, &id)
             .replace(&experiment_placeholder, stands_for)
             .replace(&second_placeholder, &second);
+        // `check-data` needs a model with a start, and the names of the checks file.
+        let example = if example.starts_with("taktsim check-data") {
+            example.replace("line.yaml", "compare.yaml")
+        } else {
+            example
+        };
         let words = words(&example);
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
         let outcome = dir.taktsim(&words);

@@ -63,7 +63,7 @@ What a run reports, by kind: its forms, the component types it takes, its unit, 
 - [`shapes`](#taktsim-shapes): Check the shapes of a model's stations and units, in `line.shapes.yaml` beside `line.yaml`, which `view` draws; it is a trial, which any version may change
 - [`view`](#taktsim-view): Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C
 - [`view focus`](#taktsim-view-focus): Point a person to a component at a moment, in the page of a `taktsim view` that is running on this machine
-- [`check-data`](#taktsim-check-data): Find gaps and impossible values in measured data, each with its row
+- [`check-data`](#taktsim-check-data): Find gaps and impossible values in a plant's data, each with its row
 - [`compare`](#taktsim-compare): Compare a stored run or experiment with measured data, check by check
 - [`sweep`](#taktsim-sweep): Run a model with one value at several settings and compare them side by side: each setting's values with their accuracy, and which setting is best or cannot be told from the best
 - [`explain`](#taktsim-explain): Say which change brings most in a model that was run: try a small improvement of each station, person, buffer and equipment, and rank them by what each gains, with its accuracy and what the run shows of it; no model file is changed
@@ -336,7 +336,7 @@ taktsim view focus weld --at 2h
 
 ## `taktsim check-data`
 
-Find gaps and impossible values in measured data, each with its row.
+Find gaps and impossible values in a plant's data, each with its row.
 
 - Writes: nothing.
 - Long-running: no.

@@ -43,7 +43,7 @@
     {
       "example": "taktsim check-data line.yaml measured.csv --checks line.checks.yaml --format json",
       "name": "check-data",
-      "purpose": "Find gaps and impossible values in measured data, each with its row"
+      "purpose": "Find gaps and impossible values in a plant's data, each with its row"
     },
     {
       "example": "taktsim compare exp-0000000000000000000000000000000000000000000000000000000000000000 measured.csv --checks line.checks.yaml --format json-summary",
