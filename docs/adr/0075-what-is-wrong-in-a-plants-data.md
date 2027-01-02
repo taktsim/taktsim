@@ -75,8 +75,9 @@ working time in the periods. Lost is:
   the run, that is all of it;
 - a silence of events, or a counter that stands still, while the states of a station before it say that
   it worked on. All its parts must come there (behind a fork they can go to the other Sink), and no
-  more than half of the time may be without a row of it: its logger may have stopped too. Without such
-  a witness both cost nothing, and the first line of the text names the time.
+  more than half of the time may be without a row of it: its logger may have stopped too. So a
+  station that logs only changes, and runs without one, is no witness. Without one both cost nothing,
+  and the first line of the text names the time.
 
 Faulty rows are those of the first line of the first table, unless they lie in time that is lost
 already: rows without a value cost no more than rows that are not there. The file has the score of its
