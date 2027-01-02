@@ -56,6 +56,36 @@ const YESTERDAY = {
     checks: example('yesterday/wire.checks.yaml'),
   },
 };
+/** Strikes out one stop and then one with a lower number by the keyboard, and puts both back: each keeps the focus. */
+const byKeys = async (page: Page, high: number, low: number): Promise<void> => {
+  const press = async (stop: number, out: number): Promise<void> => {
+    await page.keyboard.press('Space');
+    for (let turn = 0; (await page.locator('.stop.out').count()) !== out; turn++) {
+      if (turn > 3000) throw new Error(`stop ${String(stop)}: not ${String(out)} stops are out`);
+      await page.clock.runFor(17);
+      await sleep(10);
+    }
+    const focused = await page.evaluate(() => {
+      const { activeElement: has } = document;
+      return has instanceof HTMLInputElement ? has.dataset['stop'] : has?.textContent;
+    });
+    if (focused !== String(stop)) throw new Error(`the focus went from stop ${String(stop)} to ${String(focused)}`);
+  };
+  const go = async (stop: number): Promise<void> => {
+    await page.focus(`input[data-stop="${String(stop)}"]`);
+  };
+  await go(high);
+  await press(high, 1);
+  await go(low);
+  await press(low, 2);
+  await press(low, 1);
+  await go(high);
+  await press(high, 0);
+  // The panel followed the focus.
+  await page.evaluate(() => {
+    document.getElementById('panel')!.scrollTo(0, 0);
+  });
+};
 /** Goes to when a stop of the day began, and plays the day without it. */
 const without = (stop: number) => async (page: Page) => {
   await page.click(`.costs .stop:has([data-stop="${String(stop)}"]) .station`);
@@ -239,7 +269,10 @@ const ALL: readonly Picture[] = [
     at: 0,
     height: 800,
     settings: { theme: 'light', language: 'de' },
-    does: without(6),
+    does: async (page) => {
+      await byKeys(page, 7, 5);
+      await without(6)(page);
+    },
   },
   {
     name: 'broken',
