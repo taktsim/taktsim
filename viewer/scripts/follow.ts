@@ -172,11 +172,13 @@ async function alone(browser: Browser, name: string): Promise<string[]> {
 
 /** Lines with stops, without and with a date beside the clock, which takes room from the buttons. */
 const STOPPING = ['paced_line', 'kinds_of_stop'];
+/** Without stops. It runs for two days, and its clock counts them. */
+const LONG = 'mm1_rho90';
 /** From an upright phone to a tablet, in pixels. */
 const WIDTHS = [360, 390, 430, 462, 480, 520, 560, 600, 638, 640, 667, 700, 720, 744, 768, 820, 900, 1024, 1180];
 
-/** What is wrong for a finger: each button at least 44 pixels high and wide and not covered, and the steps to a stop. */
-async function touched(browser: Browser, name: string): Promise<string[]> {
+/** What is wrong for a finger: each button at least 44 pixels high and wide and not covered, and the steps to a stop, if any. */
+async function touched(browser: Browser, name: string, stops: boolean): Promise<string[]> {
   return saved(fileOf(name), async (url) => {
     const context = await browser.newContext({
       viewport: { width: WIDTHS[0]!, height: 640 },
@@ -190,6 +192,18 @@ async function touched(browser: Browser, name: string): Promise<string[]> {
       await page.goto(url);
       const at = (): Promise<number> => page.evaluate(() => Number(document.getElementById('time')!.ariaValueNow));
       await page.waitForFunction(() => Number(document.getElementById('time')!.ariaValueNow) > 20);
+      const bar = page.locator('#time');
+      const press = async (part: number): Promise<void> => {
+        const { width, height } = (await bar.boundingBox())!;
+        await bar.click({ position: { x: part * (width - 1), y: height / 2 } });
+        await page.waitForTimeout(400);
+      };
+      // At the end the clock is widest; until the run is there, a press leads less far.
+      const end = Number(await bar.getAttribute('aria-valuemax'));
+      for (let turn = 0; (await at()) < 0.9 * end; turn++) {
+        if (turn > 50) throw new Error('the end of the run is not reached');
+        await press(1);
+      }
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 640 });
         await page.waitForFunction((wide) => document.documentElement.clientWidth === wide, width);
@@ -218,7 +232,9 @@ async function touched(browser: Browser, name: string): Promise<string[]> {
         }, width);
         wrong.push(...found.map((one) => `${String(width)} wide: ${one}`));
       }
+      if (!stops) return wrong;
       await page.setViewportSize({ width: WIDTHS[0]!, height: 640 });
+      await press(0);
       const step = async (id: string): Promise<number> => {
         await page.tap(id);
         // The panel and the clock follow a little later.
@@ -944,8 +960,8 @@ const wrong = await alone(browser, SAVED);
 console.log(`${SAVED.padEnd(28)} saved as a page: ${wrong.length === 0 ? 'it plays' : 'wrong'}`);
 for (const one of wrong) console.error(`  ${SAVED}, saved: ${one}`);
 failed.push(...wrong);
-for (const name of STOPPING) {
-  const wrongs = await touched(browser, name);
+for (const name of [...STOPPING, LONG]) {
+  const wrongs = await touched(browser, name, name !== LONG);
   console.log(`${name.padEnd(28)} by touch: ${wrongs.length === 0 ? 'all in reach' : 'wrong'}`);
   for (const one of wrongs) console.error(`  ${name}, by touch: ${one}`);
   failed.push(...wrongs);
