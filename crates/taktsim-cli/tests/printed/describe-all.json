@@ -1106,7 +1106,7 @@
       "long_running": false,
       "name": "check-data",
       "needs_person": false,
-      "purpose": "Find gaps and impossible values in measured data, each with its row",
+      "purpose": "Find gaps and impossible values in a plant's data, each with its row",
       "result_schemas": [
         {
           "document": "taktsim-data-quality/1",

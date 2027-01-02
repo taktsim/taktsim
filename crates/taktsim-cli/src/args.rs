@@ -85,7 +85,7 @@ pub(crate) enum Command {
     },
     /// Show a model in the browser, moving, and follow its files while they are edited; it goes on until Ctrl+C.
     View(ViewArgs),
-    /// Find gaps and impossible values in measured data, each with its row.
+    /// Find gaps and impossible values in a plant's data, each with its row.
     CheckData(CheckDataArgs),
     /// Compare a stored run or experiment with measured data, check by check.
     Compare(CompareArgs),
