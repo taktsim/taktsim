@@ -344,7 +344,7 @@ stations (v0.8).
 | v0.4 Viewer | See your line in the browser and watch it run: play, pause, jump to any moment; redrawn as the model changes |
 | v0.5 People and stops | Several kinds of stop per station, the people a line waits for, shared equipment such as pallets, one value tried at several settings, and which change brings most |
 | v0.6 Calibrate | In the viewer, which orders are late, the OEE of each station and what each shift made, at the real date and time; then fit a model to observed data, with an accuracy report; then see what each stop of a day cost in parts, and how many parts are missing that no stop explains |
-| v0.7 Optimize | Special rules without Rust, such as "start when 30 parts wait, stop at 10", and a cap on parts in an area (CONWIP); conveyors; then search for the best settings and for what would overturn a change you have in mind, experiments over many designs, and two versions of a line side by side in the viewer |
+| v0.7 Optimize | Special rules without Rust, such as "start when 30 parts wait, stop at 10", and a cap on parts in an area (CONWIP); conveyors; then search for the best settings and for what would overturn a change you have in mind, experiments over many designs, and two versions of a line side by side in the viewer, which then begins with a page for the answer and works as well on a phone |
 | v0.8 Plant | Transport, stores with replenishment, Kanban, maintenance, energy and cost, whole-plant models, charts of results |
 
 Also planned before v1.0, not yet in a release:

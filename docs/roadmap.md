@@ -70,6 +70,14 @@ OEE, the time lost to each kind of stop and the shifts are missing. They come
 before the fitting (owner, 2027-01-01), as M43 and M44, after the real date and
 time (M42). They are lists of numbers, not the result charts of v0.8.
 
+**Three places, for everybody** (owner, 2027-01-02; v0.7). The viewer was made around
+one run, and most of the pictures above are not about one run. So the page gets three places:
+**Answer** (what helps most, how sure that is, whether it pays off), **Line** (the running
+line, one version or two) and **Numbers** (everything in detail). There are no modes for
+different people: a decision maker starts at the answer, an engineer at the line, and both see
+the same. From then on a part of the viewer is done only when it also works by touch on a small
+phone held upright, with little on the screen at once. Landscape is not designed for.
+
 `validate`, `trace query`, `store`, `describe` and `schema` stay text, on
 purpose: an error with its place and its fix, exact events, housekeeping and
 reference gain nothing from a picture. The warnings of `validate` are the
@@ -1240,6 +1248,10 @@ Two pull requests: the command, whose result an agent can read, then its view.
   a station that was secretly slower. The viewer shows the values and verdicts of the
   command.
 
+**Two small things by touch** (owner, 2027-01-02), before the owner looks at the viewer: on a
+phone the buttons are at least 44 pixels high and wide, and one can step from stop to stop, which
+needs the Shift key today.
+
 **M52 Release.** The order of the last steps: the owner looks at the viewer and says that
 the content is finished; then the review of the architecture; then a new measurement of
 the viewer, only if what draws has changed (ADR-0062 §6); then the release's texts and its
@@ -1272,7 +1284,7 @@ None of it held up v0.4.
   a later one met it.
 - **1,000 stations,** twice the reference load, still cause pauses of over 50 ms.
 - **The list "Stops and waits"** is shorter after a jump than after playing to the same moment.
-- **By touch** one can't step from stop to stop.
+- **By touch** one can't step from stop to stop: with v0.6, before M52.
 - **The measuring check** (`npm run measure`) says that the view or the clock moved after an
   edit; it should say which of the two.
 
@@ -1356,6 +1368,13 @@ Calibrate, Optimize and Plant moved up one number each time, and this file, the 
   the rule that slows a machine as the belt behind it fills. Until then a
   Machine with room for many units stands in for it, but not for a belt that
   stops.
+  The viewer's **three places** (owner, 2027-01-02; "The viewer goes along") are the first work
+  on the viewer in this version, before the view of two versions, so that each new view has its
+  place from the start. The Answer begins with what `explain` and `compare` say and grows with
+  what follows here. It always says how sure it is and whether the model was compared with the
+  plant, a `rejected` model included, and it never says "buy": what a change costs, taktsim does
+  not know. Two prices that the reader types in give a simple payback time, until v0.8 brings
+  costs. An agent can give the same prices and read the same answer.
   Then `optimize`, `experiment` over many designs at once,
   and in the viewer comparison views and parameter
   write-back (playback moved to v0.4, 2026-12-22). The comparison views begin
@@ -1379,7 +1398,7 @@ Calibrate, Optimize and Plant moved up one number each time, and this file, the 
   it can compare money too. The version gets longer with it. If it gets too
   long, the Conveyor could move to v0.8; that is not decided.
 - **v0.8 Plant.** Transport resources, planned maintenance by calendar, energy
-  and cost, hierarchical models and scenarios, result charts, semantic zoom,
+  and cost (also in the viewer's Answer: owner, 2027-01-02), hierarchical models and scenarios, result charts, semantic zoom,
   GOVERNANCE. Added (owner, 2026-12-24): Store with replenishment, and release
   control (push, Kanban). A process time that follows a buffer's fill or the
   calendar, and CONWIP, moved to v0.7 (owner, 2026-12-25). The result charts
