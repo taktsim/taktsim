@@ -1,0 +1,32 @@
+an ordinary day, one fitter: 435.92 parts, standard deviation 25.08
+
+is a part missing? share of cases; 'runs': judged by the spread of the runs alone; 'days': by the gaps of the ordinary days
+                                     p model ok runs: miss days: miss days: more  lost held   lost    +/-  uneven
+right model                          5  100.0 %      2.4 %      2.6 %      3.2 %     94.2 %    0.0    6.3   6.6 %
+right model                         10  100.0 %      2.0 %      2.2 %      2.4 %     95.4 %    0.0    5.0   6.2 %
+right model                         20  100.0 %      2.8 %      2.4 %      1.6 %     96.0 %    0.0    4.6   6.4 %
+weld 1 % too fast                   10  100.0 %     40.8 %      2.6 %      3.0 %     94.4 %    0.0    5.2   7.4 %
+weld 2 % too fast                   10  100.0 %     91.8 %      2.2 %      2.6 %     95.2 %    0.0    5.7  16.2 %
+weld 5 % too fast                   10    0.0 %     99.8 %          -          -          -    0.0    9.1       -
+weld 5 % slower that day            10  100.0 %    100.0 %    100.0 %      0.0 %     96.2 %   18.8    5.0   6.2 %
+weld 10 % slower that day           10  100.0 %    100.0 %    100.0 %      0.0 %     96.0 %   36.6    5.0   6.2 %
+weld 20 % slower that day           10  100.0 %    100.0 %    100.0 %      0.0 %     96.6 %   68.7    5.0   6.2 %
+2 % of the stops not listed         10   97.6 %      9.8 %      6.6 %      0.8 %     92.6 %    0.0    8.7  43.6 %
+5 % of the stops not listed         10   93.0 %     17.2 %      8.6 %      0.6 %     90.8 %    0.0   13.1  73.3 %
+10 % of the stops not listed        10   75.4 %     31.2 %     12.7 %      0.3 %     87.0 %    0.0   18.6  91.5 %
+4 h that day, right model           10  100.0 %      2.0 %      2.4 %      2.2 %     95.4 %    0.0    3.5   6.2 %
+4 h that day, weld 2 % too fast     10  100.0 %     64.8 %      1.4 %      2.6 %     96.0 %    0.0    4.0  16.2 %
+4 h that day, weld 2 % too slow     10  100.0 %      0.0 %      2.8 %      2.4 %     94.8 %    0.0    3.9  16.0 %
+12 h that day, right model          10  100.0 %      2.6 %      1.4 %      1.8 %     96.8 %    0.0    7.5   6.2 %
+12 h that day, weld 2 % too fast    10  100.0 %     97.0 %      1.0 %      1.2 %     97.8 %    0.0    8.5  16.2 %
+12 h that day, weld 2 % too slow    10  100.0 %      0.0 %      0.8 %      1.2 %     98.0 %    0.0    8.4  16.0 %
+days of 4, 8, 12 h, then 4 h, 2 %   10  100.0 %     63.6 %      2.6 %      3.2 %     94.2 %    0.0    4.0  15.8 %
+days of 4, 8, 12 h, then 8 h, 2 %   10  100.0 %     93.4 %      0.6 %      1.4 %     98.0 %    0.0    6.6  15.8 %
+days of 4, 8, 12 h, then 12 h, 2 %  10  100.0 %     98.4 %      0.2 %      0.8 %     99.0 %    0.0    9.6  15.8 %
+
+what each stop cost, in parts: replay, truth with the later stops at their times, truth with them after the same running time
+                                   stops replay  clock    ran   off by  day held mean held     sum     all  moving replay  clock  day held
+somebody at each station            1033   4.18   4.19   3.80     0.31    98.3 %    75.4 %    43.2    41.6       0
+one fitter, others as recorded      1031   4.22   4.70   4.13     0.79    91.2 %    70.6 %    43.5    43.9      74   0.76   7.23    17.6 %
+one fitter, others shortened        1031   4.68   4.70   4.13     0.37    96.5 %    72.9 %    48.2    43.9      74   7.18   7.23    91.9 %
+the same, weld 2 % too fast         1031   4.89   4.70   4.13     0.43    95.1 %    68.9 %    50.4    45.8      74   7.44   7.23    93.2 %

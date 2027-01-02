@@ -1,0 +1,28 @@
+# The line of simulate.rs with somebody at each station, to check that small simulator against taktsim.
+format: "1.0"
+model: {name: adr-0077-line}
+experiment: {type: terminating, horizon: 392h}   # 49 days of 8 hours, one after the other
+components:
+  - {id: source, type: Source}
+  - id: saw
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 50s, sigma: 0.1}
+    stops: [{stop: jam, every: {running_time: {dist: exponential, mean: 150min}}, duration: {dist: lognormal, mean: 8min, sigma: 0.8}}]
+  - {id: sawn, type: Buffer, capacity: 8 parts}
+  - id: drill
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 54s, sigma: 0.1}
+    stops: [{stop: jam, every: {running_time: {dist: exponential, mean: 150min}}, duration: {dist: lognormal, mean: 8min, sigma: 0.8}}]
+  - {id: drilled, type: Buffer, capacity: 8 parts}
+  - id: weld
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 60s, sigma: 0.1}
+    stops: [{stop: jam, every: {running_time: {dist: exponential, mean: 150min}}, duration: {dist: lognormal, mean: 8min, sigma: 0.8}}]
+  - {id: welded, type: Buffer, capacity: 8 parts}
+  - id: pack
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 52s, sigma: 0.1}
+    stops: [{stop: jam, every: {running_time: {dist: exponential, mean: 150min}}, duration: {dist: lognormal, mean: 8min, sigma: 0.8}}]
+  - {id: sink, type: Sink}
+flow:
+  - [source, saw, sawn, drill, drilled, weld, welded, pack, sink]

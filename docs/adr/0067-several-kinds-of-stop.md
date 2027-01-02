@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-12-27, PR #324)
 - Blocks: M35, M36
-- Changed since by ADR-0068 (§1, §3, §4, §6: a stop that waits for people)
+- Changed since by ADR-0068 (§1, §3, §4, §6: a stop that waits for people) and, from v0.6,
+  ADR-0077 (§2, §3, §5, §6: stops at recorded times)
 - Amends: spec §3 to §5; ADR-0022 §5, §6, §8; ADR-0036 §3, §5; ADR-0037 §5; ADR-0038 §7; ADR-0041 §5;
   ADR-0057 §5, §6
 
@@ -64,6 +65,8 @@ public logs of stops, both CC BY 4.0, say what matters: five packaging machines 
   begins when cycle 500 ends, once its unit has left and the next has been put in,** if they can
   at once. A unit in the station keeps the time it has left. `mtbf` goes on to fail first in its
   instant, so that its traces stay.
+- **Recorded stops** (ADR-0077 §1) take the place of all drawn ones of a station. They begin at their times, and of
+  two that overlap the time counts once.
 
 ### 4. The state
 
@@ -87,11 +90,12 @@ stop is under way (ADR-0068 §4). A Line stands still with either and takes its 
 - A kind's number is its place in the list.
 - A stop pauses while the station is `off` or in a planned stop of the calendar (ADR-0041 §4),
   whether or not `repairs` let its duration pass meanwhile. One that begins and ends then is not noted.
+- A recorded stop of no kind has the number 65,535 and no name (ADR-0077 §7).
 - The message format stays `taktsim-components/4`: a model without `stops` keeps every byte.
 
 ### 6. Results
 
-Only for a station with `stops`, each in the order of the list, over the run and per shift:
+Only for a station with `stops`, or one in `recorded` (ADR-0077 §7), each in the order of the list, over the run and per shift:
 
 | Metric | Rows | Counts |
 | --- | --- | --- |
