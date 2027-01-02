@@ -4,8 +4,8 @@
   condensed 2026-12-21
 - Amended 2026-12-23: after the crates, `publish.yml` also publishes the GitHub release and the
   container image, under the same approval (owner, PRs #244 and #245); §1, §2, §7
-- Changed since by ADR-0036 (nine crates, with `taktsim-adapters`); the text below is what holds
-  now
+- Changed since by ADR-0036 (nine crates, with `taktsim-adapters`) and ADR-0073 (ten, from v0.6, with
+  `taktsim-calibrate`); the text below is what holds now
 - Full text, with the guard's every condition:
   `git show c6c70f4:docs/adr/0032-publishing-from-github.md`
 - What the owner clicks: [Releasing](../releasing.md)

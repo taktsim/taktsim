@@ -141,6 +141,114 @@ fn a_rough_value_is_told() {
     assert_eq!(fitted.not_told(), [0_usize; 0]);
 }
 
+/// Two factors that only come as their product are never told apart, wherever the truth lies and
+/// whatever the last bit says. The third is told.
+#[test]
+fn two_factors_that_do_the_same_are_never_told() {
+    let mut random = Stream::new(74, StreamKey::new("plants", "truth"));
+    let mut between = |low: f64, high: f64| low + (high - low) * random.next_open01();
+    let made = |product: f64, other: f64| {
+        let (first, second) = (40.0 * product, 42.0 * other);
+        let count = 3600.0 / first.max(second);
+        [count, count * first / 3600.0, count * second / 3600.0]
+    };
+    // As rough as a plant's days, and as sharp as a check can be.
+    for spread in [0.01, 1e-5] {
+        for case in 0..2000 {
+            let (product, other) = (between(0.7, 1.5), between(0.7, 1.5));
+            let plant = made(product, other);
+            let fitted = search(&half_to_double(3), |f| {
+                let checks = made(f[0] * f[1], f[2]).into_iter().zip(plant);
+                let checks = checks.map(|(model, plant)| {
+                    let off = spread * plant;
+                    around(model, off, &[plant - off, plant + off])
+                });
+                Ok::<_, CalibrateError>(Answer::Checks(checks.collect()))
+            })
+            .unwrap();
+            assert_eq!(
+                fitted.not_told(),
+                [0, 1],
+                "case {case}, spread {spread}: {product} and {other}"
+            );
+        }
+    }
+}
+
+/// The growth alone: both checks are so sharp that the intervals are narrow, and yet each factor
+/// can nearly make up for the other.
+#[test]
+fn a_growth_above_ten_is_not_told_however_narrow_the_interval() {
+    let fitted = search(&half_to_double(2), |f| {
+        let together = around(f[0] * f[1], 1e-4, &[0.9999, 1.0001, 1.0]);
+        let nearly = around(f[0] * (f[1] + 0.05), 1e-4, &[1.0499, 1.0501, 1.05]);
+        Ok::<_, CalibrateError>(Answer::Checks(vec![together, nearly]))
+    })
+    .unwrap();
+    let sure = fitted.certainty().unwrap();
+    assert!(
+        sure.growth()
+            .iter()
+            .all(|growth| (20.0..100.0).contains(growth)),
+        "{:?}",
+        sure.growth()
+    );
+    let narrow = |(from, to): &(f64, f64)| *from > 0.9 && *to < 1.1;
+    assert!(
+        sure.intervals().iter().all(narrow),
+        "{:?}",
+        sure.intervals()
+    );
+    assert_eq!(fitted.not_told(), [0, 1]);
+}
+
+/// The interval alone: no other factor is there, but the days differ so much that the factor may
+/// be anything within its bounds.
+#[test]
+fn an_interval_over_all_of_the_bounds_is_not_told() {
+    let fitted = search(&half_to_double(1), |f| {
+        let check = around(8.0 * f[0], 0.1, &[2.0, 14.0, 5.0, 18.0, 1.0]);
+        Ok::<_, CalibrateError>(Answer::Checks(vec![check]))
+    })
+    .unwrap();
+    let growth = fitted.certainty().unwrap().growth()[0];
+    assert!((growth - 1.0).abs() < 1e-12, "{growth}");
+    assert_eq!(fitted.not_told(), [0]);
+}
+
+/// A bound of which more than a quarter of the way is read, but no more than the half-width, is
+/// not ruled out: below 0.72 nothing changes, so at 0.5 the equations read 0.267 of 0.693, and
+/// the half-width is about 0.375.
+#[test]
+fn a_bound_within_the_half_width_as_read_is_not_ruled_out() {
+    let fitted = search(&half_to_double(1), |f| {
+        let check = around(10.0 * f[0].max(0.72), 0.1, &[6.0, 14.0, 10.0, 8.0, 12.0]);
+        Ok::<_, CalibrateError>(Answer::Checks(vec![check]))
+    })
+    .unwrap();
+    let (from, to) = fitted.certainty().unwrap().intervals()[0];
+    assert_eq!(from.to_bits(), 0.5_f64.to_bits());
+    assert!((to - 1.455).abs() < 0.01, "{to}");
+    assert_eq!(fitted.certainty().unwrap().stops_mattering(), [0]);
+}
+
+/// A bound at which the model gives no value is not ruled out.
+#[test]
+fn a_bound_without_a_value_is_not_ruled_out() {
+    let fitted = search(&half_to_double(1), |f| {
+        if f[0] < 0.6 {
+            return Ok(Answer::NoValue);
+        }
+        let check = around(10.0 * f[0], 0.1, &[9.9, 10.1, 10.0]);
+        Ok::<_, CalibrateError>(Answer::Checks(vec![check]))
+    })
+    .unwrap();
+    let (from, to) = fitted.certainty().unwrap().intervals()[0];
+    assert!(from.to_bits() == 0.5_f64.to_bits() && to < 1.1, "{to}");
+    assert_eq!(fitted.at_bound(), [true]);
+    assert_eq!(fitted.not_told(), [0_usize; 0]);
+}
+
 /// The check that says most about a factor is the one with the larger slope in its own errors,
 /// not the one with the larger number.
 #[test]
@@ -291,6 +399,90 @@ fn the_interval_by_hand() {
     assert!((to - 1.02808).abs() < 1e-4, "{to}");
 }
 
+/// What the interval of one factor is with these runs, as far as they are off it, and periods.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn interval(runs: &[f64], periods: &[Option<f64>]) -> (f64, f64) {
+    let fitted = search(&half_to_double(1), |f| {
+        let runs: Vec<Option<f64>> = runs.iter().map(|off| Some(f[0] + off)).collect();
+        let check = Check::new(&runs, periods)?;
+        Ok::<_, CalibrateError>(Answer::Checks(vec![check]))
+    })
+    .unwrap();
+    fitted.certainty().unwrap().intervals()[0]
+}
+
+#[test]
+fn the_interval_by_hand_where_values_are_missing() {
+    let close = |(from, to): (f64, f64), half: f64| {
+        let (lower, upper) = (libm::exp(-half), libm::exp(half));
+        assert!((from - lower).abs() < 1e-4, "{from}, not {lower}");
+        assert!((to - upper).abs() < 1e-4, "{to}, not {upper}");
+    };
+    // The logarithm's half-widths, over the slope 1.0492 as above. Four of five periods: each
+    // counts 5/4, so the variance is 0.001 · (5/4)² / (5 · 4), and t(3) = 3.18245.
+    let four = [Some(1.01), None, Some(0.99), Some(1.02), Some(0.98)];
+    close(interval(&[0.0, 0.0], &four), 0.026_810);
+    // One period: it is taken to vary as the runs do, s² = 0.0008. With the runs' s²/2 that is
+    // 0.0012, and t(1) = 12.7062.
+    close(interval(&[-0.02, 0.02], &[Some(1.0)]), 0.419_52);
+    // One run, which varies as the periods do, s² = 0.001/3: s² + s²/4, and t(3).
+    let periods = [1.01, 0.99, 1.02, 0.98].map(Some);
+    close(interval(&[0.0], &periods), 0.061_915);
+}
+
+/// A factor is as sure as the periods in which its own check has a value allow, however many the
+/// other checks have: t(2) = 4.3027 for three, and not t(9).
+#[test]
+fn a_factor_counts_the_periods_of_its_own_check() {
+    let seldom: Vec<Option<f64>> = [1.02, 0.98, 1.0]
+        .map(Some)
+        .into_iter()
+        .chain([None; 7])
+        .collect();
+    let daily = [Some(1.02), Some(0.98)].repeat(5);
+    let fitted = search(&half_to_double(2), |f| {
+        let checks = vec![
+            Check::new(&[Some(f[0]); 2], &seldom)?,
+            Check::new(&[Some(f[1]); 2], &daily)?,
+        ];
+        Ok::<_, CalibrateError>(Answer::Checks(checks))
+    })
+    .unwrap();
+    let half = |i: usize| {
+        let (from, to) = fitted.certainty().unwrap().intervals()[i];
+        libm::log(to / from) / 2.0
+    };
+    let error = |i: usize| fitted.certainty().unwrap().covariance()[i][i].sqrt();
+    assert!((half(0) / error(0) - 4.3027).abs() < 1e-3);
+    assert!((half(1) / error(1) - 2.2622).abs() < 1e-3);
+}
+
+/// The same factors, to the last bit, on every platform (design principle 3). They change only
+/// with an intended change of the search.
+#[test]
+fn a_search_gives_the_same_bits_everywhere() {
+    let fitted = fit_line([1.23, 0.91, 1.37], 3);
+    let bits = |values: &[f64]| values.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+    let (from, to) = fitted.certainty().unwrap().intervals()[0];
+    assert_eq!(
+        bits(fitted.factors()),
+        [
+            4_608_218_258_001_735_237,
+            4_607_428_147_399_030_569,
+            4_608_848_784_751_782_110
+        ]
+    );
+    assert_eq!(
+        bits(&[fitted.score_after(), from, to]),
+        [
+            4_553_386_157_765_228_601,
+            4_602_678_819_172_646_912,
+            4_609_532_749_397_410_417
+        ]
+    );
+    assert_eq!(fitted.evaluations(), 21);
+}
+
 /// 1,000 plants of 10 periods, each with two checks that vary together: the 95 % intervals hold
 /// the true factors in 93 to 97 % of them (spec §6). Seeds fixed when the test was written.
 #[test]
@@ -326,6 +518,24 @@ fn intervals_hold_the_truth_as_often_as_they_say() {
     );
 }
 
+/// The truth of the third factor is out of reach, and the other two creep along the line on which
+/// both stations are equally slow. The search gives up after its most rounds, and then no factor
+/// counts as told.
+#[test]
+fn a_search_that_creeps_ends_and_tells_nothing() {
+    let truth = [
+        1.386_528_896_280_022_8,
+        0.449_542_095_122_565_43,
+        2.072_022_556_842_934_5,
+    ];
+    let fitted = fit_line(truth, 3);
+    assert_eq!(fitted.ended(), Ended::Stopped);
+    assert!(fitted.evaluations() < 300, "{}", fitted.evaluations());
+    assert!(fitted.score_after() < fitted.score_before());
+    assert_eq!(fitted.certainty(), None);
+    assert_eq!(fitted.not_told(), [0, 1, 2]);
+}
+
 proptest! {
     /// Wherever the truth lies, the search ends within the bounds, no worse than it began, and
     /// gives the same again.
@@ -337,10 +547,13 @@ proptest! {
         let fitted = fit_line(truth, checks);
         prop_assert!(fitted.score_after() <= fitted.score_before());
         prop_assert!(fitted.factors().iter().all(|f| (0.5..=2.0).contains(f)));
-        let sure = fitted.certainty().unwrap();
         let inside = |((from, to), f): (&(f64, f64), &f64)| from <= f && f <= to;
         prop_assert!(fitted.not_told().len() >= 3 - checks);
-        prop_assert!(sure.intervals().iter().zip(fitted.factors()).all(inside));
+        // About one in ten thousand has too many rounds; see the test above.
+        prop_assert_eq!(fitted.certainty().is_none(), fitted.ended() == Ended::Stopped);
+        if let Some(sure) = fitted.certainty() {
+            prop_assert!(sure.intervals().iter().zip(fitted.factors()).all(inside));
+        }
         prop_assert_eq!(&fitted, &fit_line(truth, checks));
     }
 }

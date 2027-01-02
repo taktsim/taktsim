@@ -8,7 +8,7 @@ use crate::linear::{growth, normal, solve};
 use crate::{Bounds, CalibrateError};
 
 /// Keeps the equations solvable where two factors do the same. Far below what any check tells.
-const TINY: f64 = 1e-9;
+const TINY: f64 = 1e-6;
 
 /// The most a factor's interval may widen because the other factors are free too. Beyond it the
 /// checks do not tell it from them (ADR-0073 §3).
@@ -70,11 +70,18 @@ impl Estimate {
         let by_checks = normal(slopes, &all);
         let moves = moves(&by_checks, slopes);
         let covariance = covariance(&moves, all.len(), checks);
-        let t = StudentT::new(degrees_of_freedom(checks))?.critical_value(ConfidenceLevel::DEFAULT);
+        let told_by: Vec<Option<usize>> = all.iter().map(|&i| most(slopes, i)).collect();
+        let t = told_by
+            .iter()
+            .map(|&by| {
+                let t = StudentT::new(degrees_of_freedom(checks, by))?;
+                Ok(t.critical_value(ConfidenceLevel::DEFAULT))
+            })
+            .collect::<Result<Vec<f64>, CalibrateError>>()?;
         let growth: Vec<f64> = all.iter().map(|&i| growth(slopes, i)).collect();
         let half_width = |&i: &usize| {
             if growth[i].is_finite() {
-                t * covariance[i][i].sqrt()
+                t[i] * covariance[i][i].sqrt()
             } else {
                 f64::INFINITY
             }
@@ -83,7 +90,7 @@ impl Estimate {
         let ends = at.iter().zip(&half_widths);
         Ok(Self {
             certainty: Certainty {
-                told_by: all.iter().map(|&i| most(slopes, i)).collect(),
+                told_by,
                 growth,
                 intervals: ends
                     .map(|(at, half)| (exp(at - half), exp(at + half)))
@@ -113,12 +120,17 @@ impl Estimate {
             .map(|((here, there), moves)| here.in_errors(there.gap() - here.gap()) * moves[i])
             .sum();
         if read.abs() <= self.half_widths[i] || read / way < LEAST_OF_THE_WAY {
-            let (from, to) = &mut self.certainty.intervals[i];
-            *from = from.min(limit);
-            *to = to.max(limit);
-            if !self.certainty.stops_mattering.contains(&i) {
-                self.certainty.stops_mattering.push(i);
-            }
+            self.leave_open(i, limit);
+        }
+    }
+
+    /// Takes the interval of factor `i` to `limit`, which nothing rules out.
+    pub(crate) fn leave_open(&mut self, i: usize, limit: f64) {
+        let (from, to) = &mut self.certainty.intervals[i];
+        *from = from.min(limit);
+        *to = to.max(limit);
+        if !self.certainty.stops_mattering.contains(&i) {
+            self.certainty.stops_mattering.push(i);
         }
     }
 }
@@ -188,7 +200,8 @@ impl Certainty {
     }
 
     /// The factors, by position, with a bound that the slopes rule out and the model, tried
-    /// there, does not: somewhere on the way the checks stop reacting to them. The intervals of
+    /// there, does not: somewhere on the way the checks stop reacting to them, or the model gives
+    /// no value there. The intervals of
     /// the other factors may then be too narrow as well, since they rest on the same slopes.
     /// Every factor whose interval reaches a bound, for whatever reason, is in
     /// [`Fitted::at_bound`](crate::Fitted::at_bound).
@@ -229,18 +242,18 @@ fn most(slopes: &[Vec<f64>], i: usize) -> Option<usize> {
     best.map(|(check, _)| check)
 }
 
-/// One less than the periods, or than the runs where only one period was measured.
-fn degrees_of_freedom(checks: &[Check]) -> u32 {
-    let most = |side: Side| {
-        let counts = checks.iter().map(|check| side(check).count);
-        counts.max().unwrap_or(0)
-    };
-    let periods = most(Check::measured);
-    let values = if periods > 1 {
-        periods
-    } else {
-        most(Check::simulated)
-    };
+/// One less than the periods in which the check that tells most of a factor has a value, which
+/// are all of them for most checks (ADR-0073 §3). Where it has a single one, its spread is that
+/// of the runs, and so is their number, up to that of the periods if there are several.
+fn degrees_of_freedom(checks: &[Check], told_by: Option<usize>) -> u32 {
+    let values = told_by.and_then(|by| checks.get(by)).map_or(1, |check| {
+        let (periods, all) = (check.measured().count, check.measured().values.len());
+        match (periods, u32::try_from(all).unwrap_or(u32::MAX)) {
+            (1, 1) => check.simulated().count,
+            (1, all) => check.simulated().count.min(all),
+            (periods, _) => periods,
+        }
+    });
     values.saturating_sub(1).max(1)
 }
 
