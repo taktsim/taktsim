@@ -1,0 +1,11 @@
+format: "1.0"
+model: {name: closed-on-tuesday, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 2d}
+components:
+  - {id: source, type: Source}
+  - {id: cut, type: Machine, cycle_time: 10min}
+  - {id: sink, type: Sink}
+  - {id: day, type: ShiftCalendar, pattern: [{shift: early, days: [mon, tue], from: "06:00", to: "14:00"}]}
+flow: [[source, cut, sink]]
+shifts: [{calendar: day, applies_to: [cut], work: pause}]
+exceptions: [{date: "2026-03-03", calendar: day, closed: true}]

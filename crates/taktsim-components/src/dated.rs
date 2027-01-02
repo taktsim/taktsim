@@ -512,6 +512,46 @@ fn check_overlaps(
     }
 }
 
+/// The first and the last date of the run of `document`, if it has exceptions and none of them is
+/// about a date in the run: they change nothing then, as when the year is mistyped. A model may
+/// mean that, as one list serves many runs (ADR-0074 §1), so it loads. A shift of one of the two
+/// dates before the run may reach into it, so an exception on those counts as one in the run.
+///
+/// ```
+/// use taktsim_model::{Format, Loader};
+///
+/// let registry = taktsim_components::standard()?;
+/// let model = Loader::new(registry.catalog()).load_str(
+///     "format: \"1.0\"\nmodel: {name: m}\n\
+///      experiment: {type: terminating, horizon: 1d, start: \"2026-03-02T06:00:00+01:00\"}\n\
+///      components:\n\
+///      - {id: source, type: Source, interarrival: 1min}\n\
+///      - {id: sink, type: Sink}\n\
+///      - {id: day, type: ShiftCalendar, pattern: [{shift: early, days: [mon], from: \"06:00\", to: \"14:00\"}]}\n\
+///      flow: [[source, sink]]\n\
+///      exceptions: [{date: \"2027-03-01\", calendar: day, closed: true}]\n",
+///     Format::Yaml,
+/// )?;
+/// let (first, last) = taktsim_components::exceptions_outside_the_run(model.document())
+///     .ok_or("none is in the run")?;
+/// assert_eq!((first.to_string(), last.to_string()), ("2026-03-02".into(), "2026-03-03".into()));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[must_use]
+pub fn exceptions_outside_the_run(document: &Document) -> Option<(Date, Date)> {
+    let experiment = document.experiment();
+    let (start, local) = (experiment.start()?.instant(), experiment.local_time()?);
+    let horizon = i64::try_from(experiment.horizon().as_nanos()).unwrap_or(i64::MAX);
+    // The run ends before its last instant, so midnight is of the date before.
+    let end = start.as_unix_nanos().saturating_add(horizon - 1);
+    let (first, _) = local.date_of(start);
+    let (last, _) = local.date_of(Timestamp::from_unix_nanos(end));
+    let reached = first.previous().previous()..=last;
+    let exceptions = document.exceptions();
+    let outside = exceptions.iter().all(|e| !reached.contains(&e.date()));
+    (outside && !exceptions.is_empty()).then_some((first, last))
+}
+
 /// Whether an exception of `document` is about the group or calendar `id`.
 pub(crate) fn names(document: &Document, id: &str) -> bool {
     document.exceptions().iter().any(|e| e.of().id() == id)
