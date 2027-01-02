@@ -14,6 +14,7 @@ use taktsim_model::Model;
 use taktsim_run::{Diagnostic, Failure, FailureClass, model_warnings};
 use taktsim_units::SimDuration;
 
+use super::fit::Fit;
 use super::layout::LayoutFile;
 use super::say::Voice;
 use super::shapes::ShapesFile;
@@ -32,6 +33,9 @@ const _: () = assert!(MAX_SAVED / 3 * 4 < 512 * MIB);
 
 /// What the person has to know of the file before they give it to anybody (ADR-0072 §3).
 const HOLDS: &str = "It holds the whole model and this run, for everybody who gets the file.";
+/// The same of a page with how well the line fits.
+const HOLDS_MEASURED: &str =
+    "It holds the whole model, this run and what was measured, for everybody who gets the file.";
 
 /// What the page needs besides its script and its style: the licences of all that is in it.
 const LICENCES: [&str; 4] = [
@@ -54,11 +58,11 @@ pub(super) fn of_model(
     target: &Path,
     path: &Path,
     model: &Model,
-    registry: Arc<Registry<Flow>>,
+    (registry, fit): (Arc<Registry<Flow>>, Option<Arc<Fit>>),
     at: Option<SimDuration>,
     format: Format,
 ) -> Result<u8, Failure> {
-    let saving = Saving::start(target, file_name(path), registry, at, format)?;
+    let saving = Saving::start(target, file_name(path), (registry, fit), at, format)?;
     let Recording { shown, voice, .. } = &saving.recording;
     let mut shapes = ShapesFile::beside(path);
     let layout = LayoutFile::beside(path);
@@ -85,8 +89,9 @@ pub(super) fn of_run(
         registry,
         name,
         run,
+        fit,
     } = stored;
-    let saving = Saving::start(target, name, registry, at, format)?;
+    let saving = Saving::start(target, name, (registry, fit), at, format)?;
     saving.warn(placeless(model_warnings(run.model())));
     let ran = saving.recording.play(run);
     saving.finish(ran)
@@ -104,7 +109,7 @@ impl<'a> Saving<'a> {
     fn start(
         target: &'a Path,
         name: String,
-        registry: Arc<Registry<Flow>>,
+        (registry, fit): (Arc<Registry<Flow>>, Option<Arc<Fit>>),
         at: Option<SimDuration>,
         format: Format,
     ) -> Result<Self, Failure> {
@@ -124,6 +129,7 @@ impl<'a> Saving<'a> {
             registry,
             number: 1,
             name,
+            fit,
             purpose: Purpose::Saved,
             shown: Arc::new(shown),
             cancel: Arc::new(AtomicBool::new(false)),
@@ -152,8 +158,13 @@ impl<'a> Saving<'a> {
     /// Writes the page if the run went well, and says so. The exit code.
     fn finish(self, ran: Result<(), FailureClass>) -> Result<u8, Failure> {
         let Recording {
-            name, shown, voice, ..
+            name,
+            shown,
+            voice,
+            fit,
+            ..
         } = &self.recording;
+        let holds = if fit.is_some() { HOLDS_MEASURED } else { HOLDS };
         if let Err(class) = ran {
             voice.finish();
             return Ok(exit_for_failure(class));
@@ -163,7 +174,7 @@ impl<'a> Saving<'a> {
         let file = self.target.display();
         let saved = format!("The run of {name} is saved as a web page: {file}");
         if self.format.is_json() {
-            let mut line = Diagnostic::progress("view.saved", format!("{saved}. {HOLDS}"));
+            let mut line = Diagnostic::progress("view.saved", format!("{saved}. {holds}"));
             line.file = Some(file.to_string());
             voice.say_surely(&line);
             voice.finish();
@@ -171,7 +182,7 @@ impl<'a> Saving<'a> {
         }
         voice.finish();
         let about = "It opens in any browser, also without taktsim.";
-        Ok(print(&format!("{saved}\n{about} {HOLDS}\n"), self.format))
+        Ok(print(&format!("{saved}\n{about} {holds}\n"), self.format))
     }
 }
 

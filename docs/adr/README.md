@@ -92,6 +92,7 @@ measurements.
 | [0075](0075-what-is-wrong-in-a-plants-data.md) | `check-data` names each fault in measured data with its row, and says how much of them can be used | accepted | M48 |
 | [0076](0076-a-run-that-starts-with-units.md) | `fill` says which units are where when a run starts, and how much of its cycle each still needs; they count in the results and have no lead time | accepted | M47 |
 | [0077](0077-what-each-stop-of-a-day-cost.md) | `stop-costs` plays a day again with the stops it had and without each of them; missing parts are judged by the ordinary days | accepted | M51 |
+| [0078](0078-how-well-a-line-fits-in-the-viewer.md) | `view --fit` shows the values of `calibrate` or `compare` at the stations of the same line | proposed | M50 |
 
 Open decisions from spec §15 that do **not** block v0.1, to be written
 before the tier that needs them: async boundary (with the network adapters; roadmap,
