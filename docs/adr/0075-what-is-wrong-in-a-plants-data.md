@@ -1,6 +1,6 @@
 # ADR-0075: What is wrong in a plant's data
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2027-01-02, PR #375)
 - Blocks: M48, M49
 - Amends: spec §5, §8 and §10; ADR-0017 ("Not now"); ADR-0019 (one more command)
 

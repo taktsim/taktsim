@@ -1122,7 +1122,7 @@ fn more_24_take_a_run_with_you() {
 }
 
 /// Explore more, step 26: the report names the rows that are wrong in the page's file, the
-/// missing three quarters of an hour among them, and says nothing of the week it was made from.
+/// missing hour among them, and says nothing of the week it was made from.
 #[test]
 fn more_26_what_is_wrong_with_the_data() {
     let walk = walk(&Page::More.step(26));
