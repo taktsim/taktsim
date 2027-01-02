@@ -166,7 +166,7 @@ pub use seeds::{MAX_SEEDS, MAX_SHORT_LIST, ParseSeedError, SeedSpec, expand_seed
 pub use shapes::{
     SHAPES_CHECK_FORMAT, Shapes, ShapesCheck, StationShape, UnitShape, check_shapes, shapes_file,
 };
-pub use stop_costs::{DEFAULT_STOPS, STOP_COSTS_SEEDS, StopCostsRequest, stop_costs};
+pub use stop_costs::{DEFAULT_STOPS, DayOfStops, STOP_COSTS_SEEDS, StopCostsRequest, stop_costs};
 pub use stop_costs_document::{
     CarriedStop, CostIfWaiting, CountedParts, DayParts, LineDay, OrdinaryDays, ReplayedDay,
     STOP_COSTS_FORMAT, StillDrawn, StopCost, StopCostsDocument, StopsNotTried, StopsTogether,

@@ -181,10 +181,164 @@ pub fn stop_costs<D: Domain>(
     registry: &Registry<D>,
     request: &StopCostsRequest<'_>,
 ) -> Result<StopCostsDocument, Failure> {
-    let deadline = request.max_seconds.map(|time| Instant::now() + time);
-    let asked = Asked::read(registry, request)?;
-    let line = asked.line(registry, request)?;
-    line.answer(registry, request, deadline)
+    DayOfStops::play(registry, request).map(|day| day.document)
+}
+
+/// A day whose stops were tried, kept to play it again without some of them (ADR-0077 §8).
+///
+/// ```
+/// use taktsim_components::{Flow, Registry};
+/// use taktsim_run::{DayOfStops, Failure, StopCostsRequest};
+///
+/// /// What the day makes more without the first stop and the one that cost the most.
+/// fn without_two(registry: &Registry<Flow>, request: &StopCostsRequest<'_>) -> Result<Option<f64>, Failure> {
+///     let day = DayOfStops::play(registry, request)?;
+///     let worst = day.document().stops.first().map_or(1, |stop| stop.number);
+///     Ok(day.without(registry, &[1, worst])?.map(|both| both.parts.value))
+/// }
+/// ```
+pub struct DayOfStops {
+    line: Line,
+    seeds: Vec<Option<u64>>,
+    /// What each run made on the day; empty if time ran out before.
+    made: Vec<f64>,
+    document: StopCostsDocument,
+}
+
+impl DayOfStops {
+    /// Plays the day and tries its stops, as [`stop_costs`] does.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`stop_costs`].
+    ///
+    /// ```
+    /// use taktsim_components::{Flow, Registry};
+    /// use taktsim_run::{DayOfStops, Failure, StopCostsRequest};
+    ///
+    /// fn played(registry: &Registry<Flow>, request: &StopCostsRequest<'_>) -> Result<DayOfStops, Failure> {
+    ///     DayOfStops::play(registry, request)
+    /// }
+    /// ```
+    pub fn play<D: Domain>(
+        registry: &Registry<D>,
+        request: &StopCostsRequest<'_>,
+    ) -> Result<Self, Failure> {
+        let deadline = request.max_seconds.map(|time| Instant::now() + time);
+        let asked = Asked::read(registry, request)?;
+        let line = asked.line(registry, request)?;
+        let draws = registry.draws_random(line.base.document());
+        let seeds = seeds_of(draws, request.seeds)?;
+        let (document, made) = line.answer(registry, request, &seeds, deadline)?;
+        Ok(Self {
+            line,
+            seeds,
+            made,
+            document,
+        })
+    }
+
+    /// What was found.
+    ///
+    /// ```
+    /// fn answer(day: &taktsim_run::DayOfStops) -> &str { &day.document().answer }
+    /// ```
+    #[must_use]
+    pub const fn document(&self) -> &StopCostsDocument {
+        &self.document
+    }
+
+    /// When the day begins, counted from the start of the run.
+    ///
+    /// ```
+    /// fn hours_before(day: &taktsim_run::DayOfStops) -> f64 { day.begins().as_secs_f64() / 3600.0 }
+    /// ```
+    #[must_use]
+    pub fn begins(&self) -> SimDuration {
+        SimDuration::from_nanos(self.line.window(self.line.day).0)
+    }
+
+    /// The seed of its first run; `None` for a model that draws nothing.
+    ///
+    /// ```
+    /// fn is_exact(day: &taktsim_run::DayOfStops) -> bool { day.first_seed().is_none() }
+    /// ```
+    #[must_use]
+    pub fn first_seed(&self) -> Option<u64> {
+        self.seeds.first().copied().flatten()
+    }
+
+    /// The model that was run, up to the end of the day, without the stops of these numbers.
+    ///
+    /// # Errors
+    ///
+    /// `Invalid` for a number that no stop of the day has (`stop_costs.without`).
+    ///
+    /// ```
+    /// use taktsim_components::{Flow, Registry};
+    /// use taktsim_run::{DayOfStops, Failure};
+    ///
+    /// fn undisturbed(registry: &Registry<Flow>, day: &DayOfStops) -> Result<taktsim_model::Model, Failure> {
+    ///     let all: Vec<u32> = day.document().stops.iter().map(|stop| stop.number).collect();
+    ///     day.model(registry, &all)
+    /// }
+    /// ```
+    pub fn model<D: Domain>(
+        &self,
+        registry: &Registry<D>,
+        without: &[u32],
+    ) -> Result<Model, Failure> {
+        self.line.check_without(without)?;
+        let (stops, end) = (self.line.left_out(without), self.line.end);
+        self.line.asked.replay(registry, end, &stops)
+    }
+
+    /// What the day makes more without the stops of these numbers, all together; `None` where
+    /// the day has no costs, because the model was not shown to fit its line or time ran out.
+    ///
+    /// # Errors
+    ///
+    /// `Invalid` for a number that no stop of the day has (`stop_costs.without`); `RunFailed`
+    /// if a run fails.
+    ///
+    /// ```
+    /// use taktsim_components::{Flow, Registry};
+    /// use taktsim_run::{DayOfStops, Failure};
+    ///
+    /// fn more(registry: &Registry<Flow>, day: &DayOfStops) -> Result<Option<f64>, Failure> {
+    ///     Ok(day.without(registry, &[3, 5])?.map(|both| both.parts.value))
+    /// }
+    /// ```
+    pub fn without<D: Domain>(
+        &self,
+        registry: &Registry<D>,
+        numbers: &[u32],
+    ) -> Result<Option<StopsTogether>, Failure> {
+        self.line.check_without(numbers)?;
+        let stops: Vec<u32> = BTreeSet::from_iter(numbers.iter().copied())
+            .into_iter()
+            .collect();
+        if stops.is_empty() || self.made.is_empty() || !self.document.has_an_answer() {
+            return Ok(None);
+        }
+        let runs = Runs {
+            registry,
+            seeds: &self.seeds,
+            check: self.line.check(),
+            deadline: None,
+        };
+        let variant = [self.line.left_out(&stops)];
+        let parts = self.line.parts_without(&runs, &variant, &self.made)?;
+        Ok(parts
+            .into_iter()
+            .flatten()
+            .next()
+            .map(|parts| StopsTogether {
+                one_by_one: one_by_one(&self.document.stops, &stops),
+                stops,
+                parts,
+            }))
+    }
 }
 
 fn invalid(diagnostic: Diagnostic) -> Failure {
@@ -822,25 +976,25 @@ struct Usual {
 }
 
 impl Line {
+    /// The document, and what each run made on the day.
     fn answer<D: Domain>(
-        self,
+        &self,
         registry: &Registry<D>,
         request: &StopCostsRequest<'_>,
+        seeds: &[Option<u64>],
         deadline: Option<Instant>,
-    ) -> Result<StopCostsDocument, Failure> {
+    ) -> Result<(StopCostsDocument, Vec<f64>), Failure> {
         let hours = Hours::of(self.base.document());
-        let draws = registry.draws_random(self.base.document());
-        let seeds = seeds_of(draws, request.seeds)?;
         let runs = Runs {
             registry,
-            seeds: &seeds,
+            seeds,
             check: self.check(),
             deadline,
         };
-        let mut document = self.document::<D>(&hours, &seeds);
+        let mut document = self.document::<D>(&hours, seeds);
         let Some(base) = self.base(&runs)? else {
             Self::out_of_time(&mut document);
-            return Ok(document);
+            return Ok((document, Vec::new()));
         };
         let of_day = base.parts.get(self.day).cloned().unwrap_or_default();
         document.replayed.parts = mean(&of_day);
@@ -864,11 +1018,11 @@ impl Line {
                 reason: "cannot_tell_yet".to_owned(),
                 stops,
             });
-            return Ok(document);
+            return Ok((document, of_day));
         }
         self.missing(&base, &hours, &ordinary, &mut document)?;
         self.costs(&runs, &of_day, &hours, request, &mut document)?;
-        Ok(document)
+        Ok((document, of_day))
     }
 
     fn check(&self) -> &Check {
@@ -1535,16 +1689,19 @@ fn larger(stop: &StopCost) -> Option<f64> {
     Some(waiting.map_or(cost, |waiting| waiting.max(cost)))
 }
 
+/// The sum of the costs of the stops with these `numbers`, each by itself; `None` if one of
+/// them was not tried.
+fn one_by_one(stops: &[StopCost], numbers: &[u32]) -> Option<f64> {
+    let costs = numbers.iter().map(|number| {
+        let stop = stops.iter().find(|stop| stop.number == *number)?;
+        stop.cost.as_ref().map(|cost| cost.value)
+    });
+    costs.sum()
+}
+
 /// The sums of the single costs, beside what the stops cost together.
 fn add_up(document: &mut StopCostsDocument) {
-    let sum = |together: &StopsTogether| {
-        let costs = together.stops.iter().map(|number| {
-            let stop = document.stops.iter().find(|stop| stop.number == *number);
-            stop.and_then(|stop| stop.cost.as_ref())
-                .map(|cost| cost.value)
-        });
-        costs.sum::<Option<f64>>()
-    };
+    let sum = |together: &StopsTogether| one_by_one(&document.stops, &together.stops);
     let all = document.all_together.as_ref().and_then(sum);
     let some = document.without.as_ref().and_then(sum);
     if let Some(together) = &mut document.all_together {
