@@ -114,7 +114,8 @@ gives no model where the data cannot tell. Explore more, step 30, finds the weld
 **And what did yesterday's stops cost?** With a model that fits and the plant's list of stops,
 `taktsim stop-costs` plays the day again with just these stops and without each of them. It says how many
 parts each one cost, and how many are missing that no stop in the list explains. In Explore more, step 32,
-that leads to a stop of 24 minutes that nobody had counted.
+that leads to a stop of 24 minutes that nobody had counted. With `--view` you see that day in the browser,
+strike a stop out there, and watch the day without it.
 
 ## 6. Try a change, and see whether it really helps
 

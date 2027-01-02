@@ -2,7 +2,8 @@
 
 - Status: accepted (2026-12-23, PR #266); §2, §3 and §6 extended by ADR-0064 (`view focus`, stored
   runs), §2 and §3 by ADR-0065 (the layout file), §2 by ADR-0066 (shapes) and ADR-0071 (what to change
-  first), §2 and §6 by ADR-0072 (`--save`), §2 and §6 by M41 (the model's warnings) and by ADR-0078 (`--fit`)
+  first), §2 and §6 by ADR-0072 (`--save`), §2 and §6 by M41 (the model's warnings) and by ADR-0078 (`--fit`),
+  §2 and §3 by ADR-0077 (the stops of a day)
 - Changes: spec §12, §14 and §15 (async boundary); ADR-0019 §7, which gains `view`; the roadmap (M30, D7, M32)
 
 ## Context
@@ -41,13 +42,14 @@ endian, of what follows), a kind (one byte), and the payload.
 | 8 | what to change first, for the page of `explain --view`: the document of `explain` (ADR-0071 §7) |
 | 9 | `{file, warnings}`: what the model says and may not mean, as `validate` warns of it; an empty list if nothing |
 | 10 | how well the line fits measured data (ADR-0078), or that the document is about the line before an edit |
+| 11 | the stops of a day, for the page of `stop-costs --view` (ADR-0077 §8): its document, when the day begins, which stops are struck out, and what the day makes more without them, or that this is still tried; then it comes again |
 | 4 | nothing; sent after 5 s of silence, so that both sides notice a lost connection |
 
 The payloads of 0 to 2 are ADR-0061's; the messages in 3 are the loader's, in English, under a
 heading in the viewer's language (owner, 2026-12-23). A page that connects late gets the current
 recording from its start. Right after each header it hears of the errors of the last edit, or that
 there are none, so a page that comes back to a long recording does not wait for that; why a run
-failed comes only after its end. Kinds 8 and 10 come before the first block; a recording that gets there
+failed comes only after its end. Kinds 8, 10 and 11 come before the first block; a recording that gets there
 without one has none, whatever the page showed before. Kind 9 is about the file as it is now: it comes
 with each recording and when an edit changes it, also one that only moves a warning to another line;
 and before the first recording, as its model may be one that loads and cannot be run.
@@ -67,7 +69,7 @@ again once it is seen: only six windows in sight at once keep a new one from loa
 | Another machine | the server listens on 127.0.0.1 alone; no option changes that |
 | A web page whose own name points to 127.0.0.1 (DNS rebinding) | `Host` must be `127.0.0.1` or `localhost` with this port |
 | Any other web page, also one served on this machine | refused by `Origin` and `Sec-Fetch-Site`, for every file; no CORS header is sent; no page can frame it. A browser too old to send `Sec-Fetch-Site` may get the bytes for a script or an image; `Cross-Origin-Resource-Policy: same-origin` then keeps them from the page. A link to `/` works |
-| Whoever wants to change something | all is `GET` but `POST /focus`, which moves the page and is refused to every browser (ADR-0064), and `PUT layout`, which writes one file, for this page only (ADR-0065) |
+| Whoever wants to change something | all is `GET` but `POST /focus`, which moves the page and is refused to every browser (ADR-0064), and two for this page only: `PUT layout`, which writes one file (ADR-0065), and `PUT without`, which strikes stops of a day out or brings them back, `{"out": [3], "back": []}`, and writes nothing (ADR-0077) |
 
 Nothing is kept in the browser's cache (`no-store`). A tab left open can still meet a newer program
 on the same port: the page compares the build in the recording's header with its own, and loads

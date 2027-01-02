@@ -2477,5 +2477,10 @@ because the fitter was still at the saw, and nobody wrote that down. So stop 4 h
 
 What would the day have been without both? Add `--without 4,5`.
 
+To see the day on the line, add `--view`. The page plays this Tuesday alone, and each station carries the
+number of its worst stop. Click stop 6 in the list on the right: it is 11:30, the welder stands, and nobody
+is there. Then take its tick away. The day is played again without it, the gap in the welder's row at the
+bottom is gone, and a few seconds later you read that the day makes 23.9 parts more. Ctrl+C ends the page.
+
 **Look for:** Which stops does your plant write down, and which does it not? Would you have guessed
 the worst one of yesterday from how long it took?
