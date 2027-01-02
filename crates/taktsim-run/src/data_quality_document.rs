@@ -37,7 +37,7 @@ record! {
     ///
     /// fn is_whole(check: &CheckQuality) -> bool { check.score == 1.0 }
     /// ```
-    pub struct CheckQuality ("the data of a check", "{index: 0, metric: throughput(sink), entity: Line 1, signals: [good], kind: events, rows: 900, faulty_rows: 9, seconds: 144000, seconds_lost: 0, score: 0.99}") {
+    pub struct CheckQuality ("the data of a check", "{index: 0, metric: throughput(sink), entity: Line 1, signals: [good], kind: events, rows: 900, faulty_rows: 9, seconds: 144000, seconds_lost: 0, score: 0.99, wanted: 0.98}") {
         req index: u64 => "The check's position in the checks file, from 0.",
         req metric: String => "Its metric, with its row in brackets, as a checks file writes it.",
         opt entity: Option<String> => "The entity of the rows it reads, as in the data; absent for a check of every order, whose rows each name one.",
@@ -48,6 +48,7 @@ record! {
         req seconds: f64 => "The time of the periods; in a model with shift calendars, only the working time in them.",
         req seconds_lost: f64 => "How much of it the other faults spoil: each whole period that they leave without a value, and a time without rows in which a checked station worked on.",
         req score: f64 => "The share of `seconds` not lost, times the share of `rows` not faulty.",
+        req wanted: f64 => "The least `score` that is enough: 0.98 where every row counts or divides the time, which are parts as `events`, stops and `state_shares`; 0.9 for all others.",
     }
 }
 
@@ -73,7 +74,7 @@ record! {
     /// fn place(fault: &DataFault) -> Option<u64> { fault.row }
     /// ```
     pub struct DataFault ("a fault of the data", "{kind: missing_value, certain: true, checks: [0], row: 812, message: row 812 has no value, fix: write the value}") {
-        req kind: String => "`missing_value`, `implausible`, `ambiguous_local_time`, `overlapping_interval`, `counter_decreased`, `no_rows`, `gap`, `no_reading_at_bound`, `no_reported_value` or `unknown_at_start`; or `quiet_period`, `silence`, `unchanged`, `repeated_row`, `order_without_rows`, `order_not_finished` or `order_not_in_model`, which can also be true of the plant. An open word.",
+        req kind: String => "`missing_value`, `implausible`, `ambiguous_local_time`, `overlapping_interval`, `counter_decreased`, `no_rows`, `gap`, `no_reading_at_bound`, `no_reported_value` or `unknown_at_start`; or `lengths_missing`, `quiet_period`, `silence`, `unchanged`, `repeated_row`, `order_without_rows`, `order_not_finished` or `order_not_in_model`, which can also be true of the plant. An open word.",
         req certain: bool => "Whether the data are wrong, or miss what a check needs, for sure. If not, only the plant can say: a line that stood still looks the same as a hole in the data.",
         req checks: Vec<u64> => "The positions of the checks that read these data.",
         opt entity: Option<String> => "Whose data; absent if no check has any.",
@@ -101,11 +102,11 @@ record! {
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct DataQualityDocument {
-    /// Whether `score` is at least `wanted`.
+    /// Whether the score of every check is at least what it wants.
     pub passed: bool,
-    /// The lowest score of a check, from 0 to 1.
+    /// The score of the check that lacks the most, or has the least to spare, from 0 to 1.
     pub score: f64,
-    /// The least score with which the command passes.
+    /// The least score that is enough for that check.
     pub wanted: f64,
     /// The hash of the model.
     pub model_hash: ModelHash,
@@ -179,10 +180,13 @@ impl Record for DataQualityDocument {
         let taktsim_version = fields.required("taktsim_version");
         fields.describe_key(
             "passed",
-            "Whether `score` is at least `wanted`: exit 0, otherwise 5. A `silence` or `unchanged` among `faults` can still be a hole: it lowers the score only if a station's states show that it worked on.",
+            "Whether the `score` of every check is at least its `wanted`: exit 0, otherwise 5. A `silence` or `unchanged` among `faults` can still be a hole: it lowers the score only if a station's states show that it worked on.",
         );
-        fields.describe_key("score", "How much of the data can be used, from 0 to 1: the lowest `score` of a check, since a model fitted to one poor signal is a poor model.");
-        fields.describe_key("wanted", "The least score with which the command passes.");
+        fields.describe_key("score", "How much of the data can be used, from 0 to 1: the `score` of the check that lacks the most of its `wanted`, or has the least to spare, since a model fitted to one poor signal is a poor model.");
+        fields.describe_key(
+            "wanted",
+            "The `wanted` of that check, so the command passes when `score` is at least this.",
+        );
         fields.describe_key(
             "model_hash",
             "The model whose periods and components the checks name.",

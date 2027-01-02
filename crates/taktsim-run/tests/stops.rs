@@ -335,6 +335,52 @@ fn a_plants_list_of_stops_by_hand() {
     assert!(text.contains("longest stop: jam"), "{text}");
 }
 
+/// A stop whose length nobody wrote down still came: it counts, also where it is the only row
+/// of a period, and the average length leaves it out.
+#[test]
+#[allow(clippy::unwrap_used)] // Test.
+fn a_stop_without_a_length_counts() {
+    let list = LIST.replace("06:10:00Z,Cut,jam,2,", "06:10:00Z,Cut,jam,,");
+    let data = "data: {entity: Cut, signal: [jam, foil jam], kind: events}";
+    let number =
+        &format!("metric: \"stops(cut)[stop=jam]\", {data}, threshold: {{absolute: 1 stops}}");
+    let length =
+        &format!("metric: \"stop_length(cut)[stop=jam]\", {data}, threshold: {{absolute: 30s}}");
+    let measured = |list: &str, checks: &[&str]| -> Vec<Option<f64>> {
+        let document = compared(list, checks).unwrap();
+        document
+            .checks
+            .iter()
+            .map(|check| check.measured.value)
+            .collect()
+    };
+    // The jams that ended in the hour took 3 and 4 min.
+    assert_eq!(measured(&list, &[number, length]), [Some(3.0), Some(210.0)]);
+    let unused = |checks: &[&str]| {
+        let document = compared(&list, checks).unwrap();
+        let groups = document.unused.iter();
+        groups
+            .filter(|group| group.reason == "missing_value")
+            .count()
+    };
+    assert_eq!((unused(&[number, length]), unused(&[length])), (0, 1));
+    let only = list
+        .lines()
+        .filter(|row| !row.contains("cleaning"))
+        .map(|row| {
+            row.rsplit_once(',')
+                .unwrap()
+                .0
+                .rsplit_once(',')
+                .unwrap()
+                .0
+                .to_owned()
+                + ",,min\n"
+        })
+        .collect::<String>();
+    assert_eq!(measured(&only, &[number]), [Some(3.0)]);
+}
+
 /// Stops of 60, 20 and 60 min in two early shifts, the second to the very end of its
 /// shift: it ended there, as the model counts it, and is not lost between the shifts.
 #[test]

@@ -440,7 +440,7 @@ fn the_first_line_names_what_may_be_missing() {
         "{said}"
     );
     assert!(
-        said.contains("Z, and 1 more below. taktsim cannot tell, and the percentages leave it out. Of every value at least 98 % is left, and 98 % is enough. The checks read 199 rows.\n"),
+        said.contains("Z, and 1 more below. taktsim cannot tell, and the percentages leave it out. Enough is left of every value. The checks read 199 rows.\n"),
         "{said}"
     );
     // A level that stays the same does not change.
@@ -805,7 +805,7 @@ fn the_text_names_each_row_and_what_to_do() {
     assert_eq!(
         said,
         "Too little of the data can be used: of one value only 83 %, and 98 % is needed. The checks read 342 rows.\n  \
-         throughput(sink): 83 % can be used (16 % of the time cannot be used, 1 of 102 rows cannot be used)\n\
+         throughput(sink): 83 % can be used, 98 % is needed (16 % of the time cannot be used, 1 of 102 rows cannot be used)\n\
          \nWrong, or missing for a check:\n  \
          row 5: Line good has no value\n    \
          write the value, or take the row out\n\
@@ -1126,4 +1126,81 @@ fn good_files_pass() {
         }
     }
     assert!(failed.len() <= 6, "{failed:#?}");
+}
+
+/// Each check has the limit that a row missing from it deserves, and one that falls short
+/// decides, also where another one has the lower score.
+#[test]
+fn each_check_has_its_own_limit() {
+    let mut rows = clean(8);
+    let empty = |rows: &mut Vec<Row>, signal: &str, count: usize| {
+        let of_signal = rows.iter_mut().filter(|row| row.2 == signal);
+        of_signal
+            .step_by(9)
+            .take(count)
+            .for_each(|row| row.3 = String::new());
+    };
+    let limits = [
+        (GOOD, 0.98),
+        (STATE, 0.98),
+        (LEAD, 0.9),
+        (TOTAL, 0.9),
+        (HOURLY, 0.9),
+        (LEVEL, 0.9),
+        (OEE, 0.9),
+    ];
+    for (check, wanted) in limits {
+        let report = report_over(2, &rows, &[check]);
+        assert_eq!(
+            (report.checks[0].wanted, report.wanted),
+            (wanted, wanted),
+            "{check}"
+        );
+    }
+
+    // 20 of 240 lead times: 91.7 % are enough for a mean.
+    empty(&mut rows, "lead_time", 20);
+    let lead = report_over(2, &rows, &[GOOD, LEAD]);
+    assert!(lead.passed);
+    assert_eq!((lead.score, lead.wanted), (lead.checks[1].score, 0.9));
+    // 6 of 240 parts: 97.5 % are not, and that decides.
+    empty(&mut rows, "good", 6);
+    let parts = report_over(2, &rows, &[LEAD, GOOD]);
+    assert!(!parts.passed && parts.checks[0].score < parts.score);
+    assert_eq!((parts.score, parts.wanted), (0.975, 0.98));
+}
+
+/// A stop whose length is missing is a stop, here and in `compare`; for the average length it
+/// is a row without a value, and somebody has to know that the long ones may be missing.
+#[test]
+#[allow(clippy::unwrap_used)] // Test.
+fn a_stop_without_a_length() {
+    let model = MODEL.replace(
+        "id: cut, type: Machine, cycle_time: 1min",
+        "id: cut, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {running_time: 30min}, duration: 2min}]",
+    );
+    let csv = "timestamp,entity,signal,value,unit\n\
+        2026-03-02T06:30:00Z,Cut,jam,120,s\n\
+        2026-03-02T07:30:00Z,Cut,jam,,s\n";
+    let checks = "format: taktsim-checks/1\nchecks: [\
+        {metric: \"stops(cut)[stop=jam]\", data: {entity: Cut, signal: jam, kind: events}, threshold: {relative: 5%}}, \
+        {metric: \"stop_length(cut)[stop=jam]\", data: {entity: Cut, signal: jam, kind: events}, threshold: {relative: 5%}}]";
+    let report = run(&model, csv, checks).unwrap();
+    let scores: Vec<f64> = report.checks.iter().map(|check| check.score).collect();
+    assert_eq!(scores, [1.0, 0.5]);
+    assert_eq!(
+        faults(&report),
+        [("missing_value", 3, 0), ("lengths_missing", 0, 0)]
+    );
+    assert!(report.faults.iter().all(|fault| fault.checks == [1]));
+    let said = text::data_quality(&report);
+    assert!(
+        said.contains("write how long it took, or leave the row: it still counts as a stop"),
+        "{said}"
+    );
+    assert!(said.contains("1 of 2 stops of Cut jam have no length\n    write them in: if those were the long stops, the average is too short"), "{said}");
+    // With the stops alone nothing is missing.
+    let only = checks.split(", {metric").next().unwrap().to_owned() + "]";
+    let report = run(&model, csv, &only).unwrap();
+    assert!(report.passed && report.faults.is_empty());
 }

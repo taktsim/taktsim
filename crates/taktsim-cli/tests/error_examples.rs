@@ -2048,6 +2048,44 @@ const CASES: &[Case] = &[
         args: CALIBRATE,
     },
     Case {
+        name: "a fit that asks for more than all data",
+        files: &[(
+            "c.yaml",
+            "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\nfit: {held_out: 3, quality: 200%, values: [{value: components.weld.cycle_time, within: [0.5, 2]}]}\n",
+        )],
+        args: CALIBRATE,
+    },
+    Case {
+        name: "a fit of stops with a day without any row",
+        files: &[
+            (
+                "m.yaml",
+                "format: \"1.0\"\nmodel: {name: m, seed: 1}\nexperiment: {type: terminating, horizon: 1d, start: \"2026-03-02T06:00:00+01:00\"}\ncomponents:\n  - {id: source, type: Source}\n  - {id: cut, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {running_time: {dist: exponential, mean: 20min}}, duration: {dist: lognormal, mean: 2min, sigma: 0.5}}]}\n  - {id: sink, type: Sink}\nflow: [[source, cut, sink]]\n",
+            ),
+            (
+                "stops.csv",
+                "timestamp,entity,signal,value,unit\n2026-03-02T09:10:00+01:00,Cut,jam,90,s\n2026-03-02T09:20:00+01:00,Cut,jam,90,s\n2026-03-02T09:30:00+01:00,Cut,jam,90,s\n2026-03-03T09:10:00+01:00,Cut,jam,90,s\n2026-03-03T09:20:00+01:00,Cut,jam,90,s\n2026-03-03T09:30:00+01:00,Cut,jam,90,s\n2026-03-05T09:10:00+01:00,Cut,jam,90,s\n2026-03-05T09:20:00+01:00,Cut,jam,90,s\n2026-03-05T09:30:00+01:00,Cut,jam,90,s\n2026-03-06T09:10:00+01:00,Cut,jam,90,s\n2026-03-06T09:20:00+01:00,Cut,jam,90,s\n2026-03-06T09:30:00+01:00,Cut,jam,90,s\n2026-03-07T09:10:00+01:00,Cut,jam,90,s\n2026-03-07T09:20:00+01:00,Cut,jam,90,s\n2026-03-07T09:30:00+01:00,Cut,jam,90,s\n2026-03-08T09:10:00+01:00,Cut,jam,90,s\n2026-03-08T09:20:00+01:00,Cut,jam,90,s\n2026-03-08T09:30:00+01:00,Cut,jam,90,s\n2026-03-09T09:10:00+01:00,Cut,jam,90,s\n2026-03-09T09:20:00+01:00,Cut,jam,90,s\n2026-03-09T09:30:00+01:00,Cut,jam,90,s\n",
+            ),
+            (
+                "c.yaml",
+                "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: \"stops(cut)[stop=jam]\", data: {entity: Cut, signal: jam, kind: events}, threshold: {relative: 50%}}\nfit: {held_out: 3, values: [{value: components.cut.stops.jam.every, within: [0.5, 2]}]}\n",
+            ),
+        ],
+        args: &[
+            "calibrate",
+            "m.yaml",
+            "stops.csv",
+            "--checks",
+            "c.yaml",
+            "--seed",
+            "1..2",
+            "--max-runs",
+            "240",
+            "--max-seconds",
+            "60",
+        ],
+    },
+    Case {
         name: "a fitted model over a file",
         files: &[(
             "c.yaml",
@@ -2691,12 +2729,14 @@ const REACHED: &[&str] = &[
     "calibrate.data_quality",
     "calibrate.no_fit",
     "calibrate.out",
+    "calibrate.quiet_periods",
     "calibrate.too_few_seeds",
     "calibrate.warm_up_detected",
     "check_data.no_start",
     "checks.bare_share",
     "checks.duplicate",
     "checks.fit_periods",
+    "checks.fit_quality",
     "checks.fit_value",
     "checks.fit_within",
     "checks.metric_syntax",

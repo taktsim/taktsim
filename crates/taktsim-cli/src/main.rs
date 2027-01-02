@@ -659,7 +659,18 @@ fn calibrate(args: &CalibrateArgs, format: Format) -> u8 {
             taktsim_run::text::Detail::from_flag(args.details),
         ),
     };
-    match (print(&text, format), exit_for_result(response.ended)) {
+    let printed = print(&text, format);
+    for warning in &response.warnings {
+        // The text says them itself.
+        if format != Format::Text {
+            write_stderr(&render::line(warning, format));
+        }
+    }
+    // The fit is not lost with its file: the answer is printed, and then why there is no file.
+    if let Some(failure) = &response.not_written {
+        return fail(failure, format);
+    }
+    match (printed, exit_for_result(response.ended)) {
         (0, 0) if !response.result.passed() => CHECK_NOT_PASSED,
         (0, code) | (code, _) => code,
     }

@@ -225,6 +225,8 @@ pub(crate) struct Steering {
     pub(crate) simulated: Vec<Option<f64>>,
     /// One per period.
     pub(crate) measured: Vec<Option<f64>>,
+    /// As `compare` counts it (ADR-0036 §7, ADR-0042); `None` where it has none.
+    pub(crate) score: Option<f64>,
 }
 
 impl Plant {
@@ -295,12 +297,13 @@ impl Plant {
         let found = Evidence::of(&self.rows, &frame, checks, &windows, start.offset());
         let values = values_of(checks, &found.measured, result, &frame);
         let few = found.readings.is_some_and(|n| n < FEWEST_READINGS);
-        Ok(values
+        values
             .into_iter()
             .filter(|value| !(few && reads_silence(&checks.list[value.check])))
-            .map(Value_::steering)
             .filter(|value| value.measured.iter().any(Option::is_some))
-            .collect())
+            .map(Value_::steering)
+            .collect::<Result<_, _>>()
+            .map_err(|e| internal(&e))
     }
 
     /// The lengths of the stops that `check` reads, in the periods of `part`, in seconds.
@@ -1752,7 +1755,19 @@ pub(crate) struct Row {
     pub(crate) ambiguous: bool,
 }
 
-/// The data rows and, for each check, the plausible rows of its entity and signal.
+impl Row {
+    /// Whether `check` can read it. A stop whose length is missing still is a stop: when it
+    /// began is known (ADR-0067 §7).
+    pub(crate) fn serves(&self, check: &Check) -> bool {
+        if self.value.is_some() {
+            !self.implausible
+        } else {
+            check.kpi == Kpi::Stops && !self.ambiguous
+        }
+    }
+}
+
+/// The data rows and, for each check, the rows of its entity and signal that it can read.
 pub(crate) struct Rows {
     pub(crate) all: Vec<Row>,
     /// For each check, its rows in time order.
@@ -1811,11 +1826,15 @@ impl Rows {
                 continue;
             };
             named_by[r].clone_from(named);
-            if row.value.is_some() && !row.implausible {
-                for &c in named {
+            for &c in named {
+                if row.serves(&checks.list[c]) {
                     series[c].push(r);
                 }
             }
+        }
+        // The rows without a value come after all others.
+        for of_check in &mut series {
+            of_check.sort_by_key(|&r| rows[r].t);
         }
         Self {
             all: rows,
@@ -2611,12 +2630,11 @@ impl<'a> Measure<'a> {
                 continue;
             };
             *period_rows.entry(i).or_insert(0) += 1;
-            let plausible = row.value.is_some() && !row.implausible;
-            let in_window = rows.named_by[r].iter().any(|&c| {
+            let read_in_window = rows.named_by[r].iter().any(|&c| {
                 let (a, b) = frame.window(windows[c], i);
-                (a..=b).contains(&row.t)
+                row.serves(&checks.list[c]) && (a..=b).contains(&row.t)
             });
-            if plausible && in_window {
+            if read_in_window {
                 has_rows.insert(i);
             }
         }
@@ -2740,7 +2758,7 @@ impl<'a> Measure<'a> {
         };
         match check.kind {
             DataKind::Events if check.order().is_some() => self.finished(series, (a, b), inside),
-            // Each row is one stop, and its value how long it took.
+            // Each row is one stop, also one whose length is missing.
             DataKind::Events if check.kpi == Kpi::Stops => {
                 let inside = events();
                 #[allow(clippy::cast_precision_loss)] // Far below 2^53 rows.
@@ -3599,6 +3617,8 @@ struct ShiftTable {
     exact: Option<Vec<f64>>,
     /// The plant's value in each shift of J.
     plant: Vec<f64>,
+    /// For each compared shift, whether it is in J.
+    in_j: Vec<bool>,
 }
 
 impl ShiftTable {
@@ -3703,6 +3723,7 @@ fn over_shifts(
                 rows: Vec::new(),
                 exact: None,
                 plant: Vec::new(),
+                in_j: Vec::new(),
             },
         );
     };
@@ -3757,6 +3778,7 @@ fn over_shifts(
         }),
         rows,
         plant: ys.clone(),
+        in_j: measured.iter().map(Option::is_some).collect(),
     };
     let combined = Simulated {
         values,
@@ -3808,8 +3830,13 @@ impl Value_ {
 
     /// The value as a search reads it. Over shifts each measured one has the model's own
     /// difference of that shift from the others taken out, which no fit is to explain: an
-    /// early shift may make fewer parts than a late one in both.
-    fn steering(self) -> Steering {
+    /// early shift may make fewer parts than a late one in both. A shift without a value keeps
+    /// its empty place, so that the places of two checks are the same shift.
+    fn steering(self) -> Result<Steering, StatsError> {
+        // The score does not depend on the threshold, nor on how many values are judged.
+        let score = self
+            .judge(0.0, Probability::new(LEVEL.alpha())?, 1)?
+            .score();
         let (mut simulated, mut measured) = (self.simulated.values, self.measured);
         if let Some(table) = self.shifts {
             let of_shift = |j: usize| match &table.exact {
@@ -3818,22 +3845,31 @@ impl Value_ {
             };
             let of_model: Option<Vec<f64>> = (0..table.plant.len()).map(of_shift).collect();
             let all = of_model.as_deref().and_then(mean);
-            if let (Some(of_model), Some(all)) = (of_model, all) {
-                let plant = table.plant.iter().zip(of_model);
-                measured = plant.map(|(y, x)| Some(y - x + all)).collect();
+            let mut plant = match (of_model, all) {
+                (Some(of_model), Some(all)) => {
+                    let plant = table.plant.iter().zip(of_model);
+                    plant.map(|(y, x)| y - x + all).collect()
+                }
+                _ => table.plant,
             }
+            .into_iter();
+            let places = table.in_j.iter();
+            measured = places
+                .map(|&there| there.then(|| plant.next()).flatten())
+                .collect();
         }
         if self.simulated.exact {
             // One run is every run.
             simulated = vec![simulated.first().copied().flatten(); 2];
         }
-        Steering {
+        Ok(Steering {
             check: self.check,
             row: self.row,
             unit: self.simulated.unit,
             simulated,
             measured,
-        }
+            score,
+        })
     }
 
     /// The simulated side for the rule: exact, or the values.

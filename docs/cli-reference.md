@@ -450,7 +450,7 @@ Exit codes:
 - **7**: I/O failure: a file or the run store cannot be read or written, or stdout cannot be written. Errors: `io.stdout`, `model.io`, `checks.io`, `observations.io`, `calibrate.read`, `calibrate.write`, `store.*`.
 - **101**: internal bug: every `internal.*` error, and the invariant-violation path; never the input's fault. Errors: `internal.*`.
 
-Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`, `run.no_signal_handler`.
+Warnings: `model.unused_calendar`, `model.stop_at_start`, `model.source_without_orders`, `run.no_signal_handler`, `calibrate.written_anew`.
 
 Progress lines: `calibrate.runs`.
 

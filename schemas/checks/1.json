@@ -149,7 +149,7 @@
         },
         "quality": {
           "$ref": "#/$defs/Ratio",
-          "description": "How much of the data must be usable, by the score of `taktsim check-data`; less is refused. 98% when left out. Of parts that a counter missed, a fit makes a longer cycle time, and no check can notice."
+          "description": "How much of the data must be usable, by the score of `taktsim check-data`; less is refused. When left out, 98% where every row counts or divides the time (parts as `events`, stops, `state_shares`), and 90% for the other checks. Of parts that a counter missed, a fit makes a longer cycle time, and no check can notice."
         },
         "values": {
           "description": "The values that may change.",

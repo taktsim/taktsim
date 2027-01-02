@@ -3,7 +3,7 @@
 
 use taktsim_model::{Encode, Fields, Json, Record, record_schema};
 
-use crate::comparison::{ComparisonDocument, HeldOut, RowEntry, record};
+use crate::comparison::{ComparisonDocument, RowEntry, record};
 use crate::data_quality_document::DataFault;
 use crate::result::format_word;
 use crate::vocabulary::MetricUnit;
@@ -67,19 +67,19 @@ record! {
     /// ```
     /// use taktsim_run::CalibratedValue;
     ///
-    /// fn sure(value: &CalibratedValue) -> bool { value.told && !value.reaches_limit }
+    /// fn sure(value: &CalibratedValue) -> bool { value.told == Some(true) && !value.reaches_limit }
     /// ```
     pub struct CalibratedValue ("a fitted value", "{places: [], factor: 0.82, within: [0.5, 2], told: true, reaches_limit: false}") {
         req places: Vec<FittedPlaceEntry> => "Where it stands in the model.",
         req factor: f64 => "What it was multiplied by, before rounding.",
         req within: Vec<f64> => "The limits of the factor, from the checks file.",
         opt interval: Option<Vec<f64>> => "The 95 % interval of the factor; absent if the search ended too early to tell.",
-        req told: bool => "Whether the data tell it. If not, `factor` is a guess, those of the others may be too, and no model is written.",
+        opt told: Option<bool> => "Whether the data tell it. If not, `factor` is a guess, those of the others may be too, and no model is written. Absent if the search ended before that was known.",
         req reaches_limit: bool => "Whether the factor or its interval reaches a limit of `within`: the truth may lie beyond. The intervals of the other values may then be too narrow as well.",
         opt growth: Option<f64> => "How many times wider its interval is because the other values are free too; above 10 the checks do not tell it from them. Absent if no check reacts to it or others can make up for it wholly, and for a shape.",
         opt told_by: Option<ToldBy> => "The check that says most about it; absent if none reacts to it.",
         opt from_lengths: Option<u32> => "For the number that gives a stop's duration its shape: from how many lengths of stops it was read.",
-        opt would_tell: Option<String> => "For a value that is not told: a metric that, checked too, would tell it from the others, by what it did in the runs made here.",
+        opt would_tell: Option<String> => "For a value that is not told: the `metric` of a check, as a checks file writes it, that would tell it from the others, by what it did in the runs made here.",
     }
 }
 
@@ -113,8 +113,21 @@ record! {
     /// ```
     pub struct CalibrationData ("the quality of the data", "{score: 0.99, wanted: 0.98, perhaps_wrong: []}") {
         req score: f64 => "The share of the data that can be used, as `taktsim check-data` states it.",
-        req wanted: f64 => "The least that is enough: `fit.quality`, or 0.98.",
+        req wanted: f64 => "The least that is enough: `fit.quality`, or the `wanted` of that check in `taktsim check-data`.",
         req perhaps_wrong: Vec<DataFault> => "What may be wrong with the data, only the plant can say, and the score leaves out, such as a day without a row. If it is a hole in the data, the values are fitted to a plant that stood still.",
+    }
+}
+
+record! {
+    /// How the periods were divided.
+    ///
+    /// ```
+    /// let periods = taktsim_run::CalibrationPeriods { fitted: 20, held_out: 10 };
+    /// assert!(periods.fitted > periods.held_out);
+    /// ```
+    pub struct CalibrationPeriods ("how the periods were divided", "{fitted: 20, held_out: 10}") {
+        req fitted: u32 => "The periods that the values were fitted to, the first ones.",
+        req held_out: u32 => "The last ones, kept back. The fitted model is judged on both parts.",
     }
 }
 
@@ -122,12 +135,12 @@ record! {
     /// The seeds and runs of a calibration.
     ///
     /// ```
-    /// let runs = taktsim_run::CalibrationRuns { seeds: vec![1, 2], rounds_of_runs: 30, search: 60, judging: 200, first_judging_seed: Some(3) };
+    /// let runs = taktsim_run::CalibrationRuns { seeds: vec![1, 2], sets_of_values: 30, search: 60, judging: 200, first_judging_seed: Some(3) };
     /// assert_eq!(runs.search, 60);
     /// ```
-    pub struct CalibrationRuns ("seeds and runs", "{seeds: [1, 2], rounds_of_runs: 30, search: 60, judging: 200, first_judging_seed: 3}") {
+    pub struct CalibrationRuns ("seeds and runs", "{seeds: [1, 2], sets_of_values: 30, search: 60, judging: 200, first_judging_seed: 3}") {
         req seeds: Vec<u64> => "The seeds of the search; empty for a model that draws nothing.",
-        req rounds_of_runs: u32 => "With how many sets of values the model was run.",
+        req sets_of_values: u32 => "With how many sets of values the model was run.",
         req search: u32 => "The runs of the search; none is stored.",
         req judging: u32 => "The runs that judged the fitted model; 0 if it was not judged.",
         opt first_judging_seed: Option<u64> => "The first of the new seeds that judged it.",
@@ -142,7 +155,7 @@ record! {
     ///
     /// fn same(a: &CalibrationInputs, b: &CalibrationInputs) -> bool { a == b }
     /// ```
-    pub struct CalibrationInputs ("hashes", "{system_hash: \"sha256:0…\", observations: \"0…\", checks_file: \"0…\"}") {
+    pub struct CalibrationInputs ("hashes", "{system_hash: \"0…\", observations: \"0…\", checks_file: \"0…\"}") {
         req system_hash: String => "Of the model that was given.",
         opt fitted_system_hash: Option<String> => "Of the fitted model; absent if it was not judged.",
         req observations: String => "Of the file of observations.",
@@ -167,6 +180,8 @@ pub struct CalibrationDocument {
     pub reason: Option<String>,
     /// How the search ended.
     pub search_ended: String,
+    /// What was used up, `runs` or `seconds`, if the budget ended it.
+    pub budget_spent: Option<String>,
     /// The fitted values, in the order of the checks file.
     pub values: Vec<CalibratedValue>,
     /// The score of the model that was given.
@@ -176,7 +191,7 @@ pub struct CalibrationDocument {
     /// What each check says before and after.
     pub checks: Vec<CalibratedCheck>,
     /// How many periods were fitted and held out.
-    pub periods: HeldOut,
+    pub periods: CalibrationPeriods,
     /// The comparison with the periods it was fitted to.
     pub fitted_periods: Option<ComparisonDocument>,
     /// The comparison with those held out.
@@ -231,6 +246,7 @@ impl Encode for CalibrationDocument {
             .with("verdict", &self.verdict)
             .with_optional("reason", self.reason.as_ref())
             .with("search_ended", &self.search_ended)
+            .with_optional("budget_spent", self.budget_spent.as_ref())
             .with("values", &self.values)
             .with_optional("score_before", self.score_before.as_ref())
             .with_optional("score_after", self.score_after.as_ref())
@@ -261,6 +277,7 @@ impl Record for CalibrationDocument {
         let verdict = fields.required("verdict");
         let reason = fields.optional("reason");
         let search_ended = fields.required("search_ended");
+        let budget_spent = fields.optional("budget_spent");
         let values = fields.required("values");
         let score_before = fields.optional("score_before");
         let score_after = fields.optional("score_after");
@@ -282,6 +299,7 @@ impl Record for CalibrationDocument {
             verdict: verdict?,
             reason: reason?,
             search_ended: search_ended?,
+            budget_spent: budget_spent?,
             values: values?,
             score_before: score_before?,
             score_after: score_after?,
@@ -299,18 +317,22 @@ impl Record for CalibrationDocument {
     }
 }
 
-const DESCRIBED: [(&str, &str); 16] = [
+const DESCRIBED: [(&str, &str); 17] = [
     (
         "verdict",
         "`calibrated`: every value is shown within its threshold, on the fitted and on the held-out periods. `partially_calibrated`: nothing differs, but not all is shown, so the model can still be off. `rejected`: a value differs. `cannot_tell_yet`: nothing can be said. Exit code 0 for the first two, else 5, or 3 when the budget ended it and 4 after a signal. An open word.",
     ),
     (
         "reason",
-        "Why it is not `calibrated`, the first that applies: `not_told_apart` (the data do not tell a value), `budget` (`--max-runs` or `--max-seconds` ended it), `cancelled`, `not_settled` (the search still moved after its 50 rounds), `differs`, `not_judged`, `too_few_readings`, `readings_fall_short`, `at_bound` (an interval reaches a limit of `within`), `not_shown_within`. With the first four nothing was judged and no model is written. An open word.",
+        "Why it is not `calibrated`, the first that applies: `not_told_apart` (the data do not tell a value), `budget` (`--max-runs` or `--max-seconds` ended it), `cancelled`, `not_settled` (the search still moved after its 50 rounds), `differs`, `not_judged`, `too_few_readings`, `readings_fall_short`, `reaches_limit` (an interval reaches a limit of `within`), `not_shown_within`. With the first four nothing was judged and no model is written. An open word.",
     ),
     (
         "search_ended",
         "`settled`: the next step would change next to nothing. `no_better_step`: no step makes the gaps smaller. `not_settled`: 50 rounds were not enough. `budget`, `cancelled`: it was stopped. An open word.",
+    ),
+    (
+        "budget_spent",
+        "If the budget ended it, which part was used up: `runs` (`--max-runs`, less the 200 that judge) or `seconds` (`--max-seconds`, less the time that those are expected to take). An open word.",
     ),
     ("values", "The fitted values, in the order of `fit.values`."),
     (
@@ -324,7 +346,7 @@ const DESCRIBED: [(&str, &str); 16] = [
     ),
     (
         "periods",
-        "How many periods were fitted and how many held out; `judged` says which of them decide, `held_out`.",
+        "How many periods were fitted and how many held out. The fitted model is judged on both.",
     ),
     (
         "fitted_periods",

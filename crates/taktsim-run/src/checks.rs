@@ -2466,6 +2466,104 @@ fn stops_of<D: Domain>(document: &Document, id: &str) -> Option<(&'static str, V
     Some((STOP, stops.into_iter().map(|stop| stop.name).collect()))
 }
 
+/// The `metric` with which a checks file reads the row of `metric` with these `labels`, if it can
+/// read it. The states of a station are one check.
+pub(crate) fn metric_to_check<D: Domain>(
+    registry: &Registry<D>,
+    document: &Document,
+    (metric, labels): (&str, &BTreeMap<String, String>),
+) -> Option<String> {
+    let (name, of) = metric_call(metric)?;
+    let kpi = registry.kpis().find(|(word, _, _)| *word == name)?.2;
+    let label = |key: &str| labels.get(key).map(String::as_str);
+    // One label beside the component's own.
+    let alone = labels.keys().filter(|key| *key != "resource").count() == 1;
+    let statistic = label("statistic").filter(|word| *word != "mean");
+    let statistic = statistic.map(|word| ("statistic", word));
+    let id = of.first()?;
+    let of_class = |there: Option<(&'static str, Vec<String>)>| {
+        let (dimension, names) = there?;
+        let class = label(dimension)?;
+        names
+            .iter()
+            .any(|name| name == class)
+            .then_some((dimension, class))
+    };
+    let row: Vec<(&str, &str)> = match kpi {
+        Kpi::StateShares => Vec::new(),
+        Kpi::Occupancy | Kpi::ChangeoverShare | Kpi::Deliveries if labels.is_empty() => Vec::new(),
+        Kpi::Transit => {
+            let word = label("statistic")?;
+            if !alone || !STATISTICS.iter().any(|(known, _)| *known == word) {
+                return None;
+            }
+            statistic.into_iter().collect()
+        }
+        Kpi::Oee => {
+            let factor = label("factor").filter(|_| alone)?;
+            let factor = (factor != "oee").then_some(("factor", factor));
+            factor.into_iter().collect()
+        }
+        Kpi::Deliveries => vec![of_class(classes_at_place(registry, document, id))?],
+        Kpi::Stops if label(STOP).is_none() => Vec::new(),
+        Kpi::Stops => vec![of_class(stops_of::<D>(document, id))?],
+        Kpi::StopLengths => {
+            let stop = of_class(stops_of::<D>(document, id))?;
+            std::iter::once(stop).chain(statistic).collect()
+        }
+        Kpi::Occupancy
+        | Kpi::ChangeoverShare
+        | Kpi::GroupCompletion
+        | Kpi::AwaitingRelease
+        | Kpi::InProgress
+        | Kpi::Outcomes
+        | Kpi::OutcomeShares
+        | Kpi::Changeovers
+        | Kpi::HeldUpShare
+        | Kpi::GroupStatuses
+        | Kpi::GroupsOnTime
+        | Kpi::GroupsOnTimeInFull
+        | Kpi::GroupLateness
+        | Kpi::GroupLeadTime
+        | Kpi::GroupLosses => return None,
+    };
+    // A name with these signs cannot stand in the brackets.
+    if row
+        .iter()
+        .any(|(_, value)| value.contains(['[', ']', '=', ',']))
+    {
+        return None;
+    }
+    Some(with_row(metric, &row))
+}
+
+/// `metric` with its row in brackets, as a checks file writes it.
+pub(crate) fn with_row(metric: &str, row: &[(&str, &str)]) -> String {
+    if row.is_empty() {
+        return metric.to_owned();
+    }
+    let row: Vec<String> = row
+        .iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect();
+    format!("{metric}[{}]", row.join(","))
+}
+
+/// The metric of a check with its row in brackets, as a checks file writes it. What a check
+/// reads when it names none, the mean and the whole OEE, is left out.
+pub(crate) fn selector(check: &Check) -> String {
+    let class = check.class.as_ref().filter(|_| !check.of_every_order);
+    let class = class.map(|(dimension, class)| (*dimension, class.as_str()));
+    let statistic = check.statistic.map(|(name, _)| ("statistic", name));
+    let factor = check.factor.map(|factor| ("factor", factor));
+    let row: Vec<(&str, &str)> = class
+        .into_iter()
+        .chain(statistic.filter(|(_, name)| *name != "mean"))
+        .chain(factor.filter(|(_, factor)| *factor != "oee"))
+        .collect();
+    with_row(&check.metric, &row)
+}
+
 /// The classes with a row of their own at the component `id`, by name, and their
 /// dimension: where not every class can be everywhere and two or more can be there
 /// (ADR-0054 §7).
@@ -2625,5 +2723,83 @@ mod tests {
         assert_eq!(parse_number("2part", "part"), Some(2.0));
         assert_eq!(parse_number("-1 parts", "part"), None);
         assert_eq!(parse_number("parts", "part"), None);
+    }
+
+    /// Every row of a result that `calibrate` may advise to check gives a check that loads.
+    #[test]
+    fn a_row_to_check_is_one_that_the_file_may_have() {
+        let registry = taktsim_components::standard().unwrap();
+        let store = std::env::temp_dir().join(format!("taktsim-advised-{}", std::process::id()));
+        let store = crate::Store::open(&store).unwrap();
+        let mut advised = BTreeSet::new();
+        for model in [
+            "format: \"1.0\"\nmodel: {name: m, seed: 1}\n\
+             experiment: {type: terminating, horizon: 8h}\n\
+             components: [{id: source, type: Source}, \
+             {id: cut, type: Machine, cycle_time: 1min, ideal_cycle_time: 50s, stops: [{stop: jam, every: {running_time: 30min}, duration: 2min}, {stop: tool-change, every: {cycles: 50}, duration: 5min, planned: true}]}, \
+             {id: buf, type: Buffer, capacity: 5 parts}, {id: sink, type: Sink}]\n\
+             flow: [[source, cut, buf, sink]]\n",
+            include_str!("../../../benchmarks/models/three_level_assembly.yaml"),
+        ] {
+            let source = crate::ModelSource::Text(model, Format::Yaml);
+            let request = crate::RunRequest {
+                seeds: &[1],
+                no_traces: true,
+                ..crate::RunRequest::new()
+            };
+            let result = crate::run(&registry, source, &request, &store)
+                .unwrap()
+                .result;
+            let model = source.load(&registry, &[]).unwrap();
+            let document = model.document();
+            for row in crate::what_if::rows_of(&result.metrics) {
+                let named = (row.metric.name.as_str(), &row.labels);
+                let Some(metric) = metric_to_check(&registry, document, named) else {
+                    continue;
+                };
+                let (kpi, of) =
+                    metric_call(&metric[..metric.find('[').unwrap_or(metric.len())]).unwrap();
+                let kpi = registry.kpis().find(|(name, _, _)| *name == kpi).unwrap().2;
+                let kind = kinds_of(kpi)[0];
+                let states = if kpi == Kpi::StateShares {
+                    let entry = document
+                        .components()
+                        .iter()
+                        .find(|c| c.id() == of[0])
+                        .unwrap();
+                    let state = registry.roles().states_of(document, entry)[0];
+                    format!(", states: {{\"1\": {state}}}")
+                } else {
+                    String::new()
+                };
+                let interval = match kind {
+                    "reported" | "interval_counts" => ", interval: 1h, stamped: end",
+                    _ => "",
+                };
+                let file = format!(
+                    "format: taktsim-checks/1\nchecks: [{{metric: \"{metric}\", data: {{entity: A, signal: b, kind: {kind}{interval}}}{states}, threshold: {{relative: 5%}}}}]\n"
+                );
+                let loaded =
+                    load_checks(&registry, document, &file, Format::Yaml, None, Vec::new());
+                let loaded = loaded
+                    .unwrap_or_else(|failure| panic!("{metric}: {:?}", failure.diagnostics[0]));
+                assert_eq!(selector(&loaded.list[0]), metric);
+                advised.insert(metric);
+            }
+        }
+        std::fs::remove_dir_all(store.root()).unwrap();
+        for one in [
+            "throughput(sink)",
+            "stops(cut)[stop=jam]",
+            "stop_length(cut)[stop=tool-change]",
+            "stop_length(cut)[stop=jam,statistic=max]",
+            "state_shares(cut)",
+            "wip(buf)",
+            "lead_time(sink)",
+            "oee(cut)[factor=availability]",
+        ] {
+            assert!(advised.contains(one), "{one} is not in {advised:?}");
+        }
+        assert!(!advised.contains("stop_length(cut)"));
     }
 }

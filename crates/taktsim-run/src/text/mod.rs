@@ -21,6 +21,7 @@ pub mod words;
 pub use calibrate::calibrate;
 pub use compare::{comparison, comparison_says};
 pub use data_quality::data_quality;
+pub(crate) use data_quality::share_below;
 pub use explain::{explain, explain_says};
 pub use progress::{run_ended, run_store};
 pub use run::{run, run_says};
@@ -28,6 +29,7 @@ pub use sweep::{sweep, sweep_says};
 pub(crate) use views::size_text;
 pub use views::{removal, shapes_check, store_listing, trace_page, validation};
 pub use what_if::{what_if, what_if_says};
+pub(crate) use words::count;
 
 /// How much a text view prints (ADR-0049 §5): the plain view, or the plain view and
 /// the technical lines (`--details`).

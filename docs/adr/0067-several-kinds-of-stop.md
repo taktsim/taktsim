@@ -2,8 +2,8 @@
 
 - Status: accepted (2026-12-27, PR #324)
 - Blocks: M35, M36
-- Changed since by ADR-0068 (§1, §3, §4, §6: a stop that waits for people) and, from v0.6,
-  ADR-0077 (§2, §3, §5, §6: stops at recorded times)
+- Changed since by ADR-0068 (§1, §3, §4, §6: a stop that waits for people) and, from v0.6, ADR-0073 (§7: a
+  stop without a length) and ADR-0077 (§2, §3, §5, §6: stops at recorded times)
 - Amends: spec §3 to §5; ADR-0022 §5, §6, §8; ADR-0036 §3, §5; ADR-0037 §5; ADR-0038 §7; ADR-0041 §5;
   ADR-0057 §5, §6
 
@@ -121,6 +121,7 @@ hours.
 - Each check reads its rows by itself: a reason under two kinds counts for both.
 - A stop counts in the period it began in, and its length in the one it ended in, as in the model.
   The length is taken as planned time, and the comparison says so.
+- **A stop without a length** counts from v0.6 on; only `stop_length` leaves it out.
 
 ## Rejected
 

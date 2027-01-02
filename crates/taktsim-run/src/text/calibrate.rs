@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 
 use taktsim_model::Override;
 use taktsim_units::SimDuration;
+use taktsim_units::instant::Timestamp;
 
 use super::Detail;
 use super::compare::{answer, notes as comparison_notes, sections};
@@ -15,7 +16,7 @@ use super::run::columns;
 use super::sweep::printed_with;
 use super::what_if::{kind_and_place, listed};
 use super::words::{self, Verdict};
-use crate::calibrate::CalibrateResponse;
+use crate::calibrate::{CalibrateResponse, JUDGING_SEEDS};
 use crate::calibration_document::{CalibratedValue, CalibrationDocument, FittedPlaceEntry};
 use crate::compare_advice::periods_word;
 use crate::comparison::{ComparisonDocument, RowEntry};
@@ -33,7 +34,7 @@ use crate::comparison::{ComparisonDocument, RowEntry};
 pub fn calibrate(response: &CalibrateResponse, detail: Detail) -> String {
     let document = &response.result;
     let mut parts = vec![
-        lines([verdict(document)].into_iter().chain(cautions(document))),
+        lines(verdict(document).into_iter().chain(cautions(document))),
         values(document),
         lines(untold(document)),
     ];
@@ -61,20 +62,29 @@ fn count(n: u32, one: &str, many: &str) -> String {
 }
 
 /// The answer, in a sentence or two.
-fn verdict(document: &CalibrationDocument) -> String {
+fn verdict(document: &CalibrationDocument) -> Vec<String> {
     let (fitted, held_out) = (document.periods.fitted, document.periods.held_out);
     let both = format!("the {fitted} periods it was fitted to and the {held_out} held out");
     let runs = document.runs.search;
-    match document.reason.as_deref() {
+    let first = match document.reason.as_deref() {
         None => format!("The fitted model matches the data on every value, on {both}."),
+        Some("differs") if !differs(document.fitted_periods.as_ref()) => format!(
+            "The model fits the {fitted} periods it was fitted to, but not the {held_out} later ones. Did something change at the plant in between?"
+        ),
         Some("differs") => "The fitted model does not match the data: other numbers for these values are not enough to explain what was measured.".to_owned(),
-        Some("at_bound") => "Nothing in the data contradicts the fitted model, but the interval of a value reaches a limit of `within`, so it can still be off.".to_owned(),
+        Some("reaches_limit") => {
+            let names: Vec<String> = document.values.iter().filter(|value| value.reaches_limit).map(name).collect();
+            format!(
+                "Nothing in the data contradicts the fitted model, but the interval of {} reaches a limit of `within`, so it can still be off. To be sure, add a check of that station, or widen `within`.",
+                listed(&names, "and")
+            )
+        }
         Some("not_shown_within") => "Nothing in the data contradicts the fitted model, but the data are too few to show that it matches on every value, so it can still be off.".to_owned(),
         Some("not_told_apart") => {
             let names: Vec<String> = document
                 .values
                 .iter()
-                .filter(|value| !value.told)
+                .filter(|value| value.told == Some(false))
                 .map(name)
                 .collect();
             format!(
@@ -83,10 +93,17 @@ fn verdict(document: &CalibrationDocument) -> String {
                 if names.len() == 1 { "it" } else { "them" }
             )
         }
-        Some("budget") => format!(
-            "No verdict: the budget ended the fit after {}. Give it more runs or more time.",
-            count(runs, "run", "runs")
-        ),
+        Some("budget") => {
+            let (flag, kept) = match document.budget_spent.as_deref() {
+                Some("runs") => ("--max-runs", "runs"),
+                Some(_) | None => ("--max-seconds", "time"),
+            };
+            format!(
+                "No verdict: the search was not done when the {kept} of `{flag}` ran out, after {}. Give it more; enough {kept} to judge the model with {} new seeds is always set aside.",
+                count(runs, "run", "runs"),
+                JUDGING_SEEDS
+            )
+        }
         Some("cancelled") => format!(
             "No verdict: it was stopped after {}.",
             count(runs, "run", "runs")
@@ -95,27 +112,135 @@ fn verdict(document: &CalibrationDocument) -> String {
             "No verdict: the search still crept on after its 50 rounds ({}). More budget does not help; fewer values, or narrower limits in `within`, can.",
             count(runs, "run", "runs")
         ),
-        Some(_) => format!("The fitted model could not be judged on {both}."),
+        Some(_) => not_judged(document),
+    };
+    std::iter::once(first)
+        .chain(stopped_at_limit(document))
+        .collect()
+}
+
+/// Whether a value differs on these periods.
+fn differs(judged: Option<&ComparisonDocument>) -> bool {
+    judged.is_some_and(|judged| judged.failed_because.iter().any(|word| word == "differs"))
+}
+
+/// A rejected model with a value that went as far as it may.
+fn stopped_at_limit(document: &CalibrationDocument) -> Option<String> {
+    let at_limit = |value: &&CalibratedValue| {
+        let far = |limit: &f64| (value.factor / limit - 1.0).abs() < 1e-9;
+        value.within.iter().any(far)
+    };
+    let names: Vec<String> = document.values.iter().filter(at_limit).map(name).collect();
+    (document.reason.as_deref() == Some("differs") && !names.is_empty()).then(|| {
+        format!(
+            "{} stopped at the limit of `within`. Widen it if a larger change is plausible. Otherwise something is missing in the model.",
+            listed(&names, "and")
+        )
+    })
+}
+
+/// Which part has too little to judge the model on, and for which checks.
+fn not_judged(document: &CalibrationDocument) -> String {
+    let parts = [
+        (
+            &document.fitted_periods,
+            "it was fitted to",
+            "fit more periods",
+        ),
+        (
+            &document.held_out_periods,
+            "held out",
+            "keep back more periods",
+        ),
+    ];
+    let said: Vec<String> = parts
+        .into_iter()
+        .filter_map(|(judged, which, more)| {
+            let judged = judged.as_ref()?;
+            let mut names: Vec<String> = Vec::new();
+            for entry in &judged.checks {
+                let too_few = entry
+                    .reason
+                    .as_ref()
+                    .is_some_and(|reason| judged.failed_because.contains(reason));
+                let name = format!("`{}{}`", entry.metric, in_brackets(&entry.row));
+                if (entry.verdict == "not_judged" || too_few) && !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+            (!names.is_empty()).then(|| {
+                format!(
+                    "the {} {} {which} are too few to judge it on {}: {more}, or leave {} out",
+                    judged.periods.len(),
+                    periods_word(judged),
+                    listed(&names, "and"),
+                    if names.len() == 1 {
+                        "this check"
+                    } else {
+                        "these checks"
+                    }
+                )
+            })
+        })
+        .collect();
+    format!("No verdict on the fitted model: {}.", said.join("; "))
+}
+
+/// A row as a checks file writes it after the metric.
+fn in_brackets(row: &RowEntry) -> String {
+    let statistic = row.statistic.as_ref().filter(|word| *word != "mean");
+    let factor = row.factor.as_ref().filter(|word| *word != "oee");
+    let all: Vec<String> = row
+        .label
+        .iter()
+        .cloned()
+        .chain(statistic.map(|word| format!("statistic={word}")))
+        .chain(factor.map(|word| format!("factor={word}")))
+        .collect();
+    if all.is_empty() {
+        String::new()
+    } else {
+        format!("[{}]", all.join(","))
     }
 }
 
 /// What everyone has to read beside the verdict.
 fn cautions(document: &CalibrationDocument) -> Vec<String> {
     let mut all = Vec::new();
-    if let Some((longest, more)) = longest_hole(&document.data.perhaps_wrong) {
+    if let Some((longest, more)) =
+        longest_hole(&document.data.perhaps_wrong).map(|(_, words, more)| (words, more))
+    {
         let more = match more {
             0 => String::new(),
             more => format!(" ({more} more: `taktsim check-data`)"),
         };
         all.push(format!(
-            "Only the plant can say whether data are missing: {longest}{more}. If they are, the values are fitted to a plant that stood still."
+            "Only the plant can say whether data are missing: {longest}{more}. If they are, {}.",
+            if hole_is_held_out(document) {
+                "the model is judged by days with missing data"
+            } else {
+                "the values are fitted to a plant that stood still"
+            }
         ));
+    }
+    for fault in &document.data.perhaps_wrong {
+        if fault.kind == "lengths_missing" {
+            all.push(format!(
+                "{}: if those were the long stops, the average is too short.",
+                fault.message
+            ));
+        }
     }
     let others = document
         .data
         .perhaps_wrong
         .iter()
-        .filter(|fault| !matches!(fault.kind.as_str(), "silence" | "unchanged"))
+        .filter(|fault| {
+            !matches!(
+                fault.kind.as_str(),
+                "silence" | "unchanged" | "lengths_missing"
+            )
+        })
         .count();
     if others > 0 {
         all.push(format!(
@@ -126,7 +251,7 @@ fn cautions(document: &CalibrationDocument) -> Vec<String> {
     let at_limit: Vec<String> = document
         .values
         .iter()
-        .filter(|value| value.reaches_limit && value.told)
+        .filter(|value| value.reaches_limit && value.told == Some(true))
         .map(name)
         .collect();
     if !at_limit.is_empty() && document.values.len() > 1 {
@@ -136,6 +261,21 @@ fn cautions(document: &CalibrationDocument) -> Vec<String> {
         ));
     }
     all
+}
+
+/// Whether the longest hole that there may be begins in the periods held out.
+fn hole_is_held_out(document: &CalibrationDocument) -> bool {
+    let first = document
+        .held_out_periods
+        .as_ref()
+        .and_then(|judged| judged.periods.first());
+    let hole =
+        longest_hole(&document.data.perhaps_wrong).and_then(|(fault, _, _)| fault.from.as_ref());
+    let instant = |text: &str| text.parse::<Timestamp>().ok();
+    first
+        .and_then(|period| instant(&period.from))
+        .zip(hole.and_then(|from| instant(from)))
+        .is_some_and(|(first, hole)| hole >= first)
 }
 
 /// `weld's cycle time`, or the first of several that changed together.
@@ -218,11 +358,12 @@ fn values(document: &CalibrationDocument) -> String {
                 ),
             };
             let said = match (value.told, interval) {
-                (false, _) => "a guess: the data do not tell it".to_owned(),
-                (true, Some((from, to))) => format!("between {from} and {to}"),
-                (true, None) => String::new(),
+                (None, _) => "not known yet".to_owned(),
+                (Some(false), _) => "a guess: the data do not tell it".to_owned(),
+                (Some(true), Some((from, to))) => format!("between {from} and {to}"),
+                (Some(true), None) => String::new(),
             };
-            let limit = match (value.told && value.reaches_limit, i) {
+            let limit = match (value.told == Some(true) && value.reaches_limit, i) {
                 (true, 0) => "reaches its limit".to_owned(),
                 _ => String::new(),
             };
@@ -242,10 +383,21 @@ fn values(document: &CalibrationDocument) -> String {
 /// What would tell the values that are not told.
 fn untold(document: &CalibrationDocument) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
-    for value in document.values.iter().filter(|value| !value.told) {
+    let no_spread: Vec<String> = document
+        .checks
+        .iter()
+        .filter(|check| check.score_before.is_none())
+        .map(|check| format!("`{}{}`", check.metric, in_brackets(&check.row)))
+        .collect();
+    let of_none = |value: &&CalibratedValue| value.told == Some(false);
+    for value in document.values.iter().filter(of_none) {
         let name = name(value);
         let said = match (&value.would_tell, &value.told_by, value.growth) {
             (Some(metric), _, _) => format!("A check of `{metric}` would tell {name}."),
+            (None, None, _) if !no_spread.is_empty() => format!(
+                "Neither the model nor the data vary in {}, so nothing says how much of a gap is chance, and {name} is not fitted to it: the data need periods that differ, or the model its real spread.",
+                listed(&no_spread, "and")
+            ),
             (None, None, _) => format!(
                 "No check reacts to {name}: check something of its station, or leave it out of `fit`."
             ),
@@ -290,18 +442,27 @@ fn compared(document: &ComparisonDocument, which: &str) -> String {
 
 /// What was written, and where to go on.
 fn next(response: &CalibrateResponse) -> Vec<String> {
-    let document = &response.result;
     let mut all = Vec::new();
     match (&response.written, &response.model) {
         (Some(path), _) => all.push(format!("The fitted model is in {}.", path.display())),
+        (None, Some(_)) if response.not_written.is_some() => {
+            all.push("The fitted model could not be written, and the error says why; the numbers to set are under --details.".to_owned());
+        }
         (None, Some(_)) => {
             all.push("The fitted model was not written: give a file with --out.".to_owned());
         }
         (None, None) => {}
     }
-    if let Some(experiment) = &document.experiment {
+    all.extend(response.warnings.iter().map(|warning| {
+        let mut said = warning.message.clone();
+        if let Some(first) = said.get(..1).map(str::to_uppercase) {
+            said.replace_range(..1, &first);
+        }
+        said + "."
+    }));
+    if let Some(compare) = &response.compare {
         all.push(format!(
-            "`taktsim compare {experiment}` with the same data and checks file shows every interval on the periods held out: --details"
+            "Every interval on the periods held out:\n  {compare}"
         ));
     }
     all
@@ -325,7 +486,7 @@ fn details(document: &CalibrationDocument) -> String {
     let _ = writeln!(
         text,
         "search: {} ({} sets of values, {} runs); then {} runs with new seeds",
-        document.search_ended, runs.rounds_of_runs, runs.search, runs.judging
+        document.search_ended, runs.sets_of_values, runs.search, runs.judging
     );
     if let (Some(before), Some(after)) = (document.score_before, document.score_after) {
         let _ = writeln!(

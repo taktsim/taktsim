@@ -6,15 +6,16 @@ mod support;
 
 use std::fmt::Write as _;
 use std::num::{NonZeroU32, NonZeroU64};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use support::{TempDir, run_text};
 use taktsim_components::standard;
 use taktsim_model::{Format, Json, Loader};
 use taktsim_run::text::{self, Detail};
 use taktsim_run::{
-    Budget, CalibrateRequest, CalibrateResponse, CompareRequest, ComparisonDocument, Ended,
-    Failure, FailureClass, ModelSource, ObservationSource, RunRequest, StoredId, calibrate,
-    calibration_schema, compare,
+    Budget, CalibrateRequest, CalibrateResponse, CalibrationDocument, CompareRequest,
+    ComparisonDocument, Diagnostic, Ended, Failure, FailureClass, ModelSource, ObservationSource,
+    RunRequest, StoredId, calibrate, calibration_schema, compare,
 };
 
 /// Two stations; the comment and the odd spaces have to survive a fit.
@@ -71,14 +72,39 @@ fn days(parts: [u32; 8]) -> String {
 
 const STEADY: [u32; 8] = [70, 72, 71, 73, 71, 72, 70, 73];
 
-#[allow(clippy::unwrap_used)] // Test helper.
 fn asked(
     dir: &TempDir,
     model: &str,
     csv: &str,
     checks: &str,
-    (runs, seconds): (u32, u64),
+    budget: (u32, u64),
     out: Option<&str>,
+) -> Result<CalibrateResponse, Failure> {
+    let run = RunRequest {
+        seeds: &[1, 2, 3, 4, 5],
+        ..within(budget)
+    };
+    asked_with(dir, model, csv, checks, (run, out), &|_| {})
+}
+
+fn within((runs, seconds): (u32, u64)) -> RunRequest<'static> {
+    RunRequest {
+        budget: Budget {
+            max_runs: NonZeroU32::new(runs),
+            max_seconds: NonZeroU64::new(seconds),
+        },
+        ..RunRequest::new()
+    }
+}
+
+#[allow(clippy::unwrap_used)] // Test helper.
+fn asked_with(
+    dir: &TempDir,
+    model: &str,
+    csv: &str,
+    checks: &str,
+    (run, out): (RunRequest<'_>, Option<&str>),
+    say: &dyn Fn(&Diagnostic),
 ) -> Result<CalibrateResponse, Failure> {
     let out = out.map(|name| dir.path().join(name));
     let request = CalibrateRequest {
@@ -86,16 +112,9 @@ fn asked(
         observations: ObservationSource::Text(csv),
         checks: ModelSource::Text(checks, Format::Yaml),
         out: out.as_deref(),
-        run: RunRequest {
-            seeds: &[1, 2, 3, 4, 5],
-            budget: Budget {
-                max_runs: NonZeroU32::new(runs),
-                max_seconds: NonZeroU64::new(seconds),
-            },
-            ..RunRequest::new()
-        },
+        run,
     };
-    calibrate(&standard().unwrap(), &request, &dir.store(), &|_| {})
+    calibrate(&standard().unwrap(), &request, &dir.store(), say)
 }
 
 #[allow(clippy::unwrap_used)] // Test helper.
@@ -143,7 +162,7 @@ fn a_cycle_time_is_found_and_only_its_numbers_change() {
     let document = &response.result;
     assert!(document.passed(), "{}", document.to_text());
     let value = &document.values[0];
-    assert!(value.told && !value.reaches_limit);
+    assert!(value.told == Some(true) && !value.reaches_limit);
     // 71.4 parts an hour, and about a tenth of the time the station is down.
     let size = value.places[0].size.as_ref().unwrap();
     let seconds: f64 = size.after.trim_end_matches('s').parse().unwrap();
@@ -180,7 +199,7 @@ fn a_cycle_time_is_found_and_only_its_numbers_change() {
     );
     let runs = std::fs::read_dir(dir.store().root().join("runs")).unwrap();
     assert_eq!(runs.count(), 200);
-    assert_eq!(document.runs.search, 5 * document.runs.rounds_of_runs);
+    assert_eq!(document.runs.search, 5 * document.runs.sets_of_values);
 
     // `compare` of the stored experiment says the same of the periods held out.
     let id: StoredId = document.experiment.as_ref().unwrap().parse().unwrap();
@@ -272,28 +291,29 @@ fn values_that_are_not_told_apart_give_no_model() {
     let dir = TempDir::new();
     let fit = "{held_out: 3, values: [{value: components.cut.cycle_time, within: [0.5, 2]}, \
         {value: components.cut.stops.jam.every, within: [0.1, 10]}]}";
-    let response = asked(
-        &dir,
-        LINE,
-        &days(STEADY),
-        &checks(RATE, fit),
-        (1_000, 600),
-        Some("f.yaml"),
-    );
-    let response = response.unwrap();
+    let seeds: Vec<u64> = (1..=20).collect();
+    let run = RunRequest {
+        seeds: &seeds,
+        ..within((2_000, 600))
+    };
+    let ask = |list: &str| {
+        let out = (run, Some("f.yaml"));
+        asked_with(&dir, LINE, &days(STEADY), &checks(list, fit), out, &|_| {}).unwrap()
+    };
+    let response = ask(RATE);
     let document = &response.result;
     assert_eq!(document.reason.as_deref(), Some("not_told_apart"));
     assert_eq!(document.verdict, "cannot_tell_yet");
-    assert!(document.values.iter().all(|value| !value.told));
-    let metric = document.values[1].would_tell.as_deref().unwrap();
     assert!(
-        [
-            "stops(cut)",
-            "state_shares(cut)",
-            "stop_share(cut)",
-            "oee(cut)"
-        ]
-        .contains(&metric),
+        document
+            .values
+            .iter()
+            .all(|value| value.told == Some(false))
+    );
+    let metric = document.values[1].would_tell.as_deref().unwrap();
+    // The lengths of the stops do not change with how often they come.
+    assert!(
+        ["stops(cut)", "stops(cut)[stop=jam]", "state_shares(cut)"].contains(&metric),
         "{metric}"
     );
     assert!(
@@ -309,9 +329,9 @@ fn values_that_are_not_told_apart_give_no_model() {
     );
 
     // That check makes it work.
-    let told = fitted(&checks(&format!("{RATE}{STOPS}"), fit)).result;
+    let told = ask(&format!("{RATE}{STOPS}")).result;
     assert!(
-        told.values.iter().all(|value| value.told),
+        told.values.iter().all(|value| value.told == Some(true)),
         "{}",
         told.to_text()
     );
@@ -373,9 +393,9 @@ fn a_model_without_chance_is_run_once() {
         None,
     );
     let document = response.unwrap().result;
-    assert_eq!(document.runs.search, document.runs.rounds_of_runs);
+    assert_eq!(document.runs.search, document.runs.sets_of_values);
     assert_eq!((document.runs.judging, document.runs.seeds.len()), (1, 0));
-    assert!(document.values[0].told);
+    assert_eq!(document.values[0].told, Some(true));
 }
 
 #[test]
@@ -590,4 +610,553 @@ fn orders_and_a_fit_do_not_go_together() {
         "{failure:?}"
     );
     assert!(line.message.contains("cannot be in one file"));
+}
+
+/// `LINE` for five days of two shifts, six hours early and six late; the early one has a break of
+/// two hours, so it makes fewer parts for its length in the model and in the plant.
+fn on_a_calendar() -> String {
+    LINE.replace("horizon: 2h", "horizon: 5d")
+        .replace(
+            "components:\n",
+            "components:\n  - {id: plan, type: ShiftCalendar, pattern: [\
+             {shift: early, days: [mon, tue, wed, thu, fri], from: \"06:00\", to: \"12:00\", breaks: [{from: \"08:00\", to: \"10:00\"}]}, \
+             {shift: late, days: [mon, tue, wed, thu, fri], from: \"12:00\", to: \"18:00\"}]}\n",
+        )
+        .replace("mean: 20min", "mean: 60min")
+        + "shifts: [{calendar: plan, applies_to: [cut], work: pause, repairs: pause}]\n"
+}
+
+/// Ten shifts of the plant: 66 parts for each hour that is no break, give or take a few, and in
+/// each shift two jams, but for the shifts in `without`.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn shifts(without: &[u32]) -> String {
+    let mut csv = String::from("timestamp,entity,signal,value,unit\n");
+    for shift in 0..10 {
+        let (day, late) = (2 + shift / 2, shift % 2 == 1);
+        for hour in 0..6 {
+            let hour = if late { 12 + hour } else { 6 + hour };
+            let parts = if [8, 9].contains(&hour) {
+                0
+            } else {
+                66 + [0, 3, -2, 1, -3][usize::try_from(shift).unwrap() % 5]
+            };
+            writeln!(
+                csv,
+                "2026-03-{day:02}T{hour:02}:40:00Z,Line,good,{parts},parts"
+            )
+            .unwrap();
+        }
+        let first = if late { 13 } else { 6 };
+        for (hour, length) in [(first, 90 + 9 * shift), (first + 4, 190 - 7 * shift)] {
+            if !without.contains(&shift) {
+                writeln!(csv, "2026-03-{day:02}T{hour:02}:20:30Z,Cut,jam,{length},s").unwrap();
+            }
+        }
+    }
+    csv
+}
+
+fn by_shift(list: &str, rest: &str) -> String {
+    format!("format: taktsim-checks/1\nperiods: {{calendar: plan{rest}}}\nchecks:\n{list}")
+}
+
+/// Shifts without a stop keep their place, the numbers before the fit are those of `compare` to
+/// the last digit, and what differs between an early and a late shift in the model too is no
+/// doubt about the cycle time.
+#[test]
+fn shifts_of_a_calendar_are_fitted() {
+    let (dir, model) = (TempDir::new(), on_a_calendar());
+    let (csv, list) = (shifts(&[1, 4, 9]), format!("{RATE}{STOPS}"));
+    let with = by_shift(&list, "") + &format!("fit: {CYCLE}\n");
+    let response = asked(&dir, &model, &csv, &with, (1_000, 600), None).unwrap();
+    let document = &response.result;
+    assert_eq!(document.checks.len(), 3);
+    let value = &document.values[0];
+    assert_eq!(value.told, Some(true));
+    let interval = value.interval.as_ref().unwrap();
+    assert!(interval[1] / interval[0] < 1.1, "{interval:?}");
+
+    let store = dir.store();
+    let run = RunRequest {
+        seeds: &[1, 2, 3, 4, 5],
+        ..RunRequest::new()
+    };
+    let stored = run_text(&model, &run, &store).unwrap().result;
+    let id = StoredId::Experiment(stored.experiment_id.unwrap());
+    let request = CompareRequest {
+        id: &id,
+        observations: ObservationSource::Text(&csv),
+        checks: ModelSource::Text(&by_shift(&list, ", except: [7, 8, 9]"), Format::Yaml),
+    };
+    let compared = compare(&standard().unwrap(), &store, &request).unwrap();
+    assert!(document.score_before.unwrap() > 2.0);
+    assert_eq!(document.score_before, compared.result.score);
+    for (fitted, compared) in document.checks.iter().zip(&compared.result.checks) {
+        assert_eq!(fitted.score_before, compared.score, "{}", fitted.metric);
+    }
+}
+
+/// A stop so rare that no run of the model has one in every shift: its check says nothing, and
+/// the others are fitted all the same.
+#[test]
+fn a_shift_without_a_value_in_the_runs() {
+    let model = on_a_calendar().replace("mean: 60min", "mean: 20h");
+    let with = by_shift(&format!("{RATE}{STOPS}"), "") + &format!("fit: {CYCLE}\n");
+    let response = asked(
+        &TempDir::new(),
+        &model,
+        &shifts(&[]),
+        &with,
+        (1_000, 600),
+        None,
+    );
+    let document = response.unwrap().result;
+    let named: Vec<&str> = document
+        .checks
+        .iter()
+        .map(|check| check.metric.as_str())
+        .collect();
+    assert_eq!(named, ["throughput(sink)", "stops(cut)"]);
+    assert_eq!(document.values[0].told, Some(true));
+}
+
+/// The model is read once. What somebody saves in its file while the search runs is neither
+/// fitted nor written.
+#[test]
+fn a_model_saved_during_the_search_is_not_read() {
+    let dir = TempDir::new();
+    let (path, out) = (dir.path().join("line.yaml"), dir.path().join("f.yaml"));
+    std::fs::write(&path, LINE).unwrap();
+    let registry = standard().unwrap();
+    let before = Loader::new(registry.catalog())
+        .load_str(LINE, Format::Yaml)
+        .unwrap();
+    let checks = checks(RATE, CYCLE);
+    let request = CalibrateRequest {
+        model: ModelSource::Path(&path),
+        observations: ObservationSource::Text(&days(STEADY)),
+        checks: ModelSource::Text(&checks, Format::Yaml),
+        out: Some(&out),
+        run: RunRequest {
+            seeds: &[1, 2, 3, 4, 5],
+            ..within((1_000, 600))
+        },
+    };
+    let say = |_: &Diagnostic| {
+        std::fs::write(&path, LINE.replace("name: line", "name: other")).unwrap();
+    };
+    let response = calibrate(&registry, &request, &dir.store(), &say).unwrap();
+    let written = std::fs::read_to_string(&out).unwrap();
+    assert!(
+        written.contains("# the slow one") && written.contains("name: line"),
+        "{written}"
+    );
+    let inputs = &response.result.inputs;
+    assert_eq!(inputs.system_hash, before.system_hash().to_string());
+    let after = Loader::new(registry.catalog()).load_file(&out).unwrap();
+    assert_eq!(
+        inputs.fitted_system_hash,
+        Some(after.system_hash().to_string())
+    );
+    assert_eq!(response.warnings, []);
+}
+
+/// Who stops the command while the fitted model is judged has the search, and no verdict.
+#[test]
+fn a_judgement_that_is_stopped_is_no_verdict() {
+    let (cancel, lines) = (AtomicBool::new(false), AtomicU32::new(0));
+    let ask = |last: u32| {
+        lines.store(0, Ordering::Relaxed);
+        let say = |_: &Diagnostic| {
+            let line = lines.fetch_add(1, Ordering::Relaxed) + 1;
+            cancel.store(line == last, Ordering::Relaxed);
+        };
+        let run = RunRequest {
+            seeds: &[1, 2, 3, 4, 5],
+            cancel: Some(&cancel),
+            ..within((1_000, 600))
+        };
+        let (dir, out) = (TempDir::new(), (run, Some("f.yaml")));
+        let asked = asked_with(&dir, LINE, &days(STEADY), &checks(RATE, CYCLE), out, &say);
+        assert_eq!(dir.path().join("f.yaml").exists(), last == 0);
+        asked.unwrap()
+    };
+    let whole = ask(0);
+    assert_eq!(whole.ended, Ended::Complete);
+    let stopped = ask(lines.load(Ordering::Relaxed));
+    let document = &stopped.result;
+    assert_eq!(
+        (stopped.ended, document.reason.as_deref()),
+        (Ended::Cancelled, Some("cancelled"))
+    );
+    assert_eq!(document.verdict, "cannot_tell_yet");
+    assert_eq!(document.runs.search, whole.result.runs.search);
+    assert_eq!(document.runs.judging, 0);
+    assert!(stopped.model.is_none() && document.experiment.is_none());
+}
+
+/// Who stops the command, and when the time ends, also in the first set of runs: it says so,
+/// and nothing about values that only the unfinished search left open.
+#[test]
+fn a_search_that_is_stopped_says_nothing_of_the_values() {
+    let cancel = AtomicBool::new(true);
+    let ask = |model: &str, run: RunRequest<'_>, say: &dyn Fn(&Diagnostic)| {
+        let run = RunRequest {
+            seeds: &[1, 2, 3, 4, 5],
+            ..run
+        };
+        let (dir, out) = (TempDir::new(), (run, Some("f.yaml")));
+        let asked = asked_with(&dir, model, &days(STEADY), &checks(RATE, CYCLE), out, say);
+        let response = asked.unwrap();
+        let (document, said) = (&response.result, text::calibrate(&response, Detail::Full));
+        assert_eq!(document.values[0].told, None);
+        assert!(said.contains("not known yet"), "{said}");
+        for advice in ["a guess", "No check reacts", "leave it out", "would tell"] {
+            assert!(!said.contains(advice), "{said}");
+        }
+        assert!(response.model.is_none() && !dir.path().join("f.yaml").exists());
+        let read: CalibrationDocument =
+            taktsim_model::decode_str(&response.text, Format::Json).unwrap();
+        assert_eq!(read, *document);
+        (response.ended, document.clone(), said)
+    };
+    let with_flag = RunRequest {
+        cancel: Some(&cancel),
+        ..within((1_000, 600))
+    };
+    let (ended, document, _) = ask(LINE, with_flag, &|_| {});
+    assert_eq!((ended, document.runs.search), (Ended::Cancelled, 0));
+    assert_eq!(document.reason.as_deref(), Some("cancelled"));
+    assert!(document.checks.is_empty() && document.budget_spent.is_none());
+
+    cancel.store(false, Ordering::Relaxed);
+    let stop = |_: &Diagnostic| cancel.store(true, Ordering::Relaxed);
+    let (ended, document, _) = ask(LINE, with_flag, &stop);
+    assert_eq!(
+        (ended, document.search_ended.as_str()),
+        (Ended::Cancelled, "cancelled")
+    );
+    assert_eq!((document.runs.search, document.checks.len()), (5, 1));
+
+    let (ended, document, said) = ask(LINE, within((220, 600)), &|_| {});
+    assert_eq!(ended, Ended::BudgetExhausted);
+    assert_eq!(document.budget_spent.as_deref(), Some("runs"));
+    assert!(
+        said.contains("when the runs of `--max-runs` ran out, after 20 runs."),
+        "{said}"
+    );
+
+    // Two hours of parts every millisecond: one run takes far more than a second.
+    let long = LINE
+        .replace("mean: 60s, sd:   3s", "mean: 1ms, sd: 0.05ms")
+        .replace("mean: 20min", "mean: 20h")
+        .replace("horizon: 2h", "horizon: 23h");
+    let (ended, document, said) = ask(&long, within((1_000, 1)), &|_| {});
+    assert_eq!((ended, document.runs.search), (Ended::BudgetExhausted, 0));
+    assert_eq!(document.reason.as_deref(), Some("budget"));
+    assert_eq!(document.budget_spent.as_deref(), Some("seconds"));
+    assert!(
+        said.contains("when the time of `--max-seconds` ran out, after 0 runs."),
+        "{said}"
+    );
+}
+
+/// A cycle time that would have to be a little shorter than `within` allows: nothing differs
+/// by more than the threshold, and the answer says what to do.
+#[test]
+fn a_value_at_its_limit_is_only_partially_calibrated() {
+    let fit = CYCLE.replace("[0.5, 2]", "[0.85, 2]");
+    let response = fitted(&checks(RATE, &fit));
+    let document = &response.result;
+    assert_eq!(document.verdict, "partially_calibrated");
+    assert_eq!(document.reason.as_deref(), Some("reaches_limit"));
+    assert!(document.values[0].reaches_limit);
+    let said = text::calibrate(&response, Detail::Plain);
+    assert!(
+        said.contains("the interval of cut's cycle time reaches a limit of `within`, so it can still be off. To be sure, add a check of that station, or widen `within`."),
+        "{said}"
+    );
+    // Far beyond the limit the model is wrong, and the limit is named first.
+    let fit = CYCLE.replace("[0.5, 2]", "[0.99, 2]");
+    let near = checks(&RATE.replace("20%", "2%"), &fit);
+    let response = fitted(&near);
+    assert_eq!(response.result.reason.as_deref(), Some("differs"));
+    let said = text::calibrate(&response, Detail::Plain);
+    assert!(
+        said.contains("cut's cycle time stopped at the limit of `within`. Widen it if"),
+        "{said}"
+    );
+}
+
+/// Both parts judge: here twice as many jams as the model can have came on the fitted days
+/// only, which a cycle time cannot explain.
+#[test]
+fn fitted_days_that_differ_reject_the_model_too() {
+    let mut csv = days(STEADY);
+    for day in 2..7 {
+        for minute in 0..30 {
+            writeln!(csv, "2026-03-{day:02}T07:{minute:02}:10Z,Cut,jam,5,s").unwrap();
+        }
+    }
+    let stops = STOPS.lines().next().unwrap().to_owned() + "\n";
+    let with = checks(&format!("{RATE}{stops}"), CYCLE);
+    let response = asked(&TempDir::new(), LINE, &csv, &with, (1_000, 600), None).unwrap();
+    let document = &response.result;
+    let held_out = document.held_out_periods.as_ref().unwrap();
+    assert!(!held_out.failed_because.contains(&"differs".to_owned()));
+    assert_eq!(document.verdict, "rejected");
+    let said = text::calibrate(&response, Detail::Plain);
+    assert!(
+        said.starts_with("The fitted model does not match the data"),
+        "{said}"
+    );
+}
+
+/// A file that somebody makes while the search runs stays as it is, and the fit is not lost.
+#[test]
+fn a_file_that_appears_is_not_replaced() {
+    let dir = TempDir::new();
+    let out = dir.path().join("f.yaml");
+    let run = RunRequest {
+        seeds: &[1, 2, 3, 4, 5],
+        ..within((1_000, 600))
+    };
+    let say = |_: &Diagnostic| std::fs::write(&out, "mine").unwrap();
+    let (csv, with) = (days(STEADY), checks(RATE, CYCLE));
+    let asked = asked_with(&dir, LINE, &csv, &with, (run, Some("f.yaml")), &say);
+    let response = asked.unwrap();
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "mine");
+    assert!(response.written.is_none() && response.model.is_some());
+    let why = response.not_written.as_ref().unwrap();
+    assert_eq!(why.diagnostics[0].type_name, "calibrate.out");
+    assert_eq!(why.diagnostics[0].path.as_deref(), Some("--out"));
+    let said = text::calibrate(&response, Detail::Plain);
+    assert!(said.contains("could not be written"), "{said}");
+}
+
+/// A model in two files is written as one, which loads from anywhere.
+#[test]
+fn the_file_is_the_model_that_was_judged() {
+    let dir = TempDir::new();
+    let sink = "  - {id: sink, type: Sink}\n";
+    let main = LINE
+        .replace(sink, "")
+        .replace("components:\n", "include: [rest.yaml]\ncomponents:\n");
+    std::fs::write(dir.path().join("line.yaml"), main).unwrap();
+    std::fs::write(dir.path().join("rest.yaml"), format!("components:\n{sink}")).unwrap();
+    let (out, checks_text) = (dir.path().join("elsewhere"), checks(RATE, CYCLE));
+    std::fs::create_dir(&out).unwrap();
+    let out = out.join("one.yaml");
+    let registry = standard().unwrap();
+    let request = CalibrateRequest {
+        model: ModelSource::Path(&dir.path().join("line.yaml")),
+        observations: ObservationSource::Text(&days(STEADY)),
+        checks: ModelSource::Text(&checks_text, Format::Yaml),
+        out: Some(&out),
+        run: RunRequest {
+            seeds: &[1, 2, 3, 4, 5],
+            ..within((1_000, 600))
+        },
+    };
+    let response = calibrate(&registry, &request, &dir.store(), &|_| {}).unwrap();
+    let model = Loader::new(registry.catalog()).load_file(&out).unwrap();
+    assert_eq!(
+        response.result.inputs.fitted_system_hash,
+        Some(model.system_hash().to_string())
+    );
+    assert_eq!(response.warnings[0].type_name, "calibrate.written_anew");
+    let said = text::calibrate(&response, Detail::Plain);
+    assert!(
+        said.contains("The whole model was written anew, as JSON and without comments: the one given is in several files."),
+        "{said}"
+    );
+}
+
+/// A stop of no length says nothing of the shape: the clock of the plant was too coarse.
+#[test]
+fn stops_of_no_length_have_no_shape() {
+    let fit = "{held_out: 3, values: [{value: components.cut.cycle_time, within: [0.3, 3]}, \
+        {value: components.cut.stops.jam.duration.sigma, within: [0.5, 4]}]}";
+    let with = checks(&format!("{RATE}{STOPS}"), fit);
+    let mut csv = days(STEADY);
+    let sigma = |csv: &str| {
+        let response = asked(&TempDir::new(), LINE, csv, &with, (1_000, 600), None).unwrap();
+        response.result.values[1].clone()
+    };
+    let before = sigma(&csv);
+    writeln!(csv, "2026-03-03T07:30:00Z,Cut,jam,0,s").unwrap();
+    let after = sigma(&csv);
+    assert_eq!(before.from_lengths, after.from_lengths);
+    assert_eq!(before.factor.to_bits(), after.factor.to_bits());
+}
+
+/// A stop after every third part, and the plant has one after every sixth: a tenth more than 3
+/// is still 3, so the search has to try 4.
+#[test]
+fn a_few_cycles_are_fitted_upwards() {
+    let model = LINE
+        .replace(
+            "{running_time: {dist: exponential, mean: 20min}}",
+            "{cycles: 3}",
+        )
+        .replace("mean: 2min, sigma: 0.5", "mean: 1min, sigma: 0.5");
+    let mut csv = String::from("timestamp,entity,signal,value,unit\n");
+    for day in 2..10 {
+        for stop in 0..17 + day % 2 {
+            let (hour, minute) = (6 + 6 * stop / 60, 6 * stop % 60);
+            writeln!(
+                csv,
+                "2026-03-{day:02}T{hour:02}:{minute:02}:30Z,Cut,jam,60,s"
+            )
+            .unwrap();
+        }
+        writeln!(csv, "2026-03-{day:02}T07:30:00Z,Line,good,100,parts").unwrap();
+    }
+    let fit = "{held_out: 3, values: [{value: components.cut.stops.jam.every, within: [0.3, 4]}]}";
+    let stops = STOPS.lines().next().unwrap().to_owned() + "\n";
+    let with = checks(&stops, fit);
+    let response = asked(&TempDir::new(), &model, &csv, &with, (1_000, 600), None).unwrap();
+    let value = &response.result.values[0];
+    assert_eq!(
+        (value.told, value.places[0].after.as_str()),
+        (Some(true), "{\"cycles\":6}")
+    );
+}
+
+/// The plant makes the same every day and the model draws nothing: the gap has no measure, and
+/// that is what the answer says, not that the check does not react.
+#[test]
+fn a_gap_without_any_spread_is_named() {
+    let plain = LINE
+        .replace("{dist: normal, mean: 60s, sd:   3s}", "60s")
+        .replace("{dist: exponential, mean: 20min}", "20min")
+        .replace("{dist: lognormal, mean: 2min, sigma: 0.5}", "2min");
+    let (csv, with) = (days([70; 8]), checks(RATE, CYCLE));
+    let response = asked(&TempDir::new(), &plain, &csv, &with, (1_000, 600), None).unwrap();
+    assert_eq!(response.result.values[0].told, Some(false));
+    let said = text::calibrate(&response, Detail::Plain);
+    assert!(
+        said.contains("Neither the model nor the data vary in `throughput(sink)`"),
+        "{said}"
+    );
+    assert!(!said.contains("No check reacts"), "{said}");
+}
+
+/// What can be seen before the search is refused before it: seeds that leave none to judge with.
+#[test]
+fn seeds_near_the_largest_are_refused_first() {
+    let largest = (1_u64 << 53) - 1;
+    let run = RunRequest {
+        seeds: &[largest - 100, largest - 99],
+        ..within((1_000, 600))
+    };
+    let (csv, with) = (days(STEADY), checks(RATE, CYCLE));
+    let said = std::cell::Cell::new(0);
+    let say = |_: &Diagnostic| said.set(said.get() + 1);
+    let asked = asked_with(&TempDir::new(), LINE, &csv, &with, (run, None), &say);
+    assert_eq!(refused(asked).0, "run.seed_out_of_range");
+    assert_eq!(said.get(), 0);
+    let run = RunRequest {
+        seeds: &[1, 2],
+        ..within((1_000, 600))
+    };
+    let all = checks(
+        RATE,
+        &CYCLE.replace("held_out: 3", "held_out: 3, quality: 200%"),
+    );
+    let asked = asked_with(&TempDir::new(), LINE, &csv, &all, (run, None), &say);
+    assert_eq!(
+        refused(asked),
+        ("checks.fit_quality".into(), "fit.quality".into())
+    );
+}
+
+/// A list that holds only the stops, and a fitted day without one: `compare` would leave the day
+/// out like a holiday. With the day's parts beside it, it is a day without a stop.
+#[test]
+fn a_day_without_a_row_is_no_day_without_a_stop() {
+    let quiet = |row: &&str| !(row.starts_with("2026-03-04") && row.contains("jam"));
+    let all = days(STEADY);
+    let lines = |keep: &dyn Fn(&&str) -> bool| -> String {
+        all.lines()
+            .filter(keep)
+            .fold(String::new(), |text, row| text + row + "\n")
+    };
+    let only_stops = lines(&|row| quiet(row) && !row.contains("good"));
+    let stops = STOPS.lines().next().unwrap().to_owned() + "\n";
+    let fit = "{held_out: 3, values: [{value: components.cut.stops.jam.every, within: [0.1, 10]}]}";
+    let ask = |csv: &str, with: &str| asked(&TempDir::new(), LINE, csv, with, (1_000, 600), None);
+    let failure = ask(&only_stops, &checks(&stops, fit)).unwrap_err();
+    let line = &failure.diagnostics[0];
+    assert_eq!(line.type_name, "calibrate.quiet_periods");
+    assert!(
+        line.message
+            .contains("in period 2 (from 2026-03-04T06:00:00"),
+        "{}",
+        line.message
+    );
+    assert_eq!(line.example.as_deref(), Some("except: [2]"));
+
+    let without = checks(&stops, fit).replace("count: 8}", "count: 8, except: [2]}");
+    assert!(ask(&only_stops, &without).is_ok());
+    let with_parts = ask(&lines(&quiet), &checks(&format!("{RATE}{stops}"), fit)).unwrap();
+    let measured = with_parts
+        .result
+        .checks
+        .iter()
+        .find(|check| check.metric == "stops(cut)");
+    // Four of the five fitted days have six.
+    assert!((measured.unwrap().measured - 4.8).abs() < 1e-9);
+    // The lengths alone do not say how many stops there were.
+    let lengths = STOPS.lines().nth(1).unwrap().to_owned() + "\n";
+    let fit = fit.replace("every", "duration");
+    assert!(ask(&only_stops, &checks(&lengths, &fit)).is_ok());
+}
+
+/// An empty length is still a stop, and the answer says that the average may be too short.
+#[test]
+fn a_length_that_is_missing_is_said() {
+    let csv = days(STEADY).replacen(",jam,", ",jam,,s\n2026-03-02T07:59:59Z,Cut,jam,", 1);
+    let with = checks(&format!("{RATE}{STOPS}"), CYCLE);
+    let response = asked(&TempDir::new(), LINE, &csv, &with, (1_000, 600), None).unwrap();
+    let said = text::calibrate(&response, Detail::Plain);
+    assert!(
+        said.contains("1 of 49 stops of Cut jam have no length: if those were the long stops, the average is too short."),
+        "{said}"
+    );
+    let stops = response
+        .result
+        .checks
+        .iter()
+        .find(|check| check.metric == "stops(cut)");
+    assert!((stops.unwrap().measured - 6.2).abs() < 1e-9);
+}
+
+/// A share just below what is wanted is not shown as enough.
+#[test]
+fn a_share_just_too_small_reads_so() {
+    let mut csv = days(STEADY);
+    // 96 rows of parts, and 53 more: 3 of 149 are 2.01 %.
+    for second in 0..53 {
+        writeln!(csv, "2026-03-02T07:58:{second:02}Z,Line,good,0,parts").unwrap();
+    }
+    let csv = csv
+        .replacen("07:58:00Z,Line,good,0,", "07:58:00Z,Line,good,,", 1)
+        .replacen("07:58:01Z,Line,good,0,", "07:58:01Z,Line,good,,", 1)
+        .replacen("07:58:02Z,Line,good,0,", "07:58:02Z,Line,good,,", 1);
+    let asked = asked(
+        &TempDir::new(),
+        LINE,
+        &csv,
+        &checks(RATE, CYCLE),
+        (1_000, 600),
+        None,
+    );
+    let message = asked.unwrap_err().diagnostics[0].message.clone();
+    assert!(
+        message.starts_with(
+            "only 97.99 % of the data of throughput(sink) can be used, and 98 % is needed"
+        ),
+        "{message}"
+    );
 }

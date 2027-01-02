@@ -291,7 +291,7 @@ applies, in this order.
 
 | Reason | The row |
 | --- | --- |
-| `missing_value` | has no value |
+| `missing_value` | has no value; a stop without a length is used where stops are counted (ADR-0067 §7) |
 | `implausible` | has a negative count, or one that is not whole |
 | `ambiguous_local_time` | with `naive_offset: run`, falls in a repeated hour. Such a row with an implausible value is listed here |
 | `unmapped` | has an entity and signal that no check names |

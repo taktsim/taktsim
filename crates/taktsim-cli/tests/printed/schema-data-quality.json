@@ -54,6 +54,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "wanted": {
+            "description": "The least `score` that is enough: 0.98 where every row counts or divides the time, which are parts as `events`, stops and `state_shares`; 0.9 for all others.",
+            "type": "number"
           }
         },
         "required": [
@@ -65,7 +69,8 @@
           "faulty_rows",
           "seconds",
           "seconds_lost",
-          "score"
+          "score",
+          "wanted"
         ],
         "type": "object"
       },
@@ -137,7 +142,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "`missing_value`, `implausible`, `ambiguous_local_time`, `overlapping_interval`, `counter_decreased`, `no_rows`, `gap`, `no_reading_at_bound`, `no_reported_value` or `unknown_at_start`; or `quiet_period`, `silence`, `unchanged`, `repeated_row`, `order_without_rows`, `order_not_finished` or `order_not_in_model`, which can also be true of the plant. An open word.",
+            "description": "`missing_value`, `implausible`, `ambiguous_local_time`, `overlapping_interval`, `counter_decreased`, `no_rows`, `gap`, `no_reading_at_bound`, `no_reported_value` or `unknown_at_start`; or `lengths_missing`, `quiet_period`, `silence`, `unchanged`, `repeated_row`, `order_without_rows`, `order_not_finished` or `order_not_in_model`, which can also be true of the plant. An open word.",
             "type": "string"
           },
           "message": {
@@ -225,11 +230,11 @@
       "type": "object"
     },
     "passed": {
-      "description": "Whether `score` is at least `wanted`: exit 0, otherwise 5. A `silence` or `unchanged` among `faults` can still be a hole: it lowers the score only if a station's states show that it worked on.",
+      "description": "Whether the `score` of every check is at least its `wanted`: exit 0, otherwise 5. A `silence` or `unchanged` among `faults` can still be a hole: it lowers the score only if a station's states show that it worked on.",
       "type": "boolean"
     },
     "score": {
-      "description": "How much of the data can be used, from 0 to 1: the lowest `score` of a check, since a model fitted to one poor signal is a poor model.",
+      "description": "How much of the data can be used, from 0 to 1: the `score` of the check that lacks the most of its `wanted`, or has the least to spare, since a model fitted to one poor signal is a poor model.",
       "type": "number"
     },
     "taktsim_version": {
@@ -237,7 +242,7 @@
       "type": "string"
     },
     "wanted": {
-      "description": "The least score with which the command passes.",
+      "description": "The `wanted` of that check, so the command passes when `score` is at least this.",
       "type": "number"
     }
   },

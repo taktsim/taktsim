@@ -9,7 +9,7 @@ use taktsim_components::{Domain, Kpi, Registry};
 use taktsim_model::{Document, Model, WarmUp};
 use taktsim_units::SimDuration;
 
-use crate::checks::{Check, Checks, DataKind, Periods};
+use crate::checks::{Check, Checks, DataKind, Periods, selector};
 use crate::compare::{
     ObservationSource, Row, Rows, instant_text, no_whole_shift, read_checks, read_csv, secs,
 };
@@ -23,12 +23,12 @@ use crate::id::sha256_bytes_hex;
 use crate::text::numbers::duration_plain;
 use crate::{ModelSource, text::numbers::number_plain};
 
-/// The least score with which `check-data` passes (ADR-0075 §3).
-///
-/// ```
-/// assert_eq!(taktsim_run::DATA_QUALITY_WANTED, 0.98);
-/// ```
-pub const DATA_QUALITY_WANTED: f64 = 0.98;
+/// The least score of a check whose every row counts or divides the time: without 2 % of
+/// them, a fitted value is 2 % off or more (ADR-0075 §3).
+const WANTED_OF_COUNTED: f64 = 0.98;
+/// The least score of any other check: its value is a mean, or the rows that are left still
+/// say how much there was.
+const WANTED_OF_OTHERS: f64 = 0.9;
 
 /// A stretch without a reading, or without a change, stands out when it is more than this
 /// many times as long as the next shorter one.
@@ -290,6 +290,7 @@ enum Kind {
     NoReadingAtBound,
     NoReportedValue,
     UnknownAtStart,
+    LengthsMissing,
     QuietPeriod,
     Silence,
     Unchanged,
@@ -314,6 +315,7 @@ impl Kind {
             Self::NoReadingAtBound => "no_reading_at_bound",
             Self::NoReportedValue => "no_reported_value",
             Self::UnknownAtStart => "unknown_at_start",
+            Self::LengthsMissing => "lengths_missing",
             Self::QuietPeriod => "quiet_period",
             Self::Silence => "silence",
             Self::Unchanged => "unchanged",
@@ -337,7 +339,8 @@ impl Kind {
             | Self::NoReadingAtBound
             | Self::NoReportedValue
             | Self::UnknownAtStart => true,
-            Self::QuietPeriod
+            Self::LengthsMissing
+            | Self::QuietPeriod
             | Self::Silence
             | Self::Unchanged
             | Self::RepeatedRow
@@ -369,8 +372,11 @@ impl Kind {
             Self::UnknownAtStart => {
                 "add a row with the value that held when the period started, or leave the period out with `periods.except`"
             }
+            Self::LengthsMissing => {
+                "write them in: if those were the long stops, the average is too short"
+            }
             Self::QuietPeriod => {
-                "if nobody worked then, leave the period out with `periods.except`; if rows are missing, add them"
+                "if nobody worked then, leave the period out with `periods.except`; if the line ran without a stop, add its count of parts and a check of it; if rows are missing, add them"
             }
             Self::Silence if calendar => {
                 "find out whether the line stood still then; if rows are missing, add them, or leave the period out with `periods.except`"
@@ -612,6 +618,22 @@ fn is_of_stops(check: &Check) -> bool {
     [Kpi::Stops, Kpi::StopLengths].contains(&check.kpi)
 }
 
+/// The least score of a check, by what a row that is missing does to its value.
+fn wanted_of(check: &Check) -> f64 {
+    let counted = match check.kind {
+        DataKind::Events => {
+            ![Kpi::Transit, Kpi::StopLengths, Kpi::GroupCompletion].contains(&check.kpi)
+        }
+        DataKind::Held => check.kpi == Kpi::StateShares,
+        DataKind::IntervalCounts { .. } | DataKind::Counter | DataKind::Reported { .. } => false,
+    };
+    if counted {
+        WANTED_OF_COUNTED
+    } else {
+        WANTED_OF_OTHERS
+    }
+}
+
 /// Whether a value is this state code.
 #[allow(clippy::cast_precision_loss, clippy::float_cmp)] // Codes are small whole numbers.
 fn is_code(value: f64, code: u64) -> bool {
@@ -761,6 +783,7 @@ impl<'a> Found<'a> {
 
     /// The rows of a check in the periods, and those that hold no value it can use.
     fn faulty_rows(&mut self, c: usize, check: &Check) {
+        let mut without_length = 0;
         for r in 0..self.rows.all.len() {
             let row = &self.rows.all[r];
             let inside = match check.kind.span(row.t) {
@@ -771,14 +794,20 @@ impl<'a> Found<'a> {
                 continue;
             }
             self.costs[c].rows.insert(r);
+            if row.serves(check) {
+                continue;
+            }
             let subject = format!("{} {}", row.entity.as_str(), row.signal.as_str());
             let (kind, message) = match row.value {
                 _ if row.ambiguous => (
                     Kind::AmbiguousLocalTime,
                     format!("the local time of {subject} came twice, when the clocks went back"),
                 ),
-                None => (Kind::MissingValue, format!("{subject} has no value")),
-                Some(measured) if row.implausible => (
+                None => {
+                    without_length += usize::from(check.kpi == Kpi::StopLengths);
+                    (Kind::MissingValue, format!("{subject} has no value"))
+                }
+                Some(measured) => (
                     Kind::Implausible,
                     format!(
                         "{subject} is {} {}, which cannot be",
@@ -786,11 +815,21 @@ impl<'a> Found<'a> {
                         measured.unit().as_str().trim_start_matches('1')
                     ),
                 ),
-                Some(_) => continue,
             };
             let place = Place::new(kind).rows(row.line, None).of_row(row);
             self.costs[c].faulty.insert(r);
             self.fault(c, place, || message);
+        }
+        if without_length > 0 {
+            let stops = self.costs[c].rows.len();
+            let place = Place::new(Kind::LengthsMissing).of(check);
+            self.fault(c, place, || {
+                format!(
+                    "{without_length} of {stops} stops of {} {} have no length",
+                    check.entity.as_str(),
+                    signals(check)
+                )
+            });
         }
     }
 
@@ -1452,16 +1491,11 @@ impl<'a> Found<'a> {
         }
     }
 
-    fn document(self, model: &Model, sha256: String, version: &str) -> DataQualityDocument {
+    /// What is left of the data of each check.
+    fn qualities(&self) -> Vec<CheckQuality> {
         let working = &self.time.working;
-        let rows_checked: BTreeSet<usize> = self
-            .costs
-            .iter()
-            .flat_map(|cost| cost.rows.iter().copied())
-            .collect();
         let mut costs = self.costs.iter();
-        let checks: Vec<CheckQuality> = self
-            .checks
+        self.checks
             .list
             .chunk_by(|a, b| a.index == b.index)
             .map(|list| {
@@ -1480,6 +1514,11 @@ impl<'a> Found<'a> {
                 });
                 let lost = gone.both(working).total();
                 let (rows, faulty) = (cost.rows.len() as u64, cost.faulty.len() as u64);
+                let (share, wanted) = (
+                    share_left(lost, working.total())
+                        * share_left(i128::from(faulty), i128::from(rows)),
+                    wanted_of(check),
+                );
                 CheckQuality {
                     index: check.index as u64,
                     metric: selector(check),
@@ -1494,12 +1533,25 @@ impl<'a> Found<'a> {
                     faulty_rows: faulty,
                     seconds: secs(working.total()),
                     seconds_lost: secs(lost),
-                    score: share_left(lost, working.total())
-                        * share_left(i128::from(faulty), i128::from(rows)),
+                    score: share,
+                    wanted,
                 }
             })
+            .collect()
+    }
+
+    fn document(self, model: &Model, sha256: String, version: &str) -> DataQualityDocument {
+        let working = &self.time.working;
+        let rows_checked: BTreeSet<usize> = self
+            .costs
+            .iter()
+            .flat_map(|cost| cost.rows.iter().copied())
             .collect();
-        let score = checks.iter().map(|check| check.score).fold(1.0, f64::min);
+        let checks = self.qualities();
+        // A checks file has at least one check.
+        let (score, wanted) = worst(&checks, None).map_or((1.0, WANTED_OF_COUNTED), |check| {
+            (check.score, check.wanted)
+        });
         let mut counts: BTreeMap<Kind, usize> = BTreeMap::new();
         let mut faults = Vec::new();
         for (place, (message, named)) in self.faults {
@@ -1508,6 +1560,13 @@ impl<'a> Found<'a> {
             if *count > MOST_LISTED {
                 continue;
             }
+            let mut names = named.iter().map(|&c| &self.checks.list[c]);
+            let of_stops = names.all(|check| check.kpi == Kpi::StopLengths);
+            let fix = if place.kind == Kind::MissingValue && of_stops {
+                "write how long it took, or leave the row: it still counts as a stop"
+            } else {
+                place.kind.fix(self.time.calendar)
+            };
             faults.push(DataFault {
                 kind: place.kind.word().to_owned(),
                 certain: place.kind.certain(),
@@ -1525,13 +1584,13 @@ impl<'a> Found<'a> {
                 worked_on: place.worked_on,
                 period: place.period,
                 message,
-                fix: place.kind.fix(self.time.calendar).to_owned(),
+                fix: fix.to_owned(),
             });
         }
         DataQualityDocument {
-            passed: score >= DATA_QUALITY_WANTED,
+            passed: score >= wanted,
             score,
-            wanted: DATA_QUALITY_WANTED,
+            wanted,
             model_hash: model.hash(),
             checks_file: ChecksFileHash {
                 sha256: sha256_bytes_hex(&self.checks.bytes),
@@ -1555,31 +1614,24 @@ impl<'a> Found<'a> {
     }
 }
 
+/// The check whose data lack the most, or have the least to spare: the first of those with
+/// the smallest score above what is wanted, which is `quality` where a fit says it.
+pub(crate) fn worst(checks: &[CheckQuality], quality: Option<f64>) -> Option<&CheckQuality> {
+    let spare = |check: &CheckQuality| check.score - quality.unwrap_or(check.wanted);
+    checks.iter().reduce(|least, check| {
+        if spare(check) < spare(least) {
+            check
+        } else {
+            least
+        }
+    })
+}
+
 /// The positions of `checks` in the checks file, each once.
 fn indexes<'a>(checks: impl Iterator<Item = &'a Check>) -> Vec<u64> {
     let mut indexes: Vec<u64> = checks.map(|check| check.index as u64).collect();
     indexes.dedup();
     indexes
-}
-
-/// The metric of a check with its row in brackets, as a checks file writes it. What a check
-/// reads when it names none, the mean and the whole OEE, is left out.
-fn selector(check: &Check) -> String {
-    let mut row = Vec::new();
-    if let Some((dimension, class)) = check.class.as_ref().filter(|_| !check.of_every_order) {
-        row.push(format!("{dimension}={class}"));
-    }
-    if let Some((statistic, _)) = check.statistic.filter(|(name, _)| *name != "mean") {
-        row.push(format!("statistic={statistic}"));
-    }
-    if let Some(factor) = check.factor.filter(|factor| *factor != "oee") {
-        row.push(format!("factor={factor}"));
-    }
-    if row.is_empty() {
-        check.metric.clone()
-    } else {
-        format!("{}[{}]", check.metric, row.join(","))
-    }
 }
 
 /// What is left of `of` without `lost`, as a share; all of nothing.

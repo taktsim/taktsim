@@ -14,5 +14,6 @@ Matches
   sink   parts per hour   model 70.1   measured 69.6
 
 The fitted model is in line.fitted.yaml.
-`taktsim compare <experiment id>` with the same data and checks file shows every interval on the periods held out: --details
+Every interval on the periods held out:
+  taktsim compare <experiment id> weeks.csv --checks line.checks.yaml --details
 --- stderr ---
