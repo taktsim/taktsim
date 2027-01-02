@@ -406,8 +406,12 @@ fn a_time_without_events() {
     // The 29th part came at 06:59:08, the 48th at 07:37:11: 2283 of 14 400 s.
     assert_eq!(fault.from.as_deref(), Some("2026-03-02T06:59:08Z"));
     assert_eq!(fault.to.as_deref(), Some("2026-03-02T07:37:11Z"));
-    // Nothing says that the line worked then, so it costs nothing.
+    assert!((fault.seconds.unwrap_or(0.0) - 2283.0).abs() < 1e-9);
+    // Nothing says that the line worked then, so it costs nothing; the first line names it.
     assert_score(&report, 1.0);
+    let said = text::data_quality(&report);
+    let first = "The data can be used if nothing is missing in this time: Line good has no usable row from 2026-03-02T06:59:08Z to 2026-03-02T07:37:11Z. taktsim cannot tell, and the percentages leave it out. The checks read 102 rows.\n";
+    assert!(said.starts_with(first), "{said}");
 
     // The states of the station before the sink say that it worked on.
     let report = self::report(&rows, &[GOOD, STATE]);
@@ -418,7 +422,78 @@ fn a_time_without_events() {
         "{message}"
     );
     assert!(!report.faults[0].certain);
+    assert_eq!(report.faults[0].worked_on.as_deref(), Some("Weld"));
     assert_score(&report, 1.0 - 2283.0 / 14_400.0);
+}
+
+/// The first line names the longest of several times, and how much is left beside them.
+#[test]
+fn the_first_line_names_what_may_be_missing() {
+    let mut rows = with_a_hole();
+    rows[3].3 = String::new();
+    rows[4].3 = String::new();
+    // The lead times miss ten minutes more.
+    rows.retain(|row| row.2 != "lead_time" || !(5760..6360).contains(&row.0));
+    let said = text::data_quality(&report(&rows, &[GOOD, LEAD]));
+    assert!(
+        said.starts_with("The data can be used if nothing is missing in these times: Line lead_time has no usable row from 2026-03-02T06:59:08Z to 2026-03-02T07:47:"),
+        "{said}"
+    );
+    assert!(
+        said.contains("Z, and 1 more below. taktsim cannot tell, and the percentages leave it out. Of every value at least 98 % is left, and 90 % is enough. The checks read 199 rows.\n"),
+        "{said}"
+    );
+    // A level that stays the same does not change.
+    let mut rows = clean(4);
+    for row in rows.iter_mut().filter(|row| row.2 == "level") {
+        if (3600..7200).contains(&row.0) {
+            row.3 = "3".to_owned();
+        }
+    }
+    let said = text::data_quality(&report(&rows, &[LEVEL]));
+    assert!(
+        said.starts_with("The data can be used if nothing is missing in this time: Buffer level does not change from 2026-03-02T"),
+        "{said}"
+    );
+}
+
+/// Behind a fork a station can work on for the other Sink, so it says nothing of this one:
+/// the silence is named, and costs nothing.
+#[test]
+#[allow(clippy::unwrap_used)] // Test.
+fn a_station_before_two_sinks_is_no_witness() {
+    let two = MODEL
+        .replace(
+            "{id: sink, type: Sink}]",
+            "{id: sink, type: Sink}, {id: other, type: Sink}]",
+        )
+        .replace("weld, sink]]", "weld], {from: weld, to: [sink, other]}]");
+    let checks = format!("format: taktsim-checks/1\nchecks: [{GOOD}, {STATE}]\n");
+    let report = run(&two, &csv(&with_a_hole()), &checks).unwrap();
+    assert_eq!(report.counts[0].kind, "silence");
+    assert_eq!(report.faults[0].worked_on, None);
+    assert_score(&report, 1.0);
+}
+
+/// The last state before a time off is old: without rows that go on, a station is no
+/// witness, as its logger may have stopped too.
+#[test]
+fn a_station_whose_rows_stop_too_is_no_witness() {
+    let hole = 3600..5760;
+    let mut rows = with_a_hole();
+    rows.retain(|row| row.2 != "state" || !hole.contains(&row.0));
+    // Its last state is "busy": set just before, and then just after the last good part.
+    let at = nth(&rows, "state", 59);
+    for t in [3540, 3580] {
+        rows[at] = (t, "Weld", "state", "1".to_owned(), "1");
+        let report = report(&rows, &[GOOD, STATE]);
+        let silent = report
+            .faults
+            .iter()
+            .find(|f| f.signal.as_deref() == Some("good"));
+        assert!(silent.is_some_and(|fault| fault.worked_on.is_none()));
+        assert_score(&report, 1.0);
+    }
 }
 
 #[test]
@@ -821,6 +896,10 @@ fn a_share_just_below_the_limit() {
     }
     let said = text::data_quality(&report_over(2, &rows, &[GOOD]));
     assert!(said.contains("only 89.6 %, and 90 % is needed"), "{said}");
+    assert!(
+        said.contains("throughput(sink): 89.6 % can be used"),
+        "{said}"
+    );
 }
 
 /// 29 minutes without rows cost the same as 29 minutes of rows without a value.

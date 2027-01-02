@@ -7,8 +7,7 @@
 ## Context
 
 A model that is compared with faulty data, or fitted to them, takes over their faults: three quarters
-of an hour without a counter looks like a slower machine. ADR-0017 reads what stands in the file and
-leaves its meaning for later. `compare` names the rows it does not use, but only for a model that ran,
+of an hour without a counter looks like a slower machine. `compare` names the rows it does not use, but only for a model that ran,
 and it does not see that rows are missing (ADR-0036 §8).
 
 ```sh
@@ -22,7 +21,7 @@ taktsim check-data line.yaml week.csv --checks line.checks.yaml
 It takes what `calibrate` will take: model, data and checks file. It **runs nothing and writes
 nothing**. The model gives the periods, its working time and its components; a fixed warm-up is left
 out, and one that only a run can find (`mser5`) is not. Judged are the rows that a check names, in the
-periods compared. Whatever else is in the file is not taktsim's business.
+periods compared.
 
 ### 2. What is a fault
 
@@ -75,7 +74,9 @@ working time in the periods. Lost is:
 - each whole period that is left without a value. For a check of one order that was not finished in
   the run, that is all of it;
 - a silence of events, or a counter that stands still, while the states of a station before it say that
-  it worked on. Without such a witness both cost nothing.
+  it worked on. All its parts must come there (behind a fork they can go to the other Sink), and no
+  more than half of the time may be without a row of it: its logger may have stopped too. Without such
+  a witness both cost nothing, and the first line of the text names the time.
 
 Faulty rows are those of the first line of the first table, unless they lie in time that is lost
 already: rows without a value cost no more than rows that are not there. The file has the score of its
@@ -93,8 +94,8 @@ flag for it: whoever wants another limit reads `score`.
 
 An open record: `passed`, `score`, `wanted`, the hashes of the three files, per check its rows, times
 and score, `counts` per kind, and `faults`. Each fault has `kind`, `certain`, the checks it concerns,
-its place (`row` and `other_row` in the file, the header being row 1, and `from`, `to` and `period`), a
-sentence and what to do. A fault that two checks share is there once. At most 100 of a kind are listed;
+its place (`row` and `other_row` in the file, the header being row 1, `from`, `to`, `seconds` and
+`period`), the station that `worked_on`, a sentence and what to do. At most 100 of a kind are listed;
 `counts` has them all.
 
 ### 5. Exit codes and errors
@@ -114,7 +115,6 @@ without `experiment.start`.
 | §2 | a test against a distribution of the gaps | real gaps follow none; on the logs in `benchmarks/` the longest is up to 2.2 times the next |
 | §2 what can be true costs nothing | silences, equal rows and unchanged values lower the score | a line does stand still, and a good file with one breakdown would fail |
 | §3 the worst check | the mean over the checks | a good signal would hide a dead one |
-| §3 | points per kind of fault | no unit, so no limit could be reasoned |
 | repair the data | | never silently (principle 5); the fix is a sentence |
 
 ## Hard to reverse

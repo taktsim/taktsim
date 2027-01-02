@@ -27,7 +27,7 @@ pub fn data_quality(document: &DataQualityDocument) -> String {
             text,
             "  {}: {} can be used{}",
             check.metric,
-            percent_rounded(check.score),
+            left(check.score, document.wanted),
             reason(check)
         );
     }
@@ -68,25 +68,76 @@ pub fn data_quality(document: &DataQualityDocument) -> String {
 fn answer(document: &DataQualityDocument) -> String {
     let rows = usize::try_from(document.observations.rows_checked).unwrap_or(usize::MAX);
     let rows = count(rows, "row", "rows");
-    let share = percent_rounded(document.score);
+    let share = left(document.score, document.wanted);
     let wanted = percent_rounded(document.wanted);
-    let share = if document.passed || share != wanted {
-        share
-    } else {
-        just_below(document.score, document.wanted)
-    };
     if document.faults.is_empty() {
-        format!("The data can be used: nothing wrong found in the {rows} that the checks read.\n")
-    } else if document.passed && document.checks.iter().all(|check| check.score >= 1.0) {
-        format!("The data can be used. The checks read {rows}.\n")
-    } else if document.passed {
-        format!(
-            "The data can be used: of every value at least {share}, and {wanted} is enough. The checks read {rows}.\n"
-        )
-    } else {
-        format!(
+        return format!(
+            "The data can be used: nothing wrong found in the {rows} that the checks read.\n"
+        );
+    }
+    if !document.passed {
+        return format!(
             "Too little of the data can be used: of one value only {share}, and {wanted} is needed. The checks read {rows}.\n"
-        )
+        );
+    }
+    let least = match share.strip_prefix('>') {
+        Some(share) => format!("more than {share}"),
+        None => format!("at least {share}"),
+    };
+    let whole = document.checks.iter().all(|check| check.score >= 1.0);
+    match (perhaps_missing(&document.faults), whole) {
+        (None, true) => format!("The data can be used. The checks read {rows}.\n"),
+        (None, false) => format!(
+            "The data can be used: of every value {least}, and {wanted} is enough. The checks read {rows}.\n"
+        ),
+        (Some(times), true) => {
+            format!("The data can be used if nothing is missing {times} The checks read {rows}.\n")
+        }
+        (Some(times), false) => format!(
+            "The data can be used if nothing is missing {times} Of every value {least} is left, and {wanted} is enough. The checks read {rows}.\n"
+        ),
+    }
+}
+
+/// The longest time that can be a hole and that no share counts, and how many more there
+/// are: whoever reads only the first line must not miss it.
+fn perhaps_missing(faults: &[DataFault]) -> Option<String> {
+    let times = || {
+        faults.iter().filter_map(|fault| {
+            let what = match fault.kind.as_str() {
+                "silence" => "has no usable row",
+                "unchanged" => "does not change",
+                _ => return None,
+            };
+            let time = (fault.seconds?, fault.from.as_ref()?, fault.to.as_ref()?);
+            fault.worked_on.is_none().then_some((fault, what, time))
+        })
+    };
+    // The first one of the longest.
+    let (fault, what, (_, from, to)) = times().reduce(|a, b| if b.2.0 > a.2.0 { b } else { a })?;
+    let (more, these) = match times().count() - 1 {
+        0 => (String::new(), "this time"),
+        more => (format!(", and {more} more below"), "these times"),
+    };
+    Some(format!(
+        "in {these}: {} {} {what} from {} to {}{more}. taktsim cannot tell, and the percentages leave it out.",
+        fault.entity.as_deref().unwrap_or_default(),
+        fault.signal.as_deref().unwrap_or_default(),
+        to_the_second(from),
+        to_the_second(to)
+    ))
+}
+
+/// An instant of the document without the fraction of its second, as the faults name it.
+fn to_the_second(instant: &str) -> String {
+    match instant.split_once('.') {
+        Some((whole, rest)) => {
+            format!(
+                "{whole}{}",
+                rest.trim_start_matches(|c: char| c.is_ascii_digit())
+            )
+        }
+        None => instant.to_owned(),
     }
 }
 
@@ -121,8 +172,13 @@ fn line(fault: &DataFault) -> String {
     }
 }
 
-/// A share that rounds to the one `wanted` and is below it, with the decimals that show it.
-fn just_below(share: f64, wanted: f64) -> String {
+/// The share that is left: with the decimals that show it where it is below the one
+/// `wanted` and would round to it.
+fn left(share: f64, wanted: f64) -> String {
+    let rounded = percent_rounded(share);
+    if share >= wanted || rounded != percent_rounded(wanted) {
+        return rounded;
+    }
     (1..MAX_DECIMALS)
         .map(|places| {
             (
@@ -131,5 +187,5 @@ fn just_below(share: f64, wanted: f64) -> String {
             )
         })
         .find(|(share, wanted)| share != wanted)
-        .map_or_else(|| percent_rounded(share), |(share, _)| share)
+        .map_or(rounded, |(share, _)| share)
 }

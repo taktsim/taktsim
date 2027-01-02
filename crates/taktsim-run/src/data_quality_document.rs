@@ -82,6 +82,8 @@ record! {
         opt other_row: Option<u64> => "The line it is at odds with; of a stretch of time, the one before it, or the first one in it.",
         opt from: Option<String> => "The start of the stretch of time.",
         opt to: Option<String> => "Its end.",
+        opt seconds: Option<f64> => "How long it is; in a model with shift calendars, only the working time in it.",
+        opt worked_on: Option<String> => "The station whose states say that it worked on in this time. Only then does a `silence` or an `unchanged` lower the score.",
         opt period: Option<u32> => "The number of the period that has no value because of it.",
         req message: String => "What is wrong, in a sentence.",
         req fix: String => "What to do about it.",
@@ -177,7 +179,7 @@ impl Record for DataQualityDocument {
         let taktsim_version = fields.required("taktsim_version");
         fields.describe_key(
             "passed",
-            "Whether `score` is at least `wanted`: exit 0, otherwise 5.",
+            "Whether `score` is at least `wanted`: exit 0, otherwise 5. A `silence` or `unchanged` among `faults` can still be a hole: it lowers the score only if a station's states show that it worked on.",
         );
         fields.describe_key("score", "How much of the data can be used, from 0 to 1: the lowest `score` of a check, since a model fitted to one poor signal is a poor model.");
         fields.describe_key("wanted", "The least score with which the command passes.");

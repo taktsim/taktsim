@@ -406,6 +406,8 @@ struct Place {
     period: Option<u32>,
     entity: Option<String>,
     signal: Option<String>,
+    /// The station that says that the line ran in this time, which costs the time.
+    worked_on: Option<String>,
 }
 
 impl Place {
@@ -419,6 +421,7 @@ impl Place {
             period: None,
             entity: None,
             signal: None,
+            worked_on: None,
         }
     }
 
@@ -486,7 +489,9 @@ struct Station {
     /// The unbroken stretches of time in which it was in another state than its productive
     /// one.
     still: Vec<(i128, i128)>,
-    /// The components that its parts come to.
+    /// When its rows were written.
+    written: Vec<i128>,
+    /// The components that each of its parts comes to.
     after: BTreeSet<String>,
 }
 
@@ -506,17 +511,42 @@ impl Station {
         }
         2 * longest > stretch.length || stretch.length - all <= ordinary
     }
+
+    /// Whether its rows went on in the stretch: no time between two of them fills more than
+    /// half of it. Its last state before such a time is old, and its logger may have stopped.
+    fn wrote_on(&self, stretch: &Stretch, working: &Compared) -> bool {
+        let inside = |t: &&i128| (stretch.from..stretch.to).contains(*t);
+        let mut from = stretch.from;
+        let ends = self.written.iter().filter(inside).chain([&stretch.to]);
+        ends.into_iter().all(|&to| {
+            let length = working.between(from, to);
+            from = to;
+            2 * length <= stretch.length
+        })
+    }
 }
 
-/// The ids of the components that parts reach from `id`.
-fn reached_from(document: &Document, id: &str) -> BTreeSet<String> {
+/// The ids of the components that every part from `id` comes to: without them, its parts
+/// reach no end of the flow. Behind a fork, a part comes to one Sink or to the other.
+fn all_come_to(document: &Document, id: &str) -> BTreeSet<String> {
+    let reached = reached_from(document, id, None);
+    let ends = |id: &String| {
+        let mut edges = document.flow().iter();
+        !edges.any(|edge| edge.from().iter().any(|one| one.id() == id))
+    };
+    let each = |one: &&String| !reached_from(document, id, Some(*one)).iter().any(ends);
+    reached.iter().filter(each).cloned().collect()
+}
+
+/// The ids of the components that parts reach from `id`, without passing `closed`.
+fn reached_from(document: &Document, id: &str, closed: Option<&String>) -> BTreeSet<String> {
     let mut reached = BTreeSet::new();
     let mut next = vec![id.to_owned()];
     while let Some(from) = next.pop() {
         let edges = document.flow().iter();
         let on = edges.filter(|edge| edge.from().iter().any(|one| one.id() == from));
         for to in on.flat_map(taktsim_model::Edge::to) {
-            if reached.insert(to.id().to_owned()) {
+            if closed.is_none_or(|closed| closed != to.id()) && reached.insert(to.id().to_owned()) {
                 next.push(to.id().to_owned());
             }
         }
@@ -570,7 +600,8 @@ fn stations<D: Domain>(
         stations.push(Station {
             name: check.entity.clone(),
             still,
-            after: reached_from(document, component.id()),
+            written: series.iter().map(|&r| rows.all[r].t).collect(),
+            after: all_come_to(document, component.id()),
         });
     }
     stations
@@ -1190,7 +1221,7 @@ impl<'a> Found<'a> {
     }
 
     /// The station that worked on in a stretch in which nothing of `check` came, although
-    /// its parts come there. Of one class of parts, or of stops, none need have come, and a
+    /// all its parts come there. Of one class of parts, or of stops, none need have come, and a
     /// value that holds can hold on.
     fn worked_on(&self, check: &Check, stretch: &Stretch, ordinary: i128) -> Option<Name> {
         let free = check.class.is_some() || is_of_stops(check) || check.kind == DataKind::Held;
@@ -1198,7 +1229,9 @@ impl<'a> Found<'a> {
             return None;
         }
         let subject = check.metric.split_once('(')?.1.strip_suffix(')')?;
-        let station = self.stations.iter().find(|s| s.after.contains(subject))?;
+        let working = &self.time.working;
+        let witness = |s: &&Station| s.after.contains(subject) && s.wrote_on(stretch, working);
+        let station = self.stations.iter().find(witness)?;
         Some(station.name.clone())
     }
 
@@ -1242,6 +1275,7 @@ impl<'a> Found<'a> {
             .span((stretch.from, stretch.to))
             .of(check);
         (place.row, place.other_row) = (row_at(stretch.after), row_at(stretch.before));
+        place.worked_on = worked.map(|station| station.as_str().to_owned());
         let (from, to) = (self.time.said(stretch.from), self.time.said(stretch.to));
         let message = format!(
             "{} {} has no usable row from {from} to {to}, for {}; the next longest such time is {}{}",
@@ -1347,10 +1381,11 @@ impl<'a> Found<'a> {
         beside: Option<(i128, i128, Option<&Name>)>,
     ) {
         let series = &self.rows.series[c];
-        let place = Place::new(Kind::Unchanged)
+        let mut place = Place::new(Kind::Unchanged)
             .rows(self.line(series[last]), Some(self.line(series[first])))
             .span((from, to))
             .of(check);
+        place.worked_on = beside.and_then(|(_, _, worked)| Some(worked?.as_str().to_owned()));
         let usual = beside.map_or_else(String::new, |(length, usual, worked)| {
             format!(
                 ", for {}; the next longest such time is {}{}",
@@ -1483,6 +1518,11 @@ impl<'a> Found<'a> {
                 other_row: place.other_row,
                 from: place.from.map(|t| self.time.text(t)),
                 to: place.to.map(|t| self.time.text(t)),
+                seconds: place
+                    .from
+                    .zip(place.to)
+                    .map(|(from, to)| secs(working.between(from, to))),
+                worked_on: place.worked_on,
                 period: place.period,
                 message,
                 fix: place.kind.fix(self.time.calendar).to_owned(),
