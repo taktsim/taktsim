@@ -69,7 +69,7 @@ pub(crate) use record;
 pub(crate) const GAPS_BEYOND_THRESHOLD: &str = "How many values have a gap larger than their threshold, whatever their verdict. Alone, such a gap does not make the comparison fail: see `failed_because`.";
 
 /// What `score` is, in a comparison and in its short form.
-pub(crate) const SCORE: &str = "How far the model is from the data, over every value with a `score`: the root of the mean of their squares. About 1 is what chance alone makes. Smaller is closer, between models compared with the same data and checks. It judges nothing: see `passed`. Absent when no value has one.";
+pub(crate) const SCORE: &str = "How far the model is from the data, over every value with a `score`: the root of the mean of their squares. About 1 is what chance alone makes; after a fit to the same data it goes towards 0 and proves nothing. Smaller is closer only between comparisons with the same data, the same checks and as many runs, in which the same values have a score: the same gap counts for less where the model varies more or ran less often. It judges nothing: see `passed`. Absent when no value has one.";
 
 /// A number or `null`, in a list of values.
 pub(crate) struct Maybe(pub(crate) Option<f64>);

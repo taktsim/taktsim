@@ -229,7 +229,9 @@ over every value that has one. About 1 is what chance alone makes. It is 0 where
 both sides is the same number, and absent without an interval. Every order counts as one value. The
 score judges nothing: it lets a search see which of two models is closer to the same data
 (M49), while the verdicts rest on the threshold. Two scores can be compared only when the same
-values have one.
+values have one, with the same data and checks and as many runs: a model that varies more gets a
+smaller score for the same gap. After a fit to the same data it goes towards 0 and proves nothing.
+Unlike the score of `check-data`, smaller is better, and it has no upper limit.
 
 **What is claimed**, worded exactly:
 

@@ -33,7 +33,8 @@ pub fn variance(values: &[f64]) -> Option<f64> {
 }
 
 /// The root of the mean of the squares of `values`: of the scores of a model's values, its
-/// score ([`Judgement::score`](crate::Judgement::score)). `None` without a value.
+/// score ([`Judgement::score`](crate::Judgement::score)). `None` without a value. Of finite
+/// values it is finite, also where their squares are not.
 ///
 /// ```
 /// use taktsim_stats::root_mean_square;
@@ -41,11 +42,19 @@ pub fn variance(values: &[f64]) -> Option<f64> {
 /// // (1 + 49) / 2 = 25.
 /// assert_eq!(root_mean_square(&[1.0, 7.0]), Some(5.0));
 /// assert_eq!(root_mean_square(&[]), None);
+/// assert_eq!(root_mean_square(&[1e200, 1e200]), Some(1e200));
 /// ```
 #[must_use]
 pub fn root_mean_square(values: &[f64]) -> Option<f64> {
-    let squares: Vec<f64> = values.iter().map(|v| v * v).collect();
-    mean(&squares).map(f64::sqrt)
+    let of = |scale: f64| {
+        let squares: Vec<f64> = values.iter().map(|v| (v / scale) * (v / scale)).collect();
+        mean(&squares).map(|m| m.sqrt() * scale)
+    };
+    let root = of(1.0)?;
+    if root.is_finite() {
+        return Some(root);
+    }
+    of(values.iter().fold(0.0, |most, v| v.abs().max(most)))
 }
 
 /// [`mean`] where there is a value.
