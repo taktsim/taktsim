@@ -560,6 +560,8 @@ pub(crate) fn absences(
         Some((calendar, expansion)) => expansion
             .shifts
             .iter()
+            // One that starts exactly at the run's end still begins in it.
+            .chain(&expansion.after)
             .map(|o| {
                 let name = name_of(calendar, usize::from(o.entry));
                 (at(o.from), on(o.date, Some(name)))

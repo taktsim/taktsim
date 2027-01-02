@@ -69,6 +69,8 @@ night that repeats the hour it is the first 02:30. So an exception that writes t
   with `finish` they finish it and are missing then; with `pause` the task that came last loses its
   people first, and keeps its place and the time it has left.
 - A task that needs more people than are there waits. That is no error, as the next shift may have them.
+  Nor is it at the end of a run: who is missing in its last shift comes back after it, so the run
+  reached its horizon and did not stall, also if it ends just as a shift begins.
 
 ### 5. Trace and results
 

@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use proptest::prelude::*;
 use support::{Run, check_records, load, run, try_load};
 use taktsim_components::{FlowMessage, MachineState, PersonState};
+use taktsim_core::RunOutcome;
 use taktsim_trace::Record;
 use taktsim_units::SimTime;
 
@@ -402,6 +403,24 @@ fn people_are_missing_from_a_shift_to_the_next() {
     );
 }
 
+/// The run ends at 72 h, just as Thursday's early shift begins. Who is missing only until then
+/// is back at that instant.
+#[test]
+fn a_run_can_end_as_a_shift_begins() {
+    let last = |exceptions: &[String]| {
+        let yaml = fitters(1, Some("finish"), [NEVER, NEVER], exceptions);
+        people(&run(&yaml, 1)).split_off(4)
+    };
+    assert_eq!(
+        last(&[missing(4, "", 1)]),
+        ["48 0 missing", "64 0 off", "72 0 free"]
+    );
+    assert_eq!(
+        last(&[missing(4, "", 1), missing(5, "early", 1)]),
+        ["48 0 missing", "64 0 off", "72 0 missing"]
+    );
+}
+
 /// Without a calendar a date is from midnight to midnight, 18 h to 42 h for Tuesday; of two
 /// dates in a row with as many missing nothing is noted in between.
 #[test]
@@ -679,14 +698,14 @@ proptest! {
     /// Whoever is missing when, and whatever the machines need: nobody starts a task while
     /// as many are on one as are there; under `pause` never more are on tasks than are
     /// there; and as many are marked missing as the entries say, but for those who finish
-    /// a task.
+    /// a task. The run ends just as Thursday's early shift begins, and never stalls.
     #[test]
     fn never_more_are_at_work_than_are_there(
         size in 1_u16..4,
         pause: bool,
         every in (10_u32..300, 10_u32..300),
         lasts in (5_u32..200, 5_u32..200),
-        list in prop::collection::btree_map((2_u32..5, any::<bool>()), 0_u16..4, 0..6),
+        list in prop::collection::btree_map((2_u32..6, any::<bool>()), 0_u16..4, 0..8),
         seed in 0_u64..1000,
     ) {
         let stop = |every: u32, lasts: u32| format!(
@@ -705,6 +724,8 @@ proptest! {
         let work = if pause { "pause" } else { "finish" };
         let r = run(&fitters(size, Some(work), [&a, &b], &entries), seed);
         check_records(&r);
+        let idle = r.report.summary.outcome == RunOutcome::Idle;
+        prop_assert!(!idle || r.report.wait_never_ends, "{:?}", r.report.items);
         // The shifts of the run: every day from 0 h and from 8 h, off from 16 h.
         let there = |time: SimTime| -> Option<u16> {
             let hour = time.as_nanos() / 3_600_000_000_000;
