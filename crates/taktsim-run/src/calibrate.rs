@@ -177,7 +177,7 @@ impl From<Trouble> for Failure {
 /// A [`Failure`] of class `Invalid`, before any run: for a model, checks file or file of
 /// observations that [`compare`](crate::compare) or [`check_data`] would refuse; `run.no_budget`
 /// without both budgets; `calibrate.no_fit`, `calibrate.warm_up_detected`,
-/// `calibrate.precision`, `calibrate.too_few_seeds`, `calibrate.budget_too_small`,
+/// `calibrate.precision`, `calibrate.recorded`, `calibrate.too_few_seeds`, `calibrate.budget_too_small`,
 /// `calibrate.data_quality`, `calibrate.quiet_periods` and `calibrate.out`. After the first runs `calibrate.nothing_told`
 /// if no check has a value on both sides, and `calibrate.too_few_stops` for a shape. And what
 /// running the model that was given fails with.
@@ -371,6 +371,18 @@ fn seeds_of<D: Domain>(
             .found("a precision target")
             .allowed("no `experiment.precision`, and the seeds from `--seed`")
             .example("--seed 1..20"),
+        ));
+    }
+    if let Some(entry) = document.recorded().first() {
+        return Err(refuse_model(
+            Diagnostic::error(
+                "calibrate.recorded",
+                "the model has `recorded` stops, which are those of certain days, and a fit is for the stops that the model draws",
+            )
+            .at("recorded")
+            .found(format!("an entry for `{}`", entry.at().id()))
+            .allowed("a model without `recorded`, or an empty one")
+            .example("[]"),
         ));
     }
     match experiment.warm_up() {
