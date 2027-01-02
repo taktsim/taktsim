@@ -1118,7 +1118,7 @@ The page hears of the warnings by a frame of its own (ADR-0063 §2).
   just before it at least one is. An open or not yet due order that is not
   complete offers no such click.
 
-**M44 Results per station and shift.**
+**M44 Results per station and shift.** Status: done (2027-01-02, PR #372).
 
 - Per station the OEE with availability, performance and quality; per kind of
   stop its share of planned time, how many there were and their average length;
