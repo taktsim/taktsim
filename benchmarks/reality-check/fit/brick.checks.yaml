@@ -1,0 +1,56 @@
+# The stops of the brick plant by reason, week by week. All times are the plant's clock: the
+# offset stands for it also after summer time ended on 26 October.
+format: taktsim-checks/1
+observations: {naive_offset: "+03:00"}
+# Two weeks have a holiday (1 and 28 October) and are left out; of the other ten, five are
+# fitted and the last five judge the fit.
+periods: {every: 7d, count: 12, except: [1, 5]}
+checks:
+  - metric: stops(extruder)[stop=mechanical]
+    data: {entity: Extruder, signal: MECHANICAL FAILURE, kind: events}
+    threshold: {relative: 25%}
+  - metric: stops(extruder)[stop=automation]
+    data: {entity: Extruder, signal: AUTOMATION FAILURE, kind: events}
+    threshold: {relative: 25%}
+  - metric: stops(extruder)[stop=brick-handling]
+    data: {entity: Extruder, signal: MANUAL BRICK HANDLING, kind: events}
+    threshold: {relative: 25%}
+  - metric: stops(extruder)[stop=cleaning]
+    data: {entity: Extruder, signal: CLEANING, kind: events}
+    threshold: {relative: 25%}
+  - metric: stops(extruder)[stop=other]
+    data: {entity: Extruder, signal: [KILN CAR STARVATION, MATERIAL STARVATION, METAL DETECTOR, OTHER, OTHER CALIBRATION, OTHER FAILURE, RACK STARVATION, RACKS, WATER SHORTAGE, WIRE ROLL REPLACEMENT], kind: events}
+    threshold: {relative: 25%}
+  - metric: stop_length(extruder)[stop=mechanical]
+    data: {entity: Extruder, signal: MECHANICAL FAILURE, kind: events}
+    threshold: {relative: 25%}
+  - metric: stop_length(extruder)[stop=automation]
+    data: {entity: Extruder, signal: AUTOMATION FAILURE, kind: events}
+    threshold: {relative: 25%}
+  - metric: stop_length(extruder)[stop=brick-handling]
+    data: {entity: Extruder, signal: MANUAL BRICK HANDLING, kind: events}
+    threshold: {relative: 25%}
+  - metric: stop_length(extruder)[stop=cleaning]
+    data: {entity: Extruder, signal: CLEANING, kind: events}
+    threshold: {relative: 25%}
+  - metric: stop_length(extruder)[stop=other]
+    data: {entity: Extruder, signal: [KILN CAR STARVATION, MATERIAL STARVATION, METAL DETECTOR, OTHER, OTHER CALIBRATION, OTHER FAILURE, RACK STARVATION, RACKS, WATER SHORTAGE, WIRE ROLL REPLACEMENT], kind: events}
+    threshold: {relative: 25%}
+fit:
+  held_out: 5
+  values:
+    - {value: components.extruder.stops.mechanical.every, within: [0.05, 20]}
+    - {value: components.extruder.stops.mechanical.duration, within: [0.05, 20]}
+    - {value: components.extruder.stops.mechanical.duration.sigma, within: [0.05, 20]}
+    - {value: components.extruder.stops.automation.every, within: [0.05, 20]}
+    - {value: components.extruder.stops.automation.duration, within: [0.05, 20]}
+    - {value: components.extruder.stops.automation.duration.sigma, within: [0.05, 20]}
+    - {value: components.extruder.stops.brick-handling.every, within: [0.05, 20]}
+    - {value: components.extruder.stops.brick-handling.duration, within: [0.05, 20]}
+    - {value: components.extruder.stops.brick-handling.duration.sigma, within: [0.05, 20]}
+    - {value: components.extruder.stops.cleaning.every, within: [0.05, 20]}
+    - {value: components.extruder.stops.cleaning.duration, within: [0.05, 20]}
+    - {value: components.extruder.stops.cleaning.duration.sigma, within: [0.05, 20]}
+    - {value: components.extruder.stops.other.every, within: [0.05, 20]}
+    - {value: components.extruder.stops.other.duration, within: [0.05, 20]}
+    - {value: components.extruder.stops.other.duration.sigma, within: [0.05, 20]}

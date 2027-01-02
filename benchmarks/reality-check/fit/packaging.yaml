@@ -1,0 +1,24 @@
+# The packaging machine of ../stops/packaging.yaml before the fit: each alarm checked comes
+# once an hour and lasts 5 minutes, a guess on purpose. `taktsim calibrate` finds the numbers
+# in packaging-weeks.csv (README.md here). The alarms of `other` keep their times.
+format: "1.0"
+model: {name: packaging-stops}
+experiment:
+  type: terminating
+  start: "2021-01-04T00:00:00Z"
+  horizon: 40h
+components:
+  - {id: material, type: Source}
+  - id: s-2
+    type: Machine
+    cycle_time: 10s
+    stops:
+      - {stop: A-001, every: {running_time: {dist: exponential, mean: 60min}}, duration: {dist: lognormal, mean: 5min, sigma: 1}}
+      - {stop: A-101, every: {running_time: {dist: exponential, mean: 60min}}, duration: {dist: lognormal, mean: 5min, sigma: 1}}
+      - {stop: A-006, every: {running_time: {dist: exponential, mean: 60min}}, duration: {dist: lognormal, mean: 5min, sigma: 1}}
+      - {stop: A-010, every: {running_time: {dist: exponential, mean: 60min}}, duration: {dist: lognormal, mean: 5min, sigma: 1}}
+      # The other 27 alarms of those weeks together.
+      - {stop: other, every: {running_time: {dist: exponential, mean: 27.2min}}, duration: {dist: lognormal, mean: 1.24min, sigma: 1.21}}
+  - {id: packed, type: Sink}
+flow:
+  - [material, s-2, packed]

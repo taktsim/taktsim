@@ -431,3 +431,59 @@ fn the_stops_of_two_plants_are_compared_by_reason() {
 fn stops_file(name: &str) -> String {
     std::fs::read_to_string(repo(&["benchmarks", "reality-check", "stops", name])).unwrap()
 }
+
+#[allow(clippy::unwrap_used)] // Test helper.
+fn fit_file(name: &str) -> String {
+    std::fs::read_to_string(repo(&["benchmarks", "reality-check", "fit", name])).unwrap()
+}
+
+/// The two plants that `calibrate` fits (`benchmarks/reality-check/fit/`,
+/// docs/reality-check-v0.6.md): their data are good enough, and the packaging machine is
+/// fitted, here with five seeds. The brick plant takes a quarter of an hour, so the report has
+/// its verdict.
+#[test]
+#[allow(clippy::unwrap_used)] // Test.
+fn two_plants_are_fitted_to_their_logs() {
+    let dir = Dir::new();
+    for name in ["packaging", "brick"] {
+        let (model, data, checks) = (
+            format!("{name}.yaml"),
+            format!("{name}-weeks.csv"),
+            format!("{name}.checks.yaml"),
+        );
+        for file in [&model, &data, &checks] {
+            dir.write(file, &fit_file(file));
+        }
+        let checked = dir.taktsim(&["check-data", &model, &data, "--checks", &checks]);
+        assert_eq!(checked.code, 0, "{}", checked.stdout);
+    }
+    let fitted = dir.taktsim(&[
+        "calibrate",
+        "packaging.yaml",
+        "packaging-weeks.csv",
+        "--checks",
+        "packaging.checks.yaml",
+        "--seed",
+        "1..5",
+        "--max-runs",
+        "2000",
+        "--max-seconds",
+        "600",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(fitted.code, 0, "{}", fitted.stderr);
+    let document = fitted.json();
+    assert_eq!(
+        document["verdict"].as_str(),
+        Some("partially_calibrated"),
+        "{}",
+        document["reason"]
+    );
+    let values = document["values"].as_array().unwrap();
+    assert_eq!(values.len(), 12);
+    assert!(values.iter().all(|value| value["told"] == true));
+    // Ten stretches of a busy machine: the model meets them to a tenth of a standard error.
+    assert!(document["score_before"].as_f64().unwrap() > 5.0);
+    assert!(document["score_after"].as_f64().unwrap() < 0.1);
+}

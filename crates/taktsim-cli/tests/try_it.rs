@@ -20,7 +20,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 39] = [
+const STEPS: [(Page, &str); 40] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Watch the line run"),
@@ -63,6 +63,7 @@ const STEPS: [(Page, &str); 39] = [
     (Page::More, "A Friday that ends at noon"),
     (Page::More, "When somebody is ill"),
     (Page::More, "A Monday that starts with parts in the line"),
+    (Page::More, "Let the data set the time"),
 ];
 
 #[test]
@@ -1228,4 +1229,33 @@ fn more_29_a_monday_that_starts_with_parts_in_the_line() {
     assert_eq!(value(1, "items_at_start"), Some(22.0));
     let more = value(1, "delivered(truck)").unwrap() - value(0, "delivered(truck)").unwrap();
     assert!((21.0..=22.0).contains(&more), "{more}");
+}
+
+/// Explore more, step 30: the welder's time is found in the week (it was made with 55 s), only
+/// that number changes, and a model changed afterwards has a certificate that no longer holds.
+#[test]
+fn more_30_let_the_data_set_the_time() {
+    let walk = walk(&Page::More.step(30));
+    let given = file("measured-week", "line.yaml");
+    let fitted = read(&walk.dir.path().join("line.fitted.yaml"));
+    let changed = given.lines().zip(fitted.lines()).filter(|(a, b)| a != b);
+    assert_eq!(changed.count(), 1, "{fitted}");
+    let document = walk.dir.path().join("line.fitted.certificate.json");
+    let certificate: taktsim_run::Certificate =
+        taktsim_model::decode_str(&read(&document), taktsim_model::Format::Json).unwrap();
+    let interval = certificate.values[0].interval.clone().unwrap();
+    let truth = 55.0 / 45.0;
+    assert!(
+        interval[0] < truth && truth < interval[1],
+        "{interval:?} holds {truth}"
+    );
+    let other = fitted.replace("40s", "41s");
+    assert_ne!(other, fitted);
+    walk.dir.write("line.fitted.yaml", &other);
+    let ran = walk.ok(&["run", "line.fitted.yaml"]);
+    assert!(
+        ran.stderr.contains("run.certificate_stale"),
+        "{}",
+        ran.stderr
+    );
 }

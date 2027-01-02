@@ -20,6 +20,7 @@
 - [The v0.2 reality check](reality-check-v0.2.md)
 - [The v0.3 reality check](reality-check-v0.3.md)
 - [The v0.5 reality check](reality-check-v0.5.md)
+- [The v0.6 reality check](reality-check-v0.6.md)
 - [Which kinds of line: the coverage pass](coverage-2026-12.md)
 - [Releasing](releasing.md)
 
