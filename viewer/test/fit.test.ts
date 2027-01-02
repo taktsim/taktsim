@@ -241,6 +241,11 @@ test('a list says the first and the last day of its periods', () => {
     days('2026-03-16T00:00:00+01:00', ['2026-03-23T00:00:00+01:00', '2026-03-30T00:00:00+02:00']),
     '16 to 29 Mar 2026',
   );
+  const week = (from: string, to: string): string => days(`${from}:00+01:00`, [`${from}:00+01:00`, `${to}:00+01:00`]);
+  assert.equal(week('2026-03-02T06:00', '2026-03-09T06:00'), '2 to 8 Mar 2026');
+  // From the night shift of Sunday to the late shift of Friday.
+  assert.equal(week('2026-03-01T22:00', '2026-03-06T22:00'), '1 to 6 Mar 2026');
+  assert.equal(week('2026-03-02T22:00', '2026-03-04T14:00'), '2 to 4 Mar 2026');
   assert.equal(title('a day', ['another', 'later']), 'Compared, 3 periods');
 });
 

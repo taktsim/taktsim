@@ -164,14 +164,14 @@ const localOf = (instant = ''): number => Date.parse(`${instant.slice(0, 19)}Z`)
 
 /**
  * The first and the last day of the periods. A period belongs to the day on which it starts, as a shift does that ends
- * in the morning; only one of more than 24 hours has further days.
+ * in the morning. One of more than 24 hours has the days up to its end, and an end before noon is that of the day before:
+ * a week from Monday ends on Sunday, whether it starts at midnight or with the early shift.
  */
 function daysOf(words: Words, { first, last = [] }: FitPart): string | null {
   const [from, start, end] = [first, ...last].map(localOf);
   if (from === undefined || start === undefined || end === undefined || !Number.isFinite(from + start + end))
     return null;
-  const more = Math.max(0, Math.ceil((end - start) / DAY) - 1);
-  return words.days(calendarDate(from), calendarDate(start + more * DAY));
+  return words.days(calendarDate(from), calendarDate(end - start > DAY ? end - DAY / 2 : start));
 }
 
 /** What a list of values is about: which periods, how many, and when they were. */
