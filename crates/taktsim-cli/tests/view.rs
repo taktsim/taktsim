@@ -1218,14 +1218,57 @@ fn saved_frames(dir: &Dir, name: &str) -> Vec<(u8, Vec<u8>)> {
     frames
 }
 
-/// What the page shows of the result, in the order of the document.
-const ORDER_METRICS: [&str; 5] = [
+/// The metrics that a page shows of a line with orders, a Machine `cut` and a Sink `sink`.
+const OF_ORDERS: [&str; 7] = [
+    "lead_time(sink)",
+    "oee(cut)",
     "order_completion()",
     "order_lateness()",
     "order_on_time()",
     "order_on_time_in_full()",
     "order_scrapped()",
 ];
+
+/// The result with only what a saved page keeps of it: the metrics with these names, of the
+/// run and of each shift, and what says what the numbers are about.
+#[allow(clippy::unwrap_used)] // test helper
+fn kept(result: &Json, of_run: &[&str], of_shifts: &[&str]) -> Json {
+    let only = |metrics: &Json, names: &[&str]| {
+        let metrics = metrics.as_array().unwrap().iter();
+        let some: Vec<Json> = metrics
+            .filter(|m| names.contains(&m["name"].as_str().unwrap()))
+            .cloned()
+            .collect();
+        Json::Array(some)
+    };
+    let mut kept = result.as_object().unwrap().clone();
+    kept.retain(|key, _| ["shifts", "unreported", "warm_up"].contains(&key.as_str()));
+    let metrics = only(&result["metrics"], of_run);
+    assert_eq!(
+        metrics.as_array().unwrap().len(),
+        of_run.len(),
+        "{of_run:?}"
+    );
+    kept.insert("metrics".to_owned(), metrics);
+    if let Some(shifts) = kept.get_mut("shifts") {
+        let shifts_of_run = shifts.as_array().unwrap().iter().map(|shift| {
+            let mut shift = shift.as_object().unwrap().clone();
+            let metrics = only(&shift["metrics"], of_shifts);
+            shift.insert("metrics".to_owned(), metrics);
+            Json::Object(shift)
+        });
+        *shifts = Json::Array(shifts_of_run.collect());
+    }
+    Json::Object(kept)
+}
+
+/// What the result of a saved page is.
+#[allow(clippy::unwrap_used)] // test helper
+fn saved_result(dir: &Dir, name: &str) -> Json {
+    let (kind, end) = saved_frames(dir, name).pop().unwrap();
+    assert_eq!(kind, 2);
+    json(&end)["result"].clone()
+}
 
 /// A saved page holds what the server would send, but names no file to follow and keeps of the
 /// result document only what the page shows.
@@ -1269,19 +1312,16 @@ fn a_saved_page_holds_what_the_server_sends() {
         } else if *kind == 2 {
             let mut there = json(&bytes).as_object().unwrap().clone();
             let result = there.remove("result").unwrap();
-            let of_orders: Vec<Json> = result["metrics"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|m| ORDER_METRICS.iter().any(|name| m["name"] == *name))
-                .cloned()
-                .collect();
-            assert_ne!(of_orders, [] as [Json; 0]);
+            // Its order is due after the end of the run, so nothing says yet if it is on time.
+            let of_line = [
+                "lead_time(sink)",
+                "oee(cut)",
+                "order_completion()",
+                "order_scrapped()",
+            ];
+            let result = kept(&result, &of_line, &[]);
             let mut here = json(payload).as_object().unwrap().clone();
-            assert_eq!(
-                here.remove("result").unwrap(),
-                Json::object([("metrics", Json::Array(of_orders))])
-            );
+            assert_eq!(here.remove("result").unwrap(), result);
             assert_eq!(here, there);
         } else {
             assert_eq!(*payload, bytes, "kind {kind}");
@@ -1289,10 +1329,17 @@ fn a_saved_page_holds_what_the_server_sends() {
     }
 }
 
-/// A saved page keeps of the result the orders, as `run` says them, and no shift's own metrics.
+/// A saved page keeps of the result what the page shows, as `run` says it, and of a shift only
+/// what its row shows: what the model declares, or else the parts that each Sink got.
 #[test]
-fn a_saved_page_keeps_the_orders() {
+fn a_saved_page_keeps_the_results() {
     let dir = dir();
+    let model = repo(&["viewer", "test", "results-by-hand.yaml"]);
+    let declared = std::fs::read_to_string(model).unwrap();
+    let observe = "observe: [lead_time(out), stops(press)]\n";
+    assert!(declared.contains(observe));
+    dir.write("declared.yaml", &declared);
+    dir.write("nothing.yaml", &declared.replace(observe, ""));
     dir.write(
         "orders.yaml",
         "format: \"1.0\"\nmodel: {name: m}\n\
@@ -1300,22 +1347,34 @@ fn a_saved_page_keeps_the_orders() {
         orders:\n  - {id: a, quantity: 10 parts, release: \"2026-03-02\", due: \"2026-03-02T07:00\"}\n  \
         - {id: b, quantity: 200 parts, release: \"2026-03-02\", due: \"2026-03-02T07:30\"}\n\
         components: [{id: in, type: Source, releases: orders}, {id: cut, type: Machine, cycle_time: 1min}, \
-        {id: out, type: Sink}]\nflow: [[in, cut, out]]\n",
+        {id: sink, type: Sink}]\nflow: [[in, cut, sink]]\n",
     );
-    let said = dir.taktsim(&["view", "orders.yaml", "--save", "orders.html"]);
-    assert_eq!((said.code, said.stderr.as_str()), (0, ""));
-    let ran = dir.taktsim(&["run", "orders.yaml", "--store", "runs", "--format", "json"]);
-    let run = json(ran.stdout.as_bytes());
-    let shown: Vec<Json> = ORDER_METRICS
-        .iter()
-        .map(|name| {
-            let metrics = run["metrics"].as_array().unwrap();
-            metrics.iter().find(|m| m["name"] == *name).unwrap().clone()
-        })
-        .collect();
-    let (_, end) = saved_frames(&dir, "orders.html").pop().unwrap();
-    let expected = Json::object([("metrics", Json::Array(shown))]);
-    assert_eq!(json(&end)["result"], expected);
+    let press = [
+        "lead_time(out)",
+        "oee(press)",
+        "stop_length(press)",
+        "stop_share(press)",
+        "stops(press)",
+    ];
+    let mut with_parts = press.to_vec();
+    with_parts.push("throughput(out)");
+    let cases: [(&str, &[&str], &[&str]); 3] = [
+        ("declared", &press, &["lead_time(out)", "stops(press)"]),
+        ("nothing", &with_parts, &["throughput(out)"]),
+        ("orders", &OF_ORDERS, &[]),
+    ];
+    for (name, of_run, of_shifts) in cases {
+        let (model, page) = (format!("{name}.yaml"), format!("{name}.html"));
+        let said = dir.taktsim(&["view", &model, "--save", &page]);
+        assert_eq!(said.code, 0, "{}", said.stderr);
+        let ran = dir.taktsim(&["run", &model, "--store", "runs", "--format", "json"]);
+        let run = json(ran.stdout.as_bytes());
+        assert_eq!(
+            saved_result(&dir, &page),
+            kept(&run, of_run, of_shifts),
+            "{name}"
+        );
+    }
 }
 
 /// A run of the store is saved as it was; a program reads which file it is in.
@@ -1338,6 +1397,13 @@ fn a_stored_run_is_saved() {
         .map(|(kind, _)| *kind)
         .collect();
     assert_eq!(kinds, [0, 3, 9, 1, 2]);
+    let run = json(ran.stdout.as_bytes());
+    let oee = |result: &Json| {
+        let metrics = result["metrics"].as_array().unwrap_or_default();
+        metrics.iter().find(|m| m["name"] == "oee(cut)").cloned()
+    };
+    assert!(oee(&run).is_some());
+    assert_eq!(oee(&saved_result(&dir, "run.html")), oee(&run));
 }
 
 /// Without a run that went well there is no page, and what is there is never replaced.
