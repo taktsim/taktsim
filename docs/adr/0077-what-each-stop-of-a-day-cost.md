@@ -85,16 +85,16 @@ recorded:
 
 - **The parts the day makes more without it, all others as recorded,** to the end of that day.
 - Later stops stay at their times, though the line would jam more. So the cost is too high, by 10 to 44 % in
-  trials.
+  trials, most where stops are frequent. The result says so.
 - Its people are free from its start, for work that is not recorded.
 - **A second cost, `if_waiting`, stands beside it where others may have waited for the same people:** "4
-  parts, or 7 if the jam at the saw was waiting for them". One waited if it began while the whole group was at
+  parts, or 7 if the saw was waiting for them". One waited if it began while the whole group was at
   earlier stops and ended after the first of them was free. The rest of it is its work. Without the stop, the
   group does the same work in the same order.
 - Only for a group whose tasks are all recorded stops, none `drawn`, each for one person of this group alone;
   and if in that queue nobody can have time off or a planned stop, and no two begin at once. Else a word says
   why not. The stops are sorted by the larger of their two costs; all else goes by the first.
-- **Each has a 95 % interval for that day,** not for the average: t · s · √(1 + 1/n) over n seeds, each by
+- **Each has a 95 % interval for that day:** t · s · √(1 + 1/n) over n seeds, each by
   itself, if the model is right and, for the first, no other waited.
 
 ### 6. The sum
@@ -106,7 +106,7 @@ behind another, in a larger one parts are won twice. `--without 3,5` plays the d
 
 - A stop of no kind is kind 65,535 in tag 55, without a name in tag 54. Older traces stay valid.
 - `stops`, `stop_length` and `stop_share` exist for each station in `recorded`. A stop of no kind counts in
-  the totals and in a row `stop: (none)`, which no kind can be called.
+  the totals and in a row `stop: (none)`.
 - `taktsim-stop-costs/1`, an open record; its schema lists the fields.
 
 ### 8. In the viewer
@@ -116,7 +116,7 @@ behind another, in a larger one parts are won twice. `--without 3,5` plays the d
 ### 9. What it has to reach
 
 Fixed before the code, on the first 20 lines of ADR-0073's `lines.csv`, fitted as there, with 20 ordinary
-days and 10 judged ones, each played right after these 20:
+days and 10 judged ones, each right after these 20:
 
 - At least 16 lines pass §3; `missing` on at most 16 of 200 judged days, 15 of 180, 14 of 170 or 160.
 - With the bottleneck 10 % slower that day, `missing` on at least 160 of 200, no answer being a miss. The

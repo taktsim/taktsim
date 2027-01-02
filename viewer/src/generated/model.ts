@@ -691,7 +691,7 @@ export type Recorded = {
 export type RecordedStop = {
   /** When the stop began. */
   from: Start;
-  /** How long the station stood, without its time off and with any wait for people. */
+  /** How long the station stood, without its time off and with any wait for people; at most 36500d. */
   lasts: Duration;
 };
 

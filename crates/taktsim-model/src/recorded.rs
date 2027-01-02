@@ -125,7 +125,7 @@ impl Record for RecordedStop {
         fields.describe_key("from", "When the stop began.");
         fields.describe_key(
             "lasts",
-            "How long the station stood, without its time off and with any wait for people.",
+            "How long the station stood, without its time off and with any wait for people; at most 36500d.",
         );
         Some(Self {
             from: from?,
