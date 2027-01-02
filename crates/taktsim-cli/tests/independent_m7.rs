@@ -2191,6 +2191,8 @@ const COMMAND_TABLE: &[CommandRow] = &[
             "<model>",
             "--set",
             "--run",
+            // ADR-0078
+            "--fit",
             "--at",
             "--store",
             "--port",
