@@ -1,4 +1,4 @@
-# ADR-0074: What is different on one date
+# ADR-0074: What is different on one date, and who is missing
 
 - Status: accepted (2027-01-02, PR #376)
 - Blocks: M46
@@ -7,12 +7,11 @@
 ## Context
 
 "On Friday we close at twelve." "On Tuesday one fitter is missing." The comparison with a real line
-missed this most: time off decided on the day, and overtime, are in no pattern. A calendar knows
-only whole holidays, and a group of people always has all of them.
+missed this most. A calendar knows only whole holidays, and a group always has all its people. And
+who is ill is missing on days that nobody can state beforehand.
 
-Spec §4 put such exceptions inside the calendar. A component is part of the system hash (ADR-0020
-§8), which says whether two models are the same line; from v0.6 that decides whether a fitted model
-is still valid. Next week's exceptions do not make another line.
+Spec §4 put such exceptions inside the calendar, and so in the system hash (ADR-0020 §8), which from
+v0.6 decides whether a fitted model is still valid. Next week's exceptions do not make another line.
 
 ## Decision
 
@@ -27,7 +26,7 @@ exceptions:
 ```
 
 - **A section of its own, as `orders` is (ADR-0056 §1): in the model hash, not in the system hash.**
-  `holidays` stay in the calendar. It is written in the main file only, and `--set` does not reach it.
+  `holidays` stay in the calendar. The main file only holds it, and `--set` does not reach it.
 - An entry is about a `calendar` or a `group`. With `calendar`: `closed: true`; or other hours, with
   one or more of `from`, `to`, `breaks` and `extra: true`. With `group`: `missing`, from 0 to all of its people.
 - `shift` names the shift. Only `closed` and `missing` may leave it out; they are then about every
@@ -81,30 +80,55 @@ night that repeats the hour it is the first 02:30. So an exception that writes t
 
 - `PersonState` gains `missing`, code 4: working time, and not there. Outside it everybody is `off`.
   The last numbers of those who are free are marked, as the first ones are sent to tasks.
-- `state_shares(<group>)` has `missing` if the model has an exception for that group.
-- The message format stays `taktsim-components/4`. A model without exceptions keeps every byte of its
-  trace, its hashes and its results.
+- `state_shares(<group>)` has `missing` if the model has an exception or a share for that group.
+- The message format stays `taktsim-components/4`. A model with neither keeps every byte of its trace,
+  its hashes and its results.
 - Checked at every event: as many are marked `missing` as the model says, but for those who finish a
   task; and nobody else is free.
+
+### 6. Missing by chance
+
+```yaml
+- {id: fitters, type: Operator, people: 4, missing: 6%}
+- {id: loaders, type: Operator, people: 4, missing: {share: 6%, shifts: 3}}
+```
+
+- `share`, from 0 % to 90 %, is how many are missing over many shifts. `shifts`, 1 to 500, is how many
+  shifts of the group's calendar in a row somebody stays away on average. Without it each shift is
+  drawn on its own.
+- **Each person draws once for each usual shift, from a stream of their own, `missing/<number>`.** In the
+  first shift they are missing with chance *s*. After one in which they were missing they still are
+  with 1 − 1/*L*, and after one in which they were there they are missing with *s* / (*L* (1 − *s*)),
+  where *L* is `shifts`; without it both are *s*. So the share holds in every shift, also the first, and
+  one person more changes nothing for the others. *L* is at least *s* / (1 − *s*), or it is refused.
+- The draws say how many are missing, not who: §4 holds, and the last numbers are marked.
+- **An entry of `exceptions` never changes who is missing in another shift.** So the draws follow the
+  calendar without its exceptions. A number stated for a date replaces the draw, and a closed shift
+  takes its own all the same. An extra shift has none: who was missing in the usual shift before it
+  still is, or in the first one if none came before.
+- The group follows a calendar in `shifts`, or the model is refused: without one there is no shift.
+- The key is part of the component, so of the system hash.
 
 ## Rejected
 
 | Instead of | Rejected | Because |
 | --- | --- | --- |
-| a section of its own | `exceptions` in the calendar, as spec §4 had it | a new week would be another system, and every fitted model would have to be fitted again |
-| a section of its own | `exceptions` in `experiment` | a run with another horizon would have to repeat them; `orders` are not there either |
-| `extra: true` | an entry on a day without the shift adds it | a mistyped date would silently add a shift instead of being refused |
-| `to: "12:00"` and the late shift closed | `closed_from: "12:00"` for the whole calendar | it says nothing on a later start or overtime, and with a night shift it is not clear which date it ends |
-| `missing: 1` | `people: 2`, the number there | one who changes the size of the group would have to change every exception |
-| until the next shift starts | until the shift ends | everybody would be back for the overtime under `finish` |
+| a section of its own | `exceptions` in the calendar, as spec §4 had it | every new week would end every fitted model |
+| `extra: true` | an entry on a day without the shift adds it | a mistyped date would silently add a shift |
+| `to: "12:00"` and the late shift closed | `closed_from: "12:00"` for the whole calendar | no later start, no overtime, and with a night shift the date is unclear |
+| `missing: 1` | `people: 2`, the number there | another size of the group would change every exception |
+| until the next shift starts | until the shift ends | everybody would be back for the overtime |
 | counting | naming who is missing | spec §4: never named persons |
+| a mean number of shifts | always each shift on its own | who is ill is away for days, which costs more than the same share spread out |
+| a stream per person | one stream for the group | a second fitter would change when the first is ill |
 
 ## Hard to reverse
 
 | Decision | Reversing costs |
 | --- | --- |
 | `exceptions` and its keys | a breaking format change |
-| Not in the system hash | a new hash for every model with exceptions, and fitted models lose their link |
+| Not in the system hash | fitted models lose their link |
 | A shift belongs to its usual start date | the same file would mean another day |
 | State `missing` (code 4), tags 79 and 80 | a new message format |
 | Missing until the next shift starts | results of such models change |
+| `missing` of an Operator, and its draws | a breaking format change; results of such models change |

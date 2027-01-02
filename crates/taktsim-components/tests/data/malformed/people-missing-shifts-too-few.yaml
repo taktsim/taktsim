@@ -1,0 +1,14 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, start: "2026-03-02T00:00:00+01:00", horizon: 7d}
+components:
+  - {id: fitters, type: Operator, people: 2, missing: {share: 80%, shifts: 2}}
+  - {id: day, type: ShiftCalendar, pattern: [{shift: early, days: [mon], from: "06:00", to: "14:00"}]}
+  - {id: source, type: Source, interarrival: 1min}
+  - {id: m, type: Machine, cycle_time: 1min, mtbf: 8h, mttr: 10min, repair_by: fitters}
+  - {id: sink, type: Sink}
+flow:
+  - [source, m, sink]
+shifts:
+  - {calendar: day, applies_to: [fitters], work: pause}
+# expect: components[0].missing.shifts @ 5:76 NotAllowed

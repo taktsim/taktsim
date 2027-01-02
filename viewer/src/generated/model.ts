@@ -262,6 +262,7 @@ export type Component = {
   uses?: ComponentId;
 } | {
   id: ComponentId;
+  missing?: Missing;
   /** How many people the group has. Each does one task at a time, and any of them can do what the group does. A group is on no edge of `flow`: the tasks name it, in `by`, `cycle_by`, `inspect_by` and `repair_by`. */
   people: number;
   type: "Operator";
@@ -564,6 +565,14 @@ export type Material = {
 
 /** What the line buys. In a model with `materials` or `products`, every Source names its `material`. An id is unique across both. */
 export type Materials = (Material)[];
+
+/** Who is missing by chance, such as people who are ill: the share of the group's people, or `{share: 6%, shifts: 3}` with how many shifts in a row somebody stays away on average. Drawn for each person as a shift of the group's calendar begins, until the next one begins. An entry of `exceptions` says how many are missing on its date in place of the draw. Absent: nobody. */
+export type Missing = Ratio | {
+  /** The share of the people who are missing, over many shifts, from 0% to 90%, written with its unit. */
+  share: Ratio;
+  /** How many shifts in a row somebody who is missing stays away, on average. Absent: each shift is drawn on its own, whoever was missing in the last one. */
+  shifts?: number;
+};
 
 /** The model's name and defaults. */
 export type Model = {

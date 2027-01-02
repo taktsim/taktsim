@@ -203,6 +203,8 @@ export interface Words {
   readonly range: (from: string, to: string) => string;
   readonly rangeMostly: (from: string, to: string, mostly: string) => string;
   readonly average: (mean: string) => string;
+  /** How long somebody who is missing stays away. */
+  readonly inARow: (shifts: string) => string;
   readonly weibull: (scale: string, shape: string) => string;
   readonly eventBefore: string;
   readonly eventAfter: string;
@@ -575,6 +577,7 @@ export const english: Words = {
     repair_by: 'Repaired by',
     people: 'People',
     walking_time: 'Walk to a station',
+    missing: 'Missing by chance',
     count: 'Pieces',
     return_time: 'Way back',
     uses: 'Uses while it works',
@@ -589,6 +592,7 @@ export const english: Words = {
   range: (from, to) => `${from} to ${to}`,
   rangeMostly: (from, to, mostly) => `${from} to ${to}, mostly ${mostly}`,
   average: (mean) => `${mean} on average`,
+  inARow: (shifts) => `${shifts} shifts in a row on average`,
   weibull: (scale, shape) => `Weibull, scale ${scale}, shape ${shape}`,
   eventBefore: 'To the event before; with Shift, to the stop before',
   eventAfter: 'To the event after; with Shift, to the stop after',

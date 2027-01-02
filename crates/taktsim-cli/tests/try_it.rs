@@ -20,7 +20,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 37] = [
+const STEPS: [(Page, &str); 38] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Watch the line run"),
@@ -61,6 +61,7 @@ const STEPS: [(Page, &str); 37] = [
     (Page::More, "When was each order finished?"),
     (Page::More, "What is wrong with the data"),
     (Page::More, "A Friday that ends at noon"),
+    (Page::More, "When somebody is ill"),
 ];
 
 #[test]
@@ -1196,4 +1197,16 @@ fn more_27_a_friday_that_ends_at_noon() {
     let last = shifts.last().unwrap();
     assert_eq!(last["date"], "2026-03-06");
     assert!(last["to"].as_str().unwrap().contains("T12:00:00"), "{last}");
+}
+
+/// Explore more, step 28: 15 % are missing on top of Wednesday morning's one of two. By hand, 65.5
+/// hours of each fitter's week are working time, and of these 131 the draws decide 116. In 100
+/// weeks, two people with some 2 stretches of 5 shifts each are about 400 draws, whose share
+/// is 15 ± 2 %, so the state is within 3 × 0.01 of what it is by hand.
+#[test]
+fn more_28_when_somebody_is_ill() {
+    let walk = walk(&Page::More.step(28));
+    let missing = state_share(&walk, 0, "fitters", "missing").unwrap();
+    let by_hand = (7.5 + 0.15 * 116.0) / 240.0;
+    assert!((missing - by_hand).abs() < 0.03, "{missing} {by_hand}");
 }

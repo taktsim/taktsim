@@ -1337,11 +1337,7 @@ Calibrate, Optimize and Plant moved up one number each time, and this file, the 
   the machines: "v0.5 People and stops" above.
 - **v0.6 Calibrate.** The results of a run in the viewer, then fit a model to what the plant
   recorded, then what each stop of a day cost: "v0.6 Calibrate: first, the results in the
-  viewer" above. Until people can be missing by chance (M46), each person can
-  be a group of one with a calendar of its own, in which a planned stop with a
-  `chance` lasts the whole shift (ADR-0041, ADR-0068); that is clumsy for more
-  than a few people, draws each shift on its own, and spares a shift that begins
-  together with the run.
+  viewer" above.
 - **v0.7 Optimize.** First, special rules without Rust (owner, 2026-12-25;
   ADR-0050): conditions in the model that read the line, such as "start when
   30 parts wait, stop at 10". They answer five questions of a station: may I

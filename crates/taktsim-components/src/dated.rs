@@ -9,7 +9,7 @@ use taktsim_model::{
 };
 use taktsim_units::instant::{Date, LocalTime, TimeOfDay, Timestamp};
 
-use crate::calendar::{Expansion, ShiftCalendar, break_spans, broken_break, forward};
+use crate::calendar::{Expansion, Occurrence, ShiftCalendar, break_spans, broken_break, forward};
 use crate::operator::Operator;
 
 const MINUTES_PER_DAY: u32 = 24 * 60;
@@ -517,17 +517,56 @@ pub(crate) fn names(document: &Document, id: &str) -> bool {
     document.exceptions().iter().any(|e| e.of().id() == id)
 }
 
-/// From when how many people of a group are missing: nanoseconds from time zero, rising,
-/// each number other than the one before; before the first, nobody is.
-pub(crate) type Absences = Vec<(u64, u16)>;
+/// How many people of a group are missing from some time on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HowMany {
+    /// As the model says for a date, or nobody.
+    Stated(u16),
+    /// As the draw for the usual shift with this number says, from 0.
+    Drawn(usize),
+}
+
+/// From when how many people of a group are missing: nanoseconds from time zero, rising, each
+/// other than the one before; before the first, nobody is.
+pub(crate) type Absences = Vec<(u64, HowMany)>;
+
+/// The shifts of a calendar as they usually are, without its exceptions: each has one draw of
+/// who is missing. So an exception never changes who is missing in another shift.
+pub(crate) struct Usual {
+    numbers: BTreeMap<(Date, u16), usize>,
+    starts: Vec<Timestamp>,
+}
+
+impl Usual {
+    pub(crate) fn of(expansion: &Expansion) -> Self {
+        let shifts = || expansion.shifts.iter().chain(&expansion.after);
+        Self {
+            numbers: shifts().map(|o| (o.date, o.entry)).zip(0..).collect(),
+            starts: shifts().map(|o| o.from).collect(),
+        }
+    }
+
+    /// The draw for the shift `o` of the run: its own, whatever its hours are on that date. An
+    /// extra one has none, and who was missing in the shift before it still is; before the
+    /// first one, that of the first.
+    fn draw(&self, o: &Occurrence) -> usize {
+        let own = self.numbers.get(&(o.date, o.entry)).copied();
+        own.unwrap_or_else(|| {
+            let before = self.starts.partition_point(|from| *from <= o.from);
+            before.saturating_sub(1)
+        })
+    }
+}
 
 /// The people of the group `id` who are missing by the exceptions of `document`. With a
 /// calendar, whose shifts in the run are `expansion`: from the start of a shift to that of
-/// the next one. Without: from midnight to midnight.
+/// the next one. Without: from midnight to midnight. If others are missing by chance, they are
+/// drawn for the `usual` shifts.
 pub(crate) fn absences(
     document: &Document,
     id: &str,
     calendar: Option<(&ShiftCalendar, &Expansion)>,
+    usual: Option<&Usual>,
 ) -> Absences {
     let experiment = document.experiment();
     let (Some(start), Some(local)) = (experiment.start(), experiment.local_time()) else {
@@ -542,7 +581,7 @@ pub(crate) fn absences(
             Difference::Closed | Difference::Hours { .. } => None,
         })
         .collect();
-    if exceptions.is_empty() {
+    if exceptions.is_empty() && usual.is_none() {
         return Vec::new();
     }
     let on = |date: Date, shift: Option<&str>| {
@@ -552,11 +591,12 @@ pub(crate) fn absences(
             .skip(first)
             .take_while(|(e, _)| e.date() == date)
             .find(|(e, _)| e.shift().is_none() || e.shift() == shift)
-            .map_or(0, |(_, people)| *people)
+            .map(|(_, people)| HowMany::Stated(*people))
     };
     let origin = i128::from(start.instant().as_unix_nanos());
     let at = |t: Timestamp| i128::from(t.as_unix_nanos()) - origin;
-    let changes: Vec<(i128, u16)> = match calendar {
+    let nobody = HowMany::Stated(0);
+    let changes: Vec<(i128, HowMany)> = match calendar {
         Some((calendar, expansion)) => expansion
             .shifts
             .iter()
@@ -564,22 +604,23 @@ pub(crate) fn absences(
             .chain(&expansion.after)
             .map(|o| {
                 let name = name_of(calendar, usize::from(o.entry));
-                (at(o.from), on(o.date, Some(name)))
+                let drawn = || usual.map_or(nobody, |usual| HowMany::Drawn(usual.draw(o)));
+                (at(o.from), on(o.date, Some(name)).unwrap_or_else(drawn))
             })
             .collect(),
         None => by_day(&exceptions, &local)
-            .map(|(date, from)| (at(from), on(date, None)))
+            .map(|(date, from)| (at(from), on(date, None).unwrap_or(nobody)))
             .collect(),
     };
     let mut absences: Absences = Vec::new();
-    for (from, people) in changes {
+    for (from, missing) in changes {
         let from = u64::try_from(from.max(0)).unwrap_or(u64::MAX);
         // What began before the run has begun when it starts.
         if absences.last().is_some_and(|(at, _)| *at == from) {
             absences.pop();
         }
-        if absences.last().map_or(0, |(_, before)| *before) != people {
-            absences.push((from, people));
+        if absences.last().map_or(nobody, |(_, before)| *before) != missing {
+            absences.push((from, missing));
         }
     }
     absences

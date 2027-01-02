@@ -250,6 +250,23 @@ pub(crate) fn check(document: &Document, findings: &mut Findings) {
         .iter()
         .find(|c| c.params::<Operator>().is_some())
         .map_or("fitters", Entry::id);
+    for component in document.components() {
+        if let Some(group) = component.params::<Operator>()
+            && group.misses_by_chance()
+            && crate::shifts::followed(document, component.id()).is_none()
+        {
+            let id = component.id();
+            let kind = LoadErrorKind::NotAllowed {
+                found: format!("`missing` of `{id}`, which follows no calendar"),
+                allowed: format!(
+                    "`missing` with a calendar for `{id}` in `shifts`, as who is missing is \
+                     drawn for each shift; or without `missing`"
+                ),
+                example: group.without_missing(id),
+            };
+            findings.error(component.place(), component.path(), kind);
+        }
+    }
     // The `setup` of a Line is a task of each of its stations: one mistake, one error.
     let mut checked = BTreeSet::new();
     for component in document.components() {

@@ -70,6 +70,7 @@ mod kit;
 mod line;
 mod machine;
 mod message;
+mod missing;
 mod operator;
 mod ordered;
 mod params;

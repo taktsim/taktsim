@@ -420,7 +420,7 @@ impl FlowShared {
     }
 
     /// From when how many people of the group `id` are missing; empty if nobody ever is.
-    pub(crate) fn absences(&self, id: &str) -> &[(u64, u16)] {
+    pub(crate) fn absences(&self, id: &str) -> &[(u64, crate::dated::HowMany)] {
         self.absences.get(id).map_or(&[], Vec::as_slice)
     }
 
