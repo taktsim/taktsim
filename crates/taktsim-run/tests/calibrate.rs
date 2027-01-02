@@ -448,6 +448,11 @@ fn what_cannot_start_is_refused_before_any_run() {
         name(ask(&precise, &csv, &good, budget)),
         "calibrate.precision"
     );
+    let recorded = format!("{LINE}recorded: [{{at: cut, times: []}}]\n");
+    assert_eq!(
+        ask(&recorded, &csv, &good, budget),
+        ("calibrate.recorded".into(), "recorded".into())
+    );
     // A seventh of the counted rows has no value.
     let holes = csv.replace("good,12,", "good,,");
     assert_eq!(

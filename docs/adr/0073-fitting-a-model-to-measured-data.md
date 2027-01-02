@@ -52,7 +52,7 @@ fit:
 - **The model judged has the fitted values rounded to four significant digits.** The same inputs give
   the same bytes on every platform, unless time ends the search.
 - `--max-runs` and `--max-seconds` are required (ADR-0019 §4). The search stores no runs.
-  `precision` and `mser5` are refused.
+  `precision`, `recorded` and `mser5` are refused.
 
 ### 3. How sure a fitted value is
 

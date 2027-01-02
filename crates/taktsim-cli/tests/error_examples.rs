@@ -2262,6 +2262,32 @@ const CASES: &[Case] = &[
         ],
     },
     Case {
+        name: "a fit of a model with recorded stops",
+        files: &[
+            (
+                "m.yaml",
+                "format: \"1.0\"\nmodel: {name: m, seed: 1}\nexperiment: {type: terminating, horizon: 1d, start: \"2026-03-02T06:00:00+01:00\"}\ncomponents:\n  - {id: source, type: Source}\n  - {id: cut, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {running_time: {dist: exponential, mean: 20min}}, duration: {dist: lognormal, mean: 2min, sigma: 0.5}}]}\n  - {id: sink, type: Sink}\nflow: [[source, cut, sink]]\nrecorded: [{at: cut, times: []}]\n",
+            ),
+            (
+                "c.yaml",
+                "format: taktsim-checks/1\nperiods: {every: 24h, count: 8}\nchecks:\n  - {metric: throughput(sink), data: {entity: Line 1, signal: good, kind: events}, threshold: {relative: 5%}}\nfit: {held_out: 3, values: [{value: components.cut.cycle_time, within: [0.5, 2]}]}\n",
+            ),
+        ],
+        args: &[
+            "calibrate",
+            "m.yaml",
+            "week.csv",
+            "--checks",
+            "c.yaml",
+            "--seed",
+            "1..2",
+            "--max-runs",
+            "240",
+            "--max-seconds",
+            "60",
+        ],
+    },
+    Case {
         name: "a fit beside a list of orders",
         files: &[(
             "c.yaml",
@@ -2898,6 +2924,7 @@ const REACHED: &[&str] = &[
     "calibrate.no_fit",
     "calibrate.out",
     "calibrate.quiet_periods",
+    "calibrate.recorded",
     "calibrate.too_few_seeds",
     "calibrate.warm_up_detected",
     "check_data.no_start",
