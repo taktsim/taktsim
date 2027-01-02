@@ -200,6 +200,9 @@ fn example_for(command: Option<&clap::Command>) -> String {
         "check-data" => {
             "taktsim check-data line.yaml measured.csv --checks line.checks.yaml".to_owned()
         }
+        "stop-costs" => {
+            "taktsim stop-costs line.yaml measured.csv --checks line.checks.yaml".to_owned()
+        }
         "compare" => format!(
             "taktsim compare {} measured.csv --checks line.checks.yaml",
             <taktsim_run::ExperimentId as taktsim_model::Decode>::EXAMPLE

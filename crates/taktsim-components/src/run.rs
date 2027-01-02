@@ -86,6 +86,10 @@ pub trait Domain: 'static {
     /// is an unknown key and absent from its schema.
     const FILL: bool = false;
 
+    /// Whether this domain honours the `recorded` section (ADR-0077 §1). Where it does not,
+    /// it is an unknown key and absent from its schema.
+    const RECORDED: bool = false;
+
     /// The package's name, in every run's provenance and run id (ADR-0024 §6):
     /// the name before the `/` in its message format.
     const PACKAGE: &'static str;
@@ -212,13 +216,13 @@ pub trait Domain: 'static {
     ///      flow: [[source, cut, sink]]\n",
     ///     Format::Yaml,
     /// )?;
-    /// let stops = Flow::own_stops(&model.document().components()[1]);
+    /// let stops = Flow::own_stops(model.document(), &model.document().components()[1]);
     /// assert_eq!((stops[0].name.as_str(), stops[0].planned), ("tool", true));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    fn own_stops(component: &Entry) -> Vec<OwnStop> {
-        let _ = component;
+    fn own_stops(document: &Document, component: &Entry) -> Vec<OwnStop> {
+        let _ = (document, component);
         Vec::new()
     }
 
@@ -328,8 +332,8 @@ pub trait Domain: 'static {
     /// result has no row of it, and the domain's check refuses it as an observable. By
     /// default none.
     #[must_use]
-    fn needs_key(component: &Entry, kpi: Kpi) -> Option<&'static str> {
-        let _ = (component, kpi);
+    fn needs_key(document: &Document, component: &Entry, kpi: Kpi) -> Option<&'static str> {
+        let _ = (document, component, kpi);
         None
     }
 
@@ -885,7 +889,7 @@ pub enum MessageFact<'a> {
     },
     /// A stop of the resource itself takes this step (ADR-0067 §6).
     Stop {
-        /// Its kind, by its position in [`Domain::own_stops`].
+        /// Its kind, by [`OwnStop::place`].
         stop: u16,
         /// What it does.
         step: crate::StopStep,
@@ -1094,11 +1098,14 @@ pub enum Kpi {
 /// ```
 /// use taktsim_components::OwnStop;
 ///
-/// let jam = OwnStop { name: "jam".into(), planned: false };
+/// let jam = OwnStop { place: 0, name: "jam".into(), planned: false };
 /// assert!(!jam.planned);
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnStop {
+    /// Its place among the kinds, as [`MessageFact::Stop`] gives it: 65,535 for the stops of
+    /// no kind.
+    pub place: u16,
     /// Its name.
     pub name: String,
     /// Whether it is planned, as a tool change is.
@@ -2068,6 +2075,9 @@ impl<D: Domain> Registry<D> {
                 if D::FILL {
                     catalog = catalog.with_fill();
                 }
+                if D::RECORDED {
+                    catalog = catalog.with_recorded();
+                }
                 catalog
             },
             builders: BTreeMap::new(),
@@ -2220,13 +2230,13 @@ impl<D: Domain> Registry<D> {
     ///     Format::Yaml,
     /// )?;
     /// let line = &model.document().components()[3];
-    /// assert_eq!(registry.needs_key(line, Kpi::Changeovers), Some("setup"));
-    /// assert_eq!(registry.needs_key(line, Kpi::HeldUpShare), None);
+    /// assert_eq!(registry.needs_key(model.document(), line, Kpi::Changeovers), Some("setup"));
+    /// assert_eq!(registry.needs_key(model.document(), line, Kpi::HeldUpShare), None);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    pub fn needs_key(&self, entry: &Entry, kpi: Kpi) -> Option<&'static str> {
-        D::needs_key(entry, kpi)
+    pub fn needs_key(&self, document: &Document, entry: &Entry, kpi: Kpi) -> Option<&'static str> {
+        D::needs_key(document, entry, kpi)
     }
 
     /// The places of a component of `document`: what `utilization` divides by.

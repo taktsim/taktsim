@@ -1,0 +1,1656 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What each stop of a day cost in parts, from runs of the model with the stops of the data and without one of them, and how many parts are missing beside them, more than on ordinary days. Readers ignore unknown keys.",
+  "properties": {
+    "all_together": {
+      "description": "What all stops of the day cost together.",
+      "properties": {
+        "one_by_one": {
+          "description": "The sum of their costs, each by itself. Less than `parts`: one stop hid behind another. More: the same parts are won twice. Absent if one was not tried.",
+          "type": "number"
+        },
+        "parts": {
+          "description": "What the day makes more without any of them.",
+          "properties": {
+            "lower": {
+              "description": "The lower end of the 95 % interval for this day, not for an average of days; absent without one.",
+              "type": "number"
+            },
+            "reason": {
+              "description": "Why there is no interval: `no_random_draws`, the model draws nothing, so the number is exact for it; or `no_variation_observed`, every run gave the same.",
+              "type": "string"
+            },
+            "upper": {
+              "description": "Its upper end.",
+              "type": "number"
+            },
+            "value": {
+              "description": "How many, on average over the runs.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "type": "object"
+        },
+        "stops": {
+          "description": "Their numbers.",
+          "items": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "stops",
+        "parts"
+      ],
+      "type": "object"
+    },
+    "answer": {
+      "description": "`missing`: more parts are missing than usual, beside the stops. `explained`: the recorded stops and the usual gap explain the day. `more_than_explained`: it made more than that. `cannot_tell_yet`: nothing is said of the day, for the `reason`.",
+      "type": "string"
+    },
+    "assumes": {
+      "description": "What the numbers rest on, in words.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "checks_sha256": {
+      "description": "The hash of the checks file.",
+      "type": "string"
+    },
+    "complete": {
+      "description": "Whether all that was to be run was; false when `--max-seconds` ran out.",
+      "type": "boolean"
+    },
+    "counted": {
+      "description": "What the line made.",
+      "properties": {
+        "metric": {
+          "description": "The check that counts, as `--metric` names it.",
+          "type": "string"
+        },
+        "parts": {
+          "description": "How many parts the data count on the day; absent where they give no number.",
+          "type": "number"
+        },
+        "undefined": {
+          "description": "Why they give none, as in a comparison.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "metric"
+      ],
+      "type": "object"
+    },
+    "day": {
+      "description": "The local date that the day starts on.",
+      "type": "string"
+    },
+    "format": {
+      "const": "taktsim-stop-costs/1"
+    },
+    "from": {
+      "description": "The day's start.",
+      "type": "string"
+    },
+    "missing": {
+      "description": "The parts missing beside the stops, more than usual; below zero, it made more. The interval is that of one more day.",
+      "properties": {
+        "lower": {
+          "description": "The lower end of the 95 % interval for this day, not for an average of days; absent without one.",
+          "type": "number"
+        },
+        "reason": {
+          "description": "Why there is no interval: `no_random_draws`, the model draws nothing, so the number is exact for it; or `no_variation_observed`, every run gave the same.",
+          "type": "string"
+        },
+        "upper": {
+          "description": "Its upper end.",
+          "type": "number"
+        },
+        "value": {
+          "description": "How many, on average over the runs.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object"
+    },
+    "model_hash": {
+      "description": "The hash of the model as given, without the stops.",
+      "type": "string"
+    },
+    "not_tried": {
+      "description": "The stops without a cost, by reason.",
+      "items": {
+        "properties": {
+          "reason": {
+            "description": "`max_stops`: `--max-stops` longer ones were tried. `max_seconds`: time ran out. `cannot_tell_yet`: the ordinary days do not show that the model is right.",
+            "type": "string"
+          },
+          "stops": {
+            "description": "Their numbers.",
+            "items": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "reason",
+          "stops"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "observations_sha256": {
+      "description": "The hash of the data.",
+      "type": "string"
+    },
+    "ordinary_days": {
+      "description": "The days before, which show whether the model is right.",
+      "properties": {
+        "checks": {
+          "description": "The checks over these days, judged as `compare` does: all but those of stops, and of the states that the recorded stops give. `per_shift` has each day. Empty with fewer than 10 days.",
+          "items": {
+            "properties": {
+              "data": {
+                "description": "The data it was compared with.",
+                "properties": {
+                  "entity": {
+                    "description": "The entity, as in the data.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "`events`, `interval_counts`, `counter`, `held` or `reported`.",
+                    "type": "string"
+                  },
+                  "signal": {
+                    "description": "The signal, as in the data; the first, when several are read as one.",
+                    "type": "string"
+                  },
+                  "signals": {
+                    "description": "When several signals are read as one, such as the reasons a plant's list has for one kind of stop: all of them; absent for a check of one signal.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "entity",
+                  "signal",
+                  "kind"
+                ],
+                "type": "object"
+              },
+              "differs_beyond": {
+                "description": "For `not_shown_within`: how large a gap these data could not show.",
+                "type": "number"
+              },
+              "gap": {
+                "description": "The gap and its interval; absent when a side has no value. Without an interval, only `value` is there.",
+                "properties": {
+                  "degrees_of_freedom": {
+                    "description": "Its degrees of freedom; absent for `prediction_joint`, which has no t quantile.",
+                    "maximum": 4294967295,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "half_width": {
+                    "description": "The interval's half-width, at `level`.",
+                    "type": "number"
+                  },
+                  "level": {
+                    "description": "The interval's level: 1 less `error_rate.per_value`.",
+                    "type": "number"
+                  },
+                  "lower": {
+                    "description": "The interval's lower end, `value` minus `half_width`: above 0, the model is higher than the data.",
+                    "type": "number"
+                  },
+                  "method": {
+                    "description": "`welch`, `prediction_from_simulated`, `prediction_from_measured`, `measured_only`, `simulated_only`, over calendar shifts `prediction_both_spreads`, or, for the times of orders, which are judged together, `prediction_joint`.",
+                    "type": "string"
+                  },
+                  "spread_ratio": {
+                    "description": "Over two or more calendar shifts: the plant's shift-to-shift spread over the model's, each around the model's shift levels; absent when the model's shifts do not vary within a run.",
+                    "type": "number"
+                  },
+                  "upper": {
+                    "description": "The interval's upper end, `value` plus `half_width`: below 0, the model is lower than the data.",
+                    "type": "number"
+                  },
+                  "value": {
+                    "description": "Simulated minus measured.",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "type": "object"
+              },
+              "gap_beyond_threshold": {
+                "description": "Whether the gap itself is larger than the threshold; absent without a gap. True beside `cannot_tell_yet`, more data could show that the value differs, not that it agrees.",
+                "type": "boolean"
+              },
+              "measured": {
+                "description": "The measured side.",
+                "properties": {
+                  "accuracy": {
+                    "description": "What can be said about the value's error.",
+                    "items": {
+                      "$ref": "#/$defs/Accuracy"
+                    },
+                    "type": "array"
+                  },
+                  "ignored": {
+                    "description": "The measured shares of a check with ignored codes: the seconds left out in each compared period.",
+                    "items": {
+                      "type": "number"
+                    },
+                    "type": "array"
+                  },
+                  "undefined": {
+                    "description": "The measured side: each period without a value, with the reason.",
+                    "items": {
+                      "properties": {
+                        "period": {
+                          "description": "The period's number, from 0.",
+                          "maximum": 4294967295,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "reason": {
+                          "description": "`no_rows`, `empty_window`, `no_events`, `gap`, `no_reading_at_bound`, `counter_decreased`, `no_reported_value`, `unknown_at_start`, `all_ignored`, `after_end` (an order finished after the run ends) or `readings_fall_short`; an open word.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "period",
+                        "reason"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "value": {
+                    "description": "The mean of the defined values, or the exact value; absent if none is defined.",
+                    "type": "number"
+                  },
+                  "values": {
+                    "description": "One per run (simulated) or per compared period (measured), `null` where undefined; over calendar shifts, the measured side is one value, their mean.",
+                    "items": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "values",
+                  "accuracy"
+                ],
+                "type": "object"
+              },
+              "metric": {
+                "description": "The metric, as in the result.",
+                "type": "string"
+              },
+              "next_step": {
+                "description": "For `cannot_tell_yet` and `not_judged`: which data would help, where any would.",
+                "properties": {
+                  "needs": {
+                    "description": "What would help; one alone is not always enough: `more_seeds`, run the model with more seeds; `more_periods`, compare more periods or shifts; `more_readings`, data over the time in `readings`; `matching_entity`, the data have no row of the check's entity and signal, so name one they have; `matching_start`, all its rows lie outside the time the run covers, so set `experiment.start` to when they were taken; `longer_run`, the order is finished after the run ends, in the data or in the model; `varying_times`, the model's time for the order is the same in every run, so there is no spread to judge by. An open word.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "readings": {
+                    "description": "For `more_readings`: the time compared, which the data should cover.",
+                    "properties": {
+                      "from": {
+                        "description": "The first compared period's start, RFC 3339 in the offset of the run's start.",
+                        "type": "string"
+                      },
+                      "to": {
+                        "description": "The last compared period's end, RFC 3339 in the offset of the run's start.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to"
+                    ],
+                    "type": "object"
+                  },
+                  "run_arguments": {
+                    "description": "For `more_seeds`: arguments that `taktsim run` accepts for this model, in place of the `--seed` it was run with. More than 1,000 seeds need a budget of runs and of seconds; the seconds are a suggestion, an hour.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "seeds": {
+                    "description": "How many seeds could show the value within its threshold, if the gap and the spreads stay where they are.",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "seeds_are": {
+                    "description": "How good `seeds` is: `about`, or `at_least` where only a lower bound is known.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "needs"
+                ],
+                "type": "object"
+              },
+              "over": {
+                "$ref": "#/$defs/Over",
+                "description": "The window of each compared period, from the period's start; absent with calendar shifts, where it is the shift."
+              },
+              "per_shift": {
+                "description": "With calendar periods, each compared shift with a defined measured value: shown, not judged; the verdict rests on the mean over them.",
+                "items": {
+                  "properties": {
+                    "accuracy": {
+                      "description": "What can be said about the error of `simulated`: its interval across replications.",
+                      "items": {
+                        "$ref": "#/$defs/Accuracy"
+                      },
+                      "type": "array"
+                    },
+                    "from": {
+                      "description": "Its start, with the local offset in force then.",
+                      "type": "string"
+                    },
+                    "measured": {
+                      "description": "The value the data give over it: one value, so nothing can be said about its error.",
+                      "type": "number"
+                    },
+                    "number": {
+                      "description": "Its number in the run, as in the result's `shifts`.",
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "shift": {
+                      "description": "The name of its pattern entry.",
+                      "type": "string"
+                    },
+                    "simulated": {
+                      "description": "The mean of its value across replications, or its exact value; absent if undefined in every replication.",
+                      "type": "number"
+                    },
+                    "to": {
+                      "description": "Its end, with the local offset in force then.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "number",
+                    "shift",
+                    "from",
+                    "to",
+                    "measured",
+                    "accuracy"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "reason": {
+                "description": "For `cannot_tell_yet`: `not_shown_within`, the interval is too wide for the threshold (the comparison can still pass); `readings_fall_short`, the data stop too early, or start too late, in every period with readings; or `too_few_readings`, fewer than 10 in the periods left (with either, the comparison fails). For `not_judged`: `no_spread`, `no_measured_value`, `undefined_in_run` or, for the time of an order, `too_few_runs`.",
+                "type": "string"
+              },
+              "row": {
+                "description": "Which row of the metric.",
+                "properties": {
+                  "code": {
+                    "description": "A state code: the lowest, when several stand for the same states.",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "codes": {
+                    "description": "When several codes stand for the same states and are read as one row: all of them, in numeric order; absent for a row of one code.",
+                    "items": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "factor": {
+                    "description": "An OEE check's factor: `availability`, `performance`, `quality` or `oee`.",
+                    "type": "string"
+                  },
+                  "label": {
+                    "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`, `order=W10-1`.",
+                    "type": "string"
+                  },
+                  "states": {
+                    "description": "The states the code stands for.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "statistic": {
+                    "description": "A lead time's statistic.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "score": {
+                "description": "How far the model is from the data: the size of the gap in standard errors of both sides, the same measure for values of any unit. About 1 is what chance alone makes; 0 when every value on both sides is the same number. It judges nothing: the verdict rests on the threshold. Absent without an interval.",
+                "type": "number"
+              },
+              "simulated": {
+                "description": "The simulated side.",
+                "properties": {
+                  "accuracy": {
+                    "description": "What can be said about the value's error.",
+                    "items": {
+                      "$ref": "#/$defs/Accuracy"
+                    },
+                    "type": "array"
+                  },
+                  "ignored": {
+                    "description": "The measured shares of a check with ignored codes: the seconds left out in each compared period.",
+                    "items": {
+                      "type": "number"
+                    },
+                    "type": "array"
+                  },
+                  "undefined": {
+                    "description": "The measured side: each period without a value, with the reason.",
+                    "items": {
+                      "properties": {
+                        "period": {
+                          "description": "The period's number, from 0.",
+                          "maximum": 4294967295,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "reason": {
+                          "description": "`no_rows`, `empty_window`, `no_events`, `gap`, `no_reading_at_bound`, `counter_decreased`, `no_reported_value`, `unknown_at_start`, `all_ignored`, `after_end` (an order finished after the run ends) or `readings_fall_short`; an open word.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "period",
+                        "reason"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "value": {
+                    "description": "The mean of the defined values, or the exact value; absent if none is defined.",
+                    "type": "number"
+                  },
+                  "values": {
+                    "description": "One per run (simulated) or per compared period (measured), `null` where undefined; over calendar shifts, the measured side is one value, their mean.",
+                    "items": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "values",
+                  "accuracy"
+                ],
+                "type": "object"
+              },
+              "threshold": {
+                "description": "The threshold.",
+                "properties": {
+                  "absolute": {
+                    "description": "In the metric's unit.",
+                    "type": "number"
+                  },
+                  "relative": {
+                    "description": "A share of the measured value, as a fraction.",
+                    "type": "number"
+                  },
+                  "value": {
+                    "description": "The threshold in the metric's unit; absent for a relative one without a measured value.",
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              },
+              "unit": {
+                "description": "The unit of the values, the result's base unit.",
+                "type": "string"
+              },
+              "verdict": {
+                "description": "`agrees`: shown within the threshold. `differs`: the gap is beyond the threshold by more than chance explains. `cannot_tell_yet`: the data are too few to say, for the `reason`. `not_judged`: no interval could be formed, for the `reason`.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "metric",
+              "data",
+              "row",
+              "unit",
+              "simulated",
+              "measured",
+              "threshold",
+              "verdict"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "days": {
+          "description": "Each of them. Not among them: the first, if the model has no `fill`, those in `periods.except`, those without a row and those without a count.",
+          "items": {
+            "properties": {
+              "counted": {
+                "description": "What the data count.",
+                "type": "number"
+              },
+              "date": {
+                "description": "The local date that it starts on.",
+                "type": "string"
+              },
+              "from": {
+                "description": "Its start.",
+                "type": "string"
+              },
+              "gap": {
+                "description": "What the model makes and the data do not count.",
+                "type": "number"
+              },
+              "number": {
+                "description": "Its number: that of the period or the shift, as in a comparison.",
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "planned_hours": {
+                "description": "The hours in which any station has working time.",
+                "type": "number"
+              },
+              "replayed": {
+                "description": "What the model makes with the stops of the day, on average over the runs.",
+                "type": "number"
+              },
+              "to": {
+                "description": "Its end.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "number",
+              "date",
+              "from",
+              "to",
+              "planned_hours",
+              "counted",
+              "replayed",
+              "gap"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "days",
+        "checks"
+      ],
+      "type": "object"
+    },
+    "planned_hours": {
+      "description": "The hours of the day in which any station has working time.",
+      "type": "number"
+    },
+    "reason": {
+      "description": "For `cannot_tell_yet`: `too_few_days`, fewer than 10 ordinary days; `differs`, a check is beyond its threshold on them; `not_shown_within`, one is not shown to be within; `no_count`, the data do not count the day; or `max_seconds`.",
+      "type": "string"
+    },
+    "replayed": {
+      "description": "What the model makes with the stops of the day.",
+      "properties": {
+        "from": {
+          "description": "The start of each run: that of the model.",
+          "type": "string"
+        },
+        "parts": {
+          "description": "What the model makes on the day with these stops, on average over the runs; absent if time ran out before.",
+          "type": "number"
+        },
+        "seeds": {
+          "description": "The seeds; empty for a model that draws nothing, which runs once.",
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "to": {
+          "description": "Its end: that of the day.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "seeds"
+      ],
+      "type": "object"
+    },
+    "still_drawn": {
+      "description": "The stops that the runs still draw, since no check names them or `--drawn` does. They are not known for the day.",
+      "items": {
+        "properties": {
+          "station": {
+            "description": "The station.",
+            "type": "string"
+          },
+          "stops": {
+            "description": "The kinds of its `stops`; empty for those of its `mtbf`, which have no kind.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "station",
+          "stops"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "stop_reason": {
+      "description": "`all_tried` or `budget_exhausted`. An open word that only explains: decide by `complete`.",
+      "type": "string"
+    },
+    "stops": {
+      "description": "The stops that begin on the day, the most costly first by the larger of `cost` and `if_waiting`; then those that were not tried, the longest first.",
+      "items": {
+        "properties": {
+          "cost": {
+            "description": "The parts that the day makes more without it, all others as recorded; absent if it was not tried.",
+            "properties": {
+              "lower": {
+                "description": "The lower end of the 95 % interval for this day, not for an average of days; absent without one.",
+                "type": "number"
+              },
+              "reason": {
+                "description": "Why there is no interval: `no_random_draws`, the model draws nothing, so the number is exact for it; or `no_variation_observed`, every run gave the same.",
+                "type": "string"
+              },
+              "upper": {
+                "description": "Its upper end.",
+                "type": "number"
+              },
+              "value": {
+                "description": "How many, on average over the runs.",
+                "type": "number"
+              }
+            },
+            "required": [
+              "value"
+            ],
+            "type": "object"
+          },
+          "from": {
+            "description": "When it began.",
+            "type": "string"
+          },
+          "if_waiting": {
+            "description": "The same if others waited for its people; absent for the reason in `no_if_waiting`.",
+            "properties": {
+              "parts": {
+                "description": "What the day makes more without it, if those that waited for its people end sooner.",
+                "properties": {
+                  "lower": {
+                    "description": "The lower end of the 95 % interval for this day, not for an average of days; absent without one.",
+                    "type": "number"
+                  },
+                  "reason": {
+                    "description": "Why there is no interval: `no_random_draws`, the model draws nothing, so the number is exact for it; or `no_variation_observed`, every run gave the same.",
+                    "type": "string"
+                  },
+                  "upper": {
+                    "description": "Its upper end.",
+                    "type": "number"
+                  },
+                  "value": {
+                    "description": "How many, on average over the runs.",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "type": "object"
+              },
+              "waited": {
+                "description": "The stops that may have waited for its people, by their numbers.",
+                "items": {
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "parts",
+              "waited"
+            ],
+            "type": "object"
+          },
+          "lasts": {
+            "description": "How long it took in seconds, without the station's time off.",
+            "type": "number"
+          },
+          "no_if_waiting": {
+            "description": "`no_people`: nobody does it. `nobody_waited`: no other stop began while its people were all busy. `other_tasks`: they also do work that is not recorded. `more_people`: a stop needs several, or people of another group could come. `time_off`: a station or the people have time off in that queue, or some of them are missing at times. `same_start`: two stops in it begin at once, so nothing says which came first.",
+            "type": "string"
+          },
+          "number": {
+            "description": "Its number among the stops of the day, by time from 1: what `--without` takes.",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reason": {
+            "description": "The reason, as the data name it.",
+            "type": "string"
+          },
+          "row": {
+            "description": "Its row in the data.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "station": {
+            "description": "The station.",
+            "type": "string"
+          },
+          "stop": {
+            "description": "The kind of stop in the model; absent for a stop of no kind, whose reason only the check of all stops names.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "row",
+          "station",
+          "reason",
+          "from",
+          "lasts"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "system_hash": {
+      "description": "The hash of its system.",
+      "type": "string"
+    },
+    "taktsim_version": {
+      "description": "The version that ran it.",
+      "type": "string"
+    },
+    "to": {
+      "description": "The day's end.",
+      "type": "string"
+    },
+    "unused_names": {
+      "description": "What the data of the day name and no check uses: reasons for stops among them are not replayed.",
+      "items": {
+        "properties": {
+          "entity": {
+            "description": "The entity.",
+            "type": "string"
+          },
+          "rows": {
+            "description": "How many rows of the day have it.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "signal": {
+            "description": "The signal, such as a reason for a stop.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity",
+          "signal",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "usual_gap": {
+      "description": "How far the model usually is from the line.",
+      "properties": {
+        "parts": {
+          "description": "As much for the planned hours of this day.",
+          "type": "number"
+        },
+        "per_planned_hour": {
+          "description": "The gap of the ordinary days per planned hour.",
+          "type": "number"
+        },
+        "varies": {
+          "description": "How much the gaps vary from day to day against the runs of the model, as a ratio of variances; absent for a model that draws nothing.",
+          "type": "number"
+        },
+        "varies_above": {
+          "description": "Above this, `varies` is more than chance explains, at 5 %: then something is not in the model or the lists.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "per_planned_hour",
+        "parts",
+        "varies_above"
+      ],
+      "type": "object"
+    },
+    "warnings": {
+      "description": "What the caller should know, as the command prints it.",
+      "items": {
+        "$ref": "#/$defs/Diagnostic"
+      },
+      "type": "array"
+    },
+    "without": {
+      "description": "What those of `--without` cost together.",
+      "properties": {
+        "one_by_one": {
+          "description": "The sum of their costs, each by itself. Less than `parts`: one stop hid behind another. More: the same parts are won twice. Absent if one was not tried.",
+          "type": "number"
+        },
+        "parts": {
+          "description": "What the day makes more without any of them.",
+          "properties": {
+            "lower": {
+              "description": "The lower end of the 95 % interval for this day, not for an average of days; absent without one.",
+              "type": "number"
+            },
+            "reason": {
+              "description": "Why there is no interval: `no_random_draws`, the model draws nothing, so the number is exact for it; or `no_variation_observed`, every run gave the same.",
+              "type": "string"
+            },
+            "upper": {
+              "description": "Its upper end.",
+              "type": "number"
+            },
+            "value": {
+              "description": "How many, on average over the runs.",
+              "type": "number"
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "type": "object"
+        },
+        "stops": {
+          "description": "Their numbers.",
+          "items": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "stops",
+        "parts"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "format",
+    "day",
+    "from",
+    "to",
+    "complete",
+    "stop_reason",
+    "answer",
+    "counted",
+    "replayed",
+    "planned_hours",
+    "ordinary_days",
+    "stops",
+    "still_drawn",
+    "not_tried",
+    "unused_names",
+    "assumes",
+    "warnings",
+    "model_hash",
+    "system_hash",
+    "checks_sha256",
+    "observations_sha256",
+    "taktsim_version"
+  ],
+  "title": "taktsim-stop-costs/1",
+  "type": "object",
+  "$defs": {
+    "Accuracy": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "sampling"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interval": {
+                "$ref": "#/$defs/SamplingInterval"
+              }
+            },
+            "required": [
+              "interval"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "binomial"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "share_interval": {
+                "properties": {
+                  "level": {
+                    "description": "0.95.",
+                    "type": "number"
+                  },
+                  "lower": {
+                    "description": "Its lower bound.",
+                    "type": "number"
+                  },
+                  "upper": {
+                    "description": "Its upper bound.",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "lower",
+                  "upper",
+                  "level"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "share_interval"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "none"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "detail"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "censored"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "units_inside": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "units_inside",
+              "detail"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "partly_undefined"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "of": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "undefined": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "undefined",
+              "of",
+              "detail"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "ideal_time_not_stated"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "detail"
+            ]
+          }
+        }
+      ],
+      "description": "What can be said about a value's error. Read a kind you do not know as no statement, never as an error.",
+      "properties": {
+        "detail": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "interval": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "kind": {
+          "description": "`sampling`: a confidence interval over runs, or over periods of measured data. `none`: no interval, and `reason` says why. `binomial`: the interval of a share of runs. `censored`: units were still inside at the end, and the value would be another had they finished; `detail` says how. `partly_undefined`: some runs have no such value. `ideal_time_not_stated`: performance is about 1 by construction.",
+          "type": "string"
+        },
+        "method": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "of": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "reached": {
+          "description": "Whether it was reached.",
+          "type": "boolean"
+        },
+        "reason": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "share_interval": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "stopping": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "target": {
+          "$ref": "#/$defs/AccuracyTarget",
+          "description": "The precision `experiment.precision` asks for."
+        },
+        "undefined": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        },
+        "units_inside": {
+          "description": "Typed by the kind that defines it: `interval` under `sampling`, `share_interval`, `method` and `stopping` under `binomial`, `reason` under `none`, `units_inside` under `censored`, `undefined` and `of` under `partly_undefined`, and `detail` under `none`, `censored`, `partly_undefined` and `ideal_time_not_stated`."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "AccuracyTarget": {
+      "properties": {
+        "relative": {
+          "description": "The half-width asked for, as a fraction of the mean.",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "Diagnostic": {
+      "description": "One line of stderr with `--format json`: an error, a warning or a progress report.",
+      "properties": {
+        "allowed": {
+          "description": "What may stand there.",
+          "type": "string"
+        },
+        "check": {
+          "description": "For a warning of `compare` about one value: its check, its row and its data.",
+          "properties": {
+            "data": {
+              "description": "Its data, as in the comparison's `checks`.",
+              "properties": {
+                "entity": {
+                  "description": "The entity, as in the data.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "`events`, `interval_counts`, `counter`, `held` or `reported`.",
+                  "type": "string"
+                },
+                "signal": {
+                  "description": "The signal, as in the data; the first, when several are read as one.",
+                  "type": "string"
+                },
+                "signals": {
+                  "description": "When several signals are read as one, such as the reasons a plant's list has for one kind of stop: all of them; absent for a check of one signal.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "entity",
+                "signal",
+                "kind"
+              ],
+              "type": "object"
+            },
+            "index": {
+              "description": "The place of its check in the checks file's checks, from 0.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "metric": {
+              "description": "Its metric, as in the comparison's `checks`.",
+              "type": "string"
+            },
+            "row": {
+              "description": "Its row, as in the comparison's `checks`; without keys when the warning is about every row of the check.",
+              "properties": {
+                "code": {
+                  "description": "A state code: the lowest, when several stand for the same states.",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "codes": {
+                  "description": "When several codes stand for the same states and are read as one row: all of them, in numeric order; absent for a row of one code.",
+                  "items": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "factor": {
+                  "description": "An OEE check's factor: `availability`, `performance`, `quality` or `oee`.",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "The row of one class, as a checks file writes it in brackets: `material=bolt`, `order=W10-1`.",
+                  "type": "string"
+                },
+                "states": {
+                  "description": "The states the code stands for.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "statistic": {
+                  "description": "A lead time's statistic.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "index",
+            "metric",
+            "row",
+            "data"
+          ],
+          "type": "object"
+        },
+        "column": {
+          "description": "The column in that file, from 1.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "coverage": {
+          "description": "For compare.beyond_readings: how far the readings reach across the time compared, and what to do next.",
+          "properties": {
+            "after_last": {
+              "description": "Seconds of compared time after the last reading.",
+              "type": "number"
+            },
+            "before_first": {
+              "description": "Seconds of compared time before the first reading.",
+              "type": "number"
+            },
+            "checks_affected": {
+              "description": "The checks whose compared time reaches before the first or after the last reading, in the order of the checks file.",
+              "items": {
+                "properties": {
+                  "data": {
+                    "description": "The data it reads: entity, signal and kind.",
+                    "properties": {
+                      "entity": {
+                        "description": "The entity, as in the data.",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "description": "`events`, `interval_counts`, `counter`, `held` or `reported`.",
+                        "type": "string"
+                      },
+                      "signal": {
+                        "description": "The signal, as in the data; the first, when several are read as one.",
+                        "type": "string"
+                      },
+                      "signals": {
+                        "description": "When several signals are read as one, such as the reasons a plant's list has for one kind of stop: all of them; absent for a check of one signal.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "entity",
+                      "signal",
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  "index": {
+                    "description": "Its place in the checks file's checks, from 0.",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "metric": {
+                    "description": "Its metric, as the checks file names it.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "index",
+                  "metric",
+                  "data"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "first": {
+              "description": "The instant of the first reading, RFC 3339 in the offset of the run's start.",
+              "type": "string"
+            },
+            "last": {
+              "description": "The instant of the last reading, RFC 3339 in the offset of the run's start.",
+              "type": "string"
+            },
+            "longest_between": {
+              "description": "Seconds of compared time between two readings that follow each other, the longest such stretch; 0 with fewer than two readings. The warning is given when `before_first` or `after_last` is longer than this.",
+              "type": "number"
+            },
+            "periods_compared": {
+              "description": "How many periods (or shifts) are compared: the length of the comparison's periods.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "periods_left_out": {
+              "description": "The numbers of the periods (or shifts) left out of the checks of events and held values, because `before_first` or `after_last` is more than twice `longest_between` and lies in them (`readings_fall_short`).",
+              "items": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "periods_without_readings": {
+              "description": "The numbers of the compared periods (or shifts) without a reading of any checked entity and signal; each is left out of every value (`no_rows`).",
+              "items": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "readings": {
+              "description": "How many rows were read: rows with a plausible value of an entity and signal that some check names, wherever they lie in time.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "time_compared": {
+              "description": "Seconds of compared time: the windows of the checks whose data are events or held values, in the periods where their values are defined, each moment counted once.",
+              "type": "number"
+            },
+            "wanted": {
+              "description": "What to do next: readings of these checks' data over this time leave no compared time beyond them.",
+              "properties": {
+                "from": {
+                  "description": "The first compared period's start, RFC 3339 in the offset of the run's start.",
+                  "type": "string"
+                },
+                "to": {
+                  "description": "The last compared period's end, RFC 3339 in the offset of the run's start.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "readings",
+            "first",
+            "last",
+            "time_compared",
+            "before_first",
+            "after_last",
+            "longest_between",
+            "periods_compared",
+            "periods_without_readings",
+            "periods_left_out",
+            "checks_affected",
+            "wanted"
+          ],
+          "type": "object"
+        },
+        "example": {
+          "description": "For a model's errors, a value in YAML, as in a model file (in a JSON file, text such as 42s needs quotes): written at `path`, it removes the error and causes no new one, though errors that could not be checked before may come to light.",
+          "type": "string"
+        },
+        "file": {
+          "description": "The file it is in; `--set[0]` for the first `--set`. `path` is then the place in the model, by position; `--set` itself names a component by its id.",
+          "type": "string"
+        },
+        "fix": {
+          "description": "Steps that remove the error, in order, where no value at `path` does. An error with neither `example` nor `fix` says in `allowed` what is needed.",
+          "items": {
+            "$ref": "#/$defs/FixLine"
+          },
+          "type": "array"
+        },
+        "found": {
+          "description": "What stands there.",
+          "type": "string"
+        },
+        "items_alive": {
+          "description": "For some runs that failed, such as one that stalled: the units in the line at that time.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "description": "`error`, `warning` or `progress`.",
+          "enum": [
+            "error",
+            "warning",
+            "progress"
+          ]
+        },
+        "line": {
+          "description": "The line in that file, from 1.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "message": {
+          "description": "One sentence for a person; its words may change in any release.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Where it is: a path in the model, the checks file or the data file, or the argument it is about.",
+          "type": "string"
+        },
+        "recent": {
+          "description": "For a run that failed: the last events, oldest first.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reused": {
+          "description": "For run.store: whether every run counted came from the store. The runs that find a warm-up may still have been computed.",
+          "type": "boolean"
+        },
+        "runs_kept": {
+          "description": "For run.store: how many of the runs counted the store now holds.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "runs_reused": {
+          "description": "For run.store: how many of the runs counted came from the store.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "store": {
+          "description": "Where the run store is.",
+          "type": "string"
+        },
+        "time": {
+          "$ref": "#/$defs/Duration",
+          "description": "For a run that failed: the simulation time."
+        },
+        "type": {
+          "description": "The stable word for this kind of line, such as `model.missing_field`; `taktsim describe <command>` lists those a command can print.",
+          "type": "string"
+        },
+        "url": {
+          "description": "For view.ready: the address of the page, on this machine only.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "type",
+        "message"
+      ],
+      "type": "object"
+    },
+    "Duration": {
+      "description": "A duration: a number and one of the units d, h, min, s, ms, with at most one space; exact to the nanosecond.",
+      "examples": [
+        "42s",
+        "12min",
+        "0.5h",
+        "8h"
+      ],
+      "pattern": "^[0-9]+(\\.[0-9]+)? ?(d|h|min|s|ms)$",
+      "type": "string"
+    },
+    "FixLine": {
+      "description": "One step of a fix. `set` writes `value` at `path`: over the value there, as a new key of its mapping, or as the next item of its list. `remove` takes the key or item at `path` out; later items move up.",
+      "properties": {
+        "action": {
+          "description": "`set`: write `value` at `path`, over what is there, as a new key or as the next item of a list. `remove`: take out what is there.",
+          "enum": [
+            "set",
+            "remove"
+          ]
+        },
+        "path": {
+          "description": "Where, in the model.",
+          "type": "string"
+        },
+        "value": {
+          "description": "What to write; absent with `remove`."
+        }
+      },
+      "required": [
+        "action",
+        "path"
+      ],
+      "type": "object"
+    },
+    "Over": {
+      "oneOf": [
+        {
+          "properties": {
+            "at": false,
+            "from": {
+              "$ref": "#/$defs/Duration",
+              "description": "The start of the time covered, from the start of the run."
+            },
+            "to": {
+              "$ref": "#/$defs/Duration",
+              "description": "The end of the time covered, from the start of the run."
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/Duration",
+              "description": "The one moment it was read at, from the start of the run."
+            },
+            "from": false,
+            "to": false
+          },
+          "required": [
+            "at"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SamplingInterval": {
+      "properties": {
+        "half_width": {
+          "description": "The interval is `mean` plus and minus this.",
+          "type": "number"
+        },
+        "level": {
+          "description": "The confidence level, such as 0.95.",
+          "type": "number"
+        },
+        "mean": {
+          "description": "The middle of the interval.",
+          "type": "number"
+        },
+        "replications": {
+          "description": "How many values it is over: one per run, or for measured data one per period.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "std_dev": {
+          "description": "The standard deviation between the values it is over.",
+          "type": "number"
+        },
+        "stopping": {
+          "description": "`sequential` if the number of runs depended on the results: the level is then nominal.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mean",
+        "half_width",
+        "std_dev",
+        "replications",
+        "level"
+      ],
+      "type": "object"
+    }
+  }
+}

@@ -740,6 +740,7 @@ fn listed(kind: &LoadErrorKind) {
         | LoadErrorKind::Overlap { .. }
         | LoadErrorKind::InvalidOffsetChange { .. }
         | LoadErrorKind::TooManyShifts { .. }
+        | LoadErrorKind::StopNotDrawn { .. }
         | LoadErrorKind::Override { .. } => {}
     }
 }

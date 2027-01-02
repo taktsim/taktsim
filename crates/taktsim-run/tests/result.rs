@@ -642,6 +642,7 @@ fn every_listed_schema_name_gives_a_schema() {
             "explain",
             "calibration",
             "certificate",
+            "stop-costs",
             "result-summary",
             "comparison-summary",
             "what-if-summary",
@@ -667,6 +668,7 @@ fn every_listed_schema_name_gives_a_schema() {
             "observe",
             "orders",
             "products",
+            "recorded",
             "shifts"
         ]
     );

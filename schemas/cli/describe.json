@@ -8,7 +8,7 @@
     {
       "example": "taktsim schema Machine",
       "name": "schema",
-      "purpose": "Print a JSON Schema: `all` or `model`, a section of a model file such as `orders`, a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `comparison`, `calibration`, `certificate`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`"
+      "purpose": "Print the JSON Schema of a model file, a part of one, or a document that a command reads or prints"
     },
     {
       "example": "taktsim validate line.yaml --format json",
@@ -56,9 +56,14 @@
       "purpose": "Fit values of a model to measured data, and judge it by data kept back"
     },
     {
+      "example": "taktsim stop-costs line.yaml measured.csv --checks line.checks.yaml --day 2026-03-17 --format json",
+      "name": "stop-costs",
+      "purpose": "Say what each recorded stop of a day cost in parts, and how many parts are missing beside them"
+    },
+    {
       "example": "taktsim sweep line.yaml --vary components.cut.cycle_time=40s,45s,50s --seed 1..20 --format json",
       "name": "sweep",
-      "purpose": "Run a model with one value at several settings and compare them side by side, each with its accuracy: which is best, or cannot be told from the best"
+      "purpose": "Run a model with one value at several settings, and say which is best or cannot be told from the best"
     },
     {
       "example": "taktsim explain exp-0000000000000000000000000000000000000000000000000000000000000000 --metric \"throughput(sink)\" --format json",

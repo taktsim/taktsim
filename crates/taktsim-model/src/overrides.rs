@@ -669,6 +669,49 @@ impl<'a> Pending<'a> {
         errors
     }
 
+    /// `model.stop_not_drawn` for every override of a value of stops that `recorded` keeps
+    /// from being drawn: it would change nothing (ADR-0077 §1). Who ends a stop, and whether
+    /// it is planned, is read of a recorded one too.
+    pub(crate) fn stops_not_drawn(&self, recorded: &[crate::recorded::Recorded]) -> Vec<LoadError> {
+        let not_drawn = |set: &Override| -> Option<String> {
+            let id = set.component()?;
+            let mut of_it = recorded
+                .iter()
+                .filter(|entry| entry.at().id().eq_ignore_ascii_case(id))
+                .peekable();
+            let at = of_it.peek()?.at().id().to_owned();
+            let keys: Vec<&str> = set.keys().iter().map(String::as_str).collect();
+            let drawn: Vec<&str> = of_it
+                .filter(|entry| entry.is_drawn())
+                .filter_map(crate::recorded::Recorded::stop)
+                .collect();
+            let without_effect = match keys.as_slice() {
+                ["mtbf" | "mttr", ..] => true,
+                ["stops"] => drawn.is_empty(),
+                ["stops", kind, "every" | "duration", ..] => !drawn.contains(kind),
+                _ => false,
+            };
+            without_effect.then_some(at)
+        };
+        let sets = self.applied.iter().filter_map(|applied| {
+            let set = self
+                .overrides
+                .iter()
+                .find(|set| set.index == applied.index)?;
+            let kind = LoadErrorKind::StopNotDrawn {
+                path: set.path(),
+                at: not_drawn(set)?,
+            };
+            Some(LoadError::new(
+                applied.file.clone(),
+                None,
+                applied.path.clone(),
+                kind,
+            ))
+        });
+        sets.collect()
+    }
+
     /// `set.unknown_component` for every override whose component no file holds.
     pub(crate) fn unknown(&self) -> Vec<LoadError> {
         self.overrides

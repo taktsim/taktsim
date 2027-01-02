@@ -1,0 +1,27 @@
+format: "1.0"
+model: {name: two-stations, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 8h}
+components:
+  - id: early
+    type: ShiftCalendar
+    pattern:
+      - {shift: early, days: [mon, tue, wed, thu, fri], from: "06:00", to: "14:00", breaks: [{from: "09:00", to: "09:30"}]}
+  - {id: fitter, type: Operator, people: 1}
+  - {id: source, type: Source}
+  - id: saw
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 50s, sigma: 0.1}
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 2h}}, duration: {dist: lognormal, mean: 8min, sigma: 0.6}, by: fitter}
+      - {stop: blade, every: {running_time: {dist: exponential, mean: 8h}}, duration: {dist: lognormal, mean: 20min, sigma: 0.3}, by: fitter}
+  - {id: sawn, type: Buffer, capacity: 10 parts}
+  - id: weld
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 60s, sigma: 0.1}
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 3h}}, duration: {dist: lognormal, mean: 10min, sigma: 0.6}, by: fitter}
+  - {id: sink, type: Sink}
+flow:
+  - [source, saw, sawn, weld, sink]
+shifts:
+  - {calendar: early, applies_to: [fitter, saw, weld], work: pause, repairs: pause}

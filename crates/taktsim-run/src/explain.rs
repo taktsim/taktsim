@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use taktsim_components::{Domain, Improvement, Kpi, Registry};
 use taktsim_core::ENGINE_VERSION;
-use taktsim_model::{Format, Json, Override, parse_overrides};
+use taktsim_model::{Format, Json, LoadError, LoadErrorKind, Override, parse_overrides};
 
 use crate::comparison::LEVEL;
 use crate::diagnostic::{Diagnostic, Failure, FailureClass};
@@ -425,6 +425,8 @@ impl Change {
 struct NotTried {
     no_time_lost: Vec<Change>,
     not_allowed: Vec<Change>,
+    /// Of stops that `recorded` lists, so that the runs do not draw them (ADR-0077 §1).
+    recorded: Vec<Change>,
     too_many_runs: Vec<Change>,
     budget: Vec<Change>,
 }
@@ -434,6 +436,7 @@ impl NotTried {
         let all = [
             ("no_time_lost", &self.no_time_lost),
             ("not_allowed", &self.not_allowed),
+            ("recorded", &self.recorded),
             ("too_many_runs", &self.too_many_runs),
             ("budget", &self.budget),
         ];
@@ -446,6 +449,11 @@ impl NotTried {
             })
             .collect()
     }
+}
+
+/// Whether an override failed since `recorded` lists the stops that it changes.
+fn is_of_recorded_stops(error: &LoadError) -> bool {
+    matches!(error.kind(), LoadErrorKind::StopNotDrawn { .. })
 }
 
 /// The changes to try, those first for which the run shows the largest share of time; and
@@ -480,10 +488,14 @@ fn plan<D: Domain>(
     for change in all {
         if plan.len() == most {
             not_tried.budget.push(change);
-        } else if source.load(registry, &change.overrides).is_ok() {
-            plan.push(change);
-        } else {
-            not_tried.not_allowed.push(change);
+            continue;
+        }
+        match source.load(registry, &change.overrides) {
+            Ok(_) => plan.push(change),
+            Err(errors) if errors.iter().any(is_of_recorded_stops) => {
+                not_tried.recorded.push(change);
+            }
+            Err(_) => not_tried.not_allowed.push(change),
         }
     }
     Ok((plan, not_tried))

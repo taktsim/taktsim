@@ -56,6 +56,7 @@ fn metric_of_first<D: Domain>(
 /// The components among `candidates` that the KPI `name` takes, in their order.
 fn taken_by<'a, D: Domain>(
     registry: &Registry<D>,
+    document: &Document,
     name: &str,
     candidates: impl Iterator<Item = &'a Component>,
 ) -> Vec<&'a Component> {
@@ -64,7 +65,7 @@ fn taken_by<'a, D: Domain>(
             .filter(|c| {
                 let types = signature.accepts();
                 types.is_none_or(|types| types.contains(c.type_name()))
-                    && registry.needs_key(c, kpi).is_none()
+                    && registry.needs_key(document, c, kpi).is_none()
             })
             .collect(),
         None => Vec::new(),
@@ -103,7 +104,7 @@ fn metric_with_states<D: Domain>(
     name: &str,
     states: &[&str],
 ) -> Option<String> {
-    let taken = taken_by(registry, name, document.components().iter());
+    let taken = taken_by(registry, document, name, document.components().iter());
     let entry = with_states(registry, document, &taken, states)?;
     Some(format!("{name}({})", entry.id()))
 }
@@ -120,11 +121,12 @@ fn lone_metric<D: Domain>(
 ) -> Option<String> {
     let written = taken_by(
         registry,
+        document,
         name,
         args.iter()
             .filter_map(|id| document.components().iter().find(|c| c.id() == id.as_str())),
     );
-    let in_model = taken_by(registry, name, document.components().iter());
+    let in_model = taken_by(registry, document, name, document.components().iter());
     let fits = |c: &&&Component| has_states(registry, document, c, states);
     written
         .iter()
@@ -1852,7 +1854,7 @@ fn resolve_check<D: Domain>(
                 );
                 return None;
             }
-            if let Some(key) = registry.needs_key(entry, kpi) {
+            if let Some(key) = registry.needs_key(document, entry, kpi) {
                 errors.push(
                     place
                         .error(
@@ -2462,7 +2464,7 @@ fn first_class<'a>(there: Option<&'a (&'static str, Vec<String>)>) -> &'a str {
 /// The kinds of stop of the component `id`, by name in the order of the model.
 fn stops_of<D: Domain>(document: &Document, id: &str) -> Option<(&'static str, Vec<String>)> {
     let entry = document.components().iter().find(|c| c.id() == id)?;
-    let stops = D::own_stops(entry);
+    let stops = D::own_stops(document, entry);
     Some((STOP, stops.into_iter().map(|stop| stop.name).collect()))
 }
 

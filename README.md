@@ -308,6 +308,8 @@ starts from it.
   compared with them, each fault with its row, and how much of them can be used.
 - `calibrate`: numbers of a model fitted to what the plant measured, each with its
   interval, and a verdict on days that the fit did not see.
+- `stop-costs`: what each stop of a day cost in parts, and how many parts are missing
+  that no stop in the plant's list explains.
 - `what-if`: two runs compared, paired by seed, each difference with its
   95 % interval and a verdict; `--set` changes one value of a model without
   a second file.
@@ -393,8 +395,8 @@ they may change in any release before 1.0.
 | [`taktsim-adapters`](crates/taktsim-adapters) | Data adapters, each behind a Cargo feature (`csv`, read by `compare`) |
 | [`taktsim-trace`](crates/taktsim-trace) | Trace writer, reader and replay |
 | [`taktsim-components`](crates/taktsim-components) | Source, Machine, Buffer, Inspection, Sink and ShiftCalendar, and the routing between them |
-| [`taktsim-run`](crates/taktsim-run) | Validating and running a model into the run store; experiments, KPIs and the result document; `check-data`, `compare`, `calibrate`, `what-if`, `sweep` and `explain` |
-| [`taktsim-cli`](crates/taktsim-cli) | The `taktsim` command: `describe`, `schema`, `validate`, `run`, `render`, `shapes`, `view`, `check-data`, `compare`, `calibrate`, `what-if`, `sweep`, `explain`, `trace query` and `store` |
+| [`taktsim-run`](crates/taktsim-run) | Validating and running a model into the run store; experiments, KPIs and the result document; `check-data`, `compare`, `calibrate`, `stop-costs`, `what-if`, `sweep` and `explain` |
+| [`taktsim-cli`](crates/taktsim-cli) | The `taktsim` command: `describe`, `schema`, `validate`, `run`, `render`, `shapes`, `view`, `check-data`, `compare`, `calibrate`, `stop-costs`, `what-if`, `sweep`, `explain`, `trace query` and `store` |
 | [`taktsim-bench`](crates/taktsim-bench) | Benchmarks for the regression gate, and the release measurements |
 
 Supported platforms are Windows x86-64, and Linux x86-64 and ARM64

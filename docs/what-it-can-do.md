@@ -111,6 +111,11 @@ rows that are there twice or a signal that stood still. Explore more, step 26, h
 fits them to some of the days and judges the model on the others. It says how sure each time is, and
 gives no model where the data cannot tell. Explore more, step 30, finds the welder's time that way.
 
+**And what did yesterday's stops cost?** With a model that fits and the plant's list of stops,
+`taktsim stop-costs` plays the day again with just these stops and without each of them. It says how many
+parts each one cost, and how many are missing that no stop in the list explains. In Explore more, step 32,
+that leads to a stop of 24 minutes that nobody had counted.
+
 ## 6. Try a change, and see whether it really helps
 
 **The question:** "If we make the buffer bigger, or a machine faster, will the line

@@ -20,7 +20,7 @@ use std::num::NonZeroU32;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use clap::FromArgMatches;
 use taktsim_components::{Flow, Registry, standard, standard_schema};
@@ -33,8 +33,8 @@ use taktsim_units::instant::Date;
 
 use crate::args::{
     CalibrateArgs, CheckDataArgs, Cli, Command, CompareArgs, ExplainArgs, Format, RunArgs,
-    StoreCommand, StoreListArgs, StoreRemoveArgs, StoreShowArgs, SweepArgs, TraceCommand,
-    TraceQueryArgs, ViewArgs, ViewCommand, WhatIfArgs,
+    StopCostsArgs, StoreCommand, StoreListArgs, StoreRemoveArgs, StoreShowArgs, SweepArgs,
+    TraceCommand, TraceQueryArgs, ViewArgs, ViewCommand, WhatIfArgs,
 };
 use crate::render::{exit_for_failure, exit_for_result};
 
@@ -141,6 +141,7 @@ fn run_command(cli: &Cli) -> u8 {
         },
         Command::CheckData(args) => check_data(args, cli.format),
         Command::Compare(args) => compare(args, cli.format),
+        Command::StopCosts(args) => stop_costs(args, cli.format),
         Command::Sweep(args) => sweep(args, cli.format),
         Command::Calibrate(args) => calibrate(args, cli.format),
         Command::Explain(args) => explain(args, cli.format),
@@ -281,6 +282,48 @@ fn check_data(args: &CheckDataArgs, format: Format) -> u8 {
     match print(&text, format) {
         0 if report.passed => 0,
         0 => CHECK_NOT_PASSED,
+        code => code,
+    }
+}
+
+/// Says what each stop of a day cost (ADR-0077): exit 5 when the ordinary days do not let it
+/// say anything, 3 when time ran out, with the document on stdout either way.
+fn stop_costs(args: &StopCostsArgs, format: Format) -> u8 {
+    let registry = match registry(format) {
+        Ok(registry) => registry,
+        Err(code) => return code,
+    };
+    let request = taktsim_run::StopCostsRequest {
+        day: args.day.as_deref(),
+        metric: args.metric.as_deref(),
+        drawn: &args.drawn,
+        seeds: &args.seed,
+        max_stops: args.max_stops,
+        max_seconds: args.max_seconds.map(|s| Duration::from_secs(s.get())),
+        without: &args.without,
+        ..taktsim_run::StopCostsRequest::new(
+            ModelSource::Path(&args.model),
+            taktsim_run::ObservationSource::Path(&args.observations),
+            ModelSource::Path(&args.checks),
+        )
+    };
+    let document = match taktsim_run::stop_costs(&registry, &request) {
+        Ok(document) => document,
+        Err(failure) => return fail(&failure, format),
+    };
+    // `json-summary` prints the same document, which has them (ADR-0052 §1).
+    if format != Format::JsonSummary {
+        for warning in &document.warnings {
+            write_stderr(&render::line(warning, format));
+        }
+    }
+    let text = match format {
+        Format::Json | Format::JsonSummary => document.to_text(),
+        Format::Text => taktsim_run::text::stop_costs(&document),
+    };
+    match print(&text, format) {
+        0 if !document.complete => exit_for_result(Ended::BudgetExhausted),
+        0 if !document.has_an_answer() => CHECK_NOT_PASSED,
         code => code,
     }
 }

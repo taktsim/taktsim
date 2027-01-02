@@ -1,0 +1,11 @@
+format: "1.0"
+model: {name: a-listed-hour, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 1h}
+components:
+  - {id: source, type: Source}
+  - {id: cut, type: Machine, cycle_time: 1min, stops: [{stop: jam, every: {cycles: 20}, duration: 2min}, {stop: tool, every: {cycles: 50}, duration: 5min}]}
+  - {id: sink, type: Sink}
+flow: [[source, cut, sink]]
+recorded:
+  - {at: cut, stop: jam, times: [{from: "2026-03-02T06:10:00+01:00", lasts: 3min}]}
+  - {at: cut, stop: tool, times: []}

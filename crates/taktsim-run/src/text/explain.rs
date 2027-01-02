@@ -376,6 +376,10 @@ fn notes(document: &ExplainDocument) -> Vec<String> {
                 listed(&left.changes, "and")
             ),
             "not_allowed" => format!("Not tried: {changes} that the model does not allow."),
+            "recorded" => format!(
+                "Not tried: {changes} of stops that `recorded` lists: {}.",
+                listed(&left.changes, "and")
+            ),
             other => format!("Not tried: {changes} ({other})."),
         });
     }

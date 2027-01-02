@@ -20,7 +20,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 41] = [
+const STEPS: [(Page, &str); 42] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Watch the line run"),
@@ -65,6 +65,7 @@ const STEPS: [(Page, &str); 41] = [
     (Page::More, "A Monday that starts with parts in the line"),
     (Page::More, "Let the data set the time"),
     (Page::More, "See where the model and the plant differ"),
+    (Page::More, "What each stop of yesterday cost"),
 ];
 
 #[test]
@@ -235,7 +236,7 @@ fn every_file_in_benchmarks_is_on_a_page() {
             linked += 1;
         }
     }
-    assert_eq!(linked, 6);
+    assert_eq!(linked, 7);
 }
 
 /// Every model of `benchmarks/try-it/` loads and runs to the end; a file named
@@ -276,7 +277,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 32);
+    assert_eq!(models, 33);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -1289,4 +1290,35 @@ fn more_31_see_where_the_model_and_the_plant_differ() {
     for page in ["gap.json.html", "again.json.html"] {
         assert!(walk.dir.path().join(page).exists(), "{page}");
     }
+}
+
+/// Explore more, step 32: the missing wire took 24 min, a part a minute, and nobody had named
+/// it. Without it the day misses about as many; with it, it is explained, and it is the worst.
+#[test]
+fn more_32_what_each_stop_of_yesterday_cost() {
+    let walk = walk(&Page::More.step(32));
+    let of = |checks: &str| {
+        let args = [
+            "stop-costs",
+            "line.yaml",
+            "march.csv",
+            "--checks",
+            checks,
+            "--format",
+            "json",
+        ];
+        walk.ok(&args).json()
+    };
+    let (before, after) = (of("line.checks.yaml"), of("wire.checks.yaml"));
+    assert_eq!(before["answer"], "missing");
+    assert_eq!(before["unused_names"][0]["signal"], "no wire");
+    let (lower, upper) = (&before["missing"]["lower"], &before["missing"]["upper"]);
+    let wire = after["stops"][0]["cost"]["value"].as_f64().unwrap();
+    assert!(
+        lower.as_f64().unwrap() < wire && wire < upper.as_f64().unwrap(),
+        "{wire}"
+    );
+    assert!((22.0..=25.0).contains(&wire), "{wire}");
+    assert_eq!(after["answer"], "explained");
+    assert_eq!(after["stops"][0]["reason"], "no wire");
 }

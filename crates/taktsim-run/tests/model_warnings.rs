@@ -198,3 +198,39 @@ fn exceptions_that_are_all_outside_the_run_are_a_warning() {
     assert_eq!(warnings(&["2026-03-03"], "18h").len(), 1);
     assert_eq!(warnings(&["2026-03-03"], "19h"), []);
 }
+
+/// A station with recorded stops draws none of its own: a kind without an entry is named,
+/// since it may have been forgotten; and so is a list of which nothing is in the run.
+#[test]
+fn recorded_stops_that_say_less_than_they_seem_are_warnings() {
+    let registry = standard().unwrap();
+    let warnings = |recorded: &str| -> Vec<(String, String)> {
+        let text = line("shifts:\n- {calendar: day, applies_to: [weld], work: pause, repairs: pause}\n")
+            .replace("cycle_time: 5min", "cycle_time: 5min, stops: [{stop: jam, every: {cycles: 9}, duration: 4min}, {stop: tool, every: {cycles: 90}, duration: 9min}]");
+        let text = format!("{text}recorded:\n{recorded}");
+        let report = validate(&registry, ModelSource::Text(&text, Format::Yaml));
+        assert!(report.valid, "{:?}", report.errors);
+        let said = report.warnings.into_iter();
+        said.map(|w| (w.type_name, w.path.unwrap_or_default()))
+            .collect()
+    };
+    let jam = |from: &str| {
+        format!(
+            "- {{at: weld, stop: jam, times: [{{from: \"{from}T07:00:00+01:00\", lasts: 9min}}]}}\n"
+        )
+    };
+    let of = |type_name: &str, path: &str| (type_name.to_owned(), path.to_owned());
+    let tool = "- {at: weld, stop: tool, times: []}\n";
+    let missing = warnings(&jam("2026-03-02"));
+    assert_eq!(missing, [of("model.stops_not_drawn", "recorded[0].at")]);
+    assert_eq!(warnings(&(jam("2026-03-02") + tool)), []);
+    assert_eq!(
+        warnings(&(jam("2026-03-02") + "- {at: weld, stop: tool, drawn: true}\n")),
+        []
+    );
+    let outside = warnings(&(jam("2025-03-02") + tool));
+    assert_eq!(
+        outside,
+        [of("model.recorded_outside_run", "recorded[0].times")]
+    );
+}

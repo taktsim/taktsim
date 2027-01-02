@@ -404,7 +404,7 @@
             "type": "integer"
           },
           "reason": {
-            "description": "`no_time_lost`: the run shows that nothing is lost there, such as a changeover that never came or people nobody waited for. `budget`: `--max-changes` or `--max-seconds` ended before it; those for which the run shows the largest share, such as of time, go first. `not_allowed`: the model with it does not load, such as one place more than a station may have. `too_many_runs`: under a precision target it was not as precise after ten times the runs of the base.",
+            "description": "`no_time_lost`: the run shows that nothing is lost there, such as a changeover that never came or people nobody waited for. `budget`: `--max-changes` or `--max-seconds` ended before it; those for which the run shows the largest share, such as of time, go first. `not_allowed`: the model with it does not load, such as one place more than a station may have. `recorded`: it is a value of stops that `recorded` of the model lists, so the runs do not draw them. `too_many_runs`: under a precision target it was not as precise after ten times the runs of the base.",
             "type": "string"
           }
         },

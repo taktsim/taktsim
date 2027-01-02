@@ -1162,7 +1162,9 @@ impl KpiSpec {
 
     /// The kinds of its stops, each by its place in the trace and its name.
     fn own_stops(&self) -> impl Iterator<Item = (u16, &str)> {
-        (0..=u16::MAX).zip(self.stops.iter().map(|stop| stop.name.as_str()))
+        self.stops
+            .iter()
+            .map(|stop| (stop.place, stop.name.as_str()))
     }
 
     /// The labels of the row of `stop`, one of the kinds of its stops.
@@ -1431,7 +1433,7 @@ pub(crate) fn kpi_specs<D: Domain>(registry: &Registry<D>, document: &Document) 
             let accepted = signature
                 .accepts()
                 .is_none_or(|types| types.contains(entry.type_name()));
-            if accepted && registry.needs_key(entry, kpi).is_none() {
+            if accepted && registry.needs_key(document, entry, kpi).is_none() {
                 let metric = format!("{name}({})", entry.id());
                 specs.push(KpiSpec {
                     observables: answering(&metric),

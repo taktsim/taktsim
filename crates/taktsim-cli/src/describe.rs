@@ -13,9 +13,9 @@ use taktsim_model::{
 use taktsim_run::{
     CALIBRATION_FORMAT, COMPARISON_FORMAT, COMPARISON_SUMMARY_FORMAT, DATA_QUALITY_FORMAT,
     DIAGRAM_FORMAT, Diagnostic, EXPLAIN_FORMAT, MetricKind, REMOVAL_FORMAT, RESULT_FORMAT,
-    RESULT_SUMMARY_FORMAT, SCHEMA_NAMES, SHAPES_CHECK_FORMAT, STORE_LISTING_FORMAT, SWEEP_FORMAT,
-    TRACE_PAGE_FORMAT, VALIDATION_FORMAT, WHAT_IF_FORMAT, WHAT_IF_SUMMARY_FORMAT,
-    diagnostic_schema, metric_kinds, schema_names,
+    RESULT_SUMMARY_FORMAT, SCHEMA_NAMES, SHAPES_CHECK_FORMAT, STOP_COSTS_FORMAT,
+    STORE_LISTING_FORMAT, SWEEP_FORMAT, TRACE_PAGE_FORMAT, VALIDATION_FORMAT, WHAT_IF_FORMAT,
+    WHAT_IF_SUMMARY_FORMAT, diagnostic_schema, metric_kinds, schema_names,
 };
 
 use crate::args::{Cli, Command, StoreCommand, TraceCommand, ViewArgs, ViewCommand};
@@ -165,9 +165,29 @@ const fn more_value_types(value_name: &str) -> Option<ValueType> {
             allowed: "a whole number from 1 to 1000",
             example: "20",
         }),
+        b"STOPS" => Some(ValueType {
+            word: "integer",
+            allowed: "a whole number, 0 for none",
+            example: "20",
+        }),
+        b"NUMBERS" => Some(ValueType {
+            word: "string",
+            allowed: "numbers of stops of the day from an earlier answer, with commas between",
+            example: "3,5",
+        }),
+        b"DAY" => Some(ValueType {
+            word: "string",
+            allowed: "a date, or a date and time with its offset",
+            example: "2026-03-17",
+        }),
+        b"STOP" => Some(ValueType {
+            word: "string",
+            allowed: "a station, a point and one of its `stops`",
+            example: "weld.short",
+        }),
         b"TYPE" => Some(ValueType {
             word: "string",
-            allowed: "`all`, `model`, a section of a model file (`experiment`, `flow`, `orders` and the other top-level keys), a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `data-quality`, `comparison`, `calibration`, `certificate`, `what-if`, `sweep`, `explain`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
+            allowed: "`all`, `model`, a section of a model file (`experiment`, `flow`, `orders` and the other top-level keys), a component type, `result`, `validation`, `error`, `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`, `layout`, `shapes`, `shapes-check`, `data-quality`, `comparison`, `calibration`, `certificate`, `what-if`, `sweep`, `explain`, `stop-costs`, `result-summary`, `comparison-summary`, `what-if-summary`, `view-focus` or `describe`",
             example: "Machine",
         }),
         _ => None,
@@ -485,6 +505,34 @@ const CALIBRATE_EXITS: &[(u32, &[&str])] = &[
     INTERNAL,
 ];
 
+/// The exit codes of `stop-costs`, with the error types of each (ADR-0077 §2).
+const STOP_COSTS_EXITS: &[(u32, &[&str])] = &[
+    (0, &[]),
+    (
+        1,
+        &[
+            "args.*",
+            "model.*",
+            "checks.*",
+            "observations.*",
+            "compare.unit_mismatch",
+            "compare.unmapped_state",
+            "run.seed_out_of_range",
+            "run.duplicate_seed",
+            "run.build",
+            "stop_costs.*",
+        ],
+    ),
+    (2, RUN_FAILED),
+    (3, &[]),
+    (5, &[]),
+    (
+        7,
+        &["io.stdout", "model.io", "checks.io", "observations.io"],
+    ),
+    INTERNAL,
+];
+
 /// The exit codes of `compare`, with the error types of each (ADR-0036 §11).
 const COMPARE_EXITS: &[(u32, &[&str])] = &[
     (0, &[]),
@@ -709,6 +757,7 @@ fn facts(command: &Command) -> Facts {
         Command::View(args) => view_facts(args),
         Command::CheckData(_) => check_data_facts(),
         Command::Compare(_) => compare_facts(),
+        Command::StopCosts(_) => stop_costs_facts(),
         Command::Sweep(_) => sweep_facts(),
         Command::Calibrate(_) => calibrate_facts(),
         Command::Explain(_) => explain_facts(),
@@ -859,6 +908,36 @@ fn compare_facts() -> Facts {
     }
 }
 
+/// The facts of `stop-costs` (ADR-0077 §2).
+fn stop_costs_facts() -> Facts {
+    Facts {
+        writes: "nothing",
+        long_running: true,
+        budget: Some(Json::object([
+            (
+                "flags",
+                Json::Array(vec![Json::from("--max-stops"), Json::from("--max-seconds")]),
+            ),
+            (
+                "required",
+                Json::from(format!(
+                    "never: without them the {} longest stops are tried",
+                    taktsim_run::DEFAULT_STOPS
+                )),
+            ),
+        ])),
+        needs_person: false,
+        input_schemas: &[
+            ("<model>", "taktsim schema model"),
+            ("<observations>", "taktsim schema observations"),
+            ("--checks", "taktsim schema checks"),
+        ],
+        results: vec![json(STOP_COSTS_FORMAT, "taktsim schema stop-costs")],
+        exits: STOP_COSTS_EXITS,
+        example: "taktsim stop-costs line.yaml measured.csv --checks line.checks.yaml --day 2026-03-17 --format json",
+    }
+}
+
 /// The facts of `sweep` (ADR-0070 §6).
 fn sweep_facts() -> Facts {
     Facts {
@@ -972,6 +1051,7 @@ pub(crate) const fn result_always_json(command: &Command) -> bool {
         | Command::View(_)
         | Command::CheckData(_)
         | Command::Compare(_)
+        | Command::StopCosts(_)
         | Command::Sweep(_)
         | Command::Explain(_)
         | Command::Calibrate(_)
@@ -982,6 +1062,36 @@ pub(crate) const fn result_always_json(command: &Command) -> bool {
         } => false,
     }
 }
+
+/// The warnings about a model that is valid.
+const MODEL_WARNINGS: &[&str] = &[
+    "model.unused_calendar",
+    "model.stop_at_start",
+    "model.source_without_orders",
+    "model.exceptions_outside_run",
+    "model.stops_not_drawn",
+    "model.recorded_outside_run",
+];
+
+/// The warnings of `calibrate`.
+const CALIBRATE_WARNINGS: &[&str] = &[
+    "model.unused_calendar",
+    "model.stop_at_start",
+    "model.source_without_orders",
+    "model.exceptions_outside_run",
+    "model.stops_not_drawn",
+    "model.recorded_outside_run",
+    "run.no_signal_handler",
+    "calibrate.written_anew",
+    "calibrate.drifted",
+];
+
+/// The warnings of `stop-costs`, which are about the data and the day.
+const STOP_COSTS_WARNINGS: &[&str] = &[
+    "stop_costs.no_length",
+    "stop_costs.uneven_days",
+    "stop_costs.uneven_hours",
+];
 
 const fn warnings(command: &Command) -> &'static [&'static str] {
     match command {
@@ -994,11 +1104,14 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "compare.orders_not_in_model",
             "compare.beyond_readings",
         ],
+        Command::StopCosts(_) => STOP_COSTS_WARNINGS,
         Command::Run(_) => &[
             "model.unused_calendar",
             "model.stop_at_start",
             "model.source_without_orders",
             "model.exceptions_outside_run",
+            "model.stops_not_drawn",
+            "model.recorded_outside_run",
             "run.flag_unused",
             "run.large_traces",
             "run.seed_unused",
@@ -1011,6 +1124,8 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "model.stop_at_start",
             "model.source_without_orders",
             "model.exceptions_outside_run",
+            "model.stops_not_drawn",
+            "model.recorded_outside_run",
             "run.no_signal_handler",
             "view.lines_left_out",
         ],
@@ -1019,6 +1134,8 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "model.stop_at_start",
             "model.source_without_orders",
             "model.exceptions_outside_run",
+            "model.stops_not_drawn",
+            "model.recorded_outside_run",
             "run.flag_unused",
             "run.large_traces",
             "run.seed_unused",
@@ -1026,19 +1143,14 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
             "sweep.not_judged",
             "sweep.no_value",
         ],
-        Command::Calibrate(_) => &[
-            "model.unused_calendar",
-            "model.stop_at_start",
-            "model.source_without_orders",
-            "run.no_signal_handler",
-            "calibrate.written_anew",
-            "calibrate.drifted",
-        ],
+        Command::Calibrate(_) => CALIBRATE_WARNINGS,
         Command::Explain(_) => &[
             "model.unused_calendar",
             "model.stop_at_start",
             "model.source_without_orders",
             "model.exceptions_outside_run",
+            "model.stops_not_drawn",
+            "model.recorded_outside_run",
             "explain.not_judged",
             "run.flag_unused",
             "run.large_traces",
@@ -1060,12 +1172,7 @@ const fn warnings(command: &Command) -> &'static [&'static str] {
         Command::Store {
             command: StoreCommand::Show(_),
         } => &["store.traces_missing"],
-        Command::Validate { .. } => &[
-            "model.unused_calendar",
-            "model.stop_at_start",
-            "model.source_without_orders",
-            "model.exceptions_outside_run",
-        ],
+        Command::Validate { .. } => MODEL_WARNINGS,
         Command::Shapes { .. } => &[
             "shapes.keeps_symbol",
             "shapes.unknown_station",
@@ -1106,6 +1213,7 @@ const fn progress_lines(command: &Command) -> &'static [&'static str] {
         })
         | Command::CheckData(_)
         | Command::Compare(_)
+        | Command::StopCosts(_)
         | Command::WhatIf(_)
         | Command::Store { .. }
         | Command::Validate { .. }
@@ -1206,6 +1314,22 @@ fn run_args() -> crate::args::RunArgs {
     }
 }
 
+/// A `stop-costs`, for [`every_command`].
+fn stop_costs_command() -> Command {
+    Command::StopCosts(crate::args::StopCostsArgs {
+        model: std::path::PathBuf::new(),
+        observations: std::path::PathBuf::new(),
+        checks: std::path::PathBuf::new(),
+        day: None,
+        metric: None,
+        drawn: Vec::new(),
+        seed: Vec::new(),
+        max_stops: taktsim_run::DEFAULT_STOPS,
+        max_seconds: None,
+        without: Vec::new(),
+    })
+}
+
 /// One value of each command, to take the facts of each. A command the parser has
 /// and this list does not fails `every_command_has_its_facts`.
 pub(crate) fn every_command() -> Vec<Command> {
@@ -1258,8 +1382,7 @@ pub(crate) fn every_command() -> Vec<Command> {
         observations: std::path::PathBuf::new(),
         checks: std::path::PathBuf::new(),
     }));
-    commands.push(Command::Calibrate(calibrate_args()));
-
+    commands.extend([Command::Calibrate(calibrate_args()), stop_costs_command()]);
     if let Ok(id) = <taktsim_run::ExperimentId as Decode>::EXAMPLE.parse() {
         commands.push(Command::Compare(crate::args::CompareArgs {
             id,
@@ -1356,6 +1479,7 @@ pub(crate) const fn command_name(command: &Command) -> &'static str {
         }) => "view focus",
         Command::CheckData(_) => "check-data",
         Command::Compare(_) => "compare",
+        Command::StopCosts(_) => "stop-costs",
         Command::Sweep(_) => "sweep",
         Command::Calibrate(_) => "calibrate",
         Command::Explain(_) => "explain",
@@ -1978,7 +2102,8 @@ const fn takes_metrics(command: &Command) -> bool {
     match command {
         Command::Compare(_) | Command::WhatIf(_) => true,
         // It names `describe what-if`, so that its own description stays short.
-        Command::Sweep(_)
+        Command::StopCosts(_)
+        | Command::Sweep(_)
         | Command::Explain(_)
         | Command::Calibrate(_)
         | Command::Describe { .. }
@@ -2199,7 +2324,7 @@ mod tests {
                 detail.long_running,
                 matches!(
                     command.name.as_str(),
-                    "run" | "sweep" | "calibrate" | "explain" | "view"
+                    "run" | "stop-costs" | "sweep" | "calibrate" | "explain" | "view"
                 ),
                 "{}",
                 command.name
@@ -2208,7 +2333,7 @@ mod tests {
                 detail.budget.is_some(),
                 matches!(
                     command.name.as_str(),
-                    "run" | "sweep" | "calibrate" | "explain"
+                    "run" | "stop-costs" | "sweep" | "calibrate" | "explain"
                 ),
                 "{}",
                 command.name

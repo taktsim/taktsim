@@ -100,7 +100,7 @@ record! {
     /// assert_eq!(n.count, 1);
     /// ```
     pub struct ExplainNotTried ("changes not tried", "{reason: no_time_lost, count: 1, changes: [cut setup]}") {
-        req reason: String => "`no_time_lost`: the run shows that nothing is lost there, such as a changeover that never came or people nobody waited for. `budget`: `--max-changes` or `--max-seconds` ended before it; those for which the run shows the largest share, such as of time, go first. `not_allowed`: the model with it does not load, such as one place more than a station may have. `too_many_runs`: under a precision target it was not as precise after ten times the runs of the base.",
+        req reason: String => "`no_time_lost`: the run shows that nothing is lost there, such as a changeover that never came or people nobody waited for. `budget`: `--max-changes` or `--max-seconds` ended before it; those for which the run shows the largest share, such as of time, go first. `not_allowed`: the model with it does not load, such as one place more than a station may have. `recorded`: it is a value of stops that `recorded` of the model lists, so the runs do not draw them. `too_many_runs`: under a precision target it was not as precise after ten times the runs of the base.",
         req count: u32 => "How many.",
         req changes: Vec<String> => "The first 20 of them: the component, what gets better and which one.",
     }

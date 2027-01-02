@@ -1,0 +1,417 @@
+//! What each stop of a day cost (ADR-0077), on lines whose answers follow by hand: no
+//! chance in them, one part per minute and no buffer, so a minute lost is a part lost.
+
+use std::fmt::Write as _;
+
+use taktsim_model::{Format, decode_str};
+use taktsim_run::{
+    FailureClass, ModelSource, ObservationSource, StopCost, StopCostsDocument, StopCostsRequest,
+    stop_costs, text,
+};
+
+/// Saw and weld in a row; `weld` and `saw` are more keys of each.
+fn line(people: &str, saw: &str, weld: &str) -> String {
+    format!(
+        "format: \"1.0\"\nmodel: {{name: by-hand}}\n\
+         experiment: {{type: terminating, horizon: 1h, start: \"2026-03-02T00:00:00Z\"}}\n\
+         components:\n{people}\
+         - {{id: source, type: Source}}\n\
+         - {{id: saw, type: Machine, cycle_time: 1min{saw}}}\n\
+         - {{id: weld, type: Machine, cycle_time: 1min{weld}}}\n\
+         - {{id: sink, type: Sink}}\n\
+         flow: [[source, saw, weld, sink]]\n"
+    )
+}
+
+const JAM: &str = ", stops: [{stop: jam, every: {cycles: 50}, duration: 5min}]";
+const JAM_BY: &str = ", stops: [{stop: jam, every: {cycles: 50}, duration: 5min, by: fitters}]";
+const FITTER: &str = "- {id: fitters, type: Operator, people: 1}\n";
+
+const CHECKS: &str = "format: taktsim-checks/1\n\
+    periods: {every: 1h, count: 12}\n\
+    checks:\n\
+    - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 10%}}\n\
+    - {metric: \"stops(saw)[stop=jam]\", data: {entity: Saw, signal: jam, kind: events}, threshold: {relative: 50%}}\n\
+    - {metric: stops(weld), data: {entity: Weld, signal: [jam, odd], kind: events}, threshold: {relative: 50%}}\n\
+    - {metric: \"stops(weld)[stop=jam]\", data: {entity: Weld, signal: jam, kind: events}, threshold: {relative: 50%}}\n";
+
+/// Twelve hours, each a day. The first starts empty. In each after it the line makes 2 or
+/// 4 parts less than the model's 60; in the last one it makes `made`, with `stops`.
+fn data(made: u32, stops: &[(&str, &str, u32, u32)]) -> String {
+    let mut csv = "timestamp,entity,signal,value,unit\n".to_owned();
+    let mut rows = Vec::new();
+    for hour in 0..11 {
+        rows.push((
+            hour,
+            59,
+            format!("Line,good,{},parts", if hour % 2 == 0 { 58 } else { 56 }),
+        ));
+    }
+    rows.push((11, 59, format!("Line,good,{made},parts")));
+    for (entity, reason, minute, lasts) in stops {
+        rows.push((11, *minute, format!("{entity},{reason},{lasts},min")));
+    }
+    rows.sort();
+    for (hour, minute, rest) in rows {
+        let _ = writeln!(csv, "2026-03-02T{hour:02}:{minute:02}:30Z,{rest}");
+    }
+    csv
+}
+
+fn ask<'a>(
+    model: &'a str,
+    csv: &'a str,
+    more: impl FnOnce(&mut StopCostsRequest<'a>),
+) -> Result<StopCostsDocument, String> {
+    asked(model, csv, CHECKS, more)
+}
+
+#[allow(clippy::unwrap_used)] // Test helper.
+fn asked<'a>(
+    model: &'a str,
+    csv: &'a str,
+    checks: &'a str,
+    more: impl FnOnce(&mut StopCostsRequest<'a>),
+) -> Result<StopCostsDocument, String> {
+    let registry = taktsim_components::standard().unwrap();
+    let mut request = StopCostsRequest::new(
+        ModelSource::Text(model, Format::Yaml),
+        ObservationSource::Text(csv),
+        ModelSource::Text(checks, Format::Yaml),
+    );
+    more(&mut request);
+    stop_costs(&registry, &request).map_err(|failure| {
+        assert_eq!(failure.class, FailureClass::Invalid, "{failure:?}");
+        let first = &failure.diagnostics[0];
+        assert!(first.allowed.is_some() && first.path.is_some(), "{first:?}");
+        first.type_name.clone()
+    })
+}
+
+fn near(a: f64, b: f64) {
+    assert!((a - b).abs() < 1e-6, "{a} is not {b}");
+}
+
+#[allow(clippy::unwrap_used)] // Test helper.
+fn stop(document: &StopCostsDocument, number: u32) -> &StopCost {
+    document
+        .stops
+        .iter()
+        .find(|stop| stop.number == number)
+        .unwrap()
+}
+
+/// The saw and the weld stand at the same time: without one of them the other still holds
+/// the line, without both it makes ten parts more.
+#[test]
+fn a_stop_that_hides_another() {
+    let csv = data(47, &[("Saw", "jam", 10, 10), ("Weld", "jam", 10, 10)]);
+    let found = ask(&line("", JAM, JAM), &csv, |_| {}).unwrap();
+    assert_eq!(found.answer, "explained");
+    near(found.replayed.parts.unwrap(), 50.0);
+    let all = found.all_together.as_ref().unwrap();
+    near(all.parts.value, 10.0);
+    let one_by_one: f64 = found
+        .stops
+        .iter()
+        .map(|s| s.cost.as_ref().unwrap().value)
+        .sum();
+    near(all.one_by_one.unwrap(), one_by_one);
+    assert!(one_by_one <= 1.0, "{one_by_one}");
+    assert_eq!(stop(&found, 1).no_if_waiting.as_deref(), Some("no_people"));
+    // Nothing is drawn, so each number is exact for the model, and says why it has no interval.
+    assert_eq!(all.parts.reason.as_deref(), Some("no_random_draws"));
+    assert!(text::stop_costs(&found).contains("one stop hid behind another"));
+}
+
+/// One fitter: the weld stands from minute 12 to 30, of which 8 minutes it waited until the
+/// saw was done at minute 20. Without the saw's stop, the fitter comes at once.
+#[test]
+fn two_stops_for_one_fitter() {
+    let csv = data(37, &[("Saw", "jam", 10, 10), ("Weld", "jam", 12, 18)]);
+    let found = ask(&line(FITTER, JAM_BY, JAM_BY), &csv, |_| {}).unwrap();
+    near(found.replayed.parts.unwrap(), 40.0);
+    let saw = stop(&found, 1);
+    near(saw.cost.as_ref().unwrap().value, 2.0);
+    let waiting = saw.if_waiting.as_ref().unwrap();
+    near(waiting.parts.value, 10.0);
+    assert_eq!(waiting.waited, [2]);
+    let weld = stop(&found, 2);
+    near(weld.cost.as_ref().unwrap().value, 10.0);
+    assert_eq!(weld.no_if_waiting.as_deref(), Some("nobody_waited"));
+    near(found.all_together.as_ref().unwrap().parts.value, 20.0);
+    let said = text::stop_costs(&found);
+    assert!(
+        said.contains("Stop 1: 2 parts, or 10 if stop 2 was waiting for its people"),
+        "{said}"
+    );
+}
+
+/// The gaps are 2 and 4 in turn: usually 3, and one more day strays by
+/// t(9) · √(10/9) · √(1 + 1/10) = 2.262 · 1.0541 · 1.0488 = 2.501.
+#[test]
+fn what_is_missing_beside_the_stops() {
+    let model = line("", JAM, JAM);
+    let of = |made| ask(&model, &data(made, &[("Weld", "jam", 10, 10)]), |_| {}).unwrap();
+    let found = of(37);
+    let missing = found.missing.as_ref().unwrap();
+    near(missing.value, 50.0 - 37.0 - 3.0);
+    assert!(
+        (missing.upper.unwrap() - missing.value - 2.501).abs() < 1e-3,
+        "{missing:?}"
+    );
+    let usual = found.usual_gap.as_ref().unwrap();
+    near(usual.parts, 3.0);
+    near(usual.per_planned_hour, 3.0);
+    assert_eq!(usual.varies, None);
+    assert_eq!(
+        (found.answer.as_str(), found.ordinary_days.days.len()),
+        ("missing", 10)
+    );
+    assert_eq!(of(45).answer, "explained");
+    assert_eq!(of(50).answer, "more_than_explained");
+    let said = text::stop_costs(&found);
+    assert!(
+        said.contains("10 parts are missing beside these stops"),
+        "{said}"
+    );
+}
+
+/// The first day starts empty, so eleven days before the one asked for are ten ordinary
+/// ones, and ten are too few: no cost is said, but the stops are listed.
+#[test]
+fn nothing_without_ten_ordinary_days() {
+    let csv = data(47, &[("Weld", "jam", 10, 10)]);
+    let at = |day| ask(&line("", JAM, JAM), &csv, |request| request.day = Some(day)).unwrap();
+    let found = at("2026-03-02T10:30:00Z");
+    assert!(!found.has_an_answer());
+    assert_eq!(found.reason.as_deref(), Some("too_few_days"));
+    assert_eq!((found.ordinary_days.days.len(), found.stops.len()), (9, 0));
+    assert!(found.missing.is_none() && found.all_together.is_none());
+    assert!(at("2026-03-02T11:00:00Z").has_an_answer());
+    // Every hour is on the one date.
+    let several = ask(&line("", JAM, JAM), &csv, |r| r.day = Some("2026-03-02"));
+    assert_eq!(several.unwrap_err(), "stop_costs.several_days");
+}
+
+/// A model that is a tenth too fast says nothing of a day, whatever the day was.
+#[test]
+fn a_model_that_is_not_right_says_nothing() {
+    let model = line("", JAM, JAM).replace("cycle_time: 1min", "cycle_time: 50s");
+    let found = ask(&model, &data(47, &[("Weld", "jam", 10, 10)]), |_| {}).unwrap();
+    assert_eq!(found.reason.as_deref(), Some("differs"));
+    assert!(found.stops.iter().all(|stop| stop.cost.is_none()));
+    assert_eq!(found.not_tried[0].reason, "cannot_tell_yet");
+    let said = text::stop_costs(&found);
+    assert!(said.contains("`throughput(sink)`"), "{said}");
+}
+
+/// A reason that only the check of all stops names is a stop of no kind: it stands all the
+/// same, and its cost is as large.
+#[test]
+fn a_stop_of_no_kind_has_a_cost() {
+    let found = ask(
+        &line("", JAM, JAM),
+        &data(47, &[("Weld", "odd", 10, 10)]),
+        |_| {},
+    )
+    .unwrap();
+    let odd = stop(&found, 1);
+    assert_eq!((odd.stop.as_deref(), odd.reason.as_str()), (None, "odd"));
+    near(odd.cost.as_ref().unwrap().value, 10.0);
+}
+
+#[test]
+fn stops_are_left_out_together_and_sorted_by_the_larger_cost() {
+    let stops = [
+        ("Saw", "jam", 5, 3),
+        ("Weld", "jam", 20, 10),
+        ("Saw", "jam", 40, 5),
+    ];
+    let csv = data(39, &stops);
+    let found = ask(&line("", JAM, JAM), &csv, |r| r.without = &[3, 1]).unwrap();
+    assert_eq!(
+        found.stops.iter().map(|s| s.number).collect::<Vec<_>>(),
+        [2, 3, 1]
+    );
+    let without = found.without.as_ref().unwrap();
+    assert_eq!(without.stops, [1, 3]);
+    near(without.parts.value, 8.0);
+    near(without.one_by_one.unwrap(), 8.0);
+    near(found.all_together.as_ref().unwrap().parts.value, 18.0);
+    // Only the longest: the others are named.
+    let one = ask(&line("", JAM, JAM), &csv, |r| r.max_stops = 1).unwrap();
+    assert_eq!(one.stops[0].number, 2);
+    assert_eq!(
+        (
+            one.not_tried[0].reason.as_str(),
+            one.not_tried[0].stops.len()
+        ),
+        ("max_stops", 2)
+    );
+    assert!(one.complete && one.all_together.as_ref().unwrap().one_by_one.is_none());
+}
+
+#[test]
+fn time_that_runs_out_is_said() {
+    let csv = data(47, &[("Weld", "jam", 10, 10)]);
+    let found = ask(&line("", JAM, JAM), &csv, |r| {
+        r.max_seconds = Some(std::time::Duration::ZERO);
+    });
+    let found = found.unwrap();
+    assert!(!found.complete);
+    assert_eq!(found.stop_reason, "budget_exhausted");
+    assert_eq!(found.reason.as_deref(), Some("max_seconds"));
+}
+
+/// What the plant never lists stays drawn, and the answer names it; a kind with rows cannot.
+#[test]
+fn a_kind_that_is_not_listed_stays_drawn() {
+    let csv = data(47, &[("Saw", "jam", 10, 10)]);
+    let model = line("", JAM, JAM);
+    let drawn = ["weld.jam".to_owned()];
+    let found = ask(&model, &csv, |r| r.drawn = &drawn).unwrap();
+    assert_eq!(
+        (
+            found.still_drawn[0].station.as_str(),
+            &found.still_drawn[0].stops[..]
+        ),
+        ("weld", &["jam".to_owned()][..])
+    );
+    for (name, error) in [
+        ("saw.jam", "stop_costs.drawn"),
+        ("saw.tool", "stop_costs.drawn"),
+        ("saw", "stop_costs.drawn"),
+    ] {
+        let drawn = [name.to_owned()];
+        assert_eq!(
+            ask(&model, &csv, |r| r.drawn = &drawn).unwrap_err(),
+            error,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn what_cannot_be_asked_is_refused() {
+    let csv = data(47, &[("Weld", "jam", 10, 10)]);
+    let model = line("", JAM, JAM);
+    let refused = |model: &str, checks: &str| asked(model, &csv, checks, |_| {}).unwrap_err();
+    let no_start = model.replace(", start: \"2026-03-02T00:00:00Z\"", "");
+    assert_eq!(refused(&no_start, CHECKS), "stop_costs.no_start");
+    let own = format!("{model}recorded: [{{at: weld, times: []}}]\n");
+    assert_eq!(refused(&own, CHECKS), "stop_costs.recorded");
+    let lines = |keep: fn(&str) -> bool| -> String {
+        let kept = CHECKS
+            .lines()
+            .filter(|line| !line.starts_with("- ") || keep(line));
+        kept.fold(String::new(), |text, line| text + line + "\n")
+    };
+    let only_count = lines(|line| line.contains("throughput"));
+    assert_eq!(refused(&model, &only_count), "stop_costs.no_stops");
+    let only_stops = lines(|line| line.contains("stops("));
+    assert_eq!(refused(&model, &only_stops), "stop_costs.metric");
+    let twice = CHECKS.replace("entity: Saw,", "entity: Weld,");
+    assert_eq!(refused(&model, &twice), "stop_costs.reason_twice");
+    let ask = |more: fn(&mut StopCostsRequest<'_>)| ask(&model, &csv, more).unwrap_err();
+    assert_eq!(
+        ask(|r| r.metric = Some("throughput(x)")),
+        "stop_costs.metric"
+    );
+    assert_eq!(ask(|r| r.day = Some("2026-03-09")), "stop_costs.no_day");
+    assert_eq!(ask(|r| r.day = Some("Tuesday")), "stop_costs.day");
+    assert_eq!(ask(|r| r.without = &[2]), "stop_costs.without");
+}
+
+/// Two days of a calendar, whose shifts go on beyond the model's horizon as far as the data do.
+#[test]
+fn the_days_go_on_as_far_as_the_data() {
+    let model = line("", JAM, JAM)
+        .replace("components:\n", "components:\n- {id: day, type: ShiftCalendar, pattern: [{shift: day, days: [mon, tue, wed, thu, fri], from: \"06:00\", to: \"07:00\"}]}\n")
+        .replace("horizon: 1h", "horizon: 1d")
+        + "shifts: [{calendar: day, applies_to: [saw, weld], work: pause, repairs: pause}]\n";
+    let checks = CHECKS.replace("{every: 1h, count: 12}", "{calendar: day, except: [3]}");
+    let mut csv = "timestamp,entity,signal,value,unit\n".to_owned();
+    // Two weeks and a Monday: eleven shifts, the fourth left out.
+    for day in [2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 16, 17] {
+        let _ = writeln!(
+            csv,
+            "2026-03-{day:02}T06:59:00Z,Line,good,{},parts",
+            56 + day % 2
+        );
+    }
+    csv.push_str("2026-03-17T06:10:00Z,Weld,jam,10,min\n");
+    let lines: Vec<&str> = csv.lines().collect();
+    let found = asked(&model, &lines.join("\n"), &checks, |_| {}).unwrap();
+    assert_eq!(
+        (found.day.as_str(), found.planned_hours),
+        ("2026-03-17", 1.0)
+    );
+    // Not the first and not the one left out: nine.
+    assert_eq!(found.ordinary_days.days.len(), 9);
+    assert_eq!(found.reason.as_deref(), Some("too_few_days"));
+    assert_eq!(found.stops.len(), 1);
+}
+
+/// The document reads back as it was written.
+#[test]
+fn the_document_reads_back() {
+    let csv = data(37, &[("Saw", "jam", 10, 10), ("Weld", "jam", 12, 18)]);
+    let found = ask(&line(FITTER, JAM_BY, JAM_BY), &csv, |r| r.without = &[1]).unwrap();
+    let read = decode_str::<StopCostsDocument>(&found.to_text(), Format::Json).unwrap();
+    assert_eq!(read, found);
+}
+
+/// The welder goes at half past on the last day and the saw stays: the line has its usual
+/// hour, so the usual gap is that of a whole one, and the answer names the welder.
+#[test]
+fn a_station_that_ends_early_is_named() {
+    let calendar = |id: &str| {
+        format!(
+            "- {{id: {id}, type: ShiftCalendar, pattern: [{{shift: s, days: [mon, tue, wed, thu, fri], from: \"06:00\", to: \"07:00\"}}]}}\n"
+        )
+    };
+    let model = line("", JAM, JAM).replace(
+        "components:\n",
+        &format!("components:\n{}{}", calendar("of-saw"), calendar("of-weld")),
+    ) + "shifts:\n- {calendar: of-saw, applies_to: [saw], work: pause, repairs: pause}\n\
+           - {calendar: of-weld, applies_to: [weld], work: pause, repairs: pause}\n";
+    let checks = CHECKS.replace("{every: 1h, count: 12}", "{calendar: of-saw}");
+    let mut csv = "timestamp,entity,signal,value,unit\n".to_owned();
+    for day in [2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 16, 17] {
+        let _ = writeln!(
+            csv,
+            "2026-03-{day:02}T06:59:00Z,Line,good,{},parts",
+            56 + day % 2
+        );
+    }
+    let of = |model: &str| {
+        let found = asked(model, &csv, &checks, |_| {}).unwrap();
+        assert!(found.has_an_answer(), "{:?}", found.reason);
+        let warnings = found
+            .warnings
+            .iter()
+            .map(|w| (w.type_name.clone(), w.found.clone()));
+        (found.planned_hours, warnings.collect::<Vec<_>>())
+    };
+    assert_eq!(of(&model), (1.0, vec![]));
+    let early = model
+        + "exceptions: [{date: \"2026-03-17\", calendar: of-weld, shift: s, to: \"06:30\"}]\n";
+    let (hours, warnings) = of(&early);
+    near(hours, 1.0);
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(warnings[0].0, "stop_costs.uneven_hours");
+    assert_eq!(
+        warnings[0].1.as_deref(),
+        Some("`weld` 50 % instead of 100 %")
+    );
+}
+
+/// A row without a length is left out of the runs, and named.
+#[test]
+fn a_stop_without_a_length_is_named() {
+    let csv = data(50, &[("Weld", "jam", 10, 10), ("Saw", "jam", 30, 0)]);
+    let found = ask(&line("", JAM, JAM), &csv, |_| {}).unwrap();
+    assert_eq!(found.stops.len(), 1);
+    assert_eq!(found.warnings[0].type_name, "stop_costs.no_length");
+}

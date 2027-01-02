@@ -578,6 +578,11 @@ fn within_all(cx: &mut Decoder, segments: &[Segment], report: &mut dyn FnMut(&mu
 }
 
 impl Inspection {
+    /// Whether it stops by `mtbf` and `mttr`.
+    pub(crate) const fn has_mtbf(&self) -> bool {
+        self.mtbf.is_some()
+    }
+
     /// Its `stops`, if written.
     pub(crate) const fn stops(&self) -> Option<&StopKinds> {
         self.stops.as_ref()

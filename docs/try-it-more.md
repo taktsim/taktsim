@@ -20,8 +20,8 @@ reasons (19), one that waits for people (20), people who load machines or work b
 with parts in the line (29). In step 18 its
 machines get their own look. Step 23 asks what to change first, and works with any of them. Step 25
 checks the times of orders against the plant's list, step 26 looks for mistakes in what was
-measured on your own line, step 30 fits a model to it, and step 31 shows at which station a model
-doesn't match the plant.
+measured on your own line, step 30 fits a model to it, step 31 shows at which station a model
+doesn't match the plant, and step 32 says what each stop of yesterday cost.
 
 ## 1. Run until the answer is precise enough
 
@@ -2332,3 +2332,150 @@ It works the same way after `taktsim calibrate`, which finds such a number for y
 
 **Look for:** Did you find the station that is wrong faster than in the list? Is it clear which numbers
 are the model's and which are the plant's?
+
+## 32. What each stop of yesterday cost
+
+You'll see how many parts each stop of a day cost, and find a stop that nobody had counted.
+
+On Tuesday the line made 373 parts, when it often makes 400. The list has six stops. Which one hurt,
+and was that all? In a new, empty folder, you need three files.
+
+`line.yaml` (or copy `benchmarks/try-it/yesterday/line.yaml`) is the model of the line, whose times
+fit it: a saw and a welder with one fitter for both.
+
+```yaml
+format: "1.0"
+model: {name: two-stations, seed: 1}
+experiment: {type: terminating, start: "2026-03-02T06:00:00+01:00", horizon: 8h}
+components:
+  - id: early
+    type: ShiftCalendar
+    pattern:
+      - {shift: early, days: [mon, tue, wed, thu, fri], from: "06:00", to: "14:00", breaks: [{from: "09:00", to: "09:30"}]}
+  - {id: fitter, type: Operator, people: 1}
+  - {id: source, type: Source}
+  - id: saw
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 50s, sigma: 0.1}
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 2h}}, duration: {dist: lognormal, mean: 8min, sigma: 0.6}, by: fitter}
+      - {stop: blade, every: {running_time: {dist: exponential, mean: 8h}}, duration: {dist: lognormal, mean: 20min, sigma: 0.3}, by: fitter}
+  - {id: sawn, type: Buffer, capacity: 10 parts}
+  - id: weld
+    type: Machine
+    cycle_time: {dist: lognormal, mean: 60s, sigma: 0.1}
+    stops:
+      - {stop: jam, every: {running_time: {dist: exponential, mean: 3h}}, duration: {dist: lognormal, mean: 10min, sigma: 0.6}, by: fitter}
+  - {id: sink, type: Sink}
+flow:
+  - [source, saw, sawn, weld, sink]
+shifts:
+  - {calendar: early, applies_to: [fitter, saw, weld], work: pause, repairs: pause}
+```
+
+`march.csv` has the count of each day and every stop with its reason and its length, from 2 to
+17 March: [download it](https://raw.githubusercontent.com/taktsim/taktsim/main/benchmarks/try-it/yesterday/march.csv)
+(or copy `benchmarks/try-it/yesterday/march.csv`). It begins like this:
+
+```csv
+timestamp,entity,signal,value,unit
+2026-03-02T06:58:42+01:00,Saw 2,jam,2.5,min
+2026-03-02T07:09:59+01:00,Saw 2,jam,6.3,min
+2026-03-02T07:18:56+01:00,Saw 2,jam,6.1,min
+2026-03-02T07:41:04+01:00,Weld 1,jam,11.9,min
+…
+```
+
+`line.checks.yaml` (or copy `benchmarks/try-it/yesterday/line.checks.yaml`) says which reason is which
+stop of the model:
+
+```yaml
+# The count, and which reasons are stops of which station. A day is a shift of `early`.
+format: taktsim-checks/1
+periods: {calendar: early}
+checks:
+  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}
+  - {metric: "stops(saw)[stop=jam]", data: {entity: Saw 2, signal: jam, kind: events}, threshold: {relative: 50%}}
+  - {metric: "stops(saw)[stop=blade]", data: {entity: Saw 2, signal: blade, kind: events}, threshold: {relative: 50%}}
+  - {metric: "stops(weld)[stop=jam]", data: {entity: Weld 1, signal: jam, kind: events}, threshold: {relative: 50%}}
+```
+
+```sh
+taktsim stop-costs line.yaml march.csv --checks line.checks.yaml --day 2026-03-17
+```
+
+```text
+On 2026-03-17 the line made 373 parts, and 6 stops are recorded. With the same stops the model makes 401.2.
+
+25.4 parts are missing beside these stops, more than usual (95 %: 19.4 to 31.3); usually it makes 2.9 less than the model. Look first for a stop that nobody wrote down, then for slower cycles and missing people.
+
+No.  Station  Reason  From   Lasted  Cost in parts          95 %
+4    saw      blade   10:15  22 min            0.0
+5    weld     jam     10:22  26 min           13.8  12.3 to 15.4
+2    weld     jam     07:05  14 min            5.9    4.4 to 7.4
+6    weld     jam     12:40  9 min             8.8    7.7 to 9.9
+3    saw      jam     07:10  17 min            0.0
+1    saw      jam     06:40  6 min             0.0
+
+Stop 4: 0 parts, or 14.8 if stop 5 was waiting for its people (95 %: 13.6 to 15.9).
+Stop 2: 5.9 parts, or 13.8 if stop 3 was waiting for its people (95 %: 12.7 to 14.9).
+All 6 stops together cost 48.6 parts (95 %: 47.2 to 50.1). One by one they add up to 28.6: one stop hid behind another.
+
+A stop's cost is what the day makes more without it, with all others as recorded. It is too high: without the stop the line would have run longer and stopped more often.
+The data of the day also have `no wire` of `Weld 1`, which no check uses. If one is a reason for a stop, add it to the checks.
+```
+
+taktsim runs the model with exactly the stops of the list, day after day. On the ten days before, that
+made about 3 parts a day more than the line did. On Tuesday it made 28 more, so 25 are missing that no
+stop in the list explains. And the last line has the hint: the data have a reason, `no wire`, that the
+checks file does not name.
+
+Save the file with one line more as `wire.checks.yaml` (or copy
+`benchmarks/try-it/yesterday/wire.checks.yaml`). `stops(weld)` is every stop of the welder, so a reason
+that only stands there needs no kind in the model:
+
+```yaml
+# The count, and which reasons are stops of which station. A day is a shift of `early`.
+format: taktsim-checks/1
+periods: {calendar: early}
+checks:
+  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}
+  - {metric: "stops(saw)[stop=jam]", data: {entity: Saw 2, signal: jam, kind: events}, threshold: {relative: 50%}}
+  - {metric: "stops(saw)[stop=blade]", data: {entity: Saw 2, signal: blade, kind: events}, threshold: {relative: 50%}}
+  - {metric: "stops(weld)[stop=jam]", data: {entity: Weld 1, signal: jam, kind: events}, threshold: {relative: 50%}}
+  - {metric: stops(weld), data: {entity: Weld 1, signal: [jam, no wire], kind: events}, threshold: {relative: 50%}}
+```
+
+```sh
+taktsim stop-costs line.yaml march.csv --checks wire.checks.yaml --day 2026-03-17
+```
+
+```text
+On 2026-03-17 the line made 373 parts, and 7 stops are recorded. With the same stops the model makes 377.4.
+
+These stops explain the day. Beside them the line made 1.5 parts less than usual, which may be chance (95 %: -4.5 to 7.4); usually it makes 2.9 less than the model.
+
+No.  Station  Reason   From   Lasted  Cost in parts          95 %
+6    weld     no wire  11:30  24 min           23.9  22.5 to 25.3
+4    saw      blade    10:15  22 min            0.0
+5    weld     jam      10:22  26 min           13.9  12.4 to 15.4
+2    weld     jam      07:05  14 min            6.0    3.9 to 8.0
+7    weld     jam      12:40  9 min             8.9    8.2 to 9.6
+3    saw      jam      07:10  17 min            0.0
+1    saw      jam      06:40  6 min             0.0
+
+Stop 4: 0 parts, or 14.9 if stop 5 was waiting for its people (95 %: 13.5 to 16.3).
+Stop 2: 6 parts, or 13.8 if stop 3 was waiting for its people (95 %: 12.6 to 15.1).
+All 7 stops together cost 72.5 parts (95 %: 70.9 to 74.2). One by one they add up to 52.6: one stop hid behind another.
+
+A stop's cost is what the day makes more without it, with all others as recorded. It is too high: without the stop the line would have run longer and stopped more often.
+```
+
+Now the day is explained, and the missing wire was the worst stop of it. The long blade change at the
+saw cost nothing by itself: the welder stood at the same time. But its jam may only have taken so long
+because the fitter was still at the saw, and nobody wrote that down. So stop 4 has two answers, and you know which is right.
+
+What would the day have been without both? Add `--without 4,5`.
+
+**Look for:** Which stops does your plant write down, and which does it not? Would you have guessed
+the worst one of yesterday from how long it took?

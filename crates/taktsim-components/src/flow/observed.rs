@@ -4,7 +4,7 @@
 use taktsim_model::expr::ExprKind;
 use taktsim_model::{Component as Entry, Document, FieldPath, Findings, Observable, Segment};
 
-use super::{can_stop, lines, not_allowed, stop_kinds};
+use super::{can_stop, lines, not_allowed, recorded, stop_kinds};
 use crate::line::Line;
 use crate::run::Kpi;
 
@@ -18,11 +18,17 @@ const OBSERVABLES: [(&str, Kpi); 5] = [
 ];
 
 /// The key a component that is no Line lacks for `kpi` to say anything of it: the figures
-/// of its stops need `stops`.
-pub(super) fn station_needs(component: &Entry, kpi: Kpi) -> Option<&'static str> {
+/// of its stops need `stops`, or an entry of `recorded`.
+pub(super) fn station_needs(
+    document: &Document,
+    component: &Entry,
+    kpi: Kpi,
+) -> Option<&'static str> {
     match kpi {
         Kpi::HeldUpShare | Kpi::Stops | Kpi::StopLengths => {
-            stop_kinds(component).is_none().then_some("stops")
+            let has_any =
+                stop_kinds(component).is_some() || recorded::names(document, component.id());
+            (!has_any).then_some("stops")
         }
         Kpi::Deliveries
         | Kpi::Occupancy
@@ -68,7 +74,7 @@ fn lacks(document: &Document, observable: &Observable) -> Option<(String, String
         )
     } else {
         // The signature refuses any other type.
-        let missing = station_needs(component, kpi).filter(|_| can_stop(component))?;
+        let missing = station_needs(document, component, kpi).filter(|_| can_stop(component))?;
         (
             format!("`{}` of a station without `{missing}`", observable.text()),
             format!(

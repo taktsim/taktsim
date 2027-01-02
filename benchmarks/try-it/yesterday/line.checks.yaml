@@ -1,0 +1,8 @@
+# The count, and which reasons are stops of which station. A day is a shift of `early`.
+format: taktsim-checks/1
+periods: {calendar: early}
+checks:
+  - {metric: throughput(sink), data: {entity: Line, signal: good, kind: events}, threshold: {relative: 5%}}
+  - {metric: "stops(saw)[stop=jam]", data: {entity: Saw 2, signal: jam, kind: events}, threshold: {relative: 50%}}
+  - {metric: "stops(saw)[stop=blade]", data: {entity: Saw 2, signal: blade, kind: events}, threshold: {relative: 50%}}
+  - {metric: "stops(weld)[stop=jam]", data: {entity: Weld 1, signal: jam, kind: events}, threshold: {relative: 50%}}

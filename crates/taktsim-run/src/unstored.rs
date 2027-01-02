@@ -184,18 +184,18 @@ pub fn run_unstored<D: Domain>(
 }
 
 /// One run, folded as it went on.
-struct One {
-    report: RunReport,
+pub(crate) struct One {
+    pub(crate) report: RunReport,
     /// Its fold, or why it has none: such as a window that starts after its end.
-    fold: Result<Fold, FoldError>,
-    records: u64,
+    pub(crate) fold: Result<Fold, FoldError>,
+    pub(crate) records: u64,
     /// The hash of its records, if asked for.
     hash: Option<TraceHash>,
 }
 
 /// Runs `model` once with these options, its KPIs over the window up to `end`, or to the
 /// run's own end, `trace` listening.
-fn once<D: Domain>(
+pub(crate) fn once<D: Domain>(
     registry: &Registry<D>,
     model: &Model,
     (options, window, places): (RunOptions<'_>, Window, &Places),
@@ -290,7 +290,7 @@ impl<D: Domain> TraceSink<D::Message> for Listening<'_, D> {
 }
 
 /// A fold's failure, which has no trace to read.
-fn from_fold(error: FoldError) -> Failure {
+pub(crate) fn from_fold(error: FoldError) -> Failure {
     from_fold_error(error, |error| unwritten(error))
 }
 
