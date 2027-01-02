@@ -3,7 +3,8 @@
 - Status: accepted (2026-12-11, PR #174), by review; condensed 2026-12-21
 - Changed since by PR #175 and #176 (`run`'s and `what-if`'s views; §3, §8), the review of
   2026-12-22 (§8), ADR-0051 (§10) and, from v0.3, ADR-0052 (§4 and §10: `cannot_tell_yet` in
-  the document); the text below is what holds now
+  the document), and on 2027-01-02 (§3: measured values keep two digits); the text below is
+  what holds now
 - Full text, with the options and the tests:
   `git show 33f4d47:docs/adr/0049-text-output-for-people.md`
 
@@ -61,6 +62,9 @@ A share is in percent, a rate per hour, a time in hours, minutes and seconds. Ro
 - **Without its `±`**, it keeps only the place of the error bar's first digit, and at most
   three significant digits. A share is in whole percent, `<1 %` and `>99 %` at the ends.
 - A value with no interval keeps a few digits.
+- In `compare`, what was measured is a fact its reader knows: it keeps at least two significant
+  digits however wide its interval, so 15 stops a week never read as 20. The model's value has the
+  same places, within two and three digits of its own.
 - On a row that does not match, the two values never print the same; both keep the places that
   first tell them apart.
 - In a what-if, the two sides agree with the difference printed beside them: where the usual

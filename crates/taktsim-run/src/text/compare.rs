@@ -11,8 +11,8 @@ use taktsim_units::SimDuration;
 use super::Detail;
 use super::numbers::{
     MAX_DECIMALS, Reads, duration_places, duration_plain, duration_rounded, first_digit,
-    fixed as to_places, half_width, number_plain, percent_places, percent_rounded, reads, rounded,
-    scale,
+    fixed as to_places, half_width, number_plain, percent_places, percent_rounded, places_kept,
+    reads, rounded, scale,
 };
 use super::words::{self, Verdict, count, without_references};
 use crate::checks::first_names;
@@ -623,10 +623,7 @@ fn cells(entry: &CheckEntry, checks: &[CheckEntry]) -> [String; 5] {
     };
     let (model, measured) = match verdict {
         Verdict::DoesNotMatch => apart(entry),
-        Verdict::CouldNotCheck | Verdict::CannotTellYet | Verdict::Matches => (
-            value(&entry.unit, &entry.simulated, None),
-            value(&entry.unit, &entry.measured, None),
-        ),
+        Verdict::CouldNotCheck | Verdict::CannotTellYet | Verdict::Matches => sides(entry),
     };
     [
         place.to_owned(),
@@ -637,6 +634,28 @@ fn cells(entry: &CheckEntry, checks: &[CheckEntry]) -> [String; 5] {
     ]
 }
 
+/// The model's and the measured value, rounded for a person (ADR-0049 §3). The measured
+/// one is a fact its reader knows, such as 15 stops a week, so it keeps two digits at least,
+/// however much it varies. The model's has the same places, so that the two can be compared,
+/// or its own where the data have no interval; of it, too, two digits are kept.
+fn sides(entry: &CheckEntry) -> (String, String) {
+    let unit = &entry.unit;
+    let (simulated, measured) = (&entry.simulated, &entry.measured);
+    // A share is in whole percent, whatever its interval.
+    if reads(unit) == Reads::Share {
+        return (value(unit, simulated, None), value(unit, measured, None));
+    }
+    let by_error = |side: &SideEntry| first_digit(half_width(&side.accuracy)? * scale(unit));
+    let kept =
+        |side: &SideEntry, places: Option<i32>| places_kept(side.value? * scale(unit), places?);
+    let of_data = kept(measured, by_error(measured));
+    let of_model = kept(simulated, of_data.or_else(|| by_error(simulated)));
+    (
+        value(unit, simulated, of_model),
+        value(unit, measured, of_data),
+    )
+}
+
 /// The model's and the measured value of a value that does not match: as rounded for a
 /// person, or, where that prints them the same (a threshold under the rounding, such
 /// as a fraction of a percent), with the places that first tell them apart.
@@ -644,11 +663,11 @@ fn apart(entry: &CheckEntry) -> (String, String) {
     let unit = &entry.unit;
     let print = |places| {
         (
-            value(unit, &entry.simulated, places),
-            value(unit, &entry.measured, places),
+            value(unit, &entry.simulated, Some(places)),
+            value(unit, &entry.measured, Some(places)),
         )
     };
-    let plain = print(None);
+    let plain = sides(entry);
     if plain.0 != plain.1 {
         return plain;
     }
@@ -659,7 +678,7 @@ fn apart(entry: &CheckEntry) -> (String, String) {
         return plain;
     };
     (first..=MAX_DECIMALS)
-        .map(|places| print(Some(places)))
+        .map(print)
         .find(|(model, measured)| model != measured)
         .unwrap_or(plain)
 }
@@ -1110,7 +1129,7 @@ fn flush_zeros(
 mod tests {
     use super::{
         and_list, apart, beyond_readings, cells, comparison, detail_line, kind_and_place, read_as,
-        row, span, warning_note,
+        row, sides, span, warning_note,
     };
     use crate::compare::{FOUND_CONSTANT, FOUND_FLAT, FOUND_RATIO, FOUND_RUNS};
     use crate::compare_advice::{self, SeedsRun};
@@ -1119,6 +1138,7 @@ mod tests {
         CheckRef, ComparisonDocument, Coverage, CoverageCheck, CoverageWanted,
     };
     use crate::diagnostic::Diagnostic;
+    use crate::result::{Accuracy, AccuracyKind, SamplingInterval};
     use crate::text::Detail;
 
     fn side(value: f64) -> SideEntry {
@@ -1360,6 +1380,70 @@ mod tests {
             (cells[2].as_str(), cells[3].as_str()),
             ("model 9.0 %", "measured 8.9 %")
         );
+    }
+
+    /// What was measured keeps two digits however much it varies, since a planner knows it,
+    /// and the model's value has the same places.
+    #[test]
+    fn a_measured_value_is_not_rounded_past_what_a_planner_knows() {
+        let printed = |unit: &str, model: (f64, f64), measured: (f64, f64)| {
+            let mut e = entry("stops(press)", unit, (model.0, measured.0), 0.1, "agrees");
+            for (side, (mean, half_width)) in
+                [(&mut e.simulated, model), (&mut e.measured, measured)]
+            {
+                if half_width > 0.0 {
+                    side.accuracy = vec![Accuracy {
+                        kind: AccuracyKind::Sampling(SamplingInterval {
+                            mean,
+                            half_width,
+                            std_dev: half_width,
+                            replications: 5,
+                            level: 0.95,
+                            stopping: None,
+                        }),
+                        target: None,
+                        reached: None,
+                    }];
+                }
+            }
+            sides(&e)
+        };
+        for (unit, model, measured, said) in [
+            // 15 stops a week, though weeks vary by ten and more, are not 20.
+            ("stops", (16.4, 0.3), (15.0, 12.0), ("16 stops", "15 stops")),
+            (
+                "stops",
+                (118.2, 40.0),
+                (123.0, 110.0),
+                ("120 stops", "120 stops"),
+            ),
+            (
+                "stops",
+                (16.4, 0.3),
+                (1.5, 2.0),
+                ("16.4 stops", "1.5 stops"),
+            ),
+            // Digits of the model are not lost beside a much larger number.
+            (
+                "stops",
+                (3.2, 0.1),
+                (250.0, 120.0),
+                ("3.2 stops", "250 stops"),
+            ),
+            // One reading has no interval: it is as it was counted.
+            ("stops", (23.4, 12.0), (15.0, 0.0), ("23 stops", "15 stops")),
+            ("items/s", (0.0148, 0.0001), (0.0042, 0.004), ("53", "15")),
+            (
+                "s",
+                (101.0, 2.0),
+                (95.0, 31.0),
+                ("1 min 41 s", "1 min 35 s"),
+            ),
+            ("share", (0.151, 0.001), (0.149, 0.2), ("15 %", "15 %")),
+        ] {
+            let (model, measured) = printed(unit, model, measured);
+            assert_eq!((model.as_str(), measured.as_str()), said);
+        }
     }
 
     /// The remark "gap over the threshold" and the advice of `--details` share one

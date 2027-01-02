@@ -6,7 +6,8 @@
 //! value keeps the error bar's first significant digit, two if that digit is a 1.
 //! Without it ([`rounded`], [`percent_rounded`], [`duration_rounded`]), as the plain
 //! views print a value, it keeps only the place of the error bar's first digit, and
-//! never more than three significant digits: the digits a reader can act on.
+//! never more than three significant digits: the digits a reader can act on. Beside
+//! measured data ([`places_kept`]), it keeps two digits at least.
 
 use taktsim_units::{Ratio, SimDuration};
 
@@ -204,6 +205,18 @@ pub(crate) fn plain_places(x: f64, half_width: f64) -> Option<i32> {
     let by_error = first_digit(half_width)?;
     let by_size = first_digit(x).map_or(by_error, |d| d + PLAIN_DIGITS - 1);
     Some(by_error.min(by_size))
+}
+
+/// The places `x` keeps where `places` are asked for, as `compare` prints it: at least
+/// two of its significant digits, whatever its error bar, and at most three. What was
+/// counted is a fact of the data, and its reader knows it: 15 stops are not 20. `None`
+/// for zero, which has no such digit.
+pub(super) fn places_kept(x: f64, places: i32) -> Option<i32> {
+    let most = first_digit(x)? + PLAIN_DIGITS - 1;
+    let text = format!("{x:.1e}");
+    let (_, exponent) = text.split_once('e')?;
+    let least = 1 - exponent.parse::<i32>().ok()?;
+    Some(places.min(most).max(least))
 }
 
 /// A number without its error bar, as a plain view prints it: to the place of the
@@ -591,6 +604,27 @@ mod tests {
             duration_rounded(secs(12.345), Some(SimDuration::ZERO)),
             "12 s"
         );
+    }
+
+    /// Two digits are kept however wide the error bar, three at most however narrow.
+    #[test]
+    fn two_or_three_digits_are_kept_of_what_is_compared() {
+        for (x, places, kept) in [
+            (15.0, -1, Some(0)),
+            (15.0, 0, Some(0)),
+            (15.0, 4, Some(1)),
+            // Its first digit rounds up to 100, its first two do not.
+            (96.0, -1, Some(0)),
+            (99.7, -2, Some(-1)),
+            (123.0, -2, Some(-1)),
+            (1234.5, 2, Some(-1)),
+            (1.24, 0, Some(1)),
+            (-0.034, 1, Some(3)),
+            (0.0, 1, None),
+            (f64::NAN, 1, None),
+        ] {
+            assert_eq!(places_kept(x, places), kept, "{x} to {places} places");
+        }
     }
 
     /// A value that must not print as another does keeps the places asked for.
