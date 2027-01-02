@@ -1182,8 +1182,8 @@ PR #377). Two pull requests.
   units than places, is refused at load with its path. Every reference model without a
   fill keeps its trace, byte for byte.
 
-**M48 Judge the plant's data.** Status: two of three parts done (2027-01-02, PR #369 and
-PR #375).
+**M48 Judge the plant's data.** Status: done (2027-01-02, PR #369, PR #375 and
+PR #378).
 
 - A report on the measured data before anything is fitted to them: gaps, counters that
   fall, duplicates, values that do not change (ADR-0017 left these for here), each with
@@ -1392,8 +1392,7 @@ Calibrate, Optimize and Plant moved up one number each time, and this file, the 
 
 What stays of issue #162. None of it changes what a user gets today.
 
-- **With v0.6:** the reasons for "no interval" and the units of a metric as types,
-  not text (M48); planned stops in `heavy_clay.yaml` (M49, which fits it).
+- **With v0.6:** planned stops in `heavy_clay.yaml` (M49, which fits it).
 - **With M31's reasons:** the text view stops keeping its own list of states that a
   station may never reach.
 - **Before v1.0:** which internals the crates export, a rule for
