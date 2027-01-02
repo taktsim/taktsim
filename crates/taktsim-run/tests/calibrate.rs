@@ -1384,6 +1384,7 @@ fn a_run_says_what_the_certificate_says() {
         (verdict.as_str(), "\"verdict\": \"rejected\""),
         ("2026-04-01", "\\u001b[2J"),
         (version.as_str(), "\"package_version\": \"\\u0007\""),
+        ("taktsim-certificate/1", "\\u001b[2J"),
     ] {
         assert!(text.contains(found), "{found}");
         std::fs::write(&file, text.replace(found, other)).unwrap();
