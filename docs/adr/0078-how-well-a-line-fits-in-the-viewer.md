@@ -47,7 +47,8 @@ is the document's.
 - **The whole line:** the verdict in a sentence, with the values that stopped at the limit of
   `within` if the fit was rejected, then every value with both numbers, those that do
   not match first. After a fit, the periods kept back come first and open, and those it was fitted to
-  are folded up, as they prove little.
+  are folded up, as they prove little. The title of each list says the first and the last day of its
+  periods, so that the documents of two weeks are told apart.
 - **A station, or any other component:** its own values with the simulated and the measured one, the
   gap, and how large it may be. One without a measured value says so.
 - **The drawing:** `≠` beside the name of a component with a value that does not match, also from far

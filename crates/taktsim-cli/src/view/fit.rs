@@ -220,9 +220,15 @@ fn part(document: &ComparisonDocument) -> Json {
             .with_optional("metric", of.as_ref())
     });
     let (checks, notes) = (checks.collect(), notes.collect());
+    // When the first one starts, and when the last one starts and ends.
+    let first = document.periods.first().map(|period| &period.from);
+    let last = document.periods.last();
+    let last = last.map(|period| vec![period.from.clone(), period.to.clone()]);
     Json::object([])
         .with("which", &which)
         .with("periods", &count(document.periods.len()))
+        .with_optional("first", first)
+        .with_optional("last", last.as_ref())
         .with(
             "shifts",
             &document.periods.iter().any(|period| period.shift.is_some()),

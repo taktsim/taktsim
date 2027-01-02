@@ -3,12 +3,22 @@ import type { Compared, Factor, OrderState, Verdict } from './result.ts';
 import type { CalendarState, LineState, PersonState, PieceState } from './run.ts';
 import type { Does } from './waits.ts';
 
+/** The weekday counts from Sunday and the month from January on, both from 0. */
+export interface CalendarDate {
+  readonly weekday: number;
+  readonly day: number;
+  readonly month: number;
+  readonly year: number;
+}
+
 export interface Words {
   readonly language: 'en' | 'de';
   /** A number with so many digits after the point. */
   readonly number: (value: number, digits: number) => string;
   /** A date in short, the weekday from Sunday and the month from January on counted from 0. */
   readonly date: (weekday: number, day: number, month: number, year: number | null) => string;
+  /** From one day to another, or the one day if they are the same. */
+  readonly days: (from: CalendarDate, to: CalendarDate) => string;
   /** Below the time since the start of the run. */
   readonly sinceStart: string;
   readonly station: Readonly<Record<Does, string>>;
@@ -317,6 +327,12 @@ export const english: Words = {
   number: (value, digits) => value.toFixed(digits),
   date: (weekday, day, month, year) =>
     `${DAYS[weekday]!} ${String(day)} ${MONTHS[month]!}${year === null ? '' : ` ${String(year)}`}`,
+  days: (from, to) => {
+    const last = `${String(to.day)} ${MONTHS[to.month]!} ${String(to.year)}`;
+    if (from.year !== to.year) return `${String(from.day)} ${MONTHS[from.month]!} ${String(from.year)} to ${last}`;
+    if (from.month !== to.month) return `${String(from.day)} ${MONTHS[from.month]!} to ${last}`;
+    return from.day === to.day ? last : `${String(from.day)} to ${last}`;
+  },
   sinceStart: 'since start',
   station: {
     idle: 'idle',

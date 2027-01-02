@@ -679,10 +679,15 @@ const fitOn = (page: Page): Promise<{ says: string[]; lists: [string, string[][]
     };
   });
 
+interface Judged {
+  readonly checks: readonly Check[];
+  readonly periods: readonly { readonly from: string }[];
+}
+
 interface Calibration {
   readonly verdict: string;
-  readonly held_out_periods: { readonly checks: readonly Check[] };
-  readonly fitted_periods: { readonly checks: readonly Check[] };
+  readonly held_out_periods: Judged;
+  readonly fitted_periods: Judged;
 }
 
 /** What `compare` prints above the values of each verdict. */
@@ -733,6 +738,13 @@ async function measured(
     parts.flatMap((checks) => checks.filter(({ verdict }) => verdict === 'differs')).map(placeOf),
   );
   same('the marks', line.marked, [...missing].sort());
+  // Each period is a shift of one March.
+  const days = [report.held_out_periods, report.fitted_periods].map(({ periods }) => {
+    const [first, last] = [periods[0]!, periods.at(-1)!].map(({ from }) => String(Number(from.slice(8, 10))));
+    return `${String(periods.length)} periods (${first!} to ${last!} Mar 2026)`;
+  });
+  const titles = line.lists.map(([title]) => /\d+ periods \(.*?\)/.exec(title)?.[0]);
+  same('the days of the lists', titles, days);
   // The values of the periods kept back, below each verdict as `compare` prints them.
   const rows = Object.entries(PRINTED_VERDICTS).flatMap(([verdict, title]) =>
     table(text, new RegExp(`^${title.replace('’', "['’]")}(: .*)?$`)).map((row) => {

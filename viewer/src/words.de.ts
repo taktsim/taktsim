@@ -12,6 +12,12 @@ export const german: Words = {
   number: (value, digits) => value.toFixed(digits).replace('.', ','),
   date: (weekday, day, month, year) =>
     `${DAYS[weekday]!} ${two(day)}.${two(month + 1)}.${year === null ? '' : String(year)}`,
+  days: (from, to) => {
+    const last = `${two(to.day)}.${two(to.month + 1)}.${String(to.year)}`;
+    if (from.year !== to.year) return `${two(from.day)}.${two(from.month + 1)}.${String(from.year)} bis ${last}`;
+    if (from.month !== to.month) return `${two(from.day)}.${two(from.month + 1)}. bis ${last}`;
+    return from.day === to.day ? last : `${two(from.day)}. bis ${last}`;
+  },
   sinceStart: 'seit Start',
   station: {
     idle: 'frei',
