@@ -123,11 +123,8 @@ fn the_fitted_model_is_written_and_used() {
             .stderr
             .contains("run.no_certificate")
     );
-    assert!(
-        run("line.yaml", &["--format", "json"])
-            .stderr
-            .contains("run.no_certificate")
-    );
+    let json = run("line.yaml", &["--format", "json"]);
+    assert!(!json.stderr.contains("certificate"), "{}", json.stderr);
     let short = run("line.fitted.yaml", &["--format", "json-summary"]);
     assert!(!short.stderr.contains("certificate"), "{}", short.stderr);
     dir.write(
@@ -140,6 +137,13 @@ fn the_fitted_model_is_written_and_used() {
         stale.stderr.contains("warning[run.certificate_stale]"),
         "{}",
         stale.stderr
+    );
+    // Also where nobody reads the other lines.
+    let short = run("line.fitted.yaml", &["--format", "json-summary"]);
+    assert!(
+        short.stderr.contains("run.certificate_stale"),
+        "{}",
+        short.stderr
     );
     dir.write("line.fitted.yaml", &written);
 
@@ -169,6 +173,31 @@ fn the_fitted_model_is_written_and_used() {
     ]);
     assert_eq!(compared.code, 0, "{}", compared.stdout);
     assert_eq!(compared.json()["fit_periods"]["held_out"], Json::Integer(4));
+}
+
+/// A plant that makes fewer parts than when the model was fitted: the answer says it once, and
+/// an agent gets the warning.
+#[test]
+fn a_drift_is_said_once() {
+    let dir = dir(&parts(0..10, 17), CYCLE);
+    let out = ["--max-runs", "1000", "--out", "line.fitted.yaml"];
+    assert_eq!(calibrate(&dir, &out).code, 0);
+    dir.write("line.yaml", "");
+    for end in ["yaml", "certificate.json"] {
+        let from = dir.path().join(format!("line.fitted.{end}"));
+        std::fs::rename(from, dir.path().join(format!("line.{end}"))).unwrap();
+    }
+    dir.write("weeks.csv", &format!("{HEADER}{}", parts(0..10, 11)));
+    let text = calibrate(&dir, &RUNS);
+    assert!(
+        text.stdout
+            .contains("The value of `components.weld.cycle_time` has drifted"),
+        "{}",
+        text.stdout
+    );
+    assert!(!text.stderr.contains("drifted"), "{}", text.stderr);
+    let json = calibrate(&dir, &[&RUNS[..], &["--format", "json"]].concat());
+    assert!(json.stderr.contains("calibrate.drifted"), "{}", json.stderr);
 }
 
 /// The document is of the schema that `schema calibration` prints, the same with one thread,

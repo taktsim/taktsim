@@ -664,8 +664,8 @@ fn calibrate(args: &CalibrateArgs, format: Format) -> u8 {
     };
     let printed = print(&text, format);
     for warning in &response.warnings {
-        // The text says this one itself.
-        if format != Format::Text || warning.type_name != "calibrate.written_anew" {
+        // The text says them itself.
+        if format != Format::Text {
             write_stderr(&render::line(warning, format));
         }
     }
@@ -897,12 +897,12 @@ fn run(args: &RunArgs, format: Format) -> u8 {
 }
 
 /// Whether `run` prints what it knows of the model's certificate (ADR-0073 §6): a warning
-/// always, its verdict but in the short form, and that there is none only where every line is
-/// asked for.
+/// always, its verdict but in the short form, and that there is none only with `--details`,
+/// which changes the text alone: an agent sees it by the missing line.
 fn is_said(line: &Diagnostic, format: Format, details: bool) -> bool {
     match (line.type_name.as_str(), format) {
         ("run.certificate_stale" | "run.certificate_unreadable", _) => true,
-        (_, Format::JsonSummary) => false,
+        (_, Format::JsonSummary) | ("run.no_certificate", Format::Json) => false,
         ("run.no_certificate", Format::Text) => details,
         (_, Format::Text | Format::Json) => true,
     }
