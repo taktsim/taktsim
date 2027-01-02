@@ -5,8 +5,8 @@
 - Changed since by ADR-0026 and ADR-0030 (warm-up), ADR-0033 (§5, §10), ADR-0035 (outcomes),
   ADR-0037 (`off`, KPIs per shift), ADR-0038 (§4), ADR-0039 (OEE, setups), ADR-0041
   (`planned_stop`, `stopped`), ADR-0047 (error names), issues #137, #181 and #219 (§8), ADR-0054
-  (materials, Assembly: §1, §2), ADR-0055 (Split: §1, §2) and ADR-0056 (orders:
-  §2, §5); the text below is what holds now
+  (materials, Assembly: §1, §2), ADR-0055 (Split: §1, §2), ADR-0056 (orders:
+  §2, §5) and ADR-0076 (units at the start: §1, §3); the text below is what holds now
 - Full text, with the options and tests:
   `git show c6c70f4:docs/adr/0025-kpis-and-terminating-experiments.md`
 
@@ -43,6 +43,9 @@ and message exhaustively, so a new message does not compile until it answers.
 | `HeldUntilFirstMove` | Source | at its first move; until then it counts in `held` |
 | `InSystem` | Assembly | at creation; its lead time counts from the release of its main part (ADR-0054 §2) |
 | `InSystem` | Split | at creation; a piece's lead time counts from the release of the unit it came from (ADR-0055 §2) |
+
+- A unit that the model's `fill` puts in the line is in the system from the start of the run. No
+  component created it, so a Buffer may have one (ADR-0076 §6).
 
 ### 2. The KPIs
 
@@ -83,7 +86,8 @@ no time-weighted value. Such a row is left out, and a declared one is in `unrepo
 Every lead time is kept as integer nanoseconds during the fold (**L1**). Rows: `mean`, `min`,
 `p50`, `p90`, `p95`, `p99`, `max`, with nearest-rank quantiles, `sorted[⌈p·n⌉ − 1]`. Across
 replications each row has its own interval; units are never pooled. If units were inside at
-the end, each row also carries `{kind: censored, units_inside}`.
+the end, each row also carries `{kind: censored, units_inside}`. A unit that was there at the start
+has no lead time, as it is not known when it came (ADR-0076 §6).
 
 ### 4. Seeds and budget: what the flags ask for
 

@@ -330,6 +330,30 @@ impl Steps {
         Ok((all, self.next().map_or(work, |step| step.time)))
     }
 
+    /// The cycle of a unit goes on that was under way when the run started: `left` of its
+    /// work, then its unloading. Loading is over (ADR-0076 §2).
+    pub(crate) fn go_on(
+        &mut self,
+        left: SimDuration,
+    ) -> Result<(Option<SimDuration>, Option<SimDuration>), ComponentError> {
+        self.to_come.clear();
+        self.now = StationTask::Cycle;
+        let Some(time) = &self.unload else {
+            return Ok((Some(left), Some(left)));
+        };
+        let time = draw_step(time, &mut self.streams.1)?;
+        if left == SimDuration::ZERO {
+            self.now = StationTask::Unload;
+            return Ok((time, time));
+        }
+        self.to_come.push(Step {
+            task: StationTask::Unload,
+            time,
+        });
+        let all = time.and_then(|time| left.checked_add(time).ok());
+        Ok((all, Some(left)))
+    }
+
     /// The next step begins, if there is one.
     pub(crate) fn next(&mut self) -> Option<Step> {
         let step = self.to_come.pop()?;

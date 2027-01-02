@@ -21,7 +21,7 @@ use super::numbers::{
     duration, duration_plain, duration_rounded, error_bar, half_width, number, number_plain,
     percent, percent_rounded, rounded, trimmed,
 };
-use super::orders::Orders;
+use super::orders::{Orders, parts};
 use super::words;
 use crate::result::{
     Accuracy, AccuracyKind, Metric, MetricValue, Over, ResultDocument, SamplingInterval, Scalar,
@@ -91,6 +91,7 @@ enum Count {
     Delivered,
     Scrapped,
     Consumed,
+    AtStart,
     Alive,
 }
 
@@ -102,6 +103,7 @@ impl Count {
             "delivered" => Some(Self::Delivered),
             "scrapped" => Some(Self::Scrapped),
             "consumed" => Some(Self::Consumed),
+            "items_at_start" => Some(Self::AtStart),
             "items_alive" => Some(Self::Alive),
             _ => None,
         }
@@ -151,6 +153,8 @@ enum Section {
     /// What a Split gave, beside what it consumed; what a Source or an Assembly created
     /// is not said.
     Created,
+    /// How many units were there when the run started (ADR-0076 §6).
+    AtStart,
     /// Said by the view of the orders (ADR-0056 §5).
     Orders,
     /// Said by another section: what is left inside (in the
@@ -167,6 +171,7 @@ const fn section_of(word: Word) -> Section {
         Word::Count(Count::Scrapped) => Section::Scrapped,
         Word::Count(Count::Consumed) => Section::Consumed,
         Word::Count(Count::Created) => Section::Created,
+        Word::Count(Count::AtStart) => Section::AtStart,
         Word::Count(Count::Alive) | Word::Kpi(Kpi::AwaitingRelease) => Section::Elsewhere,
         Word::Kpi(Kpi::Deliveries) => Section::Output,
         Word::Kpi(Kpi::Transit) => Section::LeadTime,
@@ -695,6 +700,7 @@ fn facts(
     if style == Style::Technical {
         output(rows, &mut lines);
     }
+    at_start(rows, &mut lines, style);
     lost(rows, Section::Scrapped, "Scrapped", &mut lines, style);
     lost(rows, Section::Consumed, "Consumed", &mut lines, style);
     inspected(rows, &mut lines, style);
@@ -706,6 +712,28 @@ fn facts(
     variants(rows, &mut lines, style);
     others(rows, &mut lines, style);
     lines
+}
+
+/// How many units were there when the run started, and what leaves them out
+/// (ADR-0076 §6).
+fn at_start(rows: &[Row<'_>], lines: &mut Vec<(String, String)>, style: Style) {
+    for row in in_section(rows, Section::AtStart) {
+        // The model's own number, the same in every run.
+        let Some(units) = whole(row.metric).and_then(|value| value.value.as_f64()) else {
+            continue;
+        };
+        let left_out = match style {
+            Style::Technical => "lead time",
+            Style::Plain | Style::Answer => "time from start to finish",
+        };
+        lines.push((
+            "At the start".to_owned(),
+            format!(
+                "{} in the line, as the model says; the {left_out} leaves them out",
+                parts(units)
+            ),
+        ));
+    }
 }
 
 /// What a steady-state result left out (ADR-0026 §5, ADR-0030): `2 h 27 min, found by
@@ -1743,6 +1771,7 @@ fn plain_notes(result: &ResultDocument, rows: &[Row<'_>]) -> Vec<String> {
             | Section::Scrapped
             | Section::Consumed
             | Section::Created
+            | Section::AtStart
             | Section::Wip
             | Section::Utilization
             | Section::States
@@ -1921,6 +1950,7 @@ fn notes(result: &ResultDocument, rows: &[Row<'_>], more_seeds: &str) -> Vec<Str
             | Section::Scrapped
             | Section::Consumed
             | Section::Created
+            | Section::AtStart
             | Section::Wip
             | Section::Utilization
             | Section::States

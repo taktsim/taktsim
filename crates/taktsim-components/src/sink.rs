@@ -163,6 +163,7 @@ impl Component<FlowMessage> for SinkBehaviour {
             | FlowMessage::GroupWorks { .. }
             | FlowMessage::PresenceDue
             | FlowMessage::PeopleThere { .. }
+            | FlowMessage::AtStart { .. }
             | FlowMessage::PersonState(_)
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)

@@ -515,7 +515,7 @@ fn unknown_and_inconsistent_bytes_are_rejected() {
         assert!(e.to_string().contains(text), "{e} for {bytes:?}");
     };
     // The first tag after the last one in use.
-    reject(&[81], "FlowMessage tag");
+    reject(&[83], "FlowMessage tag");
     // A stop that is planned by a flag of 2, and one that takes a step of none.
     reject(&[54, 0, 0, 2, 1, 0, b'a'], "planned flag");
     reject(&[55, 0, 0, 4], "0 to 3");
@@ -796,6 +796,7 @@ fn priorities_keep_their_order() {
                         | FlowMessage::GroupWorks { .. }
                         | FlowMessage::PresenceDue
                         | FlowMessage::PeopleThere { .. }
+                        | FlowMessage::AtStart { .. }
                         | FlowMessage::PersonState(_)
                         | FlowMessage::StartWork
                 )
@@ -1172,8 +1173,51 @@ fn tags_79_and_80_round_trip() {
     assert_eq!(FlowMessage::PresenceDue.priority(), 2);
     assert_eq!(there(1, false).priority(), 2);
     assert!(decode_message::<FlowMessage>(&[80, 0, 0, 2]).is_err());
-    let e = decode_message::<FlowMessage>(&[81]).unwrap_err();
-    assert!(e.to_string().contains("0 to 80"), "{e}");
+}
+
+/// ADR-0076 §5: what a unit at the start of a run is, and the equipment it has then.
+#[test]
+fn tags_81_and_82_round_trip() {
+    let joined = |parts: &[&[u8]]| parts.concat();
+    let id = [9, 0, 0, 0, 0, 0, 0, 0];
+    let item = ItemId::from_raw(9);
+    let plain = ItemAttrs::new(VariantId::new(258), 7);
+    let mut of_material = plain;
+    of_material.material = Some(MaterialId::new(259));
+    let at_start = |attrs| FlowMessage::AtStart {
+        item,
+        attrs: Box::new(attrs),
+    };
+    let has = |only_here| {
+        FlowMessage::Equipment(EquipmentMessage::HasAtStart {
+            unit: item,
+            kind: 258,
+            only_here,
+        })
+    };
+    for (message, bytes, priority) in [
+        (
+            at_start(plain),
+            joined(&[&[81], &id, &[2, 1, 7, 0, 0, 0]]),
+            9,
+        ),
+        (
+            at_start(of_material),
+            joined(&[&[81], &id, &[2, 1, 7, 1, 3, 1]]),
+            9,
+        ),
+        (has(true), joined(&[&[82], &id, &[2, 1, 1]]), 5),
+        (has(false), joined(&[&[82], &id, &[2, 1, 0]]), 5),
+    ] {
+        round_trips(&message, &bytes);
+        assert_eq!(message.priority(), priority, "{message:?}");
+    }
+    // A number of a material beside the flag that there is none.
+    let wrong = joined(&[&[81], &id, &[2, 1, 7, 0, 1, 0]]);
+    let e = decode_message::<FlowMessage>(&wrong).unwrap_err();
+    assert!(e.to_string().contains("material of a unit"), "{e}");
+    let e = decode_message::<FlowMessage>(&[83]).unwrap_err();
+    assert!(e.to_string().contains("0 to 82"), "{e}");
 }
 
 /// ADR-0057 §7, ADR-0058 §6: what a Line and its stations say, by bytes and priority. The decision to

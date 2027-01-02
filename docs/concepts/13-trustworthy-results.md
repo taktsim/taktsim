@@ -144,7 +144,8 @@ designs at once come with v0.7.
 
 A shift starts with whatever the line holds. The examples on most pages
 start empty, which is fine for a [terminating](glossary.md#terminating)
-experiment such as one shift. A [steady-state](glossary.md#steady-state)
+experiment such as one shift. (For one shift of a real line, `fill` in the model
+says which parts it holds when the shift starts.) A [steady-state](glossary.md#steady-state)
 experiment asks about the line in the long run, and there the empty start
 is a bias: for a while the line holds less WIP, and parts flow faster, than
 it ever will again. That stretch is the [warm-up](glossary.md#warm-up), and

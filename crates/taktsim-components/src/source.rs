@@ -1698,6 +1698,7 @@ impl Component<FlowMessage> for SourceBehaviour {
             | FlowMessage::GroupWorks { .. }
             | FlowMessage::PresenceDue
             | FlowMessage::PeopleThere { .. }
+            | FlowMessage::AtStart { .. }
             | FlowMessage::PersonState(_)
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)

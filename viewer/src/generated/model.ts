@@ -497,6 +497,25 @@ export type Experiment = {
   };
 };
 
+/** The units that are in the system when the run starts; without it, it starts empty. It is not part of the system hash, as what lies in a line is not another line. */
+export type Fill = (Filled)[];
+
+/** Units that are at a Buffer or a station when the run starts. The entries of one place are in the order in which the units came there. */
+export type Filled = {
+  /** The Buffer, Machine, Assembly, Inspection or Split where the units are. */
+  at: ComponentId;
+  /** How much working time the cycle of the unit at a station still needs; `0s` if it is finished. Left out: its whole cycle. */
+  left?: Duration;
+  /** Their material. Needed in a model with `materials` or `products`, and only there; at an Assembly, the product is the unit in its cycle, and a part lies beside it. */
+  material?: ComponentId;
+  /** Higher goes first, where a station or a buffer goes by priority. Default 0. */
+  priority?: number;
+  /** How many of them. Default `1 parts`. */
+  quantity?: Count;
+  /** Their variant. Needed where the Sources give several. */
+  variant?: ComponentId;
+};
+
 /** A chain of at least two components, or an edge from one or several components to one or several components (branch, merge). What may connect to what, loops included, is decided by the catalog's check, not by this schema. */
 export type FlowEntry = [(ComponentId), (ComponentId), ...(ComponentId)[]] | {
   choose?: ChoiceRule;
@@ -723,6 +742,7 @@ export type ModelDocument = {
   control?: Control;
   exceptions?: Exceptions;
   experiment: Experiment;
+  fill?: Fill;
   flow?: (FlowEntry)[];
   /** The format version; quote it. */
   format: "1.0";

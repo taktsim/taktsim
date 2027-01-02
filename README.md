@@ -288,6 +288,8 @@ starts from it.
   or as planned downtime; every KPI per shift. And what is different on one date: a
   shift that ends early, is closed or extra, or a person who is missing.
 - People who are missing by chance: a share of a group, and how long they stay away.
+- A run that starts with the parts that are in the line: how many of which variant
+  in each buffer and station, and how far along.
 - Routing: conditions on a part's variant, choosing the shortest queue or
   the first free machine, splits by share, rework loops, dispatching
   rules.

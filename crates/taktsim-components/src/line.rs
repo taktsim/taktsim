@@ -336,7 +336,12 @@ impl ComponentType<Flow> for Line {
 /// What the Line of `station` takes it to have reported before the run begins.
 fn first_report(shared: &FlowShared, station: &str) -> StationReport {
     StationReport {
-        unit: StationUnit::None,
+        // Work on a unit that is there from the start is never over before it starts.
+        unit: if shared.starts_with_a_unit(station) {
+            StationUnit::Unfinished
+        } else {
+            StationUnit::None
+        },
         down: false,
         rest: if shared.follow(station).is_some_and(|f| f.starts_off) {
             Rest::Off
@@ -906,6 +911,10 @@ impl Component<FlowMessage> for LineBehaviour {
         if self.setup_times.is_some() {
             self.setup_stream = Some(ctx.stream("setup")?);
         }
+        if self.any_unit() {
+            // As if the units had just come (ADR-0076 §3).
+            self.start_takt(ctx)?;
+        }
         self.write_notes(ctx);
         Ok(())
     }
@@ -1009,6 +1018,7 @@ impl Component<FlowMessage> for LineBehaviour {
             | FlowMessage::GroupWorks { .. }
             | FlowMessage::PresenceDue
             | FlowMessage::PeopleThere { .. }
+            | FlowMessage::AtStart { .. }
             | FlowMessage::PersonState(_)
             | FlowMessage::SetupTogether(_)
             | FlowMessage::StartWork) => return Err(self.unexpected(message)),

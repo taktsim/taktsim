@@ -4,7 +4,7 @@
 - Changed since by ADR-0041 (planned stops: §1, §2, §4 to §8, §10), ADR-0042 and ADR-0043
   (the rule over shifts, §10), ADR-0039 (planned time for OEE) and PR #121 and #123
   (details the code settled) and, from v0.3, ADR-0052 (§10, a shift the readings do not cover)
-  and ADR-0056 (§8), ADR-0067 (§5, `repairs` and `failures` of `stops`), ADR-0068 (§5, the hours of people), ADR-0069 (§5, equipment), ADR-0074 (§2, §3, §7, exceptions on single dates); amended 2026-12-23 (PR #279): a cycle that ends as its station stops (§5);
+  and ADR-0056 (§8), ADR-0067 (§5, `repairs` and `failures` of `stops`), ADR-0068 (§5, the hours of people), ADR-0069 (§5, equipment), ADR-0076 (§9, `fill`), ADR-0074 (§2, §3, §7, exceptions on single dates); amended 2026-12-23 (PR #279): a cycle that ends as its station stops (§5);
   and 2026-12-24 (issue #282): what a station finishes at a shift's bound (§8);
   the text below is what holds now
 - Full text, with every test and option weighed: `git show 33f4d47:docs/adr/0037-shift-calendars.md`
@@ -149,7 +149,7 @@ calendar keeps every byte of its trace, hashes, run ids and results
 
 Steady state with a fixed warm-up is allowed. `{detect: mser5}` is refused with a calendar,
 because a line that stops every night does not settle in the sense that method needs. Every
-run starts empty; a start from a stated fill is placed in v0.6 (ADR-0050).
+run starts empty, or with the units that the model's `fill` states (ADR-0076).
 
 ### 10. `compare` with a calendar
 

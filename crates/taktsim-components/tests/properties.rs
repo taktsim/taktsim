@@ -903,6 +903,7 @@ impl RoutedBooks {
             | FlowMessage::GroupWorks { .. }
             | FlowMessage::PresenceDue
             | FlowMessage::PeopleThere { .. }
+            | FlowMessage::AtStart { .. }
             | FlowMessage::PersonState(_)
             | FlowMessage::StepDone
             | FlowMessage::Equipment(_)

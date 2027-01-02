@@ -38,6 +38,8 @@ fn reference_models() -> Vec<(String, Model)> {
     found.push(benchmarks.join("reality-check").join("heavy_clay.yaml"));
     // A Line that changes over as a whole, which no reference model has.
     found.push(benchmarks.join("try-it/joint-changeover").join("line.yaml"));
+    // A line that has units when its run starts, which no reference model has.
+    found.push(benchmarks.join("try-it/monday").join("line.yaml"));
     found.sort();
     let models: Vec<_> = found
         .iter()

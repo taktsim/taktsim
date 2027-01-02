@@ -16,7 +16,8 @@ id that the run just before it printed on its last line. Take the steps in any o
 bench (6), parts joined (13) or cut (14), a week of orders (15), stations that all move on
 together (16), a line that changes over as one (17), a machine that stops for several
 reasons (19), one that waits for people (20), people who load machines or work by hand
-(21), pallets that go round (22), or a week in which some days are different (27). In step 18 its
+(21), pallets that go round (22), a week in which some days are different (27), or a shift that starts
+with parts in the line (29). In step 18 its
 machines get their own look. Step 23 asks what to change first, and works with any of them. Step 25
 checks the times of orders against the plant's list, and step 26 looks for mistakes in what was
 measured on your own line.
@@ -2149,3 +2150,77 @@ is there, and in a few both fitters are ill for days. In your own file, write it
 
 **Look for:** Do you know the share for your plant, and how long somebody is away? How many people would
 you need so that a winter like that costs you nothing?
+
+## 29. A Monday that starts with parts in the line
+
+You'll see how much a shift makes when the line isn't empty at its start.
+
+On Monday at six there are 20 painted parts in the buffer before packing, one in the paint shop with
+90 s left, and one at the packer. How many parts go on the truck by ten? In a new, empty folder, save
+this as `line.yaml` (or copy `benchmarks/try-it/monday/line.yaml`):
+
+```yaml
+format: "1.0"
+model: {name: monday-morning, seed: 1}
+experiment: {type: terminating, horizon: 4h}
+fill:
+  - {at: painted, variant: light, quantity: 14 parts}
+  - {at: painted, variant: heavy, quantity: 6 parts}
+  - {at: paint, variant: heavy, left: 90s}
+  - {at: pack, variant: light}
+components:
+  - {id: parts, type: Source, variants: {light: 60%, heavy: 40%}}
+  - {id: cut, type: Machine, cycle_time: {dist: lognormal, mean: 2min, sigma: 0.3}}
+  - {id: cut-parts, type: Buffer, capacity: 10 parts}
+  - {id: paint, type: Machine, cycle_time: 2min, mtbf: {dist: exponential, mean: 1h}, mttr: {dist: exponential, mean: 12min}}
+  - {id: painted, type: Buffer, capacity: 30 parts}
+  - {id: pack, type: Machine, cycle_time: 90s}
+  - {id: truck, type: Sink}
+flow:
+  - [parts, cut, cut-parts, paint, painted, pack, truck]
+```
+
+`fill` says which units are where when the run starts. The entries of a buffer are in the order in
+which the parts came, so the 14 light ones go first. `left` is how much of its cycle a part at a
+station still needs; without it, as for the packer here, a whole cycle begins with the run.
+
+Save the same model without its `fill` as `empty.yaml` (or copy `benchmarks/try-it/monday/empty.yaml`),
+and run both:
+
+```yaml
+format: "1.0"
+model: {name: empty-line, seed: 1}
+experiment: {type: terminating, horizon: 4h}
+components:
+  - {id: parts, type: Source, variants: {light: 60%, heavy: 40%}}
+  - {id: cut, type: Machine, cycle_time: {dist: lognormal, mean: 2min, sigma: 0.3}}
+  - {id: cut-parts, type: Buffer, capacity: 10 parts}
+  - {id: paint, type: Machine, cycle_time: 2min, mtbf: {dist: exponential, mean: 1h}, mttr: {dist: exponential, mean: 12min}}
+  - {id: painted, type: Buffer, capacity: 30 parts}
+  - {id: pack, type: Machine, cycle_time: 90s}
+  - {id: truck, type: Sink}
+flow:
+  - [parts, cut, cut-parts, paint, painted, pack, truck]
+```
+
+```sh
+taktsim run empty.yaml --seed 1..100
+taktsim run line.yaml --seed 1..100
+```
+
+```text
+In 4 h, monday-morning made 118 ± 2 parts, 29.6 ± 0.6 parts per hour. That is the average of 100 runs, 95 % sure to within the ±.
+
+At the start               22 parts in the line, as the model says; the time from start to finish leaves them out
+…
+```
+
+The empty line makes 96. The difference is the 22 parts that were there: the packer is faster than
+the paint shop, so it works them off during the morning. Nobody knows when they came, so the time
+from start to finish is that of the others.
+
+Then see it: `taktsim view line.yaml --at 0s`. Before you press play, the 20 parts are already there.
+Next Monday, change only the `fill`: the line stays the same one.
+
+**Look for:** Would somebody at your plant count what is in the line on a Monday at six? How long
+would it take, and what would they leave out?

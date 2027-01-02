@@ -102,6 +102,8 @@ pub struct Document {
     pub(crate) orders: Vec<crate::orders::Order>,
     /// The `exceptions` section by date, empty when absent (ADR-0074 §1).
     pub(crate) exceptions: Vec<crate::exceptions::Exception>,
+    /// The `fill` section in its own order, empty when absent (ADR-0076 §1).
+    pub(crate) fill: Vec<crate::fill::Filled>,
 }
 
 impl Document {
@@ -245,6 +247,19 @@ impl Document {
         &self.exceptions
     }
 
+    /// The `fill` section: the units that are in the system when the run starts, in the
+    /// order they are written; empty when the run starts empty.
+    ///
+    /// ```
+    /// fn starts_empty(doc: &taktsim_model::Document) -> bool {
+    ///     doc.fill().is_empty()
+    /// }
+    /// ```
+    #[must_use]
+    pub fn fill(&self) -> &[crate::fill::Filled] {
+        &self.fill
+    }
+
     /// The ids of `materials` and `products` together, sorted: empty for a model without
     /// either section.
     ///
@@ -311,10 +326,15 @@ impl Document {
         } else {
             doc.with("orders", &self.orders)
         };
-        Ok(if self.exceptions.is_empty() {
+        let doc = if self.exceptions.is_empty() {
             doc
         } else {
             doc.with("exceptions", &self.exceptions)
+        };
+        Ok(if self.fill.is_empty() {
+            doc
+        } else {
+            doc.with("fill", &self.fill)
         })
     }
 }
@@ -1991,6 +2011,8 @@ pub(crate) struct MainFile {
     pub(crate) orders: Option<crate::orders::Orders>,
     /// The `exceptions` section; `None` if it could not be read.
     pub(crate) exceptions: Option<Vec<crate::exceptions::Exception>>,
+    /// The `fill` section; `None` if it could not be read.
+    pub(crate) fill: Option<Vec<crate::fill::Filled>>,
     /// `None` if `include:` could not be read: the files it names may hold
     /// the sections the checks across files would report as missing.
     pub(crate) includes: Option<Vec<IncludeSpec>>,
@@ -2060,6 +2082,11 @@ pub(crate) fn read_main_fields(fields: &mut Fields<'_, '_>, catalog: &Catalog) -
     } else {
         Some(None)
     };
+    let fill = if catalog.fill() {
+        fields.optional::<crate::fill::Fill>("fill")
+    } else {
+        Some(None)
+    };
     Some(MainFile {
         model,
         experiment,
@@ -2068,6 +2095,7 @@ pub(crate) fn read_main_fields(fields: &mut Fields<'_, '_>, catalog: &Catalog) -
         materials,
         orders: orders.map(|orders| orders.unwrap_or(crate::orders::Orders::List(Vec::new()))),
         exceptions: exceptions.map(|e| e.map(|e| e.0).unwrap_or_default()),
+        fill: fill.map(|f| f.map(|f| f.0).unwrap_or_default()),
         includes: includes.map(|read| read.map(|i| i.0).unwrap_or_default()),
         parts,
         start: Location::new(1, 1),

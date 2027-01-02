@@ -293,6 +293,25 @@ impl Assembler {
         Ok(())
     }
 
+    /// Puts a part beside the work places that is there when the run starts.
+    pub(crate) fn place(
+        &mut self,
+        item: ItemId,
+        attrs: ItemAttrs,
+        ledger: &mut Ledger,
+    ) -> Result<(), ComponentError> {
+        let line = self
+            .lines
+            .iter_mut()
+            .find(|line| attrs.material == Some(line.plan.material))
+            .ok_or_else(|| ComponentError::Unexpected {
+                state: "an assembly that does not take this material",
+                event: format!("{attrs:?}"),
+            })?;
+        line.parts.push_back((item, attrs), ledger);
+        Ok(())
+    }
+
     /// Places beside the work places for one more part of `line`, the main part's as far
     /// as `main` goes: in a Line that part is the unit of the line (ADR-0057 §2).
     fn free(index: usize, line: &Staged, main: Option<u64>) -> u64 {

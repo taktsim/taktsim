@@ -572,8 +572,17 @@ pub struct Catalog {
     shifts: bool,
     /// Whether the domain honours `materials` and `products` (ADR-0054 §1).
     materials: bool,
-    /// Whether the domain honours `orders` (ADR-0056 §1).
+    /// Which of the lists that change every week the domain honours.
+    weekly: Weekly,
+}
+
+/// The lists of what a line has to do and holds in one week, which a domain may honour.
+#[derive(Debug, Clone, Copy, Default)]
+struct Weekly {
+    /// `orders` (ADR-0056 §1).
     orders: bool,
+    /// `fill` (ADR-0076 §1).
+    fill: bool,
 }
 
 /// A check over a whole document that a catalog's domain supplies
@@ -673,7 +682,8 @@ impl fmt::Debug for Catalog {
             .field("routing", &self.routing)
             .field("shifts", &self.shifts)
             .field("materials", &self.materials)
-            .field("orders", &self.orders)
+            .field("orders", &self.weekly.orders)
+            .field("fill", &self.weekly.fill)
             .finish_non_exhaustive()
     }
 }
@@ -959,7 +969,7 @@ impl Catalog {
     /// ```
     #[must_use]
     pub const fn with_orders(mut self) -> Self {
-        self.orders = true;
+        self.weekly.orders = true;
         self
     }
 
@@ -970,7 +980,33 @@ impl Catalog {
     /// ```
     #[must_use]
     pub const fn orders(&self) -> bool {
-        self.orders
+        self.weekly.orders
+    }
+
+    /// Honours the `fill` section (ADR-0076 §1); elsewhere `fill` is an unknown key and the
+    /// model schema leaves it out.
+    ///
+    /// ```
+    /// use taktsim_model::{Catalog, Json, model_schema};
+    ///
+    /// let schema = model_schema(&Catalog::new().with_fill());
+    /// assert_ne!(schema["properties"]["fill"], Json::Null);
+    /// assert_eq!(model_schema(&Catalog::new())["properties"]["fill"], Json::Null);
+    /// ```
+    #[must_use]
+    pub const fn with_fill(mut self) -> Self {
+        self.weekly.fill = true;
+        self
+    }
+
+    /// Whether it honours `fill`.
+    ///
+    /// ```
+    /// assert!(!taktsim_model::Catalog::new().fill());
+    /// ```
+    #[must_use]
+    pub const fn fill(&self) -> bool {
+        self.weekly.fill
     }
 
     /// Runs the check of [`with_check`](Self::with_check), if there is one,

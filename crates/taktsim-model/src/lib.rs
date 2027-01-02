@@ -82,6 +82,7 @@ mod document;
 mod error;
 mod exceptions;
 pub mod expr;
+mod fill;
 mod hash;
 mod include;
 pub mod jcs;
@@ -112,6 +113,7 @@ pub use error::{
     suggest_part,
 };
 pub use exceptions::{Break, Difference, Exception};
+pub use fill::Filled;
 pub use hash::{ModelHash, ParseHashError, SYSTEM_SECTIONS, SystemHash};
 pub use include::{DirResolver, Included, Resolver};
 pub use json::{Encode, Json};

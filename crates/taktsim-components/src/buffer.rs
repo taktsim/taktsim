@@ -1,6 +1,7 @@
 //! Buffer: places between stations, with a discipline (spec §4, ADR-0022 §7).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use taktsim_core::{
     Component, ComponentError, ComponentId, Context, Delivery, ItemId, Ledger, Violation,
@@ -11,6 +12,7 @@ use taktsim_model::{
 use taktsim_units::{Count, SimTime};
 
 use crate::dispatch::MAX_LISTED;
+use crate::fill::{Placed, Stated};
 use crate::flow::{Flow, FlowShared, StationFacts, StatusFact};
 use crate::kept::{Entry, KeptMap};
 use crate::line::InLine;
@@ -205,6 +207,7 @@ impl ComponentType<Flow> for Buffer {
             entered: 0,
             ledger: Ledger::new(),
             line: InLine::of(shared, wiring.id()),
+            fill: shared.fill(wiring.id()).cloned(),
         }))
     }
 }
@@ -225,6 +228,8 @@ struct BufferBehaviour {
     ledger: Ledger,
     /// What it tells its Line, inside one that changes over together (ADR-0058 §2).
     line: Option<Box<InLine>>,
+    /// The units that are there when the run starts, until it does (ADR-0076).
+    fill: Option<Arc<Stated>>,
 }
 
 impl Entry<(u16, u64)> for (Part, u64) {
@@ -251,6 +256,33 @@ impl BufferBehaviour {
 
     fn fill(&self) -> u64 {
         self.parts.len() as u64
+    }
+
+    /// `item` takes its place, or goes back into a loop at once.
+    fn enters(
+        &mut self,
+        item: ItemId,
+        attrs: ItemAttrs,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let route = self.outlet.route(attrs)?;
+        if let Some((position, to)) = self.outlet.returns_to(route) {
+            // A way back into a loop never waits (ADR-0023 §8).
+            self.outlet.leaving(route, position, item, ctx);
+            ctx.transfer(item, to, FlowMessage::Return(attrs))?;
+            return Ok(());
+        }
+        let order = self.order(attrs, self.entered);
+        let part = Part {
+            item,
+            attrs,
+            since: ctx.now(),
+            route,
+        };
+        self.parts
+            .insert(order, (part, self.entered), &mut self.ledger);
+        self.entered += 1;
+        Ok(())
     }
 
     /// Takes what is waiting and offers what it has, or withdraws.
@@ -395,7 +427,14 @@ impl Component<FlowMessage> for BufferBehaviour {
         if let Some(line) = &mut self.line {
             line.connect(ctx)?;
         }
-        self.inlet.connect(ctx)
+        self.inlet.connect(ctx)?;
+        let Some(fill) = self.fill.take() else {
+            return Ok(());
+        };
+        for Placed { item, of } in fill.create(ctx)? {
+            self.enters(item, of.attrs, ctx)?;
+        }
+        self.settle(ctx)
     }
 
     fn handle(
@@ -414,23 +453,7 @@ impl Component<FlowMessage> for BufferBehaviour {
                     return Err(unexpected(d.message));
                 };
                 ctx.receive(item)?;
-                let route = self.outlet.route(*attrs)?;
-                if let Some((position, to)) = self.outlet.returns_to(route) {
-                    // A way back into a loop never waits (ADR-0023 §8).
-                    self.outlet.leaving(route, position, item, ctx);
-                    ctx.transfer(item, to, FlowMessage::Return(*attrs))?;
-                } else {
-                    let order = self.order(*attrs, self.entered);
-                    let part = Part {
-                        item,
-                        attrs: *attrs,
-                        since: ctx.now(),
-                        route,
-                    };
-                    self.parts
-                        .insert(order, (part, self.entered), &mut self.ledger);
-                    self.entered += 1;
-                }
+                self.enters(item, *attrs, ctx)?;
             }
             FlowMessage::Accept => {
                 let position = self.outlet.accepted(d.from, ctx)?;
@@ -497,6 +520,7 @@ impl Component<FlowMessage> for BufferBehaviour {
             | FlowMessage::GroupWorks { .. }
             | FlowMessage::PresenceDue
             | FlowMessage::PeopleThere { .. }
+            | FlowMessage::AtStart { .. }
             | FlowMessage::PersonState(_)
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)
@@ -569,6 +593,7 @@ mod tests {
             entered: 0,
             ledger: Ledger::new(),
             line: None,
+            fill: None,
         }
     }
 

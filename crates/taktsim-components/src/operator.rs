@@ -606,6 +606,7 @@ impl Component<FlowMessage> for Group {
             | FlowMessage::PersonArrived { .. }
             | FlowMessage::PeopleLeft { .. }
             | FlowMessage::PersonState(_)
+            | FlowMessage::AtStart { .. }
             | FlowMessage::SetupWanted { .. }
             | FlowMessage::SetupTogether(_)
             | FlowMessage::SetupOver

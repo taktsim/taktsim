@@ -257,6 +257,15 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
             state: PieceState::Held,
             unit: Some(ItemId::from_raw(3)),
         })),
+        FlowMessage::AtStart {
+            item: ItemId::from_raw(3),
+            attrs: Box::new(ItemAttrs::new(VariantId::new(4), 0)),
+        },
+        FlowMessage::Equipment(EquipmentMessage::HasAtStart {
+            unit: ItemId::from_raw(3),
+            kind: 0,
+            only_here: false,
+        }),
     ];
     messages
         .into_iter()
@@ -322,7 +331,8 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                     | EquipmentMessage::Move { .. }
                     | EquipmentMessage::Comes { .. }
                     | EquipmentMessage::ReturnOver { .. }
-                    | EquipmentMessage::Freed,
+                    | EquipmentMessage::Freed
+                    | EquipmentMessage::HasAtStart { .. },
                 ) => vec![],
                 FlowMessage::PeopleWanted { .. } => {
                     vec!["Wants { task: Some(Setup) }".to_owned()]
@@ -369,6 +379,10 @@ fn every_message() -> Vec<(FlowMessage, Vec<String>)> {
                 // A part coming back on a loop states its variant, as an arrival does.
                 FlowMessage::Arrive(_) | FlowMessage::Return(_) => {
                     vec!["Class { dimension: \"variant\", value: 4 }".to_owned()]
+                }
+                // What a unit at the start is (ADR-0076 §5).
+                FlowMessage::AtStart { .. } => {
+                    vec!["ClassOf { item: 3, dimension: \"variant\", value: 4 }".to_owned()]
                 }
                 FlowMessage::MachineState(_) => {
                     vec!["State { name: \"busy\", in_progress: 2 }".to_owned()]

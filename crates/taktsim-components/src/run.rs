@@ -82,6 +82,10 @@ pub trait Domain: 'static {
     /// not, it is an unknown key and absent from its schema.
     const ORDERS: bool = false;
 
+    /// Whether this domain honours the `fill` section (ADR-0076 §1). Where it does not, it
+    /// is an unknown key and absent from its schema.
+    const FILL: bool = false;
+
     /// The package's name, in every run's provenance and run id (ADR-0024 §6):
     /// the name before the `/` in its message format.
     const PACKAGE: &'static str;
@@ -684,6 +688,15 @@ pub enum MessageFact<'a> {
         /// The dimension in which it differs, such as `material`.
         dimension: &'static str,
         /// Its class there.
+        value: u16,
+    },
+    /// `item`, just created, is of this class.
+    ClassOf {
+        /// The item.
+        item: u64,
+        /// The dimension, such as `variant`.
+        dimension: &'static str,
+        /// The class.
         value: u16,
     },
     /// The resource begins a cycle of `item`, which takes this long without its pauses.
@@ -1928,6 +1941,9 @@ impl<D: Domain> Registry<D> {
                 }
                 if D::ORDERS {
                     catalog = catalog.with_orders();
+                }
+                if D::FILL {
+                    catalog = catalog.with_fill();
                 }
                 catalog
             },

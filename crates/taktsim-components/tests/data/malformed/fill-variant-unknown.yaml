@@ -1,0 +1,13 @@
+format: "1.0"
+model: {name: bad}
+experiment: {type: terminating, horizon: 1h}
+fill:
+  - {at: buf, variant: lihgt}
+components:
+  - {id: source, type: Source, variants: {light: 50%, heavy: 50%}}
+  - {id: buf, type: Buffer, capacity: 5 parts}
+  - {id: m, type: Machine, cycle_time: 1min}
+  - {id: sink, type: Sink}
+flow:
+  - [source, buf, m, sink]
+# expect: fill[0].variant @ 5:24 NotAllowed

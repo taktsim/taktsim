@@ -1,5 +1,5 @@
-//! What stations and equipment tell each other (ADR-0069 §6): tags 67 to 78 of the messages
-//! of this package.
+//! What stations and equipment tell each other (ADR-0069 §6): tags 67 to 78 and 82 of the
+//! messages of this package.
 
 use taktsim_core::ItemId;
 use taktsim_trace::{DecodeError, Decoder, Encoder};
@@ -82,6 +82,16 @@ pub enum EquipmentMessage {
     Freed,
     /// Note: what one piece of an Equipment does, at the start and at each change.
     State(PieceStateNote),
+    /// Buffer or station → the first Equipment: a unit that is there when the run starts has
+    /// a piece (ADR-0076 §4).
+    HasAtStart {
+        /// The unit.
+        unit: ItemId,
+        /// The Equipment, by its place among those of the model, from 0.
+        kind: u16,
+        /// Whether the station needs the piece for the cycle under way alone.
+        only_here: bool,
+    },
 }
 
 /// What one piece of an Equipment does (ADR-0069 §6).
@@ -114,6 +124,7 @@ const COMES: u8 = 75;
 const RETURN_OVER: u8 = 76;
 const FREED: u8 = 77;
 const STATE: u8 = 78;
+const HAS_AT_START: u8 = 82;
 
 impl EquipmentMessage {
     /// Its name in a trace query, as those of [`FlowMessage`](crate::FlowMessage).
@@ -131,6 +142,7 @@ impl EquipmentMessage {
             Self::ReturnOver { .. } => "return_over",
             Self::Freed => "piece_free",
             Self::State(_) => "piece_state",
+            Self::HasAtStart { .. } => "has_at_start",
         }
     }
 
@@ -146,6 +158,7 @@ impl EquipmentMessage {
             | Self::PartOf { .. }
             | Self::Move { .. }
             | Self::Comes { .. }
+            | Self::HasAtStart { .. }
             | Self::Freed => 5,
             Self::State(_) => 9,
             Self::Due => 11,
@@ -188,6 +201,15 @@ impl EquipmentMessage {
                     out.item(unit);
                 }
             }
+            Self::HasAtStart {
+                unit,
+                kind,
+                only_here,
+            } => {
+                units(HAS_AT_START, &[*unit], out);
+                out.u16(*kind);
+                out.bool(*only_here);
+            }
         }
     }
 
@@ -224,7 +246,12 @@ impl EquipmentMessage {
             },
             FREED => Self::Freed,
             STATE => Self::State(decode_state(input)?),
-            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 80")),
+            HAS_AT_START => Self::HasAtStart {
+                unit: input.item()?,
+                kind: input.u16()?,
+                only_here: input.bool()?,
+            },
+            other => return Err(input.invalid("FlowMessage tag", other.into(), "0 to 82")),
         })
     }
 }

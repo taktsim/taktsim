@@ -206,7 +206,8 @@ predicts. 0 is a perfect fit. [Page 14](14-model-to-reality.md).
 ### Lead time
 
 The time a part spends in the line, from entering to leaving, waiting
-included. [Page 1](01-production-line.md).
+included. A part that was in the line when the run started has none, as
+nobody knows when it came. [Page 1](01-production-line.md).
 
 ### Lateness
 

@@ -225,6 +225,7 @@ fn fold_from_start_equals_the_cut_window() {
 fn fact_time(fact: &Fact) -> SimTime {
     match fact {
         Fact::Created { time, .. }
+        | Fact::AtStart { time, .. }
         | Fact::Moved { time, .. }
         | Fact::Delivered { time, .. }
         | Fact::Removed { time, .. }
@@ -239,6 +240,83 @@ fn fact_time(fact: &Fact) -> SimTime {
         | Fact::Change { time, .. } => *time,
         Fact::Class { .. } => SimTime::START,
     }
+}
+
+/// ADR-0076 §6: a unit that was there when the run started counts where it is and when it
+/// leaves, and has no lead time; nor has what is assembled onto it. By hand, over 10 s:
+/// unit 1 is at the buffer from 0 s to 4 s; unit 2 is made at 1 s, leaves the source at
+/// 2 s and is delivered at 7 s.
+#[test]
+fn a_unit_of_the_start_counts_and_has_no_lead_time() {
+    let mut fold = KpiFold::new(&four_places()[..3], SimTime::START);
+    for fact in [
+        Fact::AtStart {
+            time: t(0),
+            item: 1,
+            at: BUFFER,
+        },
+        Fact::Created {
+            time: t(1),
+            item: 2,
+            by: 0,
+        },
+        Fact::Moved {
+            time: t(2),
+            item: 2,
+            from: 0,
+            to: BUFFER,
+        },
+        Fact::Moved {
+            time: t(4),
+            item: 1,
+            from: BUFFER,
+            to: 2,
+        },
+        Fact::Delivered {
+            time: t(4),
+            item: 1,
+            by: 2,
+        },
+        Fact::Moved {
+            time: t(7),
+            item: 2,
+            from: BUFFER,
+            to: 2,
+        },
+        Fact::Delivered {
+            time: t(7),
+            item: 2,
+            by: 2,
+        },
+    ] {
+        fold.push(fact).unwrap();
+    }
+    let report = fold.finish(t(10)).unwrap();
+    assert_eq!(report.place(1).unwrap().created(), 0);
+    let sink = report.place(2).unwrap();
+    assert_eq!(sink.delivered(), 2);
+    assert_eq!(sink.lead_times().len(), 1);
+    assert_eq!(sink.lead_times().mean_secs(), Some(5.0));
+    // Unit 1 for 4 s and unit 2 from 2 s to 7 s.
+    assert_eq!(report.mean_wip(), Some(0.9));
+}
+
+/// Nobody can be there twice, and nobody can be at a place the line does not have.
+#[test]
+fn a_unit_of_the_start_is_refused_twice_and_nowhere() {
+    let there = |item, at| Fact::AtStart {
+        time: t(0),
+        item,
+        at,
+    };
+    let mut fold = KpiFold::new(&line(), SimTime::START);
+    fold.push(there(1, BUFFER)).unwrap();
+    assert!(matches!(
+        fold.push(there(1, BUFFER)),
+        Err(StatsError::ItemAlreadyAlive { item: 1, .. })
+    ));
+    let mut fold = KpiFold::new(&line(), SimTime::START);
+    assert!(fold.push(there(1, 99)).is_err());
 }
 
 #[test]
@@ -757,6 +835,7 @@ fn facts_of(plans: &[ItemPlan]) -> (Vec<(u64, u8, Fact)>, u64) {
 fn item_of(fact: &Fact) -> u64 {
     match fact {
         Fact::Created { item, .. }
+        | Fact::AtStart { item, .. }
         | Fact::Moved { item, .. }
         | Fact::Delivered { item, .. }
         | Fact::Removed { item, .. }
@@ -793,7 +872,7 @@ proptest! {
         let (mut created, mut disposed) = (0_u64, 0_u64);
         for (_, _, fact) in &facts {
             match fact {
-                Fact::Created { .. } => created += 1,
+                Fact::Created { .. } | Fact::AtStart { .. } => created += 1,
                 Fact::Delivered { .. } | Fact::Removed { .. } | Fact::Consumed { .. } => {
                     disposed += 1;
                 }

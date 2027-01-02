@@ -351,6 +351,18 @@ impl Pool {
             EquipmentMessage::PartOf { part, unit } => {
                 self.dispatcher(d.message)?.part_of(*part, *unit, ctx)?;
             }
+            EquipmentMessage::HasAtStart {
+                unit,
+                kind,
+                only_here,
+            } => {
+                let holds = Holds {
+                    kind: usize::from(*kind),
+                    only_at: only_here.then_some(d.from),
+                };
+                self.dispatcher(d.message)?
+                    .has_at_start(*unit, holds, d.message, ctx)?;
+            }
             EquipmentMessage::Freed => self.dispatcher(d.message)?.one_free(d.from, ctx)?,
             EquipmentMessage::Due => self.dispatcher(d.message)?.give_out(ctx)?,
             EquipmentMessage::Given { .. } | EquipmentMessage::State(_) => {
@@ -451,6 +463,7 @@ impl Component<FlowMessage> for Pool {
             | FlowMessage::GroupWorks { .. }
             | FlowMessage::PresenceDue
             | FlowMessage::PeopleThere { .. }
+            | FlowMessage::AtStart { .. }
             | FlowMessage::OffBegins
             | FlowMessage::OffEnds
             | FlowMessage::StopBegins
@@ -578,6 +591,23 @@ impl Dispatcher {
             ctx.send(pool, FlowMessage::Equipment(message))?;
         }
         Ok(())
+    }
+
+    /// `unit` has a piece as the run starts: one of those that are free then.
+    fn has_at_start(
+        &mut self,
+        unit: ItemId,
+        holds: Holds,
+        message: &FlowMessage,
+        ctx: &mut Context<'_, FlowMessage>,
+    ) -> Result<(), ComponentError> {
+        let stock = self.kinds.get_mut(holds.kind);
+        let Some(stock) = stock.filter(|stock| stock.free > 0) else {
+            return Err(unexpected(message));
+        };
+        stock.free -= 1;
+        self.held.entry(unit).or_default().push(holds);
+        self.tell(holds.kind, EquipmentMessage::Goes { unit }, ctx)
     }
 
     fn wanted(

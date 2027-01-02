@@ -197,7 +197,7 @@ fn giver_of<'a>(document: &'a Document, material: &str) -> Option<&'a str> {
 /// The variants a unit of `material` can have: those of the Sources that give it, of the
 /// main part of a product that an Assembly makes (ADR-0054 §2), and of the unit that a
 /// Split takes to give it (ADR-0055 §2).
-fn variants_of<'a>(document: &'a Document, material: &'a str) -> BTreeSet<&'a str> {
+pub(super) fn variants_of<'a>(document: &'a Document, material: &'a str) -> BTreeSet<&'a str> {
     let made = assemblies(document);
     let releases = super::orders::Releases::of(document);
     let mut names = BTreeSet::new();

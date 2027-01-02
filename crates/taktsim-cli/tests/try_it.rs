@@ -20,7 +20,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 38] = [
+const STEPS: [(Page, &str); 39] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Watch the line run"),
@@ -62,6 +62,7 @@ const STEPS: [(Page, &str); 38] = [
     (Page::More, "What is wrong with the data"),
     (Page::More, "A Friday that ends at noon"),
     (Page::More, "When somebody is ill"),
+    (Page::More, "A Monday that starts with parts in the line"),
 ];
 
 #[test]
@@ -273,7 +274,7 @@ fn every_model_in_benchmarks_runs() {
             models += 1;
         }
     }
-    assert_eq!(models, 30);
+    assert_eq!(models, 32);
 }
 
 /// A file of `benchmarks/try-it/`.
@@ -1209,4 +1210,22 @@ fn more_28_when_somebody_is_ill() {
     let missing = state_share(&walk, 0, "fitters", "missing").unwrap();
     let by_hand = (7.5 + 0.15 * 116.0) / 240.0;
     assert!((missing - by_hand).abs() < 0.03, "{missing} {by_hand}");
+}
+
+/// Explore more, step 29: the 22 parts that were in the line come off it by ten, and the
+/// result says that they were there.
+#[test]
+fn more_29_a_monday_that_starts_with_parts_in_the_line() {
+    let walk = walk(&Page::More.step(29));
+    let value = |run: usize, name: &str| {
+        let shown = walk.ok(&["store", "show", &walk.experiments[run], "--format", "json"]);
+        let shown = shown.json();
+        let mut metrics = shown["metrics"].as_array().unwrap().iter();
+        let metric = metrics.find(|m| m["name"] == name)?;
+        metric["values"].as_array().unwrap()[0]["value"].as_f64()
+    };
+    assert_eq!(value(0, "items_at_start"), None);
+    assert_eq!(value(1, "items_at_start"), Some(22.0));
+    let more = value(1, "delivered(truck)").unwrap() - value(0, "delivered(truck)").unwrap();
+    assert!((21.0..=22.0).contains(&more), "{more}");
 }

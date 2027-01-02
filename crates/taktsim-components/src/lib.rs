@@ -62,6 +62,7 @@ mod dated;
 mod dispatch;
 mod equipment;
 mod equipment_message;
+mod fill;
 mod flow;
 mod improve;
 mod inspection;
