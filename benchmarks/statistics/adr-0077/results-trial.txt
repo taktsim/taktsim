@@ -1,0 +1,26 @@
+$ python3 -I trial.py missing 10
+as it is: 200 days, 200 with an answer on 20 lines; missing 4, more_than_explained 8; the interval holds the true loss on 188; lost 0.0 parts on average, +/- 4.7; uneven_days on 16
+10 % slower: 200 days, 200 with an answer on 20 lines; missing 199, more_than_explained 0; the interval holds the true loss on 188; lost 32.1 parts on average, +/- 4.7; uneven_days on 16
+
+$ python3 -I trial.py costs 1
+line 0: 20 stops, the interval holds 20
+line 1: 20 stops, the interval holds 18
+line 2: 20 stops, the interval holds 19
+line 3: 20 stops, the interval holds 20
+line 4: 20 stops, the interval holds 20
+line 5: 20 stops, the interval holds 19
+line 6: 20 stops, the interval holds 20
+line 7: 20 stops, the interval holds 20
+line 8: 20 stops, the interval holds 20
+line 9: 20 stops, the interval holds 17
+line 10: 20 stops, the interval holds 20
+line 11: 20 stops, the interval holds 20
+line 12: 20 stops, the interval holds 20
+line 13: 20 stops, the interval holds 20
+line 14: 20 stops, the interval holds 19
+line 15: 20 stops, the interval holds 20
+line 16: 20 stops, the interval holds 20
+line 17: 20 stops, the interval holds 20
+line 18: 20 stops, the interval holds 20
+line 19: 20 stops, the interval holds 19
+costs: 400 stops, 3.82 parts on average, truly 3.84; off by 0.46; the interval holds 391 (97.8 %)
