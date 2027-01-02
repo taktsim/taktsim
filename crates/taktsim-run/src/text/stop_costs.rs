@@ -137,7 +137,7 @@ fn cannot_tell(document: &StopCostsDocument) -> String {
     };
     let why = match document.reason.as_deref() {
         Some("too_few_days") => format!(
-            "Whether the model is right can only be told from at least 10 ordinary days before this one, and the data have {days}."
+            "Whether the model is right can only be told from at least 10 ordinary days before this one, and the data have {days}. The first day is not one of them if the model states no `fill`, as it then starts empty."
         ),
         Some("differs") => format!(
             "On the {days} ordinary days before, the model does not match the line: {}. Fit the model to the line first.",
@@ -304,6 +304,10 @@ fn notes(document: &StopCostsDocument) -> Vec<String> {
     let mut notes = Vec::new();
     if document.stops.iter().any(|stop| stop.cost.is_some()) {
         notes.push("A stop's cost is what the day makes more without it, with all others as recorded. It is too high: without the stop the line would have run longer and stopped more often.".to_owned());
+        let has_interval = |stop: &StopCost| stop.cost.as_ref().is_some_and(|c| c.lower.is_some());
+        if document.stops.iter().any(has_interval) {
+            notes.push("Each 95 % range is for this one day, not for an average day.".to_owned());
+        }
     }
     for left in &document.not_tried {
         let stops = count(left.stops.len(), "stop", "stops");

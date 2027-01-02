@@ -88,7 +88,7 @@ SHA-256 comes from `sha2` (ADR-0021).
 The system hash covers what the system is. `model`, `experiment` and `observe` are what is
 asked of it. `control`, `shifts`, `materials` and `products` are left out when absent. A setting of the method, such as
 a step size, is not a component parameter, so it never changes the system hash. Neither do
-`orders`, `exceptions`, `fill` and, with M51, `recorded`, which change every week (ADR-0056 §1, ADR-0074 §1,
+`orders`, `exceptions`, `fill` and `recorded`, which change every week (ADR-0056 §1, ADR-0074 §1,
 ADR-0076 §1, ADR-0077 §1).
 **What holds for one date or one run only goes into a top-level section outside `SYSTEM_SECTIONS`, as
 these did,** so that a new week does not end a calibration certificate. `holidays` stay in the

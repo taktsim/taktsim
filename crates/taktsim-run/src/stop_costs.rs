@@ -17,6 +17,7 @@ use taktsim_stats::{
     ConfidenceLevel, Probability, StudentT, chi_squared_upper_quantile, mean, variance,
 };
 use taktsim_units::SimDuration;
+use taktsim_units::instant::Timestamp;
 
 use self::days::{AllDays, text, whole_horizon};
 use self::hours::{Hours, Span};
@@ -806,7 +807,15 @@ impl Line {
         let number = day.map_or(0, |day| day.number);
         let read = self.read.iter().find(|read| read.number == number);
         let value = read.map_or_else(|| Err(String::new()), |read| read.value.clone());
-        let start = asked.model.document().experiment().start();
+        let experiment = asked.model.document().experiment();
+        let start = experiment.start();
+        let local = experiment.local_time();
+        // In the local time of the stop itself: the clocks may change during the run.
+        let begun = |at: i128| {
+            let unix = i64::try_from(at).ok().map(Timestamp::from_unix_nanos);
+            let offset = local.as_ref().zip(unix).map(|(l, t)| l.offset_at(t));
+            offset.map_or_else(String::new, |offset| instant_text(at, offset))
+        };
         let mut stops: Vec<StopCost> = self
             .of_day()
             .iter()
@@ -817,7 +826,7 @@ impl Line {
                 station: stop.station.clone(),
                 stop: stop.kind.clone(),
                 reason: stop.reason.clone(),
-                from: start.map_or_else(String::new, |s| instant_text(stop.at, s.offset())),
+                from: begun(stop.at),
                 lasts: SimDuration::from_nanos(stop.lasts).as_secs_f64(),
                 cost: None,
                 if_waiting: None,
@@ -915,7 +924,7 @@ impl Line {
         );
         Some(
             line.at(format!("observations[{first}].value"))
-                .found("no value, or 0")
+                .found("no usable length")
                 .allowed("how long the stop took"),
         )
     }

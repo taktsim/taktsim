@@ -50,9 +50,9 @@ pub(crate) enum Command {
         /// What to print the schema of: `all` or `model`, a section of a model file such as
         /// `orders`, a component type, or a document: `result`, `validation`, `error`,
         /// `trace-page`, `diagram`, `store-listing`, `removal`, `checks`, `observations`,
-        /// `layout`, `shapes`, `shapes-check`, `data-quality`, `comparison`, `what-if`, `sweep`,
-        /// `explain`, `stop-costs`, `result-summary`, `comparison-summary`, `what-if-summary`,
-        /// `view-focus` or `describe`.
+        /// `layout`, `shapes`, `shapes-check`, `data-quality`, `comparison`, `calibration`,
+        /// `certificate`, `what-if`, `sweep`, `explain`, `stop-costs`, `result-summary`,
+        /// `comparison-summary`, `what-if-summary`, `view-focus` or `describe`.
         #[arg(value_name = "TYPE")]
         name: String,
     },
