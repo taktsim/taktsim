@@ -520,7 +520,8 @@ impl Judgement {
     /// The score: how large the gap is, in standard errors of both sides together. Unlike a
     /// verdict it is one measure for values of any unit, whatever their thresholds and
     /// however many are judged. About 1 is what chance alone makes of a right model. 0 when
-    /// both sides are the same number everywhere; `None` when the value is not judged.
+    /// both sides are the same number everywhere; `None` when the value is not judged. Always a
+    /// finite number: one too large for an `f64` is `f64::MAX`.
     ///
     /// ```
     /// use taktsim_stats::{Probability, Side, judge};
@@ -530,6 +531,8 @@ impl Judgement {
     /// assert!((j.score().unwrap() - 3.0).abs() < 1e-12);
     /// let one_each = judge(Side::Values(&[1.0]), Side::Values(&[2.0]), 0.0, Probability::new(0.05)?, 1)?;
     /// assert_eq!(one_each.score(), None);
+    /// let huge = judge(Side::Values(&[70.0, 71.0]), Side::Values(&[f64::MAX]), 0.0, Probability::new(0.05)?, 1)?;
+    /// assert_eq!(huge.score(), Some(f64::MAX));
     /// # Ok::<(), taktsim_stats::StatsError>(())
     /// ```
     #[must_use]
@@ -538,7 +541,8 @@ impl Judgement {
             Verdict::NotJudged(_) => None,
             Verdict::Agrees { .. } | Verdict::Differs => Some(
                 self.interval
-                    .map_or(0.0, |i| self.gap().abs() / i.standard_error),
+                    // `min` also takes the largest number where the division gives none.
+                    .map_or(0.0, |i| (self.gap().abs() / i.standard_error).min(f64::MAX)),
             ),
         }
     }

@@ -197,9 +197,28 @@ mod tests {
         for reason in NoIntervalReason::NAMED {
             assert_eq!(&NoIntervalReason::from(reason.as_str()), reason);
         }
-        let other: MetricUnit = decode_str("beds", Format::Yaml).unwrap();
-        assert_eq!(other, MetricUnit::Other("beds".to_owned()));
-        assert_eq!(other.encode(), Json::from("beds"));
+        let other: MetricUnit = decode_str("Beds/s", Format::Yaml).unwrap();
+        assert_eq!(other, MetricUnit::Other("Beds/s".to_owned()));
+        assert_eq!(other.encode(), Json::from("Beds/s"));
+        assert_eq!(other.per_second(), Some("Beds"));
+    }
+
+    /// The words are a public format, so they are written here a second time.
+    #[test]
+    fn the_words_are_these() {
+        let units: Vec<&str> = MetricUnit::NAMED.iter().map(MetricUnit::as_str).collect();
+        assert_eq!(
+            units.join(" "),
+            "items items/s share s outcomes setups stops orders"
+        );
+        let reasons = NoIntervalReason::NAMED.iter();
+        let reasons: Vec<&str> = reasons.map(NoIntervalReason::as_str).collect();
+        assert_eq!(
+            reasons.join(" "),
+            "single_replication no_random_draws no_variation_observed one_defined_value undefined \
+             no_interval single_period single_realization no_spread too_few_pairs undefined_in_run \
+             unpaired_share"
+        );
     }
 
     #[test]
