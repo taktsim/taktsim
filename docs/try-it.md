@@ -32,9 +32,9 @@ repair bench, a car line whose stations move on together, and more.
 **Did the tour with an earlier version?** New in 0.6 are steps 25 to 32 of
 [Explore more](try-it-more.md): days that are different, people who are missing, a line that
 starts with parts in it, mistakes in your data, when orders were finished, a model fitted to
-your data, how well it fits, shown on the line, and what each stop of a day cost. The viewer also shows more at the end of
-step 7 here, and of steps 7, 15 and 19 there: warnings, date and time, late orders, and the results
-of the run. New in 0.5 were steps 19 to 24 there: kinds of stop, people, pallets, what to change first,
+your data, how well it fits, shown on the line, and what each stop of a day cost. The viewer also
+shows more at the end of step 7 here, and of steps 7, 15 and 19 there: warnings, date and time, late
+orders, and the results of the run. New in 0.5 were steps 19 to 24 there: kinds of stop, people, pallets, what to change first,
 and a run as one web page. New in 0.4 were step 3 here, the line running in your browser, and step 18
 there, machines that look like yours.
 
