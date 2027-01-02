@@ -106,7 +106,7 @@ its place (`row` and `other_row` in the file, the header being row 1, `from`, `t
 
 0 when enough can be used, also with faults; **5** when not, as in `compare`; 1, 7 and 101 as there. A
 file that cannot be read at all (header, unit, number, a code no check names) is refused with the
-errors of `compare`, since its rows have no meaning yet. New: `check_data.no_start`, for a model
+errors of `compare`. New: `check_data.no_start`, for a model
 without `experiment.start`.
 
 ## Rejected

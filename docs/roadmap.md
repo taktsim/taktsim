@@ -1245,6 +1245,10 @@ the viewer, only if what draws has changed (ADR-0062 §6); then the release's te
 pull request, which is opened last; then the owner approves, tags and publishes. A new
 crate needs a token on crates.io once ([`docs/releasing.md`](releasing.md)).
 
+- The release notes name what behaves differently from 0.5: a stop without a length counts
+  as a stop in `compare`; `run` warns of a planned stop that is due as the run starts; and
+  in Rust, units and the reasons for no interval are types and no longer text.
+
 **Not in v0.6:** an included file that brings its own materials and products. It comes
 when a user first splits such a model; what the same id in two files means is decided
 then.
