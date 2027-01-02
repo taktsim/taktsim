@@ -2923,7 +2923,7 @@
       "properties": {
         "from": {
           "$ref": "#/$defs/Start",
-          "description": "When the stop began."
+          "description": "When the stop began. One in the station's time off is played when that is over."
         },
         "lasts": {
           "$ref": "#/$defs/Duration",

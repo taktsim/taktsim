@@ -122,7 +122,10 @@ impl Record for RecordedStop {
     fn read(fields: &mut Fields<'_, '_>) -> Option<Self> {
         let from = fields.required::<Start>("from");
         let lasts = fields.required::<Lasts>("lasts");
-        fields.describe_key("from", "When the stop began.");
+        fields.describe_key(
+            "from",
+            "When the stop began. One in the station's time off is played when that is over.",
+        );
         fields.describe_key(
             "lasts",
             "How long the station stood, without its time off and with any wait for people; at most 36500d.",
