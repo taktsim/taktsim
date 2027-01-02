@@ -170,21 +170,31 @@ async function alone(browser: Browser, name: string): Promise<string[]> {
   });
 }
 
-/** A line with stops, and a date beside its clock, which leaves the least room for the buttons. */
-const STOPPING = 'kinds_of_stop';
+/** Lines with stops, without and with a date beside the clock, which takes room from the buttons. */
+const STOPPING = ['paced_line', 'kinds_of_stop'];
+/** From an upright phone to a tablet, in pixels. */
+const WIDTHS = [360, 390, 430, 462, 480, 520, 560, 600, 638, 640, 667, 700, 720, 744, 768, 820, 900, 1024, 1180];
 
-/** What is wrong for a finger on a phone so wide: each button at least 44 pixels high and wide, and the steps to a stop. */
-async function touched(browser: Browser, width: number): Promise<string[]> {
-  return saved(fileOf(STOPPING), async (url) => {
-    const context = await browser.newContext({ viewport: { width, height: 640 }, hasTouch: true, isMobile: true });
+/** What is wrong for a finger: each button at least 44 pixels high and wide and not covered, and the steps to a stop. */
+async function touched(browser: Browser, name: string): Promise<string[]> {
+  return saved(fileOf(name), async (url) => {
+    const context = await browser.newContext({
+      viewport: { width: WIDTHS[0]!, height: 640 },
+      hasTouch: true,
+      isMobile: true,
+      locale: 'de',
+    });
     const page = await context.newPage();
     const wrong: string[] = [];
     try {
       await page.goto(url);
       const at = (): Promise<number> => page.evaluate(() => Number(document.getElementById('time')!.ariaValueNow));
       await page.waitForFunction(() => Number(document.getElementById('time')!.ariaValueNow) > 20);
-      wrong.push(
-        ...(await page.evaluate(() => {
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 640 });
+        await page.waitForFunction((wide) => document.documentElement.clientWidth === wide, width);
+        // Not `innerWidth`: on a phone it grows with a page that is too wide.
+        const found = await page.evaluate((screen) => {
           const small = [...document.querySelectorAll<HTMLElement>('button:not(.label), summary, .stop > label')]
             .map((button) => ({ button, box: button.getBoundingClientRect() }))
             .filter(({ button, box }) => button.offsetParent !== null && (box.width < 43.9 || box.height < 43.9))
@@ -193,11 +203,22 @@ async function touched(browser: Browser, width: number): Promise<string[]> {
             );
           const wide = document.documentElement.scrollWidth;
           const out = [...document.querySelectorAll('footer button, footer output, #since')]
-            .filter((part) => part.getBoundingClientRect().right > innerWidth)
+            .filter((part) => part.getBoundingClientRect().right > screen)
             .map((part) => `${part.id} reaches out of the screen`);
-          return [...small, ...out, ...(wide > innerWidth ? [`the page is ${String(wide)} wide`] : [])];
-        })),
-      );
+          // Where a finger lands in its middle, the button itself is.
+          const covered = [...document.querySelectorAll<HTMLElement>('header button, footer button')]
+            .filter((button) => button.offsetParent !== null)
+            .filter((button) => {
+              const box = button.getBoundingClientRect();
+              const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+              return !button.contains(hit);
+            })
+            .map((button) => `${button.id || button.textContent} is covered`);
+          return [...small, ...covered, ...out, ...(wide > screen ? [`the page is ${String(wide)} wide`] : [])];
+        }, width);
+        wrong.push(...found.map((one) => `${String(width)} wide: ${one}`));
+      }
+      await page.setViewportSize({ width: WIDTHS[0]!, height: 640 });
       const step = async (id: string): Promise<number> => {
         await page.tap(id);
         // The panel and the clock follow a little later.
@@ -923,12 +944,10 @@ const wrong = await alone(browser, SAVED);
 console.log(`${SAVED.padEnd(28)} saved as a page: ${wrong.length === 0 ? 'it plays' : 'wrong'}`);
 for (const one of wrong) console.error(`  ${SAVED}, saved: ${one}`);
 failed.push(...wrong);
-for (const width of [360, 390]) {
-  const wrongs = await touched(browser, width);
-  console.log(
-    `${STOPPING.padEnd(28)} by touch, ${String(width)} wide: ${wrongs.length === 0 ? 'all in reach' : 'wrong'}`,
-  );
-  for (const one of wrongs) console.error(`  ${STOPPING}, ${String(width)} wide: ${one}`);
+for (const name of STOPPING) {
+  const wrongs = await touched(browser, name);
+  console.log(`${name.padEnd(28)} by touch: ${wrongs.length === 0 ? 'all in reach' : 'wrong'}`);
+  for (const one of wrongs) console.error(`  ${name}, by touch: ${one}`);
   failed.push(...wrongs);
 }
 for (const zone of ['Europe/Berlin', 'America/New_York']) {
