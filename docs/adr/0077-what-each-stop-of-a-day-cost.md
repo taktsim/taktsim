@@ -7,8 +7,7 @@
 
 ## Context
 
-"We had eleven stops yesterday and made 401 parts. Which one hurt, and was that all?" The day is played
-again with its stops, then without each.
+"We had eleven stops yesterday and made 401 parts. Which one hurt, and was that all?"
 
 ```sh
 taktsim stop-costs line.fitted.yaml march.csv --checks line.checks.yaml --day 2026-03-17
@@ -29,13 +28,13 @@ recorded:
 - **Outside the system hash,** as `orders`, `exceptions` and `fill`: another day does not end a certificate.
   In the main file only, needs `experiment.start`; `--set` does not reach it.
 - **A station that is named draws none of its own stops in the whole run,** of `stops` or `mtbf`: what is
-  listed are all it had. `drawn: true` leaves out one kind that the plant does not list, such as stops under
-  two minutes. The warning `model.stops_not_drawn` names kinds without an entry.
-- `lasts` is as in the plant's list (ADR-0067 §7): without time off, with the wait for people. **The stop
-  ends when the list says,** `down`, or `stopped` if planned. It takes the people of its `by` once they are
-  free, holds them to its end, and never waits.
+  listed are all it had. `drawn: true`, in place of `times`, leaves one kind drawn that the plant never lists,
+  such as stops under two minutes. The warning `model.stops_not_drawn` names kinds without an entry.
+- `lasts` is as in the plant's list (ADR-0067 §7): without time off, with the wait for people. **The stop ends
+  when the list says,** `down`, or `stopped` if planned. It holds the people of its `by`, once free, to its
+  end, and never waits.
 - Of two that overlap, the second goes on to its own end only. One in time off begins after it.
-- Breaks and planned stops of the calendar are played too; reasons that mean them stay out of the checks.
+- Breaks and planned stops of the calendar are played too; their reasons stay out of the checks.
 - Refused: an unknown station or kind, two entries for the same, a length of zero. Times outside the run are
   not played; `model.recorded_outside_run` warns if all are.
 - Setting or fitting a value of stops that are not drawn is refused: `model.stop_not_drawn`, with its path.
@@ -44,8 +43,8 @@ recorded:
 
 - It writes the section from data and checks: an entry for each station with a check of stops. Kinds come
   from the checks; a reason that only `stops(<id>)` names is of no kind. `--drawn weld.short` leaves a kind
-  drawn.
-- **The answer names stations still drawn,** for want of such a check. `compare` cannot check `mtbf`;
+  drawn, and is refused if the data have rows of it.
+- **The answer names stations and kinds still drawn.** `compare` cannot check `mtbf`;
   written as `stops` it can.
 - The count is the one `throughput` check of a Sink, or that of `--metric`. `periods` says what a day is;
   `--day` takes its date, or a time in it; without it, the last with rows.
@@ -62,7 +61,7 @@ recorded:
   which are given, the mean of the daily gaps to the plant is judged by `compare`'s rule.
 - **Unless every check is shown within its threshold, there are neither costs nor missing parts,** but
   `cannot_tell_yet` with the reason (`differs`, `not_shown_within`, `too_few_days`) and the value.
-- At least 10 such days. No certificate replaces them: it says nothing on how far one day strays.
+- At least 10 such days. No certificate replaces them.
 
 ### 4. Missing parts
 
@@ -70,35 +69,36 @@ recorded:
   hours H of this day. Planned are the hours in which any station has working time.
 - Its 95 % interval is that of one more day, t · s · √(1 + 1/p). In the spread s, what each of the p
   ordinary days strays counts times H/h or √(H/h), the larger one, with h its own hours.
-- The answer is `missing` above zero, `more_than_explained` below, else `explained`, as in "19 more than
-  usual; usually 3 go missing".
-- **The runs alone must not judge it:** with a cycle time 1 % too short, which a good fit allows, they found
+- The answer is `missing` above zero, `more_than_explained` below, else `explained`: "19 more than usual;
+  usually 3".
+- **The runs alone must not judge it:** with a cycle time 1 % too short they found
   missing parts on 41 % of good days, this rule on 3 %.
 - **An incomplete list looks like missing parts:** with a tenth of the stops not listed, 13 % of days were
   `missing`. So an unlisted stop is the first cause named, and `stop_costs.uneven_days` warns if the gaps of
-  the ordinary days vary more than the runs: a ratio of variances above the 95 % point of χ²/(p − 1). A good
-  model sets it off in 6 % of cases, so it refuses nothing.
+  the ordinary days vary more than the runs: a ratio of variances above the 95 % point of χ²/(p − 1). It refuses
+  nothing, as a good model sets it off in 6 % of cases.
 
 ### 5. What a stop cost
 
 - **The parts the day makes more without it, all others as recorded,** to the end of that day.
-- Later stops stay at their times. The station would run longer and jam more, so the cost is about a tenth
-  too high; the result says so.
+- Later stops stay at their times. The line would run longer and jam more, so the cost is too high, by 10
+  to 44 % in trials, most where stops are frequent. The result says so, without a number.
 - Its people are free from its start, for work that is not recorded.
 - **A second cost, `if_waiting`, stands beside it where others may have waited for the same people:** "4
-  parts, or 7 if the jam at the saw was waiting for them". Their queue is worked through again: each stop
-  keeps the time from when they were free to its end.
-- The second is given only for a group whose tasks are all recorded stops, each for one person of this group
-  alone, without time off between and no two beginning at once. Else a word says why not.
-- All else goes by the first.
+  parts, or 7 if the jam at the saw was waiting for them". One waited if it began while the whole group was at
+  earlier stops and ended after the first of them was free. The rest of it is its work. Without the stop, the
+  group does the same work in the same order.
+- It is given only for a group whose tasks in the model are all recorded stops, none
+  `drawn`, each for one person of this group alone; and if in that queue nobody has time off and no two
+  begin at once. Else a word says why not. All else goes by the first.
 - **Each has a 95 % interval for that day,** not for the average: t · s · √(1 + 1/n) over n seeds, each by
-  itself, if the model is right.
+  itself, if the model is right and, for the first, no other waited.
 
 ### 6. The sum
 
-The costs need not add up. Beside their sum stands what all stops cost together, from runs without any, and
-why: a smaller sum means that one stop hid behind another, a larger one that the same parts cannot be won
-twice. `--without 3,5` plays the day without both.
+The costs need not add up. Beside their sum stands what all cost together, from runs without any, and why: in
+a smaller sum one stop hid behind another, in a larger one the same parts are won twice. `--without 3,5` plays
+the day without both.
 
 ### 7. Trace, results and document
 
@@ -111,12 +111,12 @@ twice. `--without 3,5` plays the day without both.
 
 ### 8. In the viewer
 
-`--view` works as that of `explain`; striking out stops is `--without`.
+`--view`, as in `explain`; striking out stops is `--without`.
 
 ### 9. What it has to reach
 
 Fixed before the code, on the first 20 lines of ADR-0073's `lines.csv`, fitted as there, with 20 ordinary
-and 10 judged days each:
+days and 10 judged ones, each played right after these 20:
 
 - At least 16 lines pass §3; `missing` on at most 16 of 200 judged days, 15 of 180, 14 of 170 or 160.
 - With the bottleneck 10 % slower that day, `missing` on at least 160 of 200, no answer being a miss. The
@@ -130,10 +130,8 @@ A miss changes the rule, never the seeds or limits.
 
 | Instead of | Rejected | Because |
 | --- | --- | --- |
-| §1 a section | only the command knows the list | nothing to view |
 | §1 per station | per kind | stops of another name would be played twice |
 | §5 two numbers | the second alone | wrong where there was a second fitter |
-| §6 | shares of the whole (Shapley) | 2ⁿ runs, and true of no day |
 
 ## Hard to reverse
 
