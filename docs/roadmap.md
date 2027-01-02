@@ -1196,8 +1196,9 @@ PR #378).
   clean file about which it says nothing; each score on a case calculated by hand. Every
   result document stays as it was.
 
-**M49 `calibrate`.** Status: designed in ADR-0073 (2027-01-02, PR #373). Three pull
-requests: the fitting; the report, with the part of the data held out; the certificate.
+**M49 `calibrate`.** Status: designed in ADR-0073 (2027-01-02, PR #373); first part,
+the search, done (2027-01-02, PR #374). Three pull requests: the fitting; the report, with
+the part of the data held out; the certificate.
 
 - One names a model, the data, the numbers that may change with their bounds, and a
   budget. Out come a new model file, never a changed one, and a report: each number
