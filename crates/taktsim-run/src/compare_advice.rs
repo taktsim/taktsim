@@ -785,6 +785,7 @@ mod tests {
             },
             over: None,
             verdict: "cannot_tell_yet".into(),
+            score: None,
             gap_beyond_threshold: Some(gap.abs() > 0.05),
             next_step: None,
             differs_beyond: Some(0.05 + half),

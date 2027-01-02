@@ -87,7 +87,7 @@ pub use kpi::{
     StopKpis, StopStep, window_at,
 };
 pub use level::{ConfidenceLevel, Probability};
-pub use moments::{mean, variance};
+pub use moments::{mean, root_mean_square, variance};
 pub use oee::OeeFactors;
 pub use over_shifts::{BothSpreads, ShiftSpread, Shifts, basis_over_shifts, judge_over_shifts};
 pub use sequential::{PrecisionReport, ReplicationControl, ReplicationPlan, ReplicationStatus};

@@ -1235,6 +1235,72 @@ fn a_lead_time_without_deliveries_and_a_window_all_ignored_are_undefined() {
     );
 }
 
+/// The score of each value and of the model (ADR-0036 §7), by hand. The model draws
+/// nothing: a part comes each minute and is delivered 70 s later, 58 in the hour.
+#[test]
+fn the_scores_by_hand() {
+    let mut csv = String::new();
+    for (hour, count, time) in [(6, 50, 82), (7, 56, 85), (8, 53, 88)] {
+        let _ = writeln!(
+            csv,
+            "2026-03-02T{:02}:00:00Z,Line,hourly,{count},parts",
+            hour + 1
+        );
+        for minute in [5, 20, 35, 50] {
+            for (signal, seconds) in [("time", time), ("same", 70), ("far", 90)] {
+                let _ = writeln!(
+                    csv,
+                    "2026-03-02T{hour:02}:{minute:02}:00Z,Line,{signal},{seconds},s"
+                );
+            }
+        }
+    }
+    let lead = |statistic: &str, signal: &str| {
+        format!(
+            "  - {{metric: \"lead_time(sink)[statistic={statistic}]\", data: {{entity: Line, signal: {signal}, kind: events}}, threshold: {{relative: 1%}}}}\n"
+        )
+    };
+    let entries = format!(
+        "  - {{metric: throughput(sink), data: {{entity: Line, signal: hourly, kind: interval_counts, interval: 1h, stamped: end}}, threshold: {{relative: 50%}}}}\n{}{}{}",
+        lead("mean", "time"),
+        lead("p50", "same"),
+        lead("p90", "far")
+    );
+    let document = comparison(&csv, &checks("periods: {every: 1h, count: 3}\n", &entries));
+    let score = |i: usize| document.checks[i].score;
+    assert!(close(document.checks[0].simulated.value, 58.0 / 3600.0));
+    // Counts of 50, 56 and 53: 53 on average with a standard deviation of 3, so a standard
+    // error of √3. Times of 82, 85 and 88 s: 85 on average, the same error.
+    let (counts, times) = (5.0 / 3f64.sqrt(), 15.0 / 3f64.sqrt());
+    assert!(close(score(0), counts), "{:?}", score(0));
+    assert!(close(score(1), times), "{:?}", score(1));
+    // The same number everywhere is no gap at all. Without a spread there is no score.
+    assert_eq!((score(2), score(3)), (Some(0.0), None));
+    assert_eq!(document.checks[3].reason.as_deref(), Some("no_spread"));
+    // √((25/3 + 75 + 0) / 3).
+    assert!(
+        close(document.score, (250.0 / 9f64).sqrt()),
+        "{:?}",
+        document.score
+    );
+    // A wide threshold makes the first value agree, and leaves its score.
+    let verdicts: Vec<&str> = document.checks.iter().map(|c| c.verdict.as_str()).collect();
+    assert_eq!(verdicts, ["agrees", "differs", "agrees", "not_judged"]);
+    let said = taktsim_run::text::comparison(&document, taktsim_run::text::Detail::Full);
+    assert!(
+        said.contains("\nscore 5.3: how large the gaps are"),
+        "{said}"
+    );
+    assert!(said.contains(", score 8.7: doesn't match"), "{said}");
+    // With nothing judged there is no score.
+    let none = comparison(
+        &csv,
+        &checks("periods: {every: 1h, count: 3}\n", &lead("p90", "far")),
+    );
+    assert_eq!((none.score, none.checks[0].score), (None, None));
+    assert!(!none.to_text().contains("\"score\""));
+}
+
 /// B2 through `compare`: each malformed table of ADR-0017's fixtures is refused before
 /// anything is compared, as `observations.*` with its row and column.
 #[test]

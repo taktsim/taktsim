@@ -11,7 +11,7 @@ use taktsim_units::SimDuration;
 use super::Detail;
 use super::numbers::{
     MAX_DECIMALS, duration_places, duration_plain, duration_rounded, first_digit,
-    fixed as to_places, half_width, percent_places, percent_rounded, rounded, scale,
+    fixed as to_places, half_width, number_plain, percent_places, percent_rounded, rounded, scale,
 };
 use super::words::{self, Verdict, count, without_references};
 use crate::checks::first_names;
@@ -932,6 +932,13 @@ fn details(document: &ComparisonDocument) -> String {
         document.against.observations.rows,
         document.periods.len()
     );
+    if let Some(score) = document.score {
+        let _ = writeln!(
+            text,
+            "score {}: how large the gaps are on the whole, in standard errors of both sides; about 1 is what chance alone makes",
+            number_plain(score)
+        );
+    }
     let mut zeros: Vec<(String, usize)> = Vec::new();
     let seeds = SeedsRun::of_document(document);
     for (i, entry) in document.checks.iter().enumerate() {
@@ -1037,9 +1044,12 @@ fn detail_line(
             |h| format!(", gap {} ± {}", fixed(g.value), fixed(h)),
         )
     });
+    let score = entry
+        .score
+        .map_or_else(String::new, |s| format!(", score {}", number_plain(s)));
     let data = data_apart(entry, checks).map_or_else(String::new, |d| format!(" (data: {d})"));
     format!(
-        "  {}{}{data}: model {}, measured {} {}{gap}: {said}\n",
+        "  {}{}{data}: model {}, measured {} {}{gap}{score}: {said}\n",
         entry.metric,
         row_text(&entry.row),
         number(entry.simulated.value),
@@ -1165,6 +1175,7 @@ mod tests {
             over: None,
             verdict: verdict.into(),
             reason: (verdict == "cannot_tell_yet").then(|| "not_shown_within".into()),
+            score: None,
             gap_beyond_threshold: Some((model - measured).abs() > threshold),
             differs_beyond: None,
             next_step: None,

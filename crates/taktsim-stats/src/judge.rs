@@ -517,6 +517,32 @@ impl Judgement {
         }
     }
 
+    /// The score: how large the gap is, in standard errors of both sides together. Unlike a
+    /// verdict it is one measure for values of any unit, whatever their thresholds and
+    /// however many are judged. About 1 is what chance alone makes of a right model. 0 when
+    /// both sides are the same number everywhere; `None` when the value is not judged.
+    ///
+    /// ```
+    /// use taktsim_stats::{Probability, Side, judge};
+    ///
+    /// // The gap is 1.5 − 3 and the standard error s_y / √p = √0.5 / √2 = 0.5.
+    /// let j = judge(Side::Exact(1.5), Side::Values(&[2.5, 3.5]), 0.0, Probability::new(0.05)?, 1)?;
+    /// assert!((j.score().unwrap() - 3.0).abs() < 1e-12);
+    /// let one_each = judge(Side::Values(&[1.0]), Side::Values(&[2.0]), 0.0, Probability::new(0.05)?, 1)?;
+    /// assert_eq!(one_each.score(), None);
+    /// # Ok::<(), taktsim_stats::StatsError>(())
+    /// ```
+    #[must_use]
+    pub fn score(&self) -> Option<f64> {
+        match self.verdict {
+            Verdict::NotJudged(_) => None,
+            Verdict::Agrees { .. } | Verdict::Differs => Some(
+                self.interval
+                    .map_or(0.0, |i| self.gap().abs() / i.standard_error),
+            ),
+        }
+    }
+
     /// The gap's interval, if one exists.
     ///
     /// ```

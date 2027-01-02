@@ -214,6 +214,10 @@
             },
             "type": "object"
           },
+          "score": {
+            "description": "How far the model is from the data: the size of the gap in standard errors of both sides. About 1 is what chance alone makes. Absent without an interval.",
+            "type": "number"
+          },
           "simulated": {
             "description": "The simulated side.",
             "properties": {
@@ -384,6 +388,10 @@
     "passed": {
       "description": "True exactly when `failed_because` is empty; the exit code is then 0, otherwise 5.",
       "type": "boolean"
+    },
+    "score": {
+      "description": "How far the model is from the data, over every value with a `score`: the root of the mean of their squares. About 1 is what chance alone makes. Smaller is closer, between models compared with the same data and checks. It judges nothing: see `passed`. Absent when no value has one.",
+      "type": "number"
     },
     "warnings": {
       "description": "The other warnings, without `found`, `allowed` and `example`; absent when there is none.",

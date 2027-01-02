@@ -502,6 +502,7 @@ fn part_of_a_comparison(full: &Json) -> Json {
             "counts",
             "gaps_beyond_threshold",
             "error_rate",
+            "score",
             "warnings",
         ],
     );
@@ -534,6 +535,7 @@ fn part_of_a_comparison(full: &Json) -> Json {
                     "measured",
                     "gap",
                     "threshold",
+                    "score",
                     "verdict",
                     "reason",
                     "gap_beyond_threshold",
@@ -573,6 +575,7 @@ fn part_of_a_comparison(full: &Json) -> Json {
                 "counts",
                 "gaps_beyond_threshold",
                 "error_rate",
+                "score",
             ],
         );
     }
