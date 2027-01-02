@@ -20,7 +20,8 @@ reasons (19), one that waits for people (20), people who load machines or work b
 with parts in the line (29). In step 18 its
 machines get their own look. Step 23 asks what to change first, and works with any of them. Step 25
 checks the times of orders against the plant's list, step 26 looks for mistakes in what was
-measured on your own line, and step 30 fits a model to it.
+measured on your own line, step 30 fits a model to it, and step 31 shows at which station a model
+doesn't match the plant.
 
 ## 1. Run until the answer is precise enough
 
@@ -2294,3 +2295,40 @@ taktsim warns that the certificate no longer holds.
 
 **Look for:** Would you trust this model more than one with a stopwatch's number in it? Which time of
 your own line would you have fitted first?
+
+## 31. See where the model and the plant differ
+
+You'll see at each station what the model says beside what was measured, and a sign where the two
+don't match.
+
+Step 5 of [the main tour](try-it.md) compares a line with a week of plant data and prints a list. Here
+you see the same values in the line. Go to the folder of that step (or to a copy of
+`benchmarks/try-it/measured-week/`), and run:
+
+```sh
+taktsim run line.yaml --seed 1..10
+taktsim compare <experiment-id> week.csv --checks line.checks.yaml --format json > gap.json  # fails: exit code 5
+taktsim view line.yaml --fit gap.json
+```
+
+`gap.json` keeps what `compare` found. In the page, `≠` stands beside `weld`, and the panel lists all
+seven values, the one that doesn't match first. Click `weld: waiting for parts`: the model waits 24 %
+of the time, the plant 9 %, and a gap of 5 % would be allowed. `=` is a match, and `?` means that one week
+is too little data to tell. Click `cut`: nothing was measured there, and the page says so.
+
+The real welder is slower. Press Ctrl+C in the terminal, and look at the line with 55 seconds:
+
+```sh
+taktsim run line.yaml --seed 1..10 --set "components.weld.cycle_time={dist: normal, mean: 55s, sd: 5s}"
+taktsim compare <experiment-id> week.csv --checks line.checks.yaml --format json > again.json
+taktsim view line.yaml --fit again.json --set "components.weld.cycle_time={dist: normal, mean: 55s, sd: 5s}"
+```
+
+The `≠` is gone. Now change something in `line.yaml` while the page is open, such as the cycle time of
+`cut`: the page no longer shows the values, as they were those of another line.
+
+It works the same way after `taktsim calibrate`, which finds such a number for you: keep its answer with
+`--format json > fit.json`, and show the file that `--out` wrote.
+
+**Look for:** Did you find the station that is wrong faster than in the list? Is it clear which numbers
+are the model's and which are the plant's?

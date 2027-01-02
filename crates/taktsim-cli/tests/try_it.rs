@@ -20,7 +20,7 @@ use support::{Dir, repo};
 /// The steps of both pages, by title: a step added to a page fails
 /// `the_pages_have_the_steps_these_tests_follow` until it is listed here and followed
 /// by a test, here or in the files named above.
-const STEPS: [(Page, &str); 40] = [
+const STEPS: [(Page, &str); 41] = [
     (Page::Tour, "Install"),
     (Page::Tour, "Model a small line and run it"),
     (Page::Tour, "Watch the line run"),
@@ -64,6 +64,7 @@ const STEPS: [(Page, &str); 40] = [
     (Page::More, "When somebody is ill"),
     (Page::More, "A Monday that starts with parts in the line"),
     (Page::More, "Let the data set the time"),
+    (Page::More, "See where the model and the plant differ"),
 ];
 
 #[test]
@@ -1258,4 +1259,34 @@ fn more_30_let_the_data_set_the_time() {
         "{}",
         ran.stderr
     );
+}
+
+/// Explore more, step 31: the page opens with the document of each comparison, of which the
+/// first has one value that does not match and the second has none. `view` goes on until it
+/// is ended, so here it saves the page.
+#[test]
+fn more_31_see_where_the_model_and_the_plant_differ() {
+    let step = Page::More.step(31);
+    let walk = walk_with(&step, |mut words| {
+        if words[0] == "view" {
+            let page = format!("{}.html", words[3]);
+            words.extend(["--save".to_owned(), page]);
+        }
+        words
+    });
+    let differ = |file: &str| {
+        let text = std::fs::read_to_string(walk.dir.path().join(file)).unwrap();
+        let document = taktsim_model::parse(&text, taktsim_model::Format::Json).unwrap();
+        let document = document.to_json();
+        let checks = document["checks"].as_array().unwrap().iter();
+        let differ = checks.filter(|check| check["verdict"] == "differs");
+        differ
+            .map(|check| check["row"]["states"][0].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(differ("gap.json"), ["starved"]);
+    assert_eq!(differ("again.json"), Vec::<String>::new());
+    for page in ["gap.json.html", "again.json.html"] {
+        assert!(walk.dir.path().join(page).exists(), "{page}");
+    }
 }
