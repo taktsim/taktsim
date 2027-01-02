@@ -279,6 +279,7 @@ starts from it.
   `view focus` lets an agent point you to a station at a moment. Light and dark, German
   and English, a view for presentations.
 - `view --save`: one run as one web page, for a phone or for somebody without taktsim.
+- `view --fit`: at each station what the model says beside what was measured, and whether they match.
 - As a trial: shapes of your own for machines and products, which move step by step in their
   cycle, in a file `line.shapes.yaml`
   beside `line.yaml` that an agent can write. Any version may change its format. `shapes`

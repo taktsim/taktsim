@@ -357,7 +357,8 @@ pub fn walk(step: &Step) -> Walk {
 /// and `<run-id>` the last ids printed and `<first-id>`, `<second-id>` and `<third-id>`
 /// the experiment ids in the order printed, each exiting with the code its comment
 /// states (0 without one); and every line of each `text` block found in what the
-/// commands of the `sh` block before it printed. `rewrite` may change the words run,
+/// commands of the `sh` block before it printed. What a command prints into a file with
+/// `>` is there for the next one. `rewrite` may change the words run,
 /// for a command too long for a test.
 pub fn walk_with(step: &Step, rewrite: impl Fn(Vec<String>) -> Vec<String>) -> Walk {
     let name = step.name();
@@ -402,7 +403,13 @@ pub fn walk_with(step: &Step, rewrite: impl Fn(Vec<String>) -> Vec<String>) -> W
                     );
                     let mut words = shell_words(&text);
                     assert_eq!(words.remove(0), "taktsim", "{name}: `{line}`");
-                    let words = rewrite(words);
+                    let mut words = rewrite(words);
+                    // `> gap.json` keeps in a file what the command prints, as a shell does it.
+                    let file = words.iter().position(|word| word == ">").map(|at| {
+                        let file = words.split_off(at).pop().unwrap();
+                        assert_ne!(file, ">", "{name}: `{line}` names no file");
+                        file
+                    });
                     let args: Vec<&str> = words.iter().map(String::as_str).collect();
                     let outcome = walk.dir.taktsim(&args);
                     assert_eq!(
@@ -410,6 +417,9 @@ pub fn walk_with(step: &Step, rewrite: impl Fn(Vec<String>) -> Vec<String>) -> W
                         "{name}: `{line}` exits {}, the page says {code}:\n{}{}",
                         outcome.code, outcome.stdout, outcome.stderr
                     );
+                    if let Some(file) = file {
+                        walk.dir.write(&file, &outcome.stdout);
+                    }
                     if let Some(id) = printed_id(&outcome, "Experiment id: ") {
                         walk.experiments.push(id);
                     }

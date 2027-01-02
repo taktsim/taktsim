@@ -69,6 +69,12 @@ run:
 - **The file has changed since:** `taktsim view --run <run_id>`. A stored run stays as it was
   and doesn't follow the file, but it has no shapes: its machines are plain blocks.
 
+To show how well the model fits what the plant measured, keep the answer of `compare` or
+`calibrate` as JSON and give it to `view`: `taktsim view line.yaml --fit gap.json`. Each station
+then shows its simulated and its measured values, and ≠ marks where they don't match. The line has
+to be the one that was compared, with the same values set; after `calibrate` it is the fitted model
+that it wrote. If `taktsim describe view` doesn't list the flag, the program is older than 0.6.0.
+
 ## 5. Where that page can't be opened: save the run as a page
 
 ```sh
