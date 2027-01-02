@@ -1,5 +1,5 @@
 // The texts the page shows (units and numbers are in format.ts), in one place, so that another language is another object of this type.
-import type { OrderState } from './result.ts';
+import type { Factor, OrderState } from './result.ts';
 import type { CalendarState, LineState, PersonState, PieceState } from './run.ts';
 import type { Does } from './waits.ts';
 
@@ -145,7 +145,53 @@ export interface Words {
     /** All parts of an order were scrapped. */
     readonly nothingLeft: string;
     readonly scrapped: (parts: number) => string;
-    readonly more: (orders: number) => string;
+  };
+  /** Shows so many more rows of a list. */
+  readonly more: (rows: number) => string;
+  /** The results at the end of the run. */
+  readonly results: {
+    readonly title: string;
+    /** What the numbers are about. */
+    readonly wholeRun: string;
+    readonly after: (from: string, to: string, how: string) => string;
+    readonly foundInRun: string;
+    readonly asStated: string;
+    readonly tooShort: string;
+    readonly mayBeLonger: string;
+    readonly exact: string;
+    /** From start to finish, on average. */
+    readonly time: string;
+    readonly timeTo: (sink: string) => string;
+    readonly stations: string;
+    readonly factors: Readonly<Record<Factor, string>>;
+    readonly stops: string;
+    readonly lineStops: string;
+    readonly all: string;
+    readonly count: string;
+    readonly average: string;
+    readonly noValue: string;
+    readonly noValueAs: (why: string) => string;
+    readonly nothingToMeasure: string;
+    /** In place of the average length of a stop. */
+    readonly neverCame: string;
+    readonly noneEnded: string;
+    readonly shifts: (calendar: string) => string;
+    readonly inPart: (date: string) => string;
+    /** What a metric is, by the word of its name; `stoppedBy` is of a Line. */
+    readonly metrics: Readonly<Record<string, string>>;
+    readonly stoppedBy: (station: string) => string;
+    readonly statistics: {
+      readonly median: string;
+      readonly within: (share: string) => string;
+      readonly longest: string;
+      readonly shortest: string;
+    };
+    /** What limits a value. */
+    readonly inside: (parts: number, time: string) => string;
+    readonly unjudged: (stations: string) => string;
+    readonly ownAverage: (stations: string) => string;
+    readonly notReported: (what: string, why: string) => string;
+    readonly andOthers: (names: string, others: number) => string;
   };
   readonly scrapped: string;
   readonly parameters: Readonly<Record<string, string>>;
@@ -455,7 +501,57 @@ export const english: Words = {
     left: (parts) => `${parts === 1 ? '1 part' : `${String(parts)} parts`} left, in the line or not yet released`,
     nothingLeft: 'all its parts were scrapped',
     scrapped: (parts) => (parts === 1 ? '1 part scrapped' : `${String(parts)} parts scrapped`),
-    more: (orders) => `Show ${String(orders)} more`,
+  },
+  more: (rows) => `Show ${String(rows)} more`,
+  results: {
+    title: 'Results at the end of the run',
+    wholeRun: 'Over the whole run, not up to the moment shown.',
+    after: (from, to, how) =>
+      `From ${from} to ${to} of the run, not up to the moment shown. What came before is the warm-up, ${how}, and left out.`,
+    foundInRun: 'found in this run',
+    asStated: 'as the model says',
+    tooShort: 'The run is too short to show its warm-up, so these have no value.',
+    mayBeLonger: 'The warm-up may be longer than the run could show: try a longer horizon.',
+    exact: 'The model draws no random numbers, so every run gives these numbers.',
+    time: 'Time from start to finish, on average',
+    timeTo: (sink) => `Time from start to finish at ${sink}, on average`,
+    stations: 'OEE of each station',
+    factors: { availability: 'availability', performance: 'performance', quality: 'quality' },
+    stops: 'Its stops in the run, as a share of planned time',
+    lineStops: 'What stopped the line, as a share of planned time',
+    all: 'all together',
+    count: 'number of stops',
+    average: 'average length',
+    noValue: 'no value',
+    noValueAs: (why) => `no value: ${why}`,
+    nothingToMeasure: 'nothing happened that it could measure',
+    neverCame: 'no value: it never came',
+    noneEnded: 'no value: none has ended',
+    shifts: (calendar) => `Shifts of ${calendar}`,
+    inPart: (date) => `${date}, in part`,
+    metrics: {
+      throughput: 'parts per hour',
+      lead_time: 'time from start to finish',
+      wip: 'parts inside',
+      setup_share: 'changing over',
+      stop_share: 'stopped',
+      stops: 'number of stops',
+      stop_length: 'length of a stop',
+    },
+    stoppedBy: (station) => `stopped by ${station}`,
+    statistics: {
+      median: 'median',
+      within: (share) => `${share} % of parts within`,
+      longest: 'longest',
+      shortest: 'shortest',
+    },
+    inside: (parts, time) =>
+      `${time}: leaves out ${parts === 1 ? 'the 1 part' : `the ${String(parts)} parts`} still inside at the end.`,
+    unjudged: (stations) => `Quality leaves out the parts not yet inspected at the end: ${stations}.`,
+    ownAverage: (stations) =>
+      `No ideal cycle time is stated for ${stations}. So performance is measured against the station’s own average time: about 100 % by construction, with no speed losses counted. State ideal_cycle_time to count them.`,
+    notReported: (what, why) => `Not reported: ${what}: ${why}.`,
+    andOthers: (names, others) => `${names} and ${String(others)} others`,
   },
   scrapped: 'scrapped so far',
   parameters: {

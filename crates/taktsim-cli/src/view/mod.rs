@@ -17,6 +17,7 @@ mod shapes;
 mod shown;
 mod watch;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -53,14 +54,22 @@ const LOOK: Duration = Duration::from_millis(100);
 /// The largest recording kept in memory. Six weeks of the brick line take 104 MB.
 const MAX_RECORDING: usize = 512 * MIB;
 const MIB: usize = 1024 * 1024;
-/// The metrics of a result that the page shows (`viewer/src/result.ts` reads them).
-const SHOWN: [&str; 5] = [
-    "order_on_time()",
-    "order_on_time_in_full()",
-    "order_lateness()",
-    "order_completion()",
-    "order_scrapped()",
+/// The metrics of a result that the page shows, by the word before their parenthesis
+/// (`viewer/src/result.ts` reads them).
+const SHOWN: [&str; 10] = [
+    "order_on_time",
+    "order_on_time_in_full",
+    "order_lateness",
+    "order_completion",
+    "order_scrapped",
+    "oee",
+    "stop_share",
+    "stops",
+    "stop_length",
+    "lead_time",
 ];
+/// What a row per shift shows if the model declares nothing to observe, as the text of `run`.
+const PER_SHIFT: &str = "throughput";
 
 /// Shows the model until a signal comes. A model with errors is shown as its errors; only
 /// one that cannot be read at all ends the command.
@@ -666,13 +675,55 @@ impl Recording {
     }
 }
 
-/// What of a result the page shows, and a saved page keeps: the metrics named in [`SHOWN`], as
-/// they are, and not the same again for each shift.
+/// What of a result the page shows, and a saved page keeps, each part as it is: the metrics
+/// named in [`SHOWN`]; of each shift only what its row shows, which is what the model
+/// declares or else [`PER_SHIFT`]; and what says what the numbers are about.
 fn shown_part(result: &Json) -> Json {
-    let metrics = result["metrics"].as_array().into_iter().flatten();
-    let shown =
-        metrics.filter(|metric| metric["name"].as_str().is_some_and(|m| SHOWN.contains(&m)));
-    Json::object([("metrics", Json::Array(shown.cloned().collect()))])
+    fn listed(of: &Json) -> &[Json] {
+        of.as_array().unwrap_or_default()
+    }
+    let name = |metric: &Json| metric["name"].as_str().unwrap_or_default().to_owned();
+    let word = |metric: &Json| {
+        let name = name(metric);
+        name.split('(').next().unwrap_or_default().to_owned()
+    };
+    let metrics = listed(&result["metrics"]);
+    let shifts = listed(&result["shifts"]);
+    let declared = |metric: &Json| !listed(&metric["observables"]).is_empty();
+    let any_declared = metrics.iter().any(declared);
+    let in_rows = |metric: &&Json| {
+        if any_declared {
+            declared(metric)
+        } else {
+            !shifts.is_empty() && word(metric) == PER_SHIFT
+        }
+    };
+    let rows: BTreeSet<String> = metrics.iter().filter(in_rows).map(name).collect();
+    let shown = metrics
+        .iter()
+        .filter(|metric| SHOWN.contains(&&*word(metric)) || rows.contains(&name(metric)));
+    let of_shifts = shifts.iter().map(|shift| {
+        let of_rows = listed(&shift["metrics"])
+            .iter()
+            .filter(|metric| rows.contains(&name(metric)));
+        let mut kept = shift.as_object().cloned().unwrap_or_default();
+        kept.insert(
+            "metrics".to_owned(),
+            Json::Array(of_rows.cloned().collect()),
+        );
+        Json::Object(kept)
+    });
+    let shown = Json::Array(shown.cloned().collect());
+    let mut kept = BTreeMap::from([("metrics".to_owned(), shown)]);
+    if !shifts.is_empty() {
+        kept.insert("shifts".to_owned(), Json::Array(of_shifts.collect()));
+    }
+    for key in ["unreported", "warm_up"] {
+        if result[key] != Json::Null {
+            kept.insert(key.to_owned(), result[key].clone());
+        }
+    }
+    Json::Object(kept)
 }
 
 fn recording_too_long(purpose: Purpose, limit: usize) -> Failure {

@@ -68,9 +68,12 @@ export function load(): string {
 export const browse = async (): Promise<Browser> =>
   chromium.launch({ args: ['--font-render-hinting=none', '--disable-lcd-text'] });
 
-/** What the program prints as JSON for these arguments. */
-export const answer = (...args: string[]): unknown =>
-  JSON.parse(execFileSync(PROGRAM, [...args, '--format', 'json'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString());
+/** What the program prints for a person. */
+export const printed = (...args: string[]): string =>
+  execFileSync(PROGRAM, args, { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 2 ** 28 }).toString();
+
+/** What it prints as JSON for these arguments. */
+export const answer = (...args: string[]): unknown => JSON.parse(printed(...args, '--format', 'json'));
 
 /** A reference model, or a model as text, with the shapes of its stations and units. */
 export type Shown = string | { readonly text: string; readonly shapes?: string };

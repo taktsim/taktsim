@@ -30,6 +30,8 @@ import { Quality, steps } from './quality.ts';
 import { BlockRecording } from './recording/recording.ts';
 import type { Header } from './recording/recording.ts';
 import type { Result } from './result.ts';
+import { readResults } from './results.ts';
+import type { Results } from './results.ts';
 import { batchesFor, lightMap, SceneBuilder } from './scene.ts';
 import type { Frame } from './scene.ts';
 import { keep, setting } from './settings.ts';
@@ -97,8 +99,8 @@ export class App implements Listener {
   /** What they say, to notice that it changes. */
   #warnedOf = '';
   readonly #answers = new Answers();
-  /** The orders of each run that has ended. */
-  readonly #orders = new WeakMap<BlockRecording, Orders>();
+  /** What came out of each run that has ended, with its orders if it has any. */
+  readonly #results = new WeakMap<BlockRecording, { readonly results: Results; readonly orders: Orders | null }>();
   /** From the hand to the middle of the component it holds. */
   #held: { readonly id: string; readonly x: number; readonly z: number } | null = null;
   /** What a hand is moving, and where it has it. */
@@ -213,12 +215,10 @@ export class App implements Listener {
     this.#playback.finish(errors);
     const { newest } = this.#playback;
     // The same run can come again.
-    if (newest !== null && result !== null && !this.#orders.has(newest)) {
-      const orders = readOrders(newest.document, result);
-      if (orders !== null) {
-        this.#orders.set(newest, orders);
-        if (this.#shown?.recording === newest) this.#shown.panel.tellOrders(orders);
-      }
+    if (newest !== null && result !== null && !this.#results.has(newest)) {
+      const told = { results: readResults(newest.model, result), orders: readOrders(newest.document, result) };
+      this.#results.set(newest, told);
+      if (this.#shown?.recording === newest) this.#tell(newest, this.#shown.panel);
     }
     this.#wake();
   }
@@ -391,12 +391,19 @@ export class App implements Listener {
     };
     const explained = this.#answers.of(recording);
     const panel = new Panel(byId('panel'), recording, this.#words, actions, explained);
-    const orders = this.#orders.get(recording);
-    if (orders !== undefined) panel.tellOrders(orders);
+    this.#tell(recording, panel);
     return {
       labels: new Labels(byId('labels'), recording.model, layout, this.#words, actions, marksOf(explained)),
       panel,
     };
+  }
+
+  /** Shows what came out of a run, if it has ended. */
+  #tell(recording: BlockRecording, panel: Panel): void {
+    const told = this.#results.get(recording);
+    if (told === undefined) return;
+    if (told.orders !== null) panel.tellOrders(told.orders);
+    panel.tellResults(told.results);
   }
 
   #setLanguage(words: Words): void {

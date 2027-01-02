@@ -1,0 +1,33 @@
+# Results to compute by hand, among them some that the run does not have. The press works from 06:00 to 14:00, 50 min for
+# each part, and gets a new tool after each third part, which takes 30 min:
+#
+#   done          after 50, 100, 150, 230, 280, 330, 410 and 460 min; the ninth part is in the press when its shift ends
+#   lead time     a part comes as the one before it leaves, so 50 min, and 80 min for the two that wait for the tool:
+#                 (6 × 50 + 2 × 80) / 8 = 57.5 min
+#   stops         the tool twice, 60 of 480 min of planned time: 12.5 %; a jam would come after 1000 parts, so never
+#   OEE           availability (8 × 50 + 20) / 480 = 87.5 %, performance 8 × 40 / 420 = 76.2 %, quality 100 %: 66.7 %
+#   late shift    no part leaves in it, so it has no lead time, and the run ends in its middle
+format: '1.0'
+model: { name: results-by-hand }
+experiment: { type: terminating, start: '2026-03-02T06:00:00Z', horizon: 12h }
+observe: [lead_time(out), stops(press)]
+components:
+  - { id: press-time, type: ShiftCalendar, pattern: [{ shift: day, days: [mon], from: '06:00', to: '14:00' }] }
+  - id: crew
+    type: ShiftCalendar
+    pattern:
+      - { shift: early, days: [mon], from: '06:00', to: '14:00' }
+      - { shift: late, days: [mon], from: '14:00', to: '22:00' }
+  - { id: in, type: Source }
+  - id: press
+    type: Machine
+    cycle_time: 50min
+    ideal_cycle_time: 40min
+    stops:
+      - { stop: jam, every: { cycles: 1000 }, duration: 5min }
+      - { stop: tool, every: { cycles: 3 }, duration: 30min }
+  - { id: out, type: Sink }
+flow:
+  - [in, press, out]
+shifts:
+  - { calendar: press-time, applies_to: [press], work: pause, repairs: pause }

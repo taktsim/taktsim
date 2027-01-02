@@ -42,6 +42,8 @@ const PEOPLE = { text: example('people/line.yaml') };
 const EQUIPMENT = { text: example('equipment/line.yaml') };
 /** An order of each state at the end of the run. */
 const ORDERS = { text: readFileSync(new URL('../test/four-orders.yaml', import.meta.url), 'utf8') };
+/** Shifts, and a kind of stop that never came. */
+const RESULTS = { text: readFileSync(new URL('../test/results-by-hand.yaml', import.meta.url), 'utf8') };
 /** The file as it was before: other shapes, of another size, for fewer stations. */
 const BEFORE = `format: "0.1"
 shapes:
@@ -128,8 +130,33 @@ const ALL: readonly Picture[] = [
     at: 0.1,
     settings: { theme: 'light', language: 'de' },
     does: async (page) => {
-      await page.click('button.order');
+      await page.click('.orders button.entry');
       await page.locator('.orders').evaluate((list) => {
+        list.scrollIntoView();
+      });
+    },
+  },
+  // The results at the end of a run: of the line with its shifts, and of a station with a stop that never came.
+  {
+    name: 'results',
+    model: RESULTS,
+    at: 0.3,
+    height: 1000,
+    settings: { theme: 'light', language: 'de' },
+    does: async (page) => {
+      await page.locator('.results').evaluate((list) => {
+        list.scrollIntoView();
+      });
+    },
+  },
+  {
+    name: 'results_station',
+    model: RESULTS,
+    at: 0.3,
+    height: 1000,
+    does: async (page) => {
+      await page.click('.station');
+      await page.locator('.results').evaluate((list) => {
         list.scrollIntoView();
       });
     },
