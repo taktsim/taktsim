@@ -83,7 +83,7 @@ const NONE: &str = "–";
 #[must_use]
 pub fn comparison(document: &ComparisonDocument, detail: Detail) -> String {
     let mut text = answer(document);
-    if let Some(parts) = &document.held_out {
+    if let Some(parts) = &document.fit_periods {
         let _ = writeln!(
             text,
             "Compared with the last {} {} only: the checks file keeps them back from a fit to the other {}.",

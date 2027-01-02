@@ -1341,16 +1341,7 @@
           },
           "type": "array"
         },
-        "format": {
-          "const": "taktsim-comparison/2"
-        },
-        "gaps_beyond_threshold": {
-          "description": "How many values have a gap larger than their threshold, whatever their verdict. Alone, such a gap does not make the comparison fail: see `failed_because`.",
-          "maximum": 4294967295,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "held_out": {
+        "fit_periods": {
           "description": "With `fit` in the checks file: which part of the periods was compared. The model is judged by periods that it was not fitted to.",
           "properties": {
             "fitted": {
@@ -1376,6 +1367,15 @@
             "judged"
           ],
           "type": "object"
+        },
+        "format": {
+          "const": "taktsim-comparison/2"
+        },
+        "gaps_beyond_threshold": {
+          "description": "How many values have a gap larger than their threshold, whatever their verdict. Alone, such a gap does not make the comparison fail: see `failed_because`.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
         },
         "not_compared": {
           "description": "States of a compared component that no code of the checks file names.",

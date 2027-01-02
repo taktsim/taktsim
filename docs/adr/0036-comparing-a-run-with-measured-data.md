@@ -270,7 +270,7 @@ gone. A value also has the ends of its gap's interval, its window (`over`) and i
 | `against` | `observations`: the file's SHA-256, its rows, used and unused, its readings, its offsets. A run against a run is `what-if` (ADR-0038) |
 | `checks_file` | its SHA-256. With it, the id and `taktsim_version` a comparison can be made again |
 | `periods` | every compared period with its window and its number of rows |
-| `held_out` | from v0.6, only with `fit` in the checks file: how many periods were judged, and how many were left to the fit (ADR-0073 §1) |
+| `fit_periods` | from v0.6, only with `fit` in the checks file: how many periods are `fitted` and `held_out`, and which were `judged` (ADR-0073 §1) |
 | `error_rate` | §7's claim: `stated`, `judged` (k), `per_value` (absent when k = 0, ADR-0047 §3), `correction`, `assumes` |
 | `checks[]` | one entry per value, in the checks file's order, and within a check by code. `metric`, `row`, `unit`, `data`; `simulated` and `measured` with `value`, `accuracy` and `values` (`null` where undefined, with the reason); `gap` with `value`, `lower`, `upper`, `half_width`, `level`, `degrees_of_freedom`, `method` (over shifts also `spread_ratio`); `threshold`, without `value` where a relative one has no measured value; `over`; `verdict`, `reason`, `gap_beyond_threshold`, `differs_beyond`, `next_step`; and over calendar shifts `per_shift`, each shift's values, shown and not judged |
 | `score` | §7's score of the whole comparison, and in `checks[]` of each value; absent where there is none |

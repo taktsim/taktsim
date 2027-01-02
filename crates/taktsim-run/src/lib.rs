@@ -121,9 +121,10 @@ pub use checks::{CHECKS_FORMAT, checks_schema};
 pub use compare::{CompareRequest, CompareResponse, ObservationSource, compare};
 pub use comparison::{
     Against, COMPARISON_FORMAT, CheckEntry, CheckRef, ChecksFileHash, Compared, ComparisonDocument,
-    Counts, Coverage, CoverageCheck, CoverageWanted, DataEntry, ErrorRate, Gap, HeldOut, NextStep,
-    NotCompared, ObservationsSummary, OrderNotCompared, PeriodEntry, RowEntry, ShiftValue,
-    SideEntry, ThresholdEntry, Undefined, UnusedGroup, comparison_schema, observations_schema,
+    Counts, Coverage, CoverageCheck, CoverageWanted, DataEntry, ErrorRate, FitPeriods, Gap,
+    NextStep, NotCompared, ObservationsSummary, OrderNotCompared, PeriodEntry, RowEntry,
+    ShiftValue, SideEntry, ThresholdEntry, Undefined, UnusedGroup, comparison_schema,
+    observations_schema,
 };
 pub use data_quality::{CheckDataRequest, check_data};
 pub use data_quality_document::{

@@ -99,15 +99,12 @@ fn verdict(document: &CalibrationDocument) -> Vec<String> {
                 Some(_) | None => ("--max-seconds", "time"),
             };
             format!(
-                "No verdict: the search was not done when the {kept} of `{flag}` ran out, after {}. Give it more; enough {kept} to judge the model with {} new seeds is always set aside.",
-                count(runs, "run", "runs"),
+                "No verdict: the search was not done when the {kept} of `{flag}` ran out, {}. Give it more; enough {kept} to judge the model with {} new seeds is always set aside.",
+                when(runs),
                 JUDGING_SEEDS
             )
         }
-        Some("cancelled") => format!(
-            "No verdict: it was stopped after {}.",
-            count(runs, "run", "runs")
-        ),
+        Some("cancelled") => format!("No verdict: it was stopped {}.", when(runs)),
         Some("not_settled") => format!(
             "No verdict: the search still crept on after its 50 rounds ({}). More budget does not help; fewer values, or narrower limits in `within`, can.",
             count(runs, "run", "runs")
@@ -117,6 +114,14 @@ fn verdict(document: &CalibrationDocument) -> Vec<String> {
     std::iter::once(first)
         .chain(stopped_at_limit(document))
         .collect()
+}
+
+/// When the search ended, by the runs it had.
+fn when(runs: u32) -> String {
+    match runs {
+        0 => "before the first set of runs was done".to_owned(),
+        runs => format!("after {}", count(runs, "run", "runs")),
+    }
 }
 
 /// Whether a value differs on these periods.
@@ -390,10 +395,17 @@ fn untold(document: &CalibrationDocument) -> Vec<String> {
         .map(|check| format!("`{}{}`", check.metric, in_brackets(&check.row)))
         .collect();
     let of_none = |value: &&CalibratedValue| value.told == Some(false);
+    let told_by = |metric: &String| {
+        let same = |value: &&CalibratedValue| value.would_tell.as_ref() == Some(metric);
+        let values = document.values.iter().filter(of_none).filter(same);
+        listed(&values.map(name).collect::<Vec<String>>(), "and")
+    };
     for value in document.values.iter().filter(of_none) {
         let name = name(value);
         let said = match (&value.would_tell, &value.told_by, value.growth) {
-            (Some(metric), _, _) => format!("A check of `{metric}` would tell {name}."),
+            (Some(metric), _, _) => {
+                format!("A check of `{metric}` would tell {}.", told_by(metric))
+            }
             (None, None, _) if !no_spread.is_empty() => format!(
                 "Neither the model nor the data vary in {}, so nothing says how much of a gap is chance, and {name} is not fitted to it: the data need periods that differ, or the model its real spread.",
                 listed(&no_spread, "and")
