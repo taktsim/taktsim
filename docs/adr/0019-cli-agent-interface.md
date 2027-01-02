@@ -122,7 +122,6 @@ expression language (ADR-0015) over the fields of a record, in three-valued logi
 | `taktsim check-data <model> <observations> --checks <file>` | what is wrong in measured data, and how much of them can be used (ADR-0075) |
 | `taktsim compare <id> <observations> --checks <file>` | a run or experiment against measured data (ADR-0036 §11) |
 | `taktsim what-if <base> [<other>]` | two runs compared, or the share that reaches a target (ADR-0038) |
-| `taktsim calibrate <model> <observations> --checks <file>` | planned for v0.6: fits the model's numbers to measured data (ADR-0073) |
 | `taktsim stop-costs <model> <observations> --checks <file>` | planned for v0.6: what each stop of one day cost, and how many parts are missing without a reason (ADR-0077) |
 | `taktsim optimize <model>`, `experiment <model> <grid>` | planned for v0.7 |
 | `taktsim sweep <model> --vary <path>=<values>` | one value at several settings (ADR-0070) |
