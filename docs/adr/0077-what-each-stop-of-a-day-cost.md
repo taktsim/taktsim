@@ -1,6 +1,6 @@
 # ADR-0077: What each stop of a day cost
 
-- Status: accepted (2027-01-02, PR #381)
+- Status: accepted (2027-01-02, PR #381); §2, §3 changed 2027-01-02
 - Blocks: M51
 - Amends: spec §4, §5; ADR-0019 §3, §7; ADR-0020 §8; ADR-0067 §2, §3, §5, §6; ADR-0068 §4
 - Evidence: `benchmarks/statistics/adr-0077/`
@@ -49,9 +49,9 @@ recorded:
   `--day` takes its date, or a time in it; without it, the last with rows.
 - **The replay runs from `experiment.start` to the end of that day,** through the days before, so the line
   starts as the evening left it. `fill` is for the first. A calendar's shifts go on as far as the data; a row
-  more than a year after the one before is refused, unless `--day` says which day is meant.
+  over 180 days after the one before is refused without `--day`.
 - **A stop logged in time off is of the day on which it is first played.** One from the working time before the
-  day is played and named, without a cost.
+  day is played and named, without a cost. `stop_costs.outside_day` names those of no day.
 - `--seed` (1..20), `--max-stops` (20, the longest; others are named), `--max-seconds`.
 - Exit 5 when §3 gives no answer, 3 when time ran out, else as `compare`.
 
@@ -63,7 +63,7 @@ recorded:
   which are given, the mean of the daily gaps to the plant is judged by `compare`'s rule.
 - **Unless every check is shown within its threshold, there are neither costs nor missing parts,** but
   `cannot_tell_yet` with the reason (`differs`, `not_shown_within`, `too_few_days`) and the value. So too if
-  the model's orders ran out before the day.
+  the model has no order on the day.
 - At least 10 such days.
 
 ### 4. Missing parts
@@ -84,7 +84,7 @@ recorded:
 ### 5. What a stop cost
 
 - **The parts the day makes more without it, all others as recorded,** to the end of that day.
-- Later stops stay at their times, though the line would jam more. So the cost is too high, by 10 to 44 % in
+- Later stops stay at their times, so the cost is too high, by 10 to 44 % in
   trials, most where stops are frequent. The result says so.
 - Its people are free from its start, for work that is not recorded.
 - **A second cost, `if_waiting`, stands beside it where others may have waited for the same people:** "4

@@ -675,7 +675,7 @@
       "type": "number"
     },
     "reason": {
-      "description": "For `cannot_tell_yet`: `too_few_days`, fewer than 10 ordinary days; `differs`, a check is beyond its threshold on them; `not_shown_within`, one is not shown to be within; `no_count`, the data do not count the day; `no_orders`, the model's orders were all complete before it; or `max_seconds`.",
+      "description": "For `cannot_tell_yet`: `too_few_days`, fewer than 10 ordinary days; `differs`, a check is beyond its threshold on them; `not_shown_within`, one is not shown to be within; `no_count`, the data do not count the day; `no_orders`, the model had none to work on; or `max_seconds`.",
       "type": "string"
     },
     "replayed": {

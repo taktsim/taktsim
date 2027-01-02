@@ -232,7 +232,7 @@ pub struct StopCostsDocument {
     pub answer: String,
     /// For `cannot_tell_yet`: `too_few_days`, fewer than 10 ordinary days; `differs`, a check is
     /// beyond its threshold on them; `not_shown_within`, one is not shown to be within;
-    /// `no_count`, the data do not count the day; `no_orders`, the model's orders were all complete before it; or `max_seconds`.
+    /// `no_count`, the data do not count the day; `no_orders`, the model had none to work on; or `max_seconds`.
     pub reason: Option<String>,
     /// What the line made.
     pub counted: CountedParts,
@@ -436,7 +436,7 @@ const DESCRIBED: [(&str, &str); 27] = [
     ),
     (
         "reason",
-        "For `cannot_tell_yet`: `too_few_days`, fewer than 10 ordinary days; `differs`, a check is beyond its threshold on them; `not_shown_within`, one is not shown to be within; `no_count`, the data do not count the day; `no_orders`, the model's orders were all complete before it; or `max_seconds`.",
+        "For `cannot_tell_yet`: `too_few_days`, fewer than 10 ordinary days; `differs`, a check is beyond its threshold on them; `not_shown_within`, one is not shown to be within; `no_count`, the data do not count the day; `no_orders`, the model had none to work on; or `max_seconds`.",
     ),
     ("counted", "What the line made."),
     (

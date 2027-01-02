@@ -11,6 +11,7 @@ use super::sweep::printed_with;
 use super::what_if::listed;
 use super::words::count;
 use crate::comparison::CheckEntry;
+use crate::stop_costs::OUTSIDE_DAY;
 use crate::stop_costs_document::{CarriedStop, DayParts, StopCost, StopCostsDocument};
 
 /// What a stop of a day cost, for people: it may change in any release.
@@ -53,6 +54,9 @@ fn part_or_parts(x: f64) -> &'static str {
 /// What was made, and what the model makes with the same stops.
 fn head(document: &StopCostsDocument) -> String {
     let stops = match document.stops.len() {
+        0 if document.warnings.iter().any(|w| w.type_name == OUTSIDE_DAY) => {
+            "no stop is recorded in its working time".to_owned()
+        }
         0 if document.from_before.is_empty() => "no stop is recorded".to_owned(),
         0 => "no stop began".to_owned(),
         n => format!("{} recorded", count(n, "stop is", "stops are")),
@@ -156,7 +160,7 @@ fn cannot_tell(document: &StopCostsDocument) -> String {
             )
         }
         Some("no_count") => "Without a count, nothing can be missing.".to_owned(),
-        Some("no_orders") => "The orders of the model were all complete before this day, so it makes nothing on it. Add those of this day.".to_owned(),
+        Some("no_orders") => "The model has no order to work on this day: those released by then were complete before it. If the line had one, add it.".to_owned(),
         _ => "The time ran out before the day was run with its stops. Give it more with `--max-seconds`.".to_owned(),
     };
     format!("So far nothing can be said of what the stops cost. {why}\n")

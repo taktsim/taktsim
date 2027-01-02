@@ -2424,6 +2424,7 @@ Stop 2: 5.9 parts, or 13.8 if stop 3 was waiting for its people (95 %: 12.7 to 1
 All 6 stops together cost 48.6 parts (95 %: 47.2 to 50.1). One by one they add up to 28.6: one stop hid behind another.
 
 A stop's cost is what the day makes more without it, with all others as recorded. It is too high: without the stop the line would have run longer and stopped more often.
+Each 95 % range is for this one day, not for an average day.
 The data of the day also have `no wire` of `Weld 1`, which no check uses. If one is a reason for a stop, add it to the checks.
 ```
 
@@ -2471,6 +2472,7 @@ Stop 2: 6 parts, or 13.8 if stop 3 was waiting for its people (95 %: 12.6 to 15.
 All 7 stops together cost 72.5 parts (95 %: 70.9 to 74.2). One by one they add up to 52.6: one stop hid behind another.
 
 A stop's cost is what the day makes more without it, with all others as recorded. It is too high: without the stop the line would have run longer and stopped more often.
+Each 95 % range is for this one day, not for an average day.
 ```
 
 Now the day is explained, and the missing wire was the worst stop of it. The long blade change at the

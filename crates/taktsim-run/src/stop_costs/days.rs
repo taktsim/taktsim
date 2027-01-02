@@ -20,6 +20,8 @@ pub(super) struct AllDays {
     pub(super) calendar: CalendarShifts,
     /// Those left out by `periods.except`.
     pub(super) except: BTreeSet<u32>,
+    /// When the shifts are that `periods.shifts` leaves out, as start and end.
+    pub(super) left_out: Vec<(i128, i128)>,
     /// Whether they are periods, which hold what happens at their end.
     pub(super) of_periods: bool,
 }
@@ -67,6 +69,7 @@ impl AllDays {
                         shifts: shifts.collect(),
                     },
                     except: except.clone(),
+                    left_out: Vec::new(),
                     of_periods: true,
                 };
                 days.check_between(document)?;
@@ -86,6 +89,8 @@ impl AllDays {
                     shifts: Vec::new(),
                 });
                 let named = found.shifts.len();
+                let others = found.shifts.iter().filter(|s| !shifts.contains(&s.name));
+                let left_out = others.map(|shift| (shift.start, shift.end)).collect();
                 found.shifts.retain(|shift| {
                     shifts.contains(&shift.name)
                         && shift.start >= 0
@@ -97,6 +102,7 @@ impl AllDays {
                 Ok(Self {
                     calendar: found,
                     except: except.clone(),
+                    left_out,
                     of_periods: false,
                 })
             }

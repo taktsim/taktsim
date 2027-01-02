@@ -682,11 +682,117 @@ fn a_planned_stop_is_time_off_for_a_queue() {
     );
 }
 
+/// Stops one looks for on a day and that have no cost are named with their rows, and why.
+#[test]
+fn stops_of_no_day_are_named() {
+    let (model, checks) = in_shifts("", JAM, "");
+    let asked = |model: &str, rows: &str, day: &str| -> (usize, Vec<String>) {
+        let csv = of_shifts(rows);
+        let found = asked(model, &csv, &checks, |r| r.day = Some(day)).unwrap();
+        if !found.warnings.is_empty() && found.stops.is_empty() {
+            let said = text::stop_costs(&found);
+            assert!(
+                said.contains("no stop is recorded in its working time"),
+                "{said}"
+            );
+        }
+        let named = found.warnings.into_iter().map(|one| {
+            assert_eq!(one.type_name, "stop_costs.outside_day");
+            one.message
+        });
+        (found.stops.len(), named.collect())
+    };
+    // The data end before the next shift, and the run begins after the first two.
+    let rows = "2026-03-17T09:00:00Z,Weld,jam,5,min\n2026-03-01T07:00:00Z,Weld,jam,5,min\n2026-03-01T07:30:00Z,Saw,jam,5,min\n";
+    assert_eq!(
+        asked(&model, rows, "2026-03-17"),
+        (0, vec!["no cost is given for 1 stop after the last day of `periods`: `jam` of `weld` (row 14)".to_owned()])
+    );
+    assert_eq!(asked(&model, rows, "2026-03-16"), (0, vec![]));
+    assert_eq!(
+        asked(&model, rows, "2026-03-02"),
+        (0, vec!["no cost is given for 2 stops logged before `experiment.start`: `jam` of `weld` (row 15), `jam` of `saw` (row 16)".to_owned()])
+    );
+    // The saw works through the night, and its stop is over before the shift. One of the
+    // evening before is of that day, and one that goes on into the shift is named as such.
+    let alone = model.replace("applies_to: [saw, weld]", "applies_to: [weld]");
+    let rows = "2026-03-17T05:00:00Z,Saw,jam,10,min\n2026-03-17T05:30:00Z,Saw,jam,40,min\n";
+    assert_eq!(
+        asked(&alone, rows, "2026-03-17"),
+        (
+            0,
+            vec![
+                "no cost is given for 1 stop over before the working time of the day: `jam` of `saw` (row 14)"
+                    .to_owned()
+            ]
+        )
+    );
+    // The weld ends an hour before the saw: a stop after that is of its next day.
+    let early = model
+        .replace("applies_to: [saw, weld]", "applies_to: [saw]")
+        .replace("shifts: [", "shifts: [{calendar: short, applies_to: [weld], work: pause, repairs: pause}, ")
+        .replace(
+            "components:\n",
+            "components:\n- {id: short, type: ShiftCalendar, pattern: [{shift: day, days: [mon, tue, wed, thu, fri], from: \"06:00\", to: \"07:00\"}]}\n",
+        );
+    let rows = "2026-03-16T07:30:00Z,Weld,jam,10,min\n2026-03-17T07:30:00Z,Weld,jam,10,min\n";
+    assert_eq!(asked(&early, rows, "2026-03-16"), (0, vec![]));
+    assert_eq!(
+        asked(&early, rows, "2026-03-17"),
+        (1, vec!["no cost is given for 1 stop whose station does not work again up to the last day of `periods`: `jam` of `weld` (row 15)".to_owned()])
+    );
+    // At the very end of a shift a stop is of the next one, and at its start of that one.
+    let rows = "2026-03-16T08:00:00Z,Weld,jam,10,min\n2026-03-17T06:00:00Z,Saw,jam,10,min\n2026-03-17T08:00:00Z,Weld,jam,10,min\n";
+    assert_eq!(asked(&model, rows, "2026-03-16"), (0, vec![]));
+    assert_eq!(
+        asked(&model, rows, "2026-03-17"),
+        (2, vec!["no cost is given for 1 stop after the last day of `periods`: `jam` of `weld` (row 16)".to_owned()])
+    );
+}
+
+/// With only some shifts or days in `periods`, a stop outside them is named as what it is:
+/// not at all in a shift left out on purpose, else as after the last day.
+#[test]
+fn stops_outside_the_days_of_the_checks_are_told_apart() {
+    let (model, checks) = in_shifts(
+        "",
+        JAM,
+        "}, {shift: late, days: [mon, tue, wed, thu, fri], from: \"08:00\", to: \"10:00\"",
+    );
+    let messages = |model: &str, checks: &str, rows: &str, day: &str| -> Vec<String> {
+        let csv = of_shifts(rows);
+        let found = asked(model, &csv, checks, |r| r.day = Some(day)).unwrap();
+        let of_it = |one: &taktsim_run::Diagnostic| one.type_name == "stop_costs.outside_day";
+        let warnings = found.warnings.into_iter().filter(of_it);
+        warnings.map(|one| one.message).collect()
+    };
+    let early = checks.replace("{calendar: day}", "{calendar: day, shifts: [day]}");
+    let rows = "2026-03-16T09:00:00Z,Weld,jam,5,min\n2026-03-17T09:00:00Z,Weld,jam,5,min\n";
+    for day in ["2026-03-16", "2026-03-17"] {
+        assert_eq!(messages(&model, &early, rows, day), [""; 0]);
+    }
+    // The saw works round the clock: what comes after the late shift is of no day.
+    let alone = model.replace("applies_to: [saw, weld]", "applies_to: [weld]");
+    let rows = "2026-03-17T09:00:00Z,Saw,jam,5,min\n2026-03-17T11:00:00Z,Saw,jam,5,min\n";
+    assert_eq!(
+        messages(&alone, &early, rows, "2026-03-17"),
+        ["no cost is given for 1 stop after the last day of `periods`: `jam` of `saw` (row 15)"]
+    );
+    // Eleven periods, and a row of a twelfth.
+    let csv = data(57, &[("Weld", "jam", 20, 5)]);
+    let checks = CHECKS.replace("count: 12", "count: 11");
+    let found = asked(&line("", JAM, JAM), &csv, &checks, |_| {}).unwrap();
+    assert_eq!(
+        found.warnings[0].message,
+        "no cost is given for 1 stop after the last day of `periods`: `jam` of `weld` (row 13)"
+    );
+}
+
 /// A year that was typed wrong is named with its row, unless `--day` says which day is meant.
 #[test]
-fn a_row_a_year_later_is_refused() {
+fn a_row_long_after_the_others_is_refused() {
     let (model, checks) = in_shifts("", JAM, "");
-    for year in ["2062", "2250"] {
+    for year in ["2027", "2062", "2250"] {
         let csv = of_shifts(&format!("{year}-03-17T06:30:00Z,Weld,jam,10,min\n"));
         assert_eq!(
             asked(&model, &csv, &checks, |_| {}).unwrap_err(),
@@ -705,30 +811,76 @@ fn a_row_a_year_later_is_refused() {
 #[test]
 fn orders_that_run_out_are_named() {
     let (model, checks) = in_shifts("", JAM, "");
-    let asked = |parts: u32| {
+    let of = |parts: u32, more: &str, csv: &str| {
         let model = model.replace(
             "components:\n",
-            &format!("orders: [{{id: A, quantity: {parts} parts, release: \"2026-03-02\", due: \"2026-03-17\"}}]\ncomponents:\n"),
+            &format!("orders: [{{id: A, quantity: {parts} parts, release: \"2026-03-02\", due: \"2026-03-17\"}}{more}]\ncomponents:\n"),
         );
         let model = model.replace("type: Source", "type: Source, releases: orders");
-        let csv = of_shifts("2026-03-17T06:30:00Z,Weld,jam,10,min\n");
-        asked(&model, &csv, &checks, |_| {}).unwrap()
+        asked(&model, csv, &checks, |_| {}).unwrap()
     };
+    let csv = of_shifts("2026-03-17T06:30:00Z,Weld,jam,10,min\n");
+    let asked = |parts: u32, more: &str| of(parts, more, &csv);
     let names = |found: &StopCostsDocument| -> Vec<String> {
         let warnings = found.warnings.iter();
         warnings.map(|one| one.type_name.clone()).collect()
     };
     // Eleven shifts of 120 parts and an hour of the twelfth.
-    let within = asked(1380);
+    let within = asked(1380, "");
     assert_eq!(names(&within), ["stop_costs.orders_done"]);
     assert!(within.has_an_answer(), "{:?}", within.reason);
-    let before = asked(1310);
+    let before = asked(1310, "");
     assert_eq!(before.reason.as_deref(), Some("no_orders"));
     assert_eq!(names(&before), ["stop_costs.orders_done"]);
     assert!(before.stops.iter().all(|stop| stop.cost.is_none()));
-    assert!(text::stop_costs(&before).contains("complete before this day"));
-    let enough = asked(2000);
+    assert!(text::stop_costs(&before).contains("complete before it"));
+    let enough = asked(2000, "");
     assert_eq!(names(&enough), [""; 0]);
+    // A later order does not fill the gap.
+    let later = ", {id: B, quantity: 9 parts, release: \"2026-03-20\", due: \"2026-03-21\"}";
+    let gap = asked(1310, later);
+    assert_eq!(gap.reason.as_deref(), Some("no_orders"));
+    assert_eq!(names(&gap), ["stop_costs.orders_done"]);
+    assert!(gap.stops.iter().all(|stop| stop.cost.is_none()));
+    assert_eq!(
+        gap.warnings[0].message,
+        "from 2026-03-16T07:51:00Z to the end of the day the model had no order, and what it makes without one is not what the line made; the next, `B`, is released at 2026-03-20T00:00:00Z"
+    );
+    assert!(asked(1380, later).has_an_answer());
+    assert_eq!(names(&asked(1380, later)), ["stop_costs.orders_done"]);
+    // Planned day by day and done a little early, the model makes what the line made.
+    let planned = of(1438, later, &of_shifts(""));
+    assert_eq!(planned.answer, "explained", "{:?}", planned.missing);
+    assert_eq!(
+        planned.warnings[0].message,
+        "from 2026-03-17T07:59:00Z to the end of the day the model had no order; the next, `B`, is released at 2026-03-20T00:00:00Z"
+    );
+    // On a day without an order the line made nothing either.
+    let idle = of(
+        1310,
+        "",
+        &of_shifts("").replace("59:00Z,Line,good,117", "59:00Z,Line,good,0"),
+    );
+    assert_eq!(idle.reason.as_deref(), Some("no_orders"));
+    assert!(
+        !idle.warnings[0]
+            .message
+            .contains("is not what the line made")
+    );
+    // Before the first of them there is none either.
+    let late = model
+        .replace("components:\n", "orders: [{id: A, quantity: 9 parts, release: \"2026-03-20\", due: \"2026-03-21\"}]\ncomponents:\n")
+        .replace("type: Source", "type: Source, releases: orders");
+    let early = self::asked(&late, &csv, &checks, |_| {}).unwrap();
+    assert_eq!(
+        early.warnings[0].message,
+        "up to the end of the day the model had no order, and what it makes without one is not what the line made; the next, `A`, is released at 2026-03-20T00:00:00Z"
+    );
+    // One that is released on the day leaves work to do.
+    let on_the_day = later
+        .replace("20\"", "17T07:00\"")
+        .replace("9 parts", "200 parts");
+    assert_eq!(names(&asked(1380, &on_the_day)), [""; 0]);
 }
 
 /// A stop longer than any run is played to the run's end.
