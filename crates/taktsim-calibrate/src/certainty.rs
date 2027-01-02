@@ -47,6 +47,29 @@ pub struct Certainty {
     intervals: Vec<(f64, f64)>,
     stops_mattering: Vec<usize>,
     covariance: Vec<Vec<f64>>,
+    slopes: Vec<Vec<f64>>,
+    seen: Vec<Option<Seen>>,
+}
+
+/// Where a search saw what a factor does: two of its caller's answers, which differ in this
+/// factor alone. A caller that kept more of its model than the checks can read there what else
+/// the factor changes; see [`Certainty::growth_with`].
+///
+/// ```
+/// use taktsim_calibrate::Seen;
+///
+/// let seen = Seen { from: 4, to: 6, moved: 0.0953 }; // a tenth more, as a logarithm
+/// assert_ne!(seen.from, seen.to);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Seen {
+    /// The answer that the factor was changed in, counted from 0: that of the last place the
+    /// slopes were read at.
+    pub from: u32,
+    /// The answer with this factor changed.
+    pub to: u32,
+    /// How far, as the difference of its logarithms.
+    pub moved: f64,
 }
 
 /// The certainty as the slopes at the end have it, and what it takes to hold it against the
@@ -65,6 +88,7 @@ impl Estimate {
         at: &[f64],
         checks: &[Check],
         slopes: &[Vec<f64>],
+        seen: &[Option<Seen>],
     ) -> Result<Self, CalibrateError> {
         let all: Vec<usize> = (0..at.len()).collect();
         let by_checks = normal(slopes, &all);
@@ -97,6 +121,8 @@ impl Estimate {
                     .collect(),
                 stops_mattering: Vec::new(),
                 covariance,
+                slopes: slopes.to_vec(),
+                seen: seen.to_vec(),
             },
             half_widths,
             moves,
@@ -156,6 +182,43 @@ impl Certainty {
     #[must_use]
     pub fn growth(&self) -> &[f64] {
         &self.growth
+    }
+
+    /// For each factor where the search saw last what it does; `None` if the model gave no value
+    /// with it changed.
+    ///
+    /// ```
+    /// # use taktsim_calibrate::Certainty;
+    /// fn can_be_asked_for_more(sure: &Certainty) -> bool { sure.seen().iter().all(Option::is_some) }
+    /// ```
+    #[must_use]
+    pub fn seen(&self) -> &[Option<Seen>] {
+        &self.seen
+    }
+
+    /// The [`growth`](Self::growth) if there were `more` checks: for each how it, in its
+    /// standard errors, changes with the logarithm of each factor. So a caller finds the check
+    /// that would tell two factors apart.
+    ///
+    /// ```
+    /// use taktsim_calibrate::{Answer, Bounds, CalibrateError, Check, search};
+    ///
+    /// // Two stations in turn, and only their sum is measured.
+    /// let fitted = search(&[Bounds::new(0.5, 2.0)?; 2], |f| {
+    ///     let sum = 30.0 * f[0] + 30.0 * f[1];
+    ///     let check = Check::new(&[Some(sum - 1.0), Some(sum + 1.0)], &[Some(65.0), Some(67.0)])?;
+    ///     Ok::<_, CalibrateError>(Answer::Checks(vec![check]))
+    /// })?;
+    /// let sure = fitted.certainty().unwrap();
+    /// // A check of the first alone tells both.
+    /// assert!(sure.growth_with(&[vec![30.0, 0.0]]).iter().all(|&growth| growth < 10.0));
+    /// assert_eq!(sure.growth_with(&[]), sure.growth());
+    /// # Ok::<(), CalibrateError>(())
+    /// ```
+    #[must_use]
+    pub fn growth_with(&self, more: &[Vec<f64>]) -> Vec<f64> {
+        let all: Vec<Vec<f64>> = self.slopes.iter().chain(more).cloned().collect();
+        (0..self.growth.len()).map(|i| growth(&all, i)).collect()
     }
 
     /// Whether factor `i` is not told: its growth is above [`MOST_GROWTH`], or its interval

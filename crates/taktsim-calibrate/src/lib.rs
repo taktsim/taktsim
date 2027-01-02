@@ -41,7 +41,7 @@ mod linear;
 mod search;
 
 pub use bounds::Bounds;
-pub use certainty::{Certainty, LEAST_OF_THE_WAY, MOST_GROWTH};
+pub use certainty::{Certainty, LEAST_OF_THE_WAY, MOST_GROWTH, Seen};
 pub use check::Check;
 pub use error::CalibrateError;
 pub use search::{Answer, Ended, Fitted, search};
