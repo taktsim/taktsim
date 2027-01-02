@@ -689,7 +689,10 @@ fn shown_part(result: &Json) -> Json {
     };
     let metrics = listed(&result["metrics"]);
     let shifts = listed(&result["shifts"]);
-    let declared = |metric: &Json| !listed(&metric["observables"]).is_empty();
+    // No shift has the orders, so a model that declares only them shows `PER_SHIFT` too.
+    let declared = |metric: &Json| {
+        !listed(&metric["observables"]).is_empty() && !word(metric).starts_with("order_")
+    };
     let any_declared = metrics.iter().any(declared);
     let in_rows = |metric: &&Json| {
         if any_declared {

@@ -1,0 +1,18 @@
+# A run whose every number is about a time without work: the press works on Monday from 06:00 to 14:00, and the warm-up
+# ends at 15:00. So the document has no OEE, no time from start to finish and no share of planned time, and a saved page
+# has only the number of stops, 0. The press stopped four times before, after 100, 200, 300 and 400 cycles.
+format: '1.0'
+model: { name: after-warm-up }
+experiment: { type: steady_state, warm_up: 9h, horizon: 20h, start: '2026-03-02T06:00:00Z' }
+observe: [stops(press)]
+components:
+  - id: day
+    type: ShiftCalendar
+    pattern: [{ shift: day, days: [mon], from: '06:00', to: '14:00' }]
+  - { id: in, type: Source }
+  - { id: press, type: Machine, cycle_time: 1min, stops: [{ stop: tool, every: { cycles: 100 }, duration: 10min }] }
+  - { id: out, type: Sink }
+flow:
+  - [in, press, out]
+shifts:
+  - { calendar: day, applies_to: [press], work: pause, repairs: pause }

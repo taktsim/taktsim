@@ -181,6 +181,7 @@ export interface Words {
     readonly inPart: (date: string) => string;
     /** What a metric is, by the word of its name; `stoppedBy` is of a Line. */
     readonly metrics: Readonly<Record<string, string>>;
+    readonly longestStop: string;
     readonly stoppedBy: (station: string) => string;
     readonly statistics: {
       readonly median: string;
@@ -529,7 +530,7 @@ export const english: Words = {
     noValueAs: (why) => `no value: ${why}`,
     nothingToMeasure: 'nothing happened that it could measure',
     neverCame: 'no value: it never came',
-    noneEnded: 'no value: none has ended',
+    noneEnded: 'no value: none ended in this time',
     shifts: (calendar) => `Shifts of ${calendar}`,
     inPart: (date) => `${date}, in part`,
     metrics: {
@@ -539,8 +540,9 @@ export const english: Words = {
       setup_share: 'changing over',
       stop_share: 'stopped',
       stops: 'number of stops',
-      stop_length: 'length of a stop',
+      stop_length: 'average length of a stop',
     },
+    longestStop: 'longest stop',
     stoppedBy: (station) => `stopped by ${station}`,
     statistics: {
       median: 'median',
