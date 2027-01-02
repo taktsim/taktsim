@@ -135,6 +135,24 @@ fn a_unit_at_a_station_has_left_what_is_stated() {
     }
 }
 
+/// A stated `left` takes no draw: the first drawn cycle is the same one, with a unit under
+/// way before it and without.
+#[test]
+fn a_stated_rest_leaves_the_draws_to_the_others() {
+    let waiting = "at: buf, variant: light";
+    let first_drawn = |entries: &[&str]| {
+        let yaml = buffered(&fill(entries)).replace(
+            "cycle_time: 10s",
+            "cycle_time: {dist: uniform, min: 5s, max: 20s}",
+        );
+        let times = times(&run(&yaml, 1));
+        times[entries.len() - 1] - if entries.len() == 2 { 4.0 } else { 0.0 }
+    };
+    let alone = first_drawn(&[waiting]);
+    let after = first_drawn(&["at: m, variant: heavy, left: 4s", waiting]);
+    assert!((alone - after).abs() < 1e-6, "{alone} and {after}");
+}
+
 /// A cycle of a person's load of 30 s, 1 min of work and 15 s of unloading: a unit with
 /// `left` is loaded already, and one that is finished waits only for its unloading.
 #[test]
@@ -270,6 +288,32 @@ fn an_assembly_goes_on_with_its_product_and_the_parts_beside_it() {
     assert_eq!(at_start(&r).len(), 6);
 }
 
+/// Only the unit in its cycle says what an Assembly is set up for, not the parts that lie
+/// beside it: a heavy vehicle is under way, and the next frame is a light one. So the
+/// order of the two entries says nothing, and the changeover of 1 min comes after 30 s.
+#[test]
+fn parts_beside_an_assembly_do_not_set_it_up() {
+    let vehicle = "at: asm, material: vehicle, variant: heavy, left: 30s";
+    let frame = "at: asm, material: frame, variant: light";
+    let bolts = "at: asm, material: bolt, quantity: 6 parts";
+    for entries in [[vehicle, frame, bolts], [bolts, frame, vehicle]] {
+        let yaml = model(
+            "5min",
+            &[
+                "id: frames, type: Source, material: frame, sequence: [light, heavy], \
+                 interarrival: 1h",
+                "id: bolts, type: Source, material: bolt, interarrival: 20s",
+                "id: asm, type: Assembly, produces: vehicle, cycle_time: 2min, \
+                 setup: {per_variant: 1min}",
+                SINK,
+            ],
+            "[frames, asm, sink], [bolts, asm]",
+            &format!("{FRAMES}\n{}", fill(&entries)),
+        );
+        assert_eq!(delivered(&run(&yaml, 1)), ["30 heavy", "210 light"]);
+    }
+}
+
 /// A Split has 5 s left of a panel, and gives four boards then, which are worked on for 10 s
 /// each.
 #[test]
@@ -347,6 +391,25 @@ fn a_takt_begins_with_the_run() {
     assert_eq!(times(&run(&yaml, 1)), [60.0, 180.0, 240.0, 300.0]);
 }
 
+/// Also for units that are finished when the run starts: the first leaves after the whole
+/// takt, and the second after two.
+#[test]
+fn finished_units_wait_for_the_first_takt() {
+    let yaml = model(
+        "150s",
+        &[
+            "id: source, type: Source, interarrival: 1h",
+            "id: a, type: Machine, cycle_time: 5s",
+            "id: b, type: Machine, cycle_time: 5s",
+            "id: line, type: Line, stations: [a, b], takt: 1min",
+            SINK,
+        ],
+        "[source, a, b, sink]",
+        &fill(&["at: b, left: 0s", "at: a, left: 0s"]),
+    );
+    assert_eq!(times(&run(&yaml, 1)), [60.0, 120.0]);
+}
+
 /// Two stations of 10 s that change over together in 1 min, and a heavy one in the second.
 /// The line is set up for it: the light one waits until it has left at 10 s, and for the
 /// setup until 70 s.
@@ -382,6 +445,10 @@ fn a_fill_is_of_the_model_and_not_of_the_system() {
     assert_ne!(one.0, empty.hash());
     assert_eq!(one.1, two.1);
     assert_eq!(one.1, empty.system_hash());
+    // How far along a unit is, is part of the model too.
+    let left = hashes(&["at: m, variant: light, left: 5s"]);
+    assert_ne!(left.0, hashes(&["at: m, variant: light, left: 9s"]).0);
+    assert_ne!(left.0, hashes(&["at: m, variant: light"]).0);
     // The order of the entries is the order in which the units came.
     let turned = hashes(&["at: buf, variant: heavy", "at: buf, variant: light"]);
     let model = load(&buffered(&fill(&[

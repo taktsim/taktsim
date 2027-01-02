@@ -24,7 +24,7 @@ fill:
   (ADR-0020 §8). Next Monday's parts do not make another line, so a model that `calibrate` has fitted
   stays fitted. In the main file only; `--set` does not reach it.
 - `at` is a Buffer, Machine, Assembly, Inspection or Split. `quantity` is 1 if left out, `priority` 0.
-- `variant` is needed where units can have several, and `material` in every model with materials.
+- `variant` is needed where the model has several, and `material` in every model with materials.
 - The entries of one place are in the order in which the units came there. So their order has a
   meaning, and is kept.
 - Without `fill` a run starts empty, as before.
@@ -36,7 +36,7 @@ fill:
 - **Without `left` a whole cycle begins with the run**, drawn as any other. Whoever does not know how
   far a unit was states nothing wrong by more than one cycle.
 - Time off, people and stops act on it as on any cycle.
-- A station with a `setup` is set up for its first entry. What it was set up for when empty cannot be
+- A station with a `setup` is set up for the first unit in its cycle. What it was set up for when empty cannot be
   stated: the first unit then costs no changeover, as before.
 
 ### 3. What else a unit brings
@@ -79,6 +79,7 @@ model states are there, each at its place. From then on conservation counts them
 ### 7. Limits
 
 - A cycle under way counts as a whole one in the performance of OEE: at most one cycle per place too many.
+- A finished unit still has the piece that its station `uses`, so two of them cannot share one.
 - The clocks of stops begin with the run, so how long ago the last one was cannot be stated. Nor can a
   stop or a changeover under way, pieces a Split has already given, units on their way back to
   rework, or the rest of a takt.

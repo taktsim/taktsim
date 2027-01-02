@@ -232,7 +232,7 @@ pub fn compare<D: Domain>(
     warnings.extend(orders_not_in_model(&checks, &rows, &frame));
     warnings.extend(coverage.map(beyond_readings_warning));
     let k = judged.k;
-    let assumes = assumptions(&checks, &frame, &judged.assumes, stored.sequential);
+    let assumes = assumptions(&checks, &frame, &judged.assumes, &stored);
     let result = ComparisonDocument {
         passed,
         failed_because,
@@ -329,18 +329,21 @@ fn observed(
 /// a value the model holds constant, ADR-0042 §4, and runs that stopped sequentially),
 /// then what the two sides are taken to mean (codes left out of the measured shares,
 /// then the conventions of an OEE figure, ADR-0039 §10).
-fn assumptions(checks: &Checks, frame: &Frame, judged: &[String], sequential: bool) -> Vec<String> {
+fn assumptions(checks: &Checks, frame: &Frame, judged: &[String], stored: &Stored) -> Vec<String> {
     let mut assumes = match frame.kind {
         FrameKind::Every { .. } => vec![
             "each period is like one run of the model, starting as it starts".to_owned(),
             "periods are independent of each other".to_owned(),
+        ],
+        FrameKind::Shifts(_) if !stored.model.document().fill().is_empty() => vec![
+            "the measured shifts, together, are distributed as the same shifts of one run of the model from its start; the run starts with the units of its `fill` (ADR-0076), as the line did".to_owned(),
         ],
         FrameKind::Shifts(_) => vec![
             "the measured shifts, together, are distributed as the same shifts of one run of the model from its start; the run starts empty (ADR-0027), so the first shifts are left out with `except` when the line takes them to fill".to_owned(),
         ],
     };
     assumes.extend(judged.iter().cloned());
-    if sequential {
+    if stored.sequential {
         assumes.push(
             "the runs stopped sequentially, so the level is nominal (ADR-0025 §7)".to_owned(),
         );
