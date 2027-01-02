@@ -75,15 +75,15 @@ recorded:
 - **The runs alone must not judge it:** with a cycle time 1 % too short they found
   some on 41 % of good days, this rule on 3 %.
 - **An incomplete list looks like missing parts:** with a tenth of the stops not listed, on 13 % of days. So an
-  unlisted stop is named first, and `stop_costs.uneven_days` warns if the gaps of
-  the ordinary days vary more than the runs: a ratio of variances above the 95 % point of χ²/(p − 1). It refuses
-  nothing: a good model sets it off in 6 % of cases.
+  unlisted stop is named first, and `stop_costs.uneven_days` warns if their gaps
+  vary more than the runs: a ratio of variances above the 95 % point of χ²/(p − 1). A good
+  model sets it off in 6 % of cases.
 
 ### 5. What a stop cost
 
 - **The parts the day makes more without it, all others as recorded,** to the end of that day.
 - Later stops stay at their times, though the line would jam more. So the cost is too high, by 10 to 44 % in
-  trials. The result says so, without a number.
+  trials, most where stops are frequent. The result says so.
 - Its people are free from its start, for work that is not recorded.
 - **A second cost, `if_waiting`, stands beside it where others may have waited for the same people:** "4
   parts, or 7 if the jam at the saw was waiting for them". One waited if it began while the whole group was at

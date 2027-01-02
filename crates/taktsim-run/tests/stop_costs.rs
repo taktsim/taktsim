@@ -415,3 +415,130 @@ fn a_stop_without_a_length_is_named() {
     assert_eq!(found.stops.len(), 1);
     assert_eq!(found.warnings[0].type_name, "stop_costs.no_length");
 }
+
+/// The clocks go forward at 02:00, three hours in: a stop is said in the local time it had.
+#[test]
+fn a_stop_after_a_clock_change_keeps_its_local_time() {
+    let model = line("", JAM, JAM).replace(
+        "start: \"2026-03-02T00:00:00Z\"",
+        "start: \"2026-03-29T01:00:00+01:00\", offset_changes: [\"2026-03-29T03:00:00+02:00\"]",
+    );
+    let csv = data(47, &[("Weld", "jam", 10, 10)]).replace("2026-03-02T", "2026-03-29T");
+    let found = ask(&model, &csv, |_| {}).unwrap();
+    assert_eq!(found.from, "2026-03-29T13:00:00+02:00");
+    assert_eq!(found.stops[0].from, "2026-03-29T13:10:30+02:00");
+}
+
+/// Ten ordinary days of an hour, with gaps of 2 and 4 in turn, before a Saturday of `hours`.
+#[allow(clippy::unwrap_used)] // Test helper.
+fn saturday(to: &str, made: u32) -> StopCostsDocument {
+    let model = line("", JAM, JAM)
+        .replace("start: \"2026-03-02", "start: \"2026-02-27")
+        .replace("components:\n", &format!("components:\n- {{id: day, type: ShiftCalendar, pattern: [{{shift: day, days: [mon, tue, wed, thu, fri], from: \"06:00\", to: \"07:00\"}}, {{shift: short, days: [sat], from: \"06:00\", to: \"{to}\"}}]}}\n"))
+        + "shifts: [{calendar: day, applies_to: [saw, weld], work: pause, repairs: pause}]\n\
+           exceptions: [{date: \"2026-02-28\", calendar: day, closed: true}]\n";
+    let checks = CHECKS.replace("{every: 1h, count: 12}", "{calendar: day}");
+    let mut csv =
+        "timestamp,entity,signal,value,unit\n2026-02-27T06:20:00Z,Line,good,57,parts\n".to_owned();
+    for (at, day) in [2, 3, 4, 5, 6, 9, 10, 11, 12, 13].into_iter().enumerate() {
+        let made = if at % 2 == 0 { 58 } else { 56 };
+        let _ = writeln!(csv, "2026-03-{day:02}T06:20:00Z,Line,good,{made},parts");
+    }
+    let _ = writeln!(csv, "2026-03-14T06:20:00Z,Line,good,{made},parts");
+    asked(&model, &csv, &checks, |_| {}).unwrap()
+}
+
+/// The usual gap is 3 in an hour. What a day strays, 2.501 in an hour, counts twice in two
+/// hours, and by the root of a half in half an hour.
+#[test]
+fn a_longer_and_a_shorter_day_have_their_own_usual_gap() {
+    for (to, made, hours, half) in [
+        ("08:00", 114, 2.0, 2.501 * 2.0),
+        ("06:30", 28, 0.5, 2.501 * 0.5_f64.sqrt()),
+    ] {
+        let found = saturday(to, made);
+        assert_eq!(found.ordinary_days.days.len(), 10);
+        near(found.planned_hours, hours);
+        near(found.usual_gap.as_ref().unwrap().parts, 3.0 * hours);
+        let missing = found.missing.as_ref().unwrap();
+        let found = missing.upper.unwrap() - missing.value;
+        assert!((found - half).abs() < 2e-3, "{found} is not {half}");
+    }
+}
+
+/// The model's own runs stray by less than a part, and the line by three in turn.
+#[test]
+fn days_that_stray_more_than_the_runs_are_warned_of() {
+    let model = line("", JAM, JAM).replace(
+        "id: weld, type: Machine, cycle_time: 1min",
+        "id: weld, type: Machine, cycle_time: {dist: lognormal, mean: 1min, sigma: 0.05}",
+    );
+    let even = data(50, &[("Weld", "jam", 10, 10)]);
+    let uneven = even
+        .replace("good,58", "good,61")
+        .replace("good,56", "good,55");
+    let found = ask(&model, &uneven, |_| {}).unwrap();
+    let usual = found.usual_gap.as_ref().unwrap();
+    assert!(usual.varies.unwrap() > usual.varies_above, "{usual:?}");
+    assert_eq!(found.warnings[0].type_name, "stop_costs.uneven_days");
+}
+
+/// Why the second cost is not said, for the stops of `saw` and `weld` by one fitter, of
+/// which the later would else have waited.
+#[test]
+fn a_second_cost_only_where_the_queue_can_be_told() {
+    let calendar = |breaks: &str| {
+        format!(
+            "{FITTER}- {{id: day, type: ShiftCalendar, pattern: [{{shift: day, days: [mon], from: \"00:00\", to: \"12:00\"{breaks}}}]}}\n"
+        )
+    };
+    let shifts = "shifts: [{calendar: day, applies_to: [fitters], work: pause}]\n";
+    let whole_day = line(&calendar(""), JAM_BY, JAM_BY) + shifts;
+    let with_break = line(
+        &calendar(", breaks: [{from: \"11:15\", to: \"11:16\"}]"),
+        JAM_BY,
+        JAM_BY,
+    ) + shifts;
+    let sick = whole_day.replace("people: 1}", "people: 1, missing: 5%}");
+    let loads = line(FITTER, JAM_BY, JAM_BY).replace(
+        "id: saw, type: Machine, cycle_time: 1min",
+        "id: saw, type: Machine, cycle_time: 59s, load: {time: 1s, by: fitters}",
+    );
+    let csv = data(37, &[("Saw", "jam", 10, 10), ("Weld", "jam", 12, 18)]);
+    for (model, why_not) in [
+        (&whole_day, None),
+        (&with_break, Some("time_off")),
+        (&sick, Some("time_off")),
+        (&loads, Some("other_tasks")),
+    ] {
+        let found = ask(model, &csv, |_| {}).unwrap();
+        let saw = stop(&found, 1);
+        assert_eq!(saw.no_if_waiting.as_deref(), why_not, "{model}");
+        assert_eq!(saw.if_waiting.is_none(), why_not.is_some());
+    }
+    let at_once = data(37, &[("Saw", "jam", 10, 10), ("Weld", "jam", 10, 18)]);
+    let found = ask(&line(FITTER, JAM_BY, JAM_BY), &at_once, |_| {}).unwrap();
+    for number in [1, 2] {
+        let why_not = stop(&found, number).no_if_waiting.as_deref();
+        assert_eq!(why_not, Some("same_start"));
+    }
+}
+
+/// How long the weld is down is given by its list, not by the model: a log of states that
+/// says something else there does not make the model wrong.
+#[test]
+fn the_states_of_a_station_with_a_list_are_not_judged() {
+    let checks = CHECKS.to_owned()
+        + "- {metric: state_shares(weld), data: {entity: Weld, signal: state, kind: held}, states: {\"1\": busy, \"5\": down}, threshold: {relative: 60%}}\n";
+    let mut csv = data(47, &[("Weld", "jam", 10, 10)]);
+    for hour in 0..12 {
+        for (minute, state) in [(0, 1), (40 + hour % 2, 5)] {
+            let _ = writeln!(
+                csv,
+                "2026-03-02T{hour:02}:{minute:02}:00Z,Weld,state,{state},1"
+            );
+        }
+    }
+    let found = asked(&line("", JAM, JAM), &csv, &checks, |_| {}).unwrap();
+    assert!(found.has_an_answer(), "{:?}", found.ordinary_days.checks);
+}
