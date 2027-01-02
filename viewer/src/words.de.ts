@@ -333,12 +333,12 @@ export const german: Words = {
       not_shown_within: () =>
         'Was die Stillstände gekostet haben, ist noch nicht zu sagen: Die gewöhnlichen Tage davor sind zu wenige, um zu zeigen, dass das Modell zur Linie passt.',
       no_orders: () =>
-        'Die Aufträge des Modells waren alle vor diesem Tag fertig, also macht es an ihm nichts. Trage die dieses Tages ein.',
+        'Das Modell hat an diesem Tag keinen Auftrag: Die bis dahin freigegebenen waren vorher fertig. Hatte die Linie einen, trage ihn ein.',
       no_count: () => 'Ohne eine Zählung der Teile ist nicht zu sagen, ob welche fehlen.',
       max_seconds: () => 'Die Zeit war um, bevor der Tag gespielt war. Gib mit --max-seconds mehr.',
     },
     noAnswer: 'Was die Stillstände gekostet haben, ist nicht zu sagen.',
-    none: 'An diesem Tag ist kein Stillstand notiert.',
+    none: 'In der Arbeitszeit dieses Tages ist kein Stillstand notiert.',
     fromBefore: (station, reason, time) =>
       `An ${station} begann ${reason} vor diesem Tag, ${time}, und ging in ihn hinein. Das wird mitgespielt, ist aber weder in den Kosten noch in ihrer Summe.`,
     list: (stops, costs) => `${wieViele(stops)}${costs ? ' und die Teile, die jeder gekostet hat' : ''}`,

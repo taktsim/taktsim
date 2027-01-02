@@ -686,12 +686,12 @@ export const english: Words = {
       not_shown_within: () =>
         'What the stops cost can’t be told yet: the ordinary days before are too few to show that the model matches the line.',
       no_orders: () =>
-        'The orders of the model were all complete before this day, so it makes nothing on it. Add those of this day.',
+        'The model has no order to work on this day: those released by then were complete before it. If the line had one, add it.',
       no_count: () => 'Without a count of the parts nothing can be said of what is missing.',
       max_seconds: () => 'The time ran out before the day was played. Give it more with --max-seconds.',
     },
     noAnswer: 'What the stops cost can’t be told.',
-    none: 'No stop is recorded on this day.',
+    none: 'No stop is recorded in the working time of this day.',
     fromBefore: (station, reason, time) =>
       `At ${station}, ${reason} began before this day, at ${time}, and went on into it. It is played, and is in neither the costs nor their sum.`,
     list: (stops, costs) => `${counted(stops, 'stop')}${costs ? ', and the parts each cost' : ''}`,

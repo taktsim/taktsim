@@ -1096,6 +1096,7 @@ const CALIBRATE_WARNINGS: &[&str] = &[
 const STOP_COSTS_WARNINGS: &[&str] = &[
     "stop_costs.no_length",
     "stop_costs.orders_done",
+    "stop_costs.outside_day",
     "stop_costs.uneven_days",
     "stop_costs.uneven_hours",
 ];

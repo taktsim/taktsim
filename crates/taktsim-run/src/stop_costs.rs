@@ -33,7 +33,7 @@ use crate::diagnostic::{Diagnostic, Failure, FailureClass};
 use crate::experiment::{Budget, shifts_of_runs};
 use crate::facts::Places;
 use crate::id::sha256_bytes_hex;
-use crate::metrics::{KpiSpec, STATISTIC, Window, kpi_specs};
+use crate::metrics::{KpiSpec, ORDER, Window, kpi_specs};
 use crate::result::ResultDocument;
 use crate::seeds::{SeedSpec, expand_seeds};
 use crate::stop_costs_document::{
@@ -458,9 +458,10 @@ impl Asked {
 
     /// The stops of the data that are played in the run before `end`, by when they began; and
     /// the rows of stops there that say no length.
-    fn stops(&self, hours: &Hours, start: i128, end: u64) -> (Vec<Stop>, Vec<u64>) {
+    fn stops(&self, hours: &Hours, start: i128, day: &Within<'_>) -> Recorded {
         let rows = Rows::of(&self.import, &self.checks);
         let (mut stops, mut without_length) = (Vec::new(), Vec::new());
+        let mut outside = Vec::new();
         for (r, row) in rows.all.iter().enumerate() {
             let name = (
                 row.entity.as_str().to_owned(),
@@ -469,17 +470,30 @@ impl Asked {
             let Some((station, kind)) = self.reasons.get(&name) else {
                 continue;
             };
-            let Ok(began) = u64::try_from(row.t - start) else {
+            let began = row.t - start;
+            let mut leave_out = |why: Outside| {
+                outside.push((why, format!("`{}` of `{station}`", name.1), row.line));
+            };
+            let Ok(at) = u64::try_from(began) else {
+                if day.after.is_none() {
+                    leave_out(Outside::BeforeTheRun);
+                }
                 continue;
             };
-            let played = hours.first(station, began).filter(|from| *from < end);
-            let Some(from) = played else {
+            let next = hours.first(station, at);
+            let Some(from) = next.filter(|from| *from < day.end) else {
+                if let Some(why) = day.never(at, next) {
+                    leave_out(why);
+                }
                 continue;
             };
             let lasts = rows.nanos(r);
             if row.value.is_none() || row.implausible || lasts == 0 {
                 without_length.push(row.line);
                 continue;
+            }
+            if day.is_between(from) && hours.end(station, from, lasts) <= day.from {
+                leave_out(Outside::OverBefore);
             }
             stops.push(Stop {
                 station: station.clone(),
@@ -492,7 +506,11 @@ impl Asked {
             });
         }
         stops.sort_by_key(|stop| (stop.at, stop.row));
-        (stops, without_length)
+        Recorded {
+            stops,
+            without_length,
+            outside,
+        }
     }
 
     /// The day asked for, and the run to its end with the stops of the data.
@@ -519,9 +537,22 @@ impl Asked {
         let end = end.and_then(|end| u64::try_from(end).ok());
         let end = end.ok_or_else(no_days)?;
         let hours = Hours::of(self.whole.document());
-        let (stops, without_length) = self.stops(&hours, start, end);
-        let of_day = all.calendar.shifts.get(day).map_or(0, |day| day.start);
+        let shifts = &all.calendar.shifts;
+        let of_day = shifts.get(day).map_or(0, |day| day.start);
         let of_day = u64::try_from(of_day).unwrap_or(0);
+        let before = day.checked_sub(1).and_then(|before| shifts.get(before));
+        let within = Within {
+            after: before.map(|before| before.end),
+            from: of_day,
+            end,
+            last: shifts.last().map_or(0, |last| last.end),
+            left_out: &all.left_out,
+        };
+        let Recorded {
+            stops,
+            without_length,
+            outside,
+        } = self.stops(&hours, start, &within);
         let places = |is: &dyn Fn(&Stop) -> bool| -> Vec<usize> {
             let stops = stops.iter().enumerate();
             stops
@@ -540,6 +571,7 @@ impl Asked {
             on_the_day,
             carried,
             without_length,
+            outside,
             read,
             all,
             base: self.replay(registry, end, &stops)?,
@@ -563,10 +595,13 @@ impl Asked {
     }
 }
 
+/// The warning of stops that are of no day, and so have no cost.
+pub(crate) const OUTSIDE_DAY: &str = "stop_costs.outside_day";
+
 /// The last row of the data that the shifts of a calendar go on to, in nanoseconds from the
 /// start of the run, 0 before it, and the row.
 ///
-/// Rows more than a year after the row before them are most often a mistyped date. They
+/// Rows over 180 days after the row before them are most often a mistyped date. They
 /// are refused, unless the day asked for lies before them, or is one of theirs.
 fn last_row<'i>(
     document: &Document,
@@ -580,7 +615,7 @@ fn last_row<'i>(
     let mut rows: Vec<RowTime<'i>> = table.map(|(row, line)| (row, *line)).collect();
     rows.sort_by_key(|(row, _)| row.timestamp);
     let time = |(row, _): &RowTime<'i>| row.timestamp.as_unix_nanos();
-    let is_far = |pair: &[RowTime<'i>]| time(&pair[1]).saturating_sub(time(&pair[0])) > A_YEAR;
+    let is_far = |pair: &[RowTime<'i>]| time(&pair[1]).saturating_sub(time(&pair[0])) > LONGEST_GAP;
     let gap = match periods {
         Periods::Calendar { .. } => rows.windows(2).position(is_far),
         // The file says how many periods there are.
@@ -591,7 +626,7 @@ fn last_row<'i>(
         match day.and_then(time_of_day) {
             None => return Err(far_row(last, next)),
             // What is asked for lies among the rows before the gap, or soon after them.
-            Some(asked) if asked <= time(&last).saturating_add(A_YEAR) => {
+            Some(asked) if asked <= time(&last).saturating_add(LONGEST_GAP) => {
                 rows.truncate(before + 1);
             }
             Some(_) => {}
@@ -605,7 +640,8 @@ fn last_row<'i>(
 /// A row of the data, and its line.
 type RowTime<'i> = (Observation<'i>, u64);
 
-const A_YEAR: i64 = 366 * 86_400_000_000_000;
+/// The longest time without a row: a year typed wrong by one is beyond it.
+const LONGEST_GAP: i64 = 180 * 86_400_000_000_000;
 
 /// What `--day` names, in Unix nanoseconds, to a day or two; `None` if it is no day.
 fn time_of_day(asked: &str) -> Option<i64> {
@@ -618,11 +654,11 @@ fn far_row((last, before): RowTime<'_>, (next, line): RowTime<'_>) -> Failure {
     invalid(
         Diagnostic::error(
             "stop_costs.far_row",
-            format!("row {line} of the data is more than a year after row {before}, the last one before it in time, so the year of one of them may be mistyped"),
+            format!("row {line} of the data is more than 180 days after row {before}, the last one before it in time, so the year of one of them may be mistyped"),
         )
         .at(format!("observations[{line}].timestamp"))
         .found(format!("{}, after {}", next.timestamp, last.timestamp))
-        .allowed("rows without a gap of a year; or `--day`, which says the day that is meant")
+        .allowed("rows without a gap of 180 days; or `--day`, which says the day that is meant")
         .example(format!("--day {}", last.timestamp)),
     )
 }
@@ -940,6 +976,89 @@ fn replay_model<D: Domain>(
         .map_err(|errors| Failure::from_load(&errors))
 }
 
+/// The day asked for and where it lies among the others, in nanoseconds of the run.
+struct Within<'a> {
+    /// The end of the day before, if there is one.
+    after: Option<i128>,
+    from: u64,
+    end: u64,
+    /// The end of the last day.
+    last: i128,
+    /// The shifts that `periods` leaves out.
+    left_out: &'a [(i128, i128)],
+}
+
+impl Within<'_> {
+    fn is_after_the_day_before(&self, time: u64) -> bool {
+        self.after.is_none_or(|after| i128::from(time) >= after)
+    }
+
+    /// Whether somebody left out the shift at `time` on purpose.
+    fn is_left_out(&self, time: u64) -> bool {
+        let time = i128::from(time);
+        let mut shifts = self.left_out.iter();
+        shifts.any(|&(from, to)| from <= time && time < to)
+    }
+
+    /// Whether `from` is time between the day before and this one, in no shift left out.
+    fn is_between(&self, from: u64) -> bool {
+        from < self.from && self.is_after_the_day_before(from) && !self.is_left_out(from)
+    }
+
+    /// Why a stop that began `at`, which its station first plays at `next`, is of no day, if
+    /// it is for this day to say so: the one in which or after which it began.
+    fn never(&self, at: u64, next: Option<u64>) -> Option<Outside> {
+        let is_later = i128::from(at) >= self.last;
+        let is_of_this = self.is_after_the_day_before(at)
+            && (at < self.end || is_later && i128::from(self.end) == self.last);
+        let is_of_none =
+            next.is_none_or(|next| i128::from(next) >= self.last && !self.is_left_out(next));
+        (is_of_this && is_of_none).then_some(if is_later {
+            Outside::AfterTheDays
+        } else {
+            Outside::NoMoreWork
+        })
+    }
+}
+
+/// The stops in the data up to the end of a day.
+struct Recorded {
+    stops: Vec<Stop>,
+    without_length: Vec<u64>,
+    outside: Vec<LeftOut>,
+}
+
+/// A stop of no day that is looked for on this one: why, its name and its row.
+type LeftOut = (Outside, String, u64);
+
+/// Why a stop is of no day.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Outside {
+    BeforeTheRun,
+    /// At a station that works through the time off of the others.
+    OverBefore,
+    NoMoreWork,
+    AfterTheDays,
+}
+
+impl Outside {
+    const ALL: [Self; 4] = [
+        Self::BeforeTheRun,
+        Self::OverBefore,
+        Self::NoMoreWork,
+        Self::AfterTheDays,
+    ];
+
+    const fn text(self) -> &'static str {
+        match self {
+            Self::BeforeTheRun => "logged before `experiment.start`",
+            Self::OverBefore => "over before the working time of the day",
+            Self::NoMoreWork => "whose station does not work again up to the last day of `periods`",
+            Self::AfterTheDays => "after the last day of `periods`",
+        }
+    }
+}
+
 /// The line on the day asked for.
 struct Line {
     asked: Asked,
@@ -958,6 +1077,7 @@ struct Line {
     /// The places of those that began in the working time before it and go on into it.
     carried: Vec<usize>,
     without_length: Vec<u64>,
+    outside: Vec<LeftOut>,
     /// The model with all of them.
     base: Model,
 }
@@ -968,9 +1088,42 @@ struct Base {
     result: ResultDocument,
     /// Per day, by its position, the parts of each run.
     parts: Vec<Vec<f64>>,
-    /// When the last of the model's orders was complete, in nanoseconds of the run that took
-    /// longest; `None` if one stayed open, or if it has none.
-    orders_done: Option<u64>,
+    /// The model's orders.
+    orders: Vec<OrderEnd>,
+}
+
+/// An order, in nanoseconds of the run.
+struct OrderEnd {
+    name: String,
+    release: i128,
+    /// When it was complete in the run that took longest; `None` if one left it open.
+    done: Option<u64>,
+}
+
+/// From when on a model has no order to work on.
+struct Idle<'a> {
+    /// When the last one was complete; `None` if none was released yet.
+    since: Option<u64>,
+    /// The next one and its release, if there is one.
+    next: Option<(&'a str, i128)>,
+}
+
+impl Base {
+    /// Whether all orders released before `at` are complete before it, so that the line has
+    /// none at that time; `None` if it has one, or the model has no orders.
+    fn idle(&self, at: u64) -> Option<Idle<'_>> {
+        let is_later = |order: &&OrderEnd| order.release >= i128::from(at);
+        let released = self.orders.iter().filter(|order| !is_later(order));
+        let done: Vec<u64> = released.map(|order| order.done).collect::<Option<_>>()?;
+        let since = done.into_iter().max();
+        let later = self.orders.iter().filter(is_later);
+        let next = later.min_by_key(|order| order.release);
+        let is_idle = !self.orders.is_empty() && since.is_none_or(|since| since < at);
+        is_idle.then(|| Idle {
+            since,
+            next: next.map(|order| (order.name.as_str(), order.release)),
+        })
+    }
 }
 
 /// What the ordinary days say.
@@ -1010,16 +1163,18 @@ impl Line {
         document.ordinary_days.days = self.line_days(&base, &hours, &ordinary);
         let reason = self.judge(&base, &ordinary, &mut document)?;
         let (begins, ends) = self.window(self.day);
-        let done = base.orders_done.filter(|done| *done < ends);
-        document
-            .warnings
-            .extend(done.map(|done| self.orders_done(done)));
+        let idle = base.idle(ends);
         let nothing = of_day.iter().all(|parts| *parts <= 0.0);
-        let reason = match done {
-            Some(done) if done <= begins && nothing => Some("no_orders"),
+        let reason = match &idle {
+            Some(idle) if nothing && idle.since.is_none_or(|done| done <= begins) => {
+                Some("no_orders")
+            }
             Some(_) | None => reason,
         };
         if let Some(reason) = reason {
+            let less = nothing && document.counted.parts != Some(0.0);
+            let warning = idle.map(|idle| self.orders_done(&idle, less));
+            document.warnings.extend(warning);
             reason.clone_into(document.reason.get_or_insert_default());
             let stops = document.stops.iter().map(|stop| stop.number).collect();
             document.not_tried.push(StopsNotTried {
@@ -1029,6 +1184,9 @@ impl Line {
             return Ok((document, of_day));
         }
         self.missing(&base, &hours, &ordinary, &mut document)?;
+        let less = document.answer == "more_than_explained";
+        let warning = idle.map(|idle| self.orders_done(&idle, less));
+        document.warnings.extend(warning);
         self.costs(&runs, &of_day, &hours, request, &mut document)?;
         Ok((document, of_day))
     }
@@ -1161,7 +1319,11 @@ impl Line {
             not_tried: Vec::new(),
             unused_names: self.unused_names(),
             assumes: Vec::new(),
-            warnings: self.without_length().into_iter().collect(),
+            warnings: self
+                .without_length()
+                .into_iter()
+                .chain(self.outside())
+                .collect(),
             model_hash: asked.model.hash().to_string(),
             system_hash: asked.model.system_hash().to_string(),
             checks_sha256: sha256_bytes_hex(&asked.checks.bytes),
@@ -1195,6 +1357,32 @@ impl Line {
             .collect()
     }
 
+    /// The stops of no day that one looks for on this one, by the reason.
+    fn outside(&self) -> impl Iterator<Item = Diagnostic> {
+        Outside::ALL.into_iter().filter_map(|why| {
+            let of_it = self.outside.iter().filter(|(is, ..)| *is == why);
+            let rows: Vec<u64> = of_it.clone().map(|(.., row)| *row).collect();
+            let named: Vec<String> = of_it
+                .map(|(_, name, row)| format!("{name} (row {row})"))
+                .collect();
+            let first = rows.first()?;
+            let line = Diagnostic::warning(
+                OUTSIDE_DAY,
+                format!(
+                    "no cost is given for {} {}: {}",
+                    crate::text::words::count(rows.len(), "stop", "stops"),
+                    why.text(),
+                    crate::checks::first_names(&named)
+                ),
+            );
+            Some(
+                line.at(format!("observations[{first}].timestamp"))
+                    .found(why.text())
+                    .allowed("a stop in the working time of its station on the day"),
+            )
+        })
+    }
+
     fn without_length(&self) -> Option<Diagnostic> {
         let rows: Vec<String> = self.without_length.iter().map(u64::to_string).collect();
         let first = rows.first()?;
@@ -1214,16 +1402,31 @@ impl Line {
         )
     }
 
-    /// The model's orders were all complete at `done`, before the end of the day.
-    fn orders_done(&self, done: u64) -> Diagnostic {
-        let at = self.local(self.start + i128::from(done));
-        Diagnostic::warning(
-            "stop_costs.orders_done",
-            "the model has no order left before the day ends, and what it makes without one is not what the line made",
-        )
-        .at("orders")
-        .found(format!("the last one complete at {at}"))
-        .allowed("orders that last to the end of the day")
+    /// From when to the end of the day the model had no order: no more than that where the
+    /// orders are planned day by day, and that it `made_less` than the line where it did.
+    fn orders_done(&self, idle: &Idle<'_>, made_less: bool) -> Diagnostic {
+        let at = |nanos: i128| self.local(self.start + nanos);
+        let since = idle.since.map(|since| at(i128::from(since)));
+        let from = since.as_ref().map_or_else(
+            || "up to the end of the day the model had no order".to_owned(),
+            |since| format!("from {since} to the end of the day the model had no order"),
+        );
+        let less = if made_less {
+            ", and what it makes without one is not what the line made"
+        } else {
+            ""
+        };
+        let next = idle.next.map_or_else(String::new, |(name, release)| {
+            format!("; the next, `{name}`, is released at {}", at(release))
+        });
+        let warning = Diagnostic::warning("stop_costs.orders_done", format!("{from}{less}{next}"));
+        warning
+            .at("orders")
+            .found(since.map_or_else(
+                || "none released".to_owned(),
+                |since| format!("the last one complete at {since}"),
+            ))
+            .allowed("orders that last to the end of the day, if the line had them")
     }
 
     fn out_of_time(document: &mut StopCostsDocument) {
@@ -1262,9 +1465,7 @@ impl Line {
         let parts = (0..days)
             .map(|day| found.iter().map(|run| per_run(run, day)).collect())
             .collect();
-        let orders_done = found.iter().map(orders_done);
-        let orders_done = orders_done.collect::<Option<Vec<u64>>>();
-        let orders_done = orders_done.and_then(|done| done.into_iter().max());
+        let orders = self.orders(&found);
         let Some(mut result) = found.first().cloned() else {
             return Ok(None);
         };
@@ -1275,8 +1476,29 @@ impl Line {
         Ok(Some(Base {
             result,
             parts,
-            orders_done,
+            orders,
         }))
+    }
+
+    /// The orders of the model, and when `runs` completed them.
+    fn orders(&self, runs: &[ResultDocument]) -> Vec<OrderEnd> {
+        let document = self.base.document();
+        let Some(local) = document.experiment().local_time() else {
+            return Vec::new();
+        };
+        let orders = document.orders().iter().map(|order| {
+            let name = order.id().id();
+            let done = runs.iter().map(|run| order_done(run, name));
+            let release = order.release().as_release(&local).as_unix_nanos();
+            OrderEnd {
+                name: name.to_owned(),
+                release: i128::from(release) - self.start,
+                done: done
+                    .collect::<Option<Vec<u64>>>()
+                    .and_then(|done| done.into_iter().max()),
+            }
+        });
+        orders.collect()
     }
 
     /// The positions of the ordinary days (ADR-0077 §3): before the day asked for, not left
@@ -1736,20 +1958,14 @@ fn assumes(document: &StopCostsDocument) -> Vec<String> {
     assumes
 }
 
-/// When the last order of a run was complete, in nanoseconds; `None` if one stayed open.
-fn orders_done(run: &ResultDocument) -> Option<u64> {
-    let metric = run
-        .metrics
-        .iter()
-        .find(|m| m.name == "order_completion()")?;
-    let is_last = |labels: &BTreeMap<String, String>| {
-        labels
-            .get(STATISTIC)
-            .is_some_and(|statistic| statistic == "max")
-    };
+/// When `run` completed the order `name`, in nanoseconds; `None` if it did not.
+fn order_done(run: &ResultDocument, name: &str) -> Option<u64> {
+    let mut metrics = run.metrics.iter();
+    let metric = metrics.find(|metric| metric.name == "order_completion()")?;
+    let is_it = |labels: &BTreeMap<String, String>| labels.get(ORDER).is_some_and(|o| o == name);
     let mut values = metric.values.iter();
-    let last = values.find(|value| value.labels.as_ref().is_some_and(is_last))?;
-    let seconds = last.value.as_f64()?;
+    let value = values.find(|value| value.labels.as_ref().is_some_and(is_it))?;
+    let seconds = value.value.as_f64()?;
     Some(SimDuration::from_secs_f64(seconds).ok()?.as_nanos())
 }
 
