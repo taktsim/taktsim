@@ -455,11 +455,11 @@ fn time_of_day(asked: &str) -> Option<i64> {
     time.or_else(|_| noon()).ok().map(Timestamp::as_unix_nanos)
 }
 
-fn far_row((last, _): RowTime<'_>, (next, line): RowTime<'_>) -> Failure {
+fn far_row((last, before): RowTime<'_>, (next, line): RowTime<'_>) -> Failure {
     invalid(
         Diagnostic::error(
             "stop_costs.far_row",
-            format!("row {line} of the data is more than a year after the row before it, so its year may be mistyped"),
+            format!("row {line} of the data is more than a year after row {before}, the last one before it in time, so the year of one of them may be mistyped"),
         )
         .at(format!("observations[{line}].timestamp"))
         .found(format!("{}, after {}", next.timestamp, last.timestamp))

@@ -1222,7 +1222,8 @@ data held out; the certificate.
 - Proof: on a fitted model and on one that was rejected, each value, its error and its
   verdict are those of the report, and a station without measured values says so.
 
-**M51 What each stop of a day cost.** Status: designed in ADR-0077 (2027-01-02, PR #381).
+**M51 What each stop of a day cost.** Status: `recorded` and the command `stop-costs` are built
+(2027-01-02, PR #389; designed in ADR-0077). Open: the view.
 Two pull requests: the command, whose result an agent can read, then its view.
 
 - One gives the list of a day's stops and its count. taktsim plays that day again with
