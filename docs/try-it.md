@@ -336,7 +336,8 @@ between model and line is larger than your threshold, by more than chance explai
 threshold" marks a value whose gap is already larger than the threshold, which more
 data could show not to match. Nothing contradicts the model now, but the data cannot
 prove it right either. Add `--details` to see, for each value, how much more data
-would decide it.
+would decide it, and a score of how far the model is off: with 45 seconds it is 5.9,
+with 55 seconds 1. About 1 is what chance alone makes.
 
 Why: [From model to reality](concepts/14-model-to-reality.md).
 

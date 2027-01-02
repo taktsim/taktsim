@@ -99,6 +99,8 @@ finished, against the plant's own list.
 welder waits for parts 24 % of the time in the model, 9 % on the line. The real welder
 is slower. With 55 seconds instead of 45, nothing contradicts the model, but five of
 seven values still say "can't tell yet": one week cannot prove the model right.
+With `--details`, a score says how far the model is off: 5.9 before the change, 1 after
+it. About 1 is what chance alone makes.
 
 **And are the data themselves right?** `taktsim check-data` names the rows that are wrong, such as
 a count that is missing, a value that cannot be or a counter that falls, and those to look at, such as

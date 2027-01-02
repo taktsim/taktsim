@@ -358,6 +358,10 @@
             },
             "type": "object"
           },
+          "score": {
+            "description": "How far the model is from the data: the size of the gap in standard errors of both sides, the same measure for values of any unit. About 1 is what chance alone makes; 0 when every value on both sides is the same number. It judges nothing: the verdict rests on the threshold. Absent without an interval.",
+            "type": "number"
+          },
           "simulated": {
             "description": "The simulated side.",
             "properties": {
@@ -701,6 +705,10 @@
         "type": "object"
       },
       "type": "array"
+    },
+    "score": {
+      "description": "How far the model is from the data, over every value with a `score`: the root of the mean of their squares. About 1 is what chance alone makes. Smaller is closer, between models compared with the same data and checks. It judges nothing: see `passed`. Absent when no value has one.",
+      "type": "number"
     },
     "taktsim_version": {
       "description": "The version of the program that compared.",

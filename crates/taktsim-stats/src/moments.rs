@@ -32,6 +32,22 @@ pub fn variance(values: &[f64]) -> Option<f64> {
     (values.len() >= 2).then(|| variance_of_some(values))
 }
 
+/// The root of the mean of the squares of `values`: of the scores of a model's values, its
+/// score ([`Judgement::score`](crate::Judgement::score)). `None` without a value.
+///
+/// ```
+/// use taktsim_stats::root_mean_square;
+///
+/// // (1 + 49) / 2 = 25.
+/// assert_eq!(root_mean_square(&[1.0, 7.0]), Some(5.0));
+/// assert_eq!(root_mean_square(&[]), None);
+/// ```
+#[must_use]
+pub fn root_mean_square(values: &[f64]) -> Option<f64> {
+    let squares: Vec<f64> = values.iter().map(|v| v * v).collect();
+    mean(&squares).map(f64::sqrt)
+}
+
 /// [`mean`] where there is a value.
 pub(crate) fn mean_of_some(values: &[f64]) -> f64 {
     (values.iter().sum::<f64>() + 0.0) / number(values.len())

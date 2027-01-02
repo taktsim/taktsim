@@ -10,7 +10,7 @@ use taktsim_units::SimDuration;
 
 use crate::comparison::{
     CheckEntry, Compared, ComparisonDocument, Counts, DataEntry, GAPS_BEYOND_THRESHOLD, Gap,
-    NextStep, RowEntry, ThresholdEntry, record,
+    NextStep, RowEntry, SCORE, ThresholdEntry, record,
 };
 use crate::diagnostic::Diagnostic;
 use crate::id::{ExperimentId, RunId};
@@ -1168,6 +1168,8 @@ record! {
         req verdict: String => "`agrees`, `differs`, `cannot_tell_yet` or `not_judged`.",
         /// Why it cannot be told or was not judged.
         opt reason: Option<String> => "For `cannot_tell_yet`: `not_shown_within`, `readings_fall_short` or `too_few_readings`; the comparison fails for the last two. For `not_judged`: `no_spread`, `no_measured_value`, `undefined_in_run` or `too_few_runs`.",
+        /// How large the gap is, in standard errors.
+        opt score: Option<f64> => "How far the model is from the data: the size of the gap in standard errors of both sides. About 1 is what chance alone makes. Absent without an interval.",
         /// Whether the gap itself is larger than the threshold.
         opt gap_beyond_threshold: Option<bool> => "Whether the gap itself is larger than the threshold; absent without a gap.",
         /// What would help.
@@ -1192,6 +1194,7 @@ impl From<&CheckEntry> for SummaryCheck {
             threshold: full.threshold.clone(),
             verdict: full.verdict.clone(),
             reason: full.reason.clone(),
+            score: full.score,
             gap_beyond_threshold: full.gap_beyond_threshold,
             next_step: full.next_step.clone(),
         }
@@ -1237,6 +1240,8 @@ pub struct ComparisonSummary {
     pub counts: Counts,
     /// How many values have a gap larger than their threshold.
     pub gaps_beyond_threshold: Option<u32>,
+    /// How far the model is from the data.
+    pub score: Option<f64>,
     /// How often a `differs` may be wrong.
     pub error_rate: SummaryCompareRate,
     /// The warnings but `compare.not_shown_within`, whose facts are in its value.
@@ -1269,6 +1274,7 @@ impl ComparisonSummary {
             checks: document.checks.iter().map(Into::into).collect(),
             counts: document.counts.clone(),
             gaps_beyond_threshold: document.gaps_beyond_threshold,
+            score: document.score,
             error_rate: SummaryCompareRate {
                 stated: document.error_rate.stated,
                 judged: document.error_rate.judged,
@@ -1311,6 +1317,7 @@ impl Encode for ComparisonSummary {
             .with("checks", &self.checks)
             .with("counts", &self.counts)
             .with_optional("gaps_beyond_threshold", self.gaps_beyond_threshold.as_ref())
+            .with_optional("score", self.score.as_ref())
             .with("error_rate", &self.error_rate)
             .with_optional(
                 "warnings",
@@ -1343,6 +1350,8 @@ impl Record for ComparisonSummary {
         let counts = fields.required("counts");
         let gaps_beyond_threshold = fields.optional("gaps_beyond_threshold");
         fields.describe_key("gaps_beyond_threshold", GAPS_BEYOND_THRESHOLD);
+        let score = fields.optional("score");
+        fields.describe_key("score", SCORE);
         let error_rate = fields.required("error_rate");
         describe_all(
             fields,
@@ -1370,6 +1379,7 @@ impl Record for ComparisonSummary {
             checks: checks?,
             counts: counts?,
             gaps_beyond_threshold: gaps_beyond_threshold?,
+            score: score?,
             error_rate: error_rate?,
             warnings: warnings?.unwrap_or_default(),
         })

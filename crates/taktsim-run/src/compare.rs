@@ -17,7 +17,7 @@ use taktsim_model::{Format, Json, Model, Value, parse, suggest_part};
 use taktsim_stats::{
     Basis, ConfidenceInterval, ConfidenceLevel, JointFactor, Judgement, LeadTimes, Method,
     NotJudged, Probability, ShiftSpread, Shifts, Side, StatsError, Verdict, basis,
-    basis_over_shifts, judge, judge_over_shifts, mean,
+    basis_over_shifts, judge, judge_over_shifts, mean, root_mean_square,
 };
 use taktsim_units::SimDuration;
 
@@ -258,6 +258,7 @@ pub fn compare<D: Domain>(
         },
         counts: judged.counts(),
         gaps_beyond_threshold: Some(judged.gaps_beyond_threshold()),
+        score: judged.score(),
         checks: judged.entries,
         not_compared: not_compared(&checks),
         orders_not_compared: orders_not_compared(&without_rows),
@@ -2926,6 +2927,12 @@ impl Judged {
         u32::try_from(self.entries.iter().filter(beyond).count()).unwrap_or(u32::MAX)
     }
 
+    /// The model's score: the root of the mean of the squares of its values' scores.
+    fn score(&self) -> Option<f64> {
+        let scores: Vec<f64> = self.entries.iter().filter_map(|e| e.score).collect();
+        root_mean_square(&scores)
+    }
+
     /// What makes the comparison fail, each word once (ADR-0052 §2). A value that is
     /// only not shown within its threshold does not (the owner, 2026-12-06).
     fn failed_because(&self) -> Vec<String> {
@@ -3990,6 +3997,7 @@ fn entry(
         over,
         verdict: verdict.to_owned(),
         reason: reason.map(str::to_owned),
+        score: judgement.and_then(Judgement::score),
         gap_beyond_threshold,
         differs_beyond: judgement
             .filter(|_| reason == Some(NOT_SHOWN_WITHIN))

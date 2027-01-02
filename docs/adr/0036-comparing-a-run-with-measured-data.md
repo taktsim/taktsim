@@ -7,7 +7,8 @@
   ADR-0046 (§3, §8), ADR-0047 (§3, §7, §8, §11), ADR-0049 (§7, §8), ADR-0051 (§5, §8) and, from
   v0.3, ADR-0052 (§5, §7, §8, question 1), ADR-0054, ADR-0056 and ADR-0067 (§3, §5, a list of
   stops), #181 (§8, `gaps_beyond_threshold`) and, from v0.6, PR #371 (§3, §5, §7, §8, §11, §14: when
-  orders were finished) and ADR-0073 (§3, §8, §9, the key `fit`); the text below is what holds now
+  orders were finished), ADR-0073 (§3, §8, §9, the key `fit`) and PR #378 (§7, §8: `score`); the
+  text below is what holds now
 - Full text, with the options, worked examples and tests:
   `git show 33f4d47:docs/adr/0036-comparing-a-run-with-measured-data.md`
 
@@ -222,6 +223,14 @@ one whose time never varies in the model, `varying_times`.
 `cannot_tell_yet`, with the reason `not_shown_within`, and still passes; a value with too
 little data is `cannot_tell_yet` too, and fails the comparison.
 
+**The score** says how far the model is from the data, in one measure for values of any unit: |D|
+divided by its standard error, and for the whole comparison the root of the mean of the squares
+over every value that has one. About 1 is what chance alone makes. It is 0 where every value on
+both sides is the same number, and absent without an interval. Every order counts as one value. The
+score judges nothing: it lets a search see which of two models is closer to the same data
+(M49), while the verdicts rest on the threshold. Two scores can be compared only when the same
+values have one.
+
 **What is claimed**, worded exactly:
 
 > If the model is right within its thresholds (for every value, the true gap is no larger
@@ -262,6 +271,7 @@ gone. A value also has the ends of its gap's interval, its window (`over`) and i
 | `held_out` | from v0.6, only with `fit` in the checks file: how many periods were judged, and how many were left to the fit (ADR-0073 §1) |
 | `error_rate` | §7's claim: `stated`, `judged` (k), `per_value` (absent when k = 0, ADR-0047 §3), `correction`, `assumes` |
 | `checks[]` | one entry per value, in the checks file's order, and within a check by code. `metric`, `row`, `unit`, `data`; `simulated` and `measured` with `value`, `accuracy` and `values` (`null` where undefined, with the reason); `gap` with `value`, `lower`, `upper`, `half_width`, `level`, `degrees_of_freedom`, `method` (over shifts also `spread_ratio`); `threshold`, without `value` where a relative one has no measured value; `over`; `verdict`, `reason`, `gap_beyond_threshold`, `differs_beyond`, `next_step`; and over calendar shifts `per_shift`, each shift's values, shown and not judged |
+| `score` | §7's score of the whole comparison, and in `checks[]` of each value; absent where there is none |
 | `failed_because` | what made it fail, each once: `differs`, `not_judged`, `readings_fall_short`, `too_few_readings`; empty when `passed` |
 | `counts` | one key per verdict word (ADR-0047 §1) |
 | `not_compared` | states of a mapped component that no code names: information, not a failure |

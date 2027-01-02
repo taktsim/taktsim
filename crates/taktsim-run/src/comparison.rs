@@ -67,6 +67,9 @@ pub(crate) use record;
 /// What `gaps_beyond_threshold` counts, in a comparison and in its short form.
 pub(crate) const GAPS_BEYOND_THRESHOLD: &str = "How many values have a gap larger than their threshold, whatever their verdict. Alone, such a gap does not make the comparison fail: see `failed_because`.";
 
+/// What `score` is, in a comparison and in its short form.
+pub(crate) const SCORE: &str = "How far the model is from the data, over every value with a `score`: the root of the mean of their squares. About 1 is what chance alone makes. Smaller is closer, between models compared with the same data and checks. It judges nothing: see `passed`. Absent when no value has one.";
+
 /// A number or `null`, in a list of values.
 pub(crate) struct Maybe(pub(crate) Option<f64>);
 
@@ -265,6 +268,7 @@ record! {
     ///     threshold: ThresholdEntry { relative: Some(0.03), absolute: None, value: None },
     ///     verdict: "not_judged".into(),
     ///     over: None,
+    ///     score: None,
     ///     gap_beyond_threshold: None,
     ///     differs_beyond: None,
     ///     reason: Some("no_measured_value".into()),
@@ -285,6 +289,7 @@ record! {
         opt over: Option<Over> => "The window of each compared period, from the period's start; absent with calendar shifts, where it is the shift.",
         req verdict: String => "`agrees`: shown within the threshold. `differs`: the gap is beyond the threshold by more than chance explains. `cannot_tell_yet`: the data are too few to say, for the `reason`. `not_judged`: no interval could be formed, for the `reason`.",
         opt reason: Option<String> => "For `cannot_tell_yet`: `not_shown_within`, the interval is too wide for the threshold (the comparison can still pass); `readings_fall_short`, the data stop too early, or start too late, in every period with readings; or `too_few_readings`, fewer than 10 in the periods left (with either, the comparison fails). For `not_judged`: `no_spread`, `no_measured_value`, `undefined_in_run` or, for the time of an order, `too_few_runs`.",
+        opt score: Option<f64> => "How far the model is from the data: the size of the gap in standard errors of both sides, the same measure for values of any unit. About 1 is what chance alone makes; 0 when every value on both sides is the same number. It judges nothing: the verdict rests on the threshold. Absent without an interval.",
         opt gap_beyond_threshold: Option<bool> => "Whether the gap itself is larger than the threshold; absent without a gap. True beside `cannot_tell_yet`, more data could show that the value differs, not that it agrees.",
         opt differs_beyond: Option<f64> => "For `not_shown_within`: how large a gap these data could not show.",
         opt next_step: Option<NextStep> => "For `cannot_tell_yet` and `not_judged`: which data would help, where any would.",
@@ -663,6 +668,9 @@ pub struct ComparisonDocument {
     /// How many values have a gap larger than their threshold, whatever their verdict;
     /// `None` in a document from before 0.4.
     pub gaps_beyond_threshold: Option<u32>,
+    /// How far the model is from the data: the root of the mean of the squares of its
+    /// values' scores; `None` when no value has one, and in a document from before 0.6.
+    pub score: Option<f64>,
     /// Model rows not asked about.
     pub not_compared: Vec<NotCompared>,
     /// The orders that a check of every order left out; written only when there is one.
@@ -706,6 +714,7 @@ impl Encode for ComparisonDocument {
             .with("checks", &self.checks)
             .with("counts", &self.counts)
             .with_optional("gaps_beyond_threshold", self.gaps_beyond_threshold.as_ref())
+            .with_optional("score", self.score.as_ref())
             .with("not_compared", &self.not_compared)
             .with_optional(
                 "orders_not_compared",
@@ -751,6 +760,7 @@ impl Record for ComparisonDocument {
         fields.describe_key("checks", "One entry per value asked for, in the checks file's order, and within a check by code.");
         let counts = fields.required("counts");
         let gaps_beyond_threshold = fields.optional("gaps_beyond_threshold");
+        let score = fields.optional("score");
         crate::result::describe_all(
             fields,
             &[
@@ -763,6 +773,7 @@ impl Record for ComparisonDocument {
                 ),
                 ("counts", "How many values have each verdict."),
                 ("gaps_beyond_threshold", GAPS_BEYOND_THRESHOLD),
+                ("score", SCORE),
             ],
         );
         let not_compared = fields.required("not_compared");
@@ -799,6 +810,7 @@ impl Record for ComparisonDocument {
             checks: checks?,
             counts: counts?,
             gaps_beyond_threshold: gaps_beyond_threshold?,
+            score: score?,
             not_compared: not_compared?,
             orders_not_compared: orders_not_compared?.unwrap_or_default(),
             unused: unused?,
