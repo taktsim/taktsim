@@ -129,7 +129,7 @@ held-out periods. The first row that applies holds:
 
 Fixed before the code:
 
-- **On the first 20 of the 200 lines in `lines.csv`**, 20
+- **On the first 20 of 200 lines in `lines.csv`**, 20
   days fitted and 80 held out: on at least 16, cycle times within 2 % and times of stops within 30 % of
   the true ones, and `calibrated`, in 5,000 runs.
 - **On all 200:** the intervals hold at least 90 % of the true values, for each kind of value.

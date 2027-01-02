@@ -2927,7 +2927,7 @@
         },
         "lasts": {
           "$ref": "#/$defs/Duration",
-          "description": "How long the station stood, without its time off and with any wait for people."
+          "description": "How long the station stood, without its time off and with any wait for people; at most 36500d."
         }
       },
       "required": [
