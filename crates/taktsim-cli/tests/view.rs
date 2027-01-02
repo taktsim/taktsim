@@ -1340,15 +1340,17 @@ fn a_saved_page_keeps_the_results() {
     assert!(declared.contains(observe));
     dir.write("declared.yaml", &declared);
     dir.write("nothing.yaml", &declared.replace(observe, ""));
-    dir.write(
-        "orders.yaml",
-        "format: \"1.0\"\nmodel: {name: m}\n\
+    let orders = "format: \"1.0\"\nmodel: {name: m}\n\
         experiment: {type: terminating, horizon: 2h, start: \"2026-03-02T06:00:00Z\"}\n\
         orders:\n  - {id: a, quantity: 10 parts, release: \"2026-03-02\", due: \"2026-03-02T07:00\"}\n  \
         - {id: b, quantity: 200 parts, release: \"2026-03-02\", due: \"2026-03-02T07:30\"}\n\
         components: [{id: in, type: Source, releases: orders}, {id: cut, type: Machine, cycle_time: 1min}, \
-        {id: sink, type: Sink}]\nflow: [[in, cut, sink]]\n",
-    );
+        {id: sink, type: Sink}]\nflow: [[in, cut, sink]]\n";
+    dir.write("orders.yaml", orders);
+    // No shift has the orders, so this one shows the parts too.
+    let shifts = "observe: [order_on_time()]\ncomponents: [{id: crew, type: ShiftCalendar, \
+        pattern: [{shift: early, days: [mon], from: \"06:00\", to: \"14:00\"}]}, ";
+    dir.write("only_orders.yaml", &orders.replace("components: [", shifts));
     let press = [
         "lead_time(out)",
         "oee(press)",
@@ -1358,10 +1360,13 @@ fn a_saved_page_keeps_the_results() {
     ];
     let mut with_parts = press.to_vec();
     with_parts.push("throughput(out)");
-    let cases: [(&str, &[&str], &[&str]); 3] = [
+    let mut with_orders = OF_ORDERS.to_vec();
+    with_orders.push("throughput(sink)");
+    let cases: [(&str, &[&str], &[&str]); 4] = [
         ("declared", &press, &["lead_time(out)", "stops(press)"]),
         ("nothing", &with_parts, &["throughput(out)"]),
         ("orders", &OF_ORDERS, &[]),
+        ("only_orders", &with_orders, &["throughput(sink)"]),
     ];
     for (name, of_run, of_shifts) in cases {
         let (model, page) = (format!("{name}.yaml"), format!("{name}.html"));

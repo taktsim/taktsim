@@ -270,7 +270,7 @@ export const german: Words = {
     noValueAs: (why) => `kein Wert: ${why}`,
     nothingToMeasure: 'es gab nichts zu messen',
     neverCame: 'kein Wert: kam nie vor',
-    noneEnded: 'kein Wert: keiner ist zu Ende',
+    noneEnded: 'kein Wert: in dieser Zeit ging keiner zu Ende',
     shifts: (calendar) => `Schichten von ${calendar}`,
     inPart: (date) => `${date}, nur zum Teil`,
     metrics: {
@@ -280,8 +280,9 @@ export const german: Words = {
       setup_share: 'rüstet um',
       stop_share: 'angehalten',
       stops: 'Anzahl der Stillstände',
-      stop_length: 'Dauer eines Stillstands',
+      stop_length: 'mittlere Dauer eines Stillstands',
     },
+    longestStop: 'längster Stillstand',
     stoppedBy: (station) => `angehalten von ${station}`,
     statistics: {
       median: 'Median',

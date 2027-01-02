@@ -31,6 +31,8 @@ export interface Loss {
   readonly count: number | null | undefined;
   /** In seconds. */
   readonly average: number | null | undefined;
+  /** It did not come in the whole run, also not in a start that the values leave out. */
+  readonly never: boolean;
 }
 
 export interface LeadTime {
@@ -63,8 +65,8 @@ export interface Shift {
 }
 
 export interface Results {
-  /** What the values are about, in seconds of the run; `null` if the document has none that says it. */
-  readonly stretch: { readonly from: number; readonly to: number } | null;
+  /** What the values are about, in seconds of the run. */
+  readonly stretch: { readonly from: number; readonly to: number };
   /** How the start that they leave out was chosen; `null` where nothing is left out. */
   readonly warmUp: 'stated' | 'found' | 'not_found' | null;
   /** The search for it ended where it may not look further. */
@@ -102,15 +104,16 @@ const placeOf = (metric: string): string => /\((.*)\)$/.exec(metric)?.[1] ?? '';
 
 /** What the rows per shift say, as `run` chooses it: what the model declares, or how much each Sink got an hour. */
 function columnsOf({ metrics }: Result): Column[] {
-  const declared = metrics.filter(({ observables = [] }) => observables.length > 0);
   // The document has no orders per shift.
-  const shown = (declared.length > 0 ? declared : metrics.filter(({ name }) => wordOf(name) === 'throughput')).filter(
-    ({ name }) => !name.startsWith('order_'),
-  );
+  const declared = metrics.filter(({ name, observables = [] }) => observables.length > 0 && !name.startsWith('order_'));
+  const shown = declared.length > 0 ? declared : metrics.filter(({ name }) => wordOf(name) === 'throughput');
   return shown.flatMap(({ name, unit, values }) => values.map(({ labels }) => ({ metric: name, unit, labels })));
 }
 
-export function readResults(model: Model, result: Result): Results {
+/** Reads the document of a run that went on until `end`, in seconds. */
+export function readResults(model: Model, result: Result, end: number): Results {
+  const found = result.warm_up?.mser5;
+  const from = seconds(result.warm_up?.length ?? '0s');
   const metrics = new Map(result.metrics.map((metric) => [metric.name, metric]));
   const value = (metric: string, labels: Labels = {}): number | null =>
     rowOf(metrics.get(metric), labels)?.value ?? null;
@@ -134,16 +137,15 @@ export function readResults(model: Model, result: Result): Results {
     }
     const share = `stop_share(${id})`;
     // The kinds come from the model, so that one without any value is named too.
-    const kinds = stops.map(({ stop }): Loss => ({
-      name: stop,
-      share: value(share, { stop }),
-      count: value(`stops(${id})`, { stop }),
-      average: value(`stop_length(${id})`, { stop, statistic: 'mean' }),
-    }));
+    const kinds = stops.map(({ stop }): Loss => {
+      const [took, count] = [value(share, { stop }), value(`stops(${id})`, { stop })];
+      const average = value(`stop_length(${id})`, { stop, statistic: 'mean' });
+      return { name: stop, share: took, count, average, never: count === 0 && (took ?? 0) === 0 && from === 0 };
+    });
     const stations = (metrics.get(share)?.values ?? []).flatMap(({ labels, value: of = null }): Loss[] =>
       labels?.['station'] === undefined
         ? []
-        : [{ name: labels['station'], share: of, count: undefined, average: undefined }],
+        : [{ name: labels['station'], share: of, count: undefined, average: undefined, never: false }],
     );
     const all = [...kinds, ...stations].sort((a, b) => (b.share ?? -1) - (a.share ?? -1));
     if (all.length > 1)
@@ -152,6 +154,7 @@ export function readResults(model: Model, result: Result): Results {
         share: value(share),
         count: kinds.length > 0 ? value(`stops(${id})`) : undefined,
         average: undefined,
+        never: false,
       });
     if (all.length > 0) losses.set(id, all);
     if (type === 'Sink') {
@@ -178,21 +181,10 @@ export function readResults(model: Model, result: Result): Results {
     shifts.set(calendar, rows);
   }
 
-  const over = result.metrics.find(
-    ({ name, over: of }) => ['oee', 'lead_time', 'throughput'].includes(wordOf(name)) && of?.to !== undefined,
-  )?.over;
-  const warmUp = result.warm_up;
-  const found = warmUp?.mser5;
   return {
-    stretch: over === undefined ? null : { from: seconds(over.from ?? '0s'), to: seconds(over.to!) },
+    stretch: { from, to: end },
     warmUp:
-      warmUp === undefined || seconds(warmUp.length) === 0
-        ? null
-        : found === undefined
-          ? 'stated'
-          : found.deleted_batches === undefined
-            ? 'not_found'
-            : 'found',
+      from === 0 ? null : found === undefined ? 'stated' : found.deleted_batches === undefined ? 'not_found' : 'found',
     mayBeLonger: found?.at_search_limit ?? false,
     exact: result.metrics.some(({ values }) =>
       values.some(({ accuracy }) => accuracy.some(({ reason }) => reason === 'no_random_draws')),
@@ -216,10 +208,10 @@ export const factorsOf = (words: Words, { factors }: Oee): string =>
   ).join(' · ');
 
 /** The average length of a stop, or why there is none. */
-export function averageOf(words: Words, { count, average }: Loss): string {
+export function averageOf(words: Words, { count, average, never }: Loss): string {
   const { noValue, neverCame, noneEnded } = words.results;
   if (average !== null && average !== undefined) return amount(words, 's', average, null);
-  return count === 0 ? neverCame : count === null || count === undefined ? noValue : noneEnded;
+  return never ? neverCame : count === null || count === undefined ? noValue : noneEnded;
 }
 
 const whyNot = (words: Words, reason: string): string =>
@@ -275,6 +267,8 @@ export function headsOf(words: Words, model: Model, columns: readonly Column[]):
             ? words.results.stoppedBy(station)
             : words.results.metrics[wordOf(metric)];
     if (what === undefined) return named(column);
+    if (wordOf(metric) === 'stop_length' && statistic === 'max')
+      return [`${place}: ${words.results.longestStop}`, ...Object.values(rest)].join(', ');
     const more = [statisticOf(words, statistic), ...Object.values(rest)].filter((one) => one !== null);
     return [place === '' ? what : `${place}: ${what}`, ...more].join(', ');
   });
@@ -303,7 +297,7 @@ export function aboutOf(words: Words, { stretch, warmUp, exact }: Results): stri
   const about =
     warmUp === 'not_found'
       ? say.tooShort
-      : warmUp === null || stretch === null
+      : warmUp === null
         ? say.wholeRun
         : say.after(time(stretch.from), time(stretch.to), warmUp === 'found' ? say.foundInRun : say.asStated);
   return `${about} ${exact ? say.exact : words.noErrorBar}`;

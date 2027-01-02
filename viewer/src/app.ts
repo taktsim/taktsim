@@ -216,7 +216,10 @@ export class App implements Listener {
     const { newest } = this.#playback;
     // The same run can come again.
     if (newest !== null && result !== null && !this.#results.has(newest)) {
-      const told = { results: readResults(newest.model, result), orders: readOrders(newest.document, result) };
+      const told = {
+        results: readResults(newest.model, result, newest.end),
+        orders: readOrders(newest.document, result),
+      };
       this.#results.set(newest, told);
       if (this.#shown?.recording === newest) this.#tell(newest, this.#shown.panel);
     }

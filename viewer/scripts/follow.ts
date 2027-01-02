@@ -17,6 +17,7 @@ import { replay } from '../src/connection.ts';
 import type { LoadError } from '../src/error.ts';
 import type { ModelDocument } from '../src/generated/model.ts';
 import { moment } from '../src/format.ts';
+import { seconds } from '../src/model.ts';
 import { momentOf, readOrders } from '../src/orders.ts';
 import type { Orders } from '../src/orders.ts';
 import { BlockRecording } from '../src/recording/recording.ts';
@@ -508,8 +509,12 @@ async function resulted(page: Page, result: Result, text: string): Promise<strin
       }),
     ];
   });
-  // Why a value is missing is the page's own to say.
-  const shown = lists.map(([title, rows]) => [
+  // Why a value is missing is the page's own to say, and that a station has none: `run` leaves it out.
+  const none = (row: readonly string[]): boolean => row[1] === 'no value' && /^(\w+ no value( · )?){3}$/.test(row[2]!);
+  const withValue = lists
+    .map(([title, rows]) => [title, title === 'OEE of each station' ? rows.filter((row) => !none(row)) : rows] as const)
+    .filter(([, rows]) => rows.length > 0);
+  const shown = withValue.map(([title, rows]) => [
     title,
     rows.map((row) => row.map((one) => one.replace(/^no value: .*/, 'no value'))),
   ]);
@@ -526,6 +531,15 @@ async function resulted(page: Page, result: Result, text: string): Promise<strin
   says('parts not inspected', /^Quality of .* leaves out/m, /^Quality leaves out/);
   says('ideal times', /^No ideal cycle time is stated/m, /^No ideal cycle time is stated/);
   says('a warm-up', /^Warm-up .*left out/m, /What came before is the warm-up/);
+  const { length } = result.warm_up ?? { length: '0s' };
+  if (seconds(length) > 0) {
+    const till = result.metrics.find(({ over }) => over?.to !== undefined)!.over!.to!;
+    const [from, to] = [length, till].map((time) =>
+      amount(english, 's', seconds(time), null).replaceAll('\u00a0', ' '),
+    );
+    const stretch = `From ${from!} to ${to!} of the run, `;
+    if (!notes.some((one) => one.startsWith(stretch))) wrong.push(`no note says "${stretch}"`);
+  }
   says('one run', /This is one run/, /One run, so these numbers have no error bar\. .*taktsim run/);
   says('a model without chance', /draws no random numbers/, /draws no random numbers/);
 
@@ -572,7 +586,8 @@ async function resulted(page: Page, result: Result, text: string): Promise<strin
             wrong.push(`${id} lost ${share!}${stops} to ${cause}, but the run prints "${line}"`);
         } else if (line.includes(` ${cause} `))
           wrong.push(`${id} lost nothing to ${cause}, but the run prints "${line}"`);
-        else if (count === '0') same(`the length of ${cause} at ${id}`, length, 'no value: it never came');
+        else if (count === '0' && seconds(result.warm_up?.length ?? '0s') === 0)
+          same(`the length of ${cause} at ${id}`, length, 'no value: it never came');
       }
     }
   }
@@ -653,10 +668,12 @@ const unfolds = await unfolded(browser);
 console.log(`${'many-orders'.padEnd(28)} a long list: ${unfolds.length === 0 ? 'stays unfolded' : 'wrong'}`);
 for (const one of unfolds) console.error(`  many-orders: ${one}`);
 failed.push(...unfolds);
-const byHand = await finished(browser, fileURLToPath(new URL('../test/results-by-hand.yaml', import.meta.url)));
-console.log(`${'results-by-hand'.padEnd(28)} results: ${byHand.length === 0 ? 'as the run prints them' : 'wrong'}`);
-for (const one of byHand) console.error(`  results-by-hand: ${one}`);
-failed.push(...byHand);
+for (const name of ['results-by-hand', 'after-warm-up']) {
+  const wrongs = await finished(browser, fileURLToPath(new URL(`../test/${name}.yaml`, import.meta.url)));
+  console.log(`${name.padEnd(28)} results: ${wrongs.length === 0 ? 'as the run prints them' : 'wrong'}`);
+  for (const one of wrongs) console.error(`  ${name}: ${one}`);
+  failed.push(...wrongs);
+}
 const wrong = await alone(browser, SAVED);
 console.log(`${SAVED.padEnd(28)} saved as a page: ${wrong.length === 0 ? 'it plays' : 'wrong'}`);
 for (const one of wrong) console.error(`  ${SAVED}, saved: ${one}`);
