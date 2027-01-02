@@ -217,9 +217,13 @@ export class Panel {
 
   /** Puts the view on the page. The mark of a stop that has the focus keeps it: the day is played anew with each of them. */
   #put(): void {
-    const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['stop'] : undefined;
+    const had = document.activeElement;
+    const stop = had instanceof HTMLElement ? had.dataset['stop'] : undefined;
     this.#host.replaceChildren(this.#view.node);
-    if (focused !== undefined) this.#host.querySelector<HTMLElement>(`[data-stop='${focused}']`)?.focus();
+    if (had === null || stop === undefined) return;
+    // The button that puts all back names the first of them, for when it is gone: until then each keeps its own.
+    const marked = (tag: string): HTMLElement | null => this.#host.querySelector(`${tag}[data-stop='${stop}']`);
+    (marked(had.tagName) ?? marked('input'))?.focus();
   }
 
   update(tracks: Tracks | null, time: number): void {
