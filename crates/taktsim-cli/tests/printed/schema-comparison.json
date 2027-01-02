@@ -1472,7 +1472,7 @@
         },
         "system_hash": {
           "$ref": "#/$defs/Sha256",
-          "description": "The SHA-256 of the line alone, without `model`, `experiment`, `observe` and `orders`: equal for two results of the same line, also with other orders."
+          "description": "The SHA-256 of the line alone, without `model`, `experiment`, `observe`, `orders` and `exceptions`: equal for two results of the same line, also with other orders or exceptions."
         }
       },
       "required": [

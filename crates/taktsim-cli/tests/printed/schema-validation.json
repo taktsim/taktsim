@@ -21,7 +21,7 @@
     },
     "system_hash": {
       "$ref": "#/$defs/Sha256",
-      "description": "The SHA-256 of the line alone, without `model`, `experiment`, `observe` and `orders`; absent if the model is not valid."
+      "description": "The SHA-256 of the line alone, without `model`, `experiment`, `observe`, `orders` and `exceptions`; absent if the model is not valid."
     },
     "valid": {
       "description": "Whether the model is valid: true exactly when `errors` is empty.",

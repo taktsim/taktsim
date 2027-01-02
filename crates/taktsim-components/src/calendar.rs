@@ -1450,26 +1450,27 @@ impl ShiftCalendar {
                     continue;
                 };
                 // When the stop is due in each shift of this entry, `after` its window's
-                // start, and the shift's end.
+                // start, and the shift's hours: outside them it is never due, as where an
+                // exception lets the shift begin later.
                 let due = |after: SimDuration| {
                     expansion
                         .shifts
                         .iter()
                         .filter(move |o| usize::from(o.entry) == entry)
-                        .filter_map(move |o| Some((o.stops.get(index)?, o.to)))
+                        .filter_map(move |o| Some((o.stops.get(index)?, o)))
                         .filter(|(window, _)| window.from < window.to)
-                        .map(move |(window, to)| {
+                        .map(move |(window, o)| {
                             let (day, time) = window.local_from;
-                            (local.instant_after(day, time, after), to)
+                            (local.instant_after(day, time, after), o.from, o.to)
                         })
                 };
-                if !due(after).any(|(at, _)| at == start) {
+                if !due(after).any(|(at, from, to)| at == start && from <= at && at < to) {
                     continue;
                 }
                 let second = after.as_nanos().saturating_add(NANOS_PER_SECOND);
                 let later = Some(SimDuration::from_nanos(second))
                     .filter(|later| *later <= minutes(spec.window_minutes()))
-                    .filter(|later| due(*later).all(|(at, to)| at < to));
+                    .filter(|later| due(*later).all(|(at, _, to)| at < to));
                 found.push(StopAtStart {
                     shift: &pattern.shift,
                     entry,
