@@ -1215,7 +1215,7 @@ data held out; the certificate.
   byte, on every platform.
 - The nightly job for the fitting comes with it.
 
-**M50 The fit in the viewer.** Status: designed in ADR-0078, in review.
+**M50 The fit in the viewer.** Status: done (2027-01-02, PR #385; designed in ADR-0078).
 
 - The panel of a station shows its simulated against its measured values, and marks
   those that miss their threshold (the detail level of spec §14).

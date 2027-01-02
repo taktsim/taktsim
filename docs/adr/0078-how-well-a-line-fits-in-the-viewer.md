@@ -1,6 +1,6 @@
 # ADR-0078: `view --fit` shows how well a line fits measured data
 
-- Status: proposed (accepted by review when its pull request merges)
+- Status: accepted (2027-01-02, PR #385)
 - Changes: ADR-0063 §2 and §6, ADR-0072 §2 and §3, ADR-0019 §7; spec §14
 
 ## Context
